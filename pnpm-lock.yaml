@@ -167,8 +167,8 @@ importers:
   .:
     devDependencies:
       '@iconify-json/logos':
-        specifier: 1.2.20
-        version: 1.2.20
+        specifier: 1.2.21
+        version: 1.2.21
       '@iconify-json/lucide':
         specifier: 1.2.159
         version: 1.2.159
@@ -235,8 +235,8 @@ packages:
     peerDependencies:
       hono: ^4
 
-  '@iconify-json/logos@1.2.20':
-    resolution: {integrity: sha512-HDSte2/+sgGNn9i/eYMiIRDbdigWxZe6EFauQGtxfRG/4sUtUBFgLIdxotKQysKNsFJlLYDFzPILOs3mh9viRQ==}
+  '@iconify-json/logos@1.2.21':
+    resolution: {integrity: sha512-iGTg0qaVfEvrmz7Cml9zDlv8S5wSOjn9Jg4MoTml9o/GKpMDbeF/tgtbPfR7/0UhzMnBfmmiKeyG6hlR3KpaaA==}
 
   '@iconify-json/lucide@1.2.159':
     resolution: {integrity: sha512-rE8dHb2LRSR2Vl6L6LspAJ83uPNKOIbEE8BLLo/ObQT8xHIEE3zmwIpO9LcZPjTsEnICSxWPFJcJ0Q38nxuZPw==}
@@ -1228,7 +1228,7 @@ snapshots:
     dependencies:
       hono: 4.13.18
 
-  '@iconify-json/logos@1.2.20':
+  '@iconify-json/logos@1.2.21':
     dependencies:
       '@iconify/types': 2.0.0
 
