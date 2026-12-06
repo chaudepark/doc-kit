@@ -2,33 +2,33 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FilePayload {
     pub name: String,
     pub path: String,
     pub content: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SavedFile {
     pub name: String,
     pub path: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
     pub path: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FolderPayload {
     pub name: String,
     pub root: String,
     pub files: Vec<FileEntry>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SearchHit {
     pub name: String,
     pub path: String,
@@ -36,13 +36,17 @@ pub struct SearchHit {
     pub preview: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum InitialTarget {
     File(FilePayload),
     Folder(FolderPayload),
 }
 
+const MAX_FILES: usize = 300;
+const MAX_HITS: usize = 120;
+
+#[must_use]
 pub fn file_name_of(p: &Path) -> String {
     p.file_name().map_or_else(
         || "untitled.md".to_string(),
@@ -51,7 +55,7 @@ pub fn file_name_of(p: &Path) -> String {
 }
 
 pub fn collect_md(root: &Path, dir: &Path, out: &mut Vec<FileEntry>) {
-    if out.len() >= 300 {
+    if out.len() >= MAX_FILES {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -60,7 +64,7 @@ pub fn collect_md(root: &Path, dir: &Path, out: &mut Vec<FileEntry>) {
     let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|x| x.path())).collect();
     paths.sort();
     for p in paths {
-        if out.len() >= 300 {
+        if out.len() >= MAX_FILES {
             break;
         }
         let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
@@ -89,6 +93,7 @@ pub fn collect_md(root: &Path, dir: &Path, out: &mut Vec<FileEntry>) {
     }
 }
 
+#[must_use]
 pub fn build_folder_payload(root: &Path) -> FolderPayload {
     let mut files = Vec::new();
     collect_md(root, root, &mut files);
@@ -99,6 +104,7 @@ pub fn build_folder_payload(root: &Path) -> FolderPayload {
     }
 }
 
+#[must_use]
 pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
     let q = query.trim().to_lowercase();
     if q.is_empty() || !root.is_dir() {
@@ -108,7 +114,7 @@ pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
     collect_md(root, root, &mut files);
     let mut hits = Vec::new();
     for f in files {
-        if hits.len() >= 120 {
+        if hits.len() >= MAX_HITS {
             break;
         }
         let Ok(content) = fs::read_to_string(&f.path) else {
@@ -123,7 +129,7 @@ pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
                     line: idx + 1,
                     preview,
                 });
-                if hits.len() >= 120 {
+                if hits.len() >= MAX_HITS {
                     break;
                 }
             }
@@ -137,4 +143,60 @@ pub fn js_json<T: Serialize>(value: &T) -> Option<String> {
         s.replace('\u{2028}', "\\u2028")
             .replace('\u{2029}', "\\u2029")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!("dockit-core-{tag}-{nanos}"));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn collects_markdown_and_ignores_hidden_or_build_dirs() {
+        let root = temp_dir("collect");
+        fs::create_dir_all(root.join("docs")).unwrap();
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("target")).unwrap();
+        fs::write(root.join("README.md"), "# Hello").unwrap();
+        fs::write(root.join("docs/guide.markdown"), "# Guide").unwrap();
+        fs::write(root.join("docs/ignore.txt"), "skip").unwrap();
+        fs::write(root.join(".git/HEAD.md"), "skip").unwrap();
+        fs::write(root.join("target/out.md"), "skip").unwrap();
+
+        let payload = build_folder_payload(&root);
+        let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["README.md", "docs/guide.markdown"]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn searches_across_project_case_insensitively() {
+        let root = temp_dir("search");
+        fs::write(root.join("a.md"), "First line\nWCAG AA Contrast\n").unwrap();
+        fs::write(root.join("b.md"), "no match here\n").unwrap();
+
+        let hits = search_folder(&root, "wcag aa");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, "a.md");
+        assert_eq!(hits[0].line, 2);
+        assert!(hits[0].preview.contains("WCAG AA"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn escapes_js_line_separators() {
+        let escaped = js_json(&"a\u{2028}b\u{2029}c").unwrap();
+        assert!(escaped.contains("\\u2028"));
+        assert!(escaped.contains("\\u2029"));
+    }
 }

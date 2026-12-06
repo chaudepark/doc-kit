@@ -1,0 +1,15 @@
+[package]
+name = "dockit-core"
+description = "Pure-Rust workspace scanning, project search, and bridge serialization for doc-kit Studio"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

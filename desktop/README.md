@@ -16,19 +16,28 @@ If you downloaded the `.dmg` from GitHub Releases and macOS Gatekeeper says `"do
 xattr -cr "/Applications/doc-kit Studio.app"
 ```
 
+## Architecture (Cargo Workspace + Thin Tauri v2 Adapter)
+
+- `crates/dockit-core/`: Pure-Rust domain logic (workspace scanning, project-wide Markdown search, serialization) with zero Tauri/WebView dependencies (`cargo test -p dockit-core` runs in < 0.1s).
+- `desktop/src-tauri/`: Thin Tauri v2 OS adapter layer (`menu.rs`, `commands.rs`, `lib.rs`, and `Info.plist` with `public.folder` UTI for macOS Dock folder drops).
+- `studio/`: Modular Studio frontend (`index.html`, `styles/studio.css`, `js/*.js`), bundled into a single standalone HTML in ~2ms by `dockit playground`.
+
+> **Note on testing macOS Dock icon drops**: macOS Launch Services reads `Info.plist` (`public.folder`) from a bundled `.app` — test Dock drops on a built `.app` bundle (`cargo tauri build --debug` or the `.dmg` artifact) rather than raw `cargo run`.
+
 ## Local Build & Run
 
 Requires **Python 3.9+** and **Rust** (`cargo`) — no Node.js or `npm` required.
 
 ```sh
-# 1. Generate the single-file Studio frontend bundle (< 1ms)
-python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+# Run immediately in dev mode (Mac / Windows / Linux)
+make studio
 
-# 2. Run directly on macOS / Windows / Linux
-cargo run --manifest-path desktop/src-tauri/Cargo.toml
+# Run Rust domain unit tests + clippy + rustfmt + Python tests
+make lint && make test
 
-# 3. Build native installer (.dmg / .msi / .AppImage / .deb)
+# Build native installer (.dmg / .msi / .AppImage / .deb)
 cargo install tauri-cli --version "^2"
+python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 cd desktop/src-tauri && cargo tauri build
 ```
 

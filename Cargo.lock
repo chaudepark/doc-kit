@@ -633,11 +633,20 @@ dependencies = [
 name = "doc-kit-studio"
 version = "3.0.0"
 dependencies = [
+ "dockit-core",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "dockit-core"
+version = "3.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

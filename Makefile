@@ -6,16 +6,17 @@ setup:
 	@echo "✓ Git hooks enabled (.githooks/pre-commit + .githooks/commit-msg)"
 
 fmt:
-	cargo fmt --manifest-path desktop/src-tauri/Cargo.toml
+	cargo fmt --all
 	@if command -v ruff >/dev/null 2>&1; then ruff format tests/test.py skills/doc-kit/__init__.py; fi
 
 lint:
-	cargo fmt --manifest-path desktop/src-tauri/Cargo.toml -- --check
-	cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
-	@if command -v ruff >/dev/null 2>&1; then ruff check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py; else echo "(skip) ruff not installed — CI runs ruff check"; fi
+	cargo fmt --all -- --check
+	cargo clippy --workspace --all-targets -- -D warnings
+	@if command -v ruff >/dev/null 2>&1; then ruff check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py .githooks/commit-msg; else echo "(skip) ruff not installed — CI runs ruff check"; fi
 	python3 .githooks/commit-msg --message "$$(git log -1 --pretty=%B)"
 
 test:
+	cargo test -p dockit-core
 	python3 tests/test.py
 
 build:
@@ -26,4 +27,4 @@ build:
 
 studio:
 	python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
-	cargo run --manifest-path desktop/src-tauri/Cargo.toml
+	cargo run -p doc-kit-studio

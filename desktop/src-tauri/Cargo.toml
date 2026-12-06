@@ -1,11 +1,11 @@
 [package]
 name = "doc-kit-studio"
-version = "3.0.0"
 description = "Ultra-fast, low-cognitive-load Markdown / PDF / Confluence desktop editor"
-authors = ["chaudepark"]
-license = "MIT"
-repository = "https://github.com/chaudepark/doc-kit"
-edition = "2021"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
 
 [lib]
 name = "doc_kit_studio_lib"
@@ -19,25 +19,11 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+dockit-core = { path = "../../crates/dockit-core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-strip = true
-panic = "abort"
-
-[lints.rust]
-unsafe_code = "forbid"
-
-[lints.clippy]
-all = { level = "deny", priority = -1 }
-pedantic = { level = "warn", priority = -1 }
-module_name_repetitions = "allow"
-needless_pass_by_value = "allow"
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"
+[lints]
+workspace = true

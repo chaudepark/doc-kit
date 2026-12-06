@@ -1,13 +1,15 @@
 mod commands;
-mod fs_ops;
 mod menu;
 
-use fs_ops::{build_folder_payload, file_name_of, js_json, FilePayload};
+use commands::PendingOpen;
+use dockit_core::{build_folder_payload, file_name_of, js_json, FilePayload};
 use std::fs;
 use std::path::Path;
 use tauri::Manager;
 
 fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
+    let _ = window.unminimize();
+    let _ = window.set_focus();
     if path.is_dir() {
         let payload = build_folder_payload(path);
         if let Some(json) = js_json(&payload) {
@@ -44,6 +46,7 @@ fn dispatch_action(app: &tauri::AppHandle, id: &str) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(PendingOpen::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_menu = menu::build_app_menu(app)?;
@@ -92,12 +95,18 @@ pub fn run() {
             let _ = (&app_handle, &event);
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let tauri::RunEvent::Opened { urls } = event {
-                if let Some(window) = app_handle.get_webview_window("main") {
-                    for url in urls {
-                        if let Ok(path) = url.to_file_path() {
-                            dispatch_path(&window, &path);
-                            break;
+                for url in urls {
+                    if let Ok(path) = url.to_file_path() {
+                        // Store for cold-start (before WebView JS loads) AND dispatch immediately for warm-start
+                        if let Some(pending) = app_handle.try_state::<PendingOpen>() {
+                            if let Ok(mut slot) = pending.0.lock() {
+                                *slot = Some(path.clone());
+                            }
                         }
+                        if let Some(window) = app_handle.get_webview_window("main") {
+                            dispatch_path(&window, &path);
+                        }
+                        break;
                     }
                 }
             }

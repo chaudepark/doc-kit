@@ -1,27 +1,43 @@
-use crate::fs_ops::{
+use dockit_core::{
     build_folder_payload, file_name_of, search_folder, FilePayload, FolderPayload, InitialTarget,
     SavedFile, SearchHit,
 };
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
 
-#[tauri::command]
-pub fn get_initial_target() -> Option<InitialTarget> {
-    let arg = std::env::args().nth(1)?;
-    let p = PathBuf::from(arg);
+/// Holds a folder or file path received via macOS Dock drop (`RunEvent::Opened`)
+/// before the `WebView` frontend has finished booting.
+#[derive(Default)]
+pub struct PendingOpen(pub Mutex<Option<PathBuf>>);
+
+fn target_from_path(p: &PathBuf) -> Option<InitialTarget> {
     if p.is_dir() {
-        return Some(InitialTarget::Folder(build_folder_payload(&p)));
+        return Some(InitialTarget::Folder(build_folder_payload(p)));
     }
     if p.is_file() {
-        let content = fs::read_to_string(&p).ok()?;
+        let content = fs::read_to_string(p).ok()?;
         return Some(InitialTarget::File(FilePayload {
-            name: file_name_of(&p),
+            name: file_name_of(p),
             path: p.to_string_lossy().into_owned(),
             content,
         }));
     }
     None
+}
+
+#[tauri::command]
+pub fn get_initial_target(pending: tauri::State<'_, PendingOpen>) -> Option<InitialTarget> {
+    if let Ok(mut slot) = pending.0.lock() {
+        if let Some(p) = slot.take() {
+            if let Some(target) = target_from_path(&p) {
+                return Some(target);
+            }
+        }
+    }
+    let arg = std::env::args().nth(1)?;
+    target_from_path(&PathBuf::from(arg))
 }
 
 #[tauri::command]

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Zero-dependency pre-commit quality gate for Python + Rust (doc-kit)
+# Zero-dependency pre-commit quality gate for Python + Rust Cargo Workspace (doc-kit)
 set -eu
 
 STAGED=$(git diff --cached --name-only --diff-filter=ACM)
@@ -12,20 +12,21 @@ HAS_CORE=0
 for f in $STAGED; do
   case "$f" in
     *.py|skills/doc-kit/scripts/dockit) HAS_PY=1; HAS_CORE=1 ;;
-    desktop/src-tauri/*.rs|desktop/src-tauri/src/*.rs|desktop/src-tauri/Cargo.toml) HAS_RS=1 ;;
+    *.rs|Cargo.toml|crates/*/Cargo.toml|desktop/src-tauri/Cargo.toml) HAS_RS=1 ;;
     src/kit.css|src/sample.md|studio/*) HAS_CORE=1 ;;
   esac
 done
 
 if [ "$HAS_PY" -eq 1 ] && command -v ruff >/dev/null 2>&1; then
   echo "[pre-commit] ruff check..."
-  ruff check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py
+  ruff check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py .githooks/commit-msg
 fi
 
 if [ "$HAS_RS" -eq 1 ] && command -v cargo >/dev/null 2>&1; then
-  echo "[pre-commit] cargo fmt --check & clippy..."
-  cargo fmt --manifest-path desktop/src-tauri/Cargo.toml -- --check
-  cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+  echo "[pre-commit] cargo fmt, clippy & dockit-core tests..."
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo test -p dockit-core
 fi
 
 if [ "$HAS_CORE" -eq 1 ]; then

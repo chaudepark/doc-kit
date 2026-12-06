@@ -468,6 +468,9 @@ dockit build release.md
             tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
             self.assertTrue(tauri_cfg.exists())
             self.assertIn("doc-kit Studio", tauri_cfg.read_text(encoding="utf-8"))
+            info_plist = REPO / "desktop" / "src-tauri" / "Info.plist"
+            self.assertTrue(info_plist.exists())
+            self.assertIn("public.folder", info_plist.read_text(encoding="utf-8"))
             for ico in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns"):
                 self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
 

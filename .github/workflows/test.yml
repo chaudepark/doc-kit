@@ -58,9 +58,9 @@ jobs:
           components: rustfmt, clippy
       - name: Cache Cargo artifacts
         uses: swatinem/rust-cache@v2
-        with:
-          workspaces: desktop/src-tauri
       - name: Check Rust formatting (rustfmt)
-        run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml -- --check
-      - name: Lint Rust (clippy -D warnings)
-        run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo fmt --all -- --check
+      - name: Run pure-Rust domain unit tests (dockit-core)
+        run: cargo test -p dockit-core
+      - name: Lint Rust workspace (clippy -D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
