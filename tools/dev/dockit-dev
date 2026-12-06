@@ -24,7 +24,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 # Run by each pane's shell with $1 = pane number, $2 = this directory.
 # When an agent exits, a login shell takes over so the layout stays intact.
 RUN_AGY='WT="$HOME/work/worktrees/doc-kit"; mkdir -p "$WT"; DOCKIT_PANE="$1" agy --add-dir "$WT" -i "$(cat "$2/common.md" "$2/pane0.md")"; exec "$SHELL" -l'
-RUN_CLAUDE='DOCKIT_PANE="$1" claude -n "dockit-pane$1" --append-system-prompt "$(cat "$2/common.md" "$2/pane1.md")"; exec "$SHELL" -l'
+RUN_CLAUDE='DOCKIT_PANE="$1" claude -n "dockit-pane$1" --append-system-prompt "$(cat "$2/common.md" "$2/pane1.md")" "Session started as Pane 1 (Reviewer). Immediately start tools/dev/msg watch 1 via the Monitor tool and wait for review requests from Pane 0."; exec "$SHELL" -l'
 
 attach() {
     if [ -n "${TMUX:-}" ]; then
