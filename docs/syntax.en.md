@@ -149,10 +149,15 @@ Detailed specs, tables, or code live here without overwhelming first-time reader
 
 - **Collapsible disclosure**: Wrap optional answers or extras in `:::details Summary label ... :::`.
 - **Automatic offline assets**: Local `![caption](diagram.svg)` and `![shot](img.png)` files are automatically embedded inline (SVG or `data:` URI) so your built HTML has zero external dependencies.
-- **Multi-chapter book mode**: Pass multiple Markdown files to `dockit build` to rewrite `.md` links to `.html` and generate Prev / Contents / Next chapter navigation automatically:
+- **Multi-chapter book mode**: Pass multiple Markdown files to `dockit build` to rewrite `.md` links to `.html` and generate Prev / Contents / Next chapter navigation automatically.
+- **Auto SVG Flow Diagrams (`:::flow`) & Persistent Checklists (`- [ ]`)**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams with zero Mermaid JS, and use standard `- [ ]` / `- [x]` tasks for progress-bar checklists saved in `localStorage`.
+- **Readability Coach, PDF & Confluence**: Diagnose cognitive load, export print-ready PDFs, convert bidirectionally with Atlassian Confluence, or try everything zero-install in the [Online Playground](playground.html):
 
 ```sh
-dockit build README.md 01-intro.md 02-guide.md -o dist/
+dockit doctor guide.md                             # readability score (< 5ms)
+dockit pdf guide.md -o guide.pdf                   # executive print-ready PDF
+dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format
+dockit import exported-confluence.html -o guide.md # Confluence -> doc-kit Markdown
 ```
 
 ## 7. Quick Reference
@@ -170,6 +175,8 @@ dockit build README.md 01-intro.md 02-guide.md -o dist/
 | `:::info` / `warn` / `danger` / `ok` | Semantic callouts | High-contrast neutral body + status bar |
 | `:::cards` / `:::cards 2` | Responsive card grid | `### [Title](#id)` makes clickable cards |
 | `:::ba Left \| Right` | Before → After grid | Split sides with `---` |
+| `:::flow Caption` | Auto SVG flow diagram | `A -> B -> C` renders theme-reactive SVG |
+| `- [ ]` / `- [x]` | Persistent checklist | Live progress bar + `localStorage` persistence |
 | `:::details Summary` | Collapsible `<details>` | Keyboard-accessible disclosure |
 | `{漢字\|ふりがな}` | Ruby / Furigana | Phonetic reading above kanji |
 | `[term]{tip="..."}` | Single `?` speech balloon | Unified hover, Tab & tap UI |

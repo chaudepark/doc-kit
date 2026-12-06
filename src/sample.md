@@ -1,6 +1,6 @@
 ---
-badge: doc-kit v2.4
-lead: 老若男女だれが読んでも迷わず、書く人も疲れない超高速ドキュメント基盤。ページ内即時検索（/）、専門用語の「?」バルーン、目的別ピッカー、かんたん／くわしく切替、音声読み上げ、WCAG AA 数理検証をゼロ依存・数ミリ秒で提供します。
+badge: doc-kit v3.0
+lead: 老若男女だれが読んでも迷わず、書く人も疲れない超高速ドキュメント基盤。Markdown だけでなく Confluence 相互変換・PDF 出力・自動 SVG フロー図・永続チェックリスト・可読性診断・ブラウザ Playground をゼロ依存・数ミリ秒で提供します。
 toc: true
 ---
 
@@ -23,7 +23,7 @@ toc: true
 細かい表やコードだけを `:::deep` で囲むと、右上に `かんたん / くわしく` トグルが自動出現し、読了時間も再計算されます。[タイポグラフィと空間リズムを見る](#タイポグラフィと空間リズム)
 :::
 
-[クイックスタートを見る](#クイックスタート){.btn-primary} [用語集へ移動](#用語集){.btn}
+[Playground で今すぐ試す](playground.html){.btn-primary} [クイックスタートを見る](#クイックスタート){.btn} [用語集へ移動](#用語集){.btn}
 
 ## クイックスタート
 
@@ -34,16 +34,33 @@ toc: true
 :::steps
 1. **Markdown で書く** --- 冗長な HTML や CSS は不要です。本文の末尾に `:::glossary` を書くだけで、本文中の専門用語に `?` バルーンが自動付与されます。
 2. **数ミリ秒でビルドする** --- `dockit build` は Python 標準ライブラリだけで動作し、HTML 生成と WCAG AA 検証を約 3ms で完了します。
-3. **ブラウザでそのまま共有する** --- 出力は 1 枚の自己完結 HTML。オフラインでも `file://` でもスマホでも、誰でも同じ品質で読めます。
+3. **HTML・PDF・Confluence へそのまま展開する** --- 1 枚の自己完結 HTML に加え、`dockit pdf` で印刷用 PDF、`dockit export --to confluence` / `dockit import` で Confluence とも双方向変換できます。
 :::
+
+:::flow ひとつの文章から、すべての届け先へ（自動 SVG フロー図）
+Markdown / Confluence -> doc-kit v3 (数ms) -> HTML / PDF / Confluence
+:::
+
+### まずは動かしてみる（永続チェックリスト）
+
+チェック状態はブラウザの `localStorage` に自動保存され、手順書やリリース確認にそのまま使えます。
+
+- [x] 右上の `かんたん / くわしく` や `明 / 暗`、`A+ / A++` を押してみる
+- [ ] [[/]] キーでページ内検索、[[g]] キーで用語集ドロワーを開いてみる
+- [ ] `dockit doctor` で自分の文書の可読性スコアを診断してみる
 
 :::deep コマンド例（CLI 実行手順）
 ```sh
 # ビルド（WCAG AA 検証・用語バルーン自動付与込み）
-python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/sample.html
+dockit build guide.md -o guide.html
 
-# ライブプレビュー（保存から数ミリ秒で自動更新）
-python3 skills/doc-kit/scripts/dockit dev src/sample.md
+# 可読性・認知負荷を 5ms 未満で自動診断
+dockit doctor guide.md
+
+# 印刷・配布用の PDF を出力 / Confluence と相互変換
+dockit pdf guide.md -o guide.pdf
+dockit export guide.md --to confluence -o guide.confluence.xml
+dockit import exported-confluence.html -o imported.md
 ```
 :::
 

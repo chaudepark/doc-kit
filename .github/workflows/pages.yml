@@ -31,6 +31,7 @@ jobs:
           python3 skills/doc-kit/scripts/dockit build src/sample.md -o _site/index.html
           python3 skills/doc-kit/scripts/dockit build docs/syntax.en.md -o _site/syntax.en.html
           python3 skills/doc-kit/scripts/dockit build docs/syntax.md -o _site/syntax.html
+          python3 skills/doc-kit/scripts/dockit playground -o _site/playground.html
           python3 skills/doc-kit/scripts/dockit build showcase/index.md showcase/ipod-classic.md showcase/git-rebase.md showcase/dashi-miso-soup.md -o _site/showcase
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

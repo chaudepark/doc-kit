@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doc-kit"
-version = "2.4.0"
-description = "Ultra-fast (~3ms), zero-dependency Markdown-to-HTML document generator with a WCAG AA verified universal design system."
+version = "3.0.0"
+description = "Ultra-fast (~3ms), zero-dependency Markdown, PDF & Confluence documentation platform with a WCAG AA verified universal design system."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"

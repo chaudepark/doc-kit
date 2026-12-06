@@ -1,9 +1,9 @@
 ---
 name: doc-kit
-description: Ultra-fast, zero-dependency generator for clean, universally readable, low-cognitive-load standalone HTML documents. Compiles Markdown + lightweight :::directives into a single offline HTML file in milliseconds with auto-ballooned jargon glossary (? icons), furigana ruby, reader font-size scaling & dark/light toggle, neutral dark-gray design system, 4/8px relative rhythm, mathematical dark+light WCAG AA (>= 4.5:1) audit, optical alignment, and 150ms ease-out micro-interactions.
+description: Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform for clean, universally readable, low-cognitive-load documents. Compiles Markdown + :::directives into offline HTML, executive PDF, or Atlassian Confluence Storage Format in milliseconds with auto SVG flow diagrams, persistent checklists, zero-LLM readability doctor, auto-ballooned jargon glossary + drawer, furigana ruby, reader scaling & dark/light WCAG AA (>= 4.5:1) audit.
 ---
 
-# doc-kit v2.3
+# doc-kit v3.0
 
 Write clean Markdown for any reader (regardless of expertise or age). Build a single, ultra-fast, low-cognitive-load HTML page in milliseconds.
 
@@ -29,6 +29,16 @@ python3 scripts/dockit build README.md 01-intro.md 02-guide.md -o dist/
 
 # Live preview while editing (< 10ms rebuild on save)
 python3 scripts/dockit dev <doc.md>
+
+# Zero-LLM cognitive-load readability diagnosis (< 5ms)
+python3 scripts/dockit doctor <doc.md>
+
+# Export executive-ready PDF (uses local Chromium/Chrome, zero PDF libraries)
+python3 scripts/dockit pdf <doc.md> -o <out.pdf>
+
+# Bidirectional Atlassian Confluence conversion
+python3 scripts/dockit export <doc.md> --to confluence -o <out.xml>
+python3 scripts/dockit import <confluence.html|xml> -o <out.md>
 
 # Standalone check / benchmark
 python3 scripts/dockit check <page.html>
@@ -67,6 +77,8 @@ depth: full    # full (default) | simple (collapses :::deep blocks by default)
 - **Collapsible**: `:::details Summary label`
 - **Interactive Picker**: `:::picker Title` with `### Option` headings (instant clickable Q&A selector)
 - **Filterable Card Grid**: `:::cards [2] [filter]` (`### 1. Step`, `### [Title](#id) [Tag]` auto-generates category filter chips)
+- **Auto SVG Flow Diagram**: `:::flow [Caption]` with `A -> B -> C` lines (theme-reactive SVG, zero Mermaid JS)
+- **Interactive Persistent Checklist**: Standard GFM `- [ ] Task` / `- [x] Done` lists render a progress bar and persist state in `localStorage`
 - **Before → After**: `:::ba Before | After` with `---` separating left and right
 - **Single-screen views**: `:::home ... :::` + `:::view slug ... :::`
 

@@ -55,7 +55,7 @@ class TestDesignSystem(unittest.TestCase):
         self.assertNotIn("daisyui", css.lower())
         self.assertNotIn("tailwindcss", css.lower())
         self.assertNotIn("277.117", css)  # old daisyUI purple hue
-        self.assertLess(len(css.encode("utf-8")), 42 * 1024, "kit.css should remain lightweight (< 42 KB)")
+        self.assertLess(len(css.encode("utf-8")), 45 * 1024, "kit.css should remain lightweight (< 45 KB)")
 
     def test_wcag_aa_contrast_all_pairs(self):
         css = SRC_CSS.read_text(encoding="utf-8")
@@ -370,6 +370,87 @@ Second card.
             dockit.check_page_html(wrap_body('<figure class="dk-fig"><svg><rect style="fill:red"/></svg></figure>'), expected_kit=kit),
             [],
         )
+
+    def test_v3_flow_checklist_doctor_confluence_and_playground(self):
+        md = """---
+badge: v3.0
+lead: Quick runbook with flow and checklist.
+---
+
+# Release Runbook
+
+:::flow Release Pipeline
+Write Markdown -> Run doctor -> Publish HTML & PDF
+:::
+
+## Checklist
+
+- [x] Verify tests pass
+- [ ] Export Confluence page
+
+:::warn Caution
+Double-check staging before release.
+:::
+
+```sh
+dockit build release.md
+```
+"""
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            src = p / "rel.md"
+            out_html = p / "rel.html"
+            out_cf = p / "rel.xml"
+            out_rt = p / "roundtrip.md"
+            out_pg = p / "playground.html"
+            src.write_text(md, encoding="utf-8")
+
+            # 1. Build HTML with :::flow SVG & interactive checklist
+            r_build = run_cli("build", str(src), "-o", str(out_html))
+            self.assertEqual(r_build.returncode, 0, r_build.stderr)
+            built = out_html.read_text(encoding="utf-8")
+            self.assertIn('class="dk-flow"', built)
+            self.assertIn("<svg ", built)
+            self.assertIn("Write Markdown", built)
+            self.assertIn("Publish HTML &amp; PDF", built)
+            self.assertIn('class="dk-check-wrap"', built)
+            self.assertIn('class="dk-checklist"', built)
+            self.assertIn("1 / 2 done", built)
+
+            # 2. Zero-LLM doctor scores good doc high, and catches wall-of-text bad doc
+            r_doc = run_cli("doctor", str(src))
+            self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
+            self.assertIn("100/100 (A)", r_doc.stdout)
+            bad_score, bad_findings = dockit.diagnose_markdown(
+                "# Bad\n\n#### Skipped\n\n" + ("Very long unformatted sentence without breaks. " * 25) + "\n\n![](img.png)\n"
+            )
+            self.assertLess(bad_score, 80)
+            self.assertGreaterEqual(len(bad_findings), 3)
+
+            # 3. Bidirectional Confluence export & import round-trip
+            r_exp = run_cli("export", str(src), "--to", "confluence", "-o", str(out_cf))
+            self.assertEqual(r_exp.returncode, 0, r_exp.stderr)
+            cf_xml = out_cf.read_text(encoding="utf-8")
+            self.assertIn('ac:name="warning"', cf_xml)
+            self.assertIn('ac:name="code"', cf_xml)
+            self.assertIn("☑ Verify tests pass", cf_xml)
+            self.assertIn("☐ Export Confluence page", cf_xml)
+
+            r_imp = run_cli("import", str(out_cf), "-o", str(out_rt))
+            self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
+            rt_md = out_rt.read_text(encoding="utf-8")
+            self.assertIn(":::warn Caution", rt_md)
+            self.assertIn("```sh", rt_md)
+            self.assertIn("# Release Runbook", rt_md)
+
+            # 4. Standalone Playground build substitutes CSS & JS cleanly
+            r_pg = run_cli("playground", "-o", str(out_pg))
+            self.assertEqual(r_pg.returncode, 0, r_pg.stderr)
+            pg_html = out_pg.read_text(encoding="utf-8")
+            self.assertNotIn("__KIT_CSS__", pg_html)
+            self.assertNotIn("__KIT_JS__", pg_html)
+            self.assertIn("dk-flow", pg_html)
+            self.assertIn("data-checklist", pg_html)
 
     def test_wrap_subcommand(self):
         with tempfile.TemporaryDirectory() as td:

@@ -163,7 +163,29 @@ depth: full     # full（既定）| simple（最初はかんたん表示で開�
 `dockit build` に複数の `.md` ファイルを並べて渡すと、ページ間の `.md` リンクが自動で `.html` に張り替えられ、上下に「前の章 / 目次 / 次の章」ナビゲーションが付きます。
 
 ```sh
-python3 skills/doc-kit/scripts/dockit build README.md 01-intro.md 02-guide.md -o dist/
+dockit build README.md 01-intro.md 02-guide.md -o dist/
+```
+
+### 自動 SVG フロー図（`:::flow`）と永続チェックリスト（`- [ ]`）
+Mermaid 等の重い外部ライブラリなしで、`A -> B -> C` と書くだけでダーク・ライト・印刷テーマに自動追従する SVG フロー図を生成できます。また `- [ ]` / `- [x]` の箇条書きは進捗バーと `localStorage` 自動保存つきのインタラクティブなチェックリストになります。
+
+```markdown
+:::flow 公開までの流れ
+執筆 -> dockit doctor で診断 -> HTML / PDF / Confluence へ出力
+:::
+
+- [x] `:::tldr` で冒頭の 3 行まとめを書く
+- [ ] `dockit doctor` でスコア 90 点以上を確認する
+```
+
+### 可読性診断・PDF 出力・Confluence 相互変換・Playground
+CLI から 1 つの Markdown を PDF や Atlassian Confluence へそのまま変換・取り込みできます。インストール不要の [オンライン Playground](playground.html) でも同じ変換がブラウザだけで完結します。
+
+```sh
+dockit doctor guide.md                             # 認知負荷・可読性を 5ms 未満で診断
+dockit pdf guide.md -o guide.pdf                   # 印刷・配布用の綺麗な PDF を出力
+dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ変換
+dockit import exported-confluence.html -o guide.md # Confluence HTML / XML から取込
 ```
 
 :::deep 1 ファイルで画面を切り替える（:::home / :::view）
@@ -201,6 +223,8 @@ python3 skills/doc-kit/scripts/dockit build README.md 01-intro.md 02-guide.md -o
 | `:::info` / `warn` / `danger` / `ok` | コールアウト枠 | 補足・注意・警告・ポイントの 4 種 |
 | `:::cards` / `:::cards 2` | カードグリッド | `### [題名](#id)` で押せるカードに |
 | `:::ba 左見出し \| 右見出し` | Before → After 比較 | 中央を `---` で左右分割 |
+| `:::flow キャプション` | 自動 SVG フロー図 | `A -> B -> C` でテーマ連動 SVG を自動生成 |
+| `- [ ]` / `- [x]` | 永続チェックリスト | 進捗バー＋`localStorage` 保存で手順書に最適 |
 | `:::details タイトル` | 折りたたみ（`<details>`） | 答えや細かい補足を隠す |
 | `{漢字\|ふりがな}` | ルビ（ふりがな） | 難読語・老若男女向け |
 | `[語]{tip="説明"}` | 単発 `?` バルーン | 1 回きりの用語補足 |

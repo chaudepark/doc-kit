@@ -3,10 +3,17 @@
 
 Commands:
   dockit init [<doc.md>] [--ja]
-      Create a ready-to-edit Markdown starter template demonstrating doc-kit v2 features.
+      Create a ready-to-edit Markdown starter template demonstrating doc-kit v3 features.
   dockit build <src.md...> -o <out.html|dir> [--no-check] [--no-toc]
-      Compile Markdown (+ :::directives, :::glossary auto-balloons, {ruby|ふりがな}, ==mark==)
-      into self-contained HTML in milliseconds.
+      Compile Markdown (+ :::directives, :::flow SVGs, :::glossary, checklists) into HTML in ms.
+  dockit pdf <src.md|page.html> -o <out.pdf>
+      Export an executive-ready, high-contrast PDF using local Chromium + @media print rules.
+  dockit export <src.md> --to confluence -o <out.xml>
+      Export doc-kit Markdown into Atlassian Confluence Storage Format (native macros).
+  dockit import <confluence.html|xml> -o <out.md>
+      Import Atlassian Confluence HTML / Storage Format XHTML into clean doc-kit Markdown.
+  dockit doctor <src.md>
+      Zero-LLM cognitive-load & readability coach (< 5ms): score + concrete improvements.
   dockit wrap <body.html> -o <page.html> [--no-check]
       Wrap an HTML fragment with the v2 design system into a self-contained HTML page.
   dockit check <page.html...>
@@ -29,11 +36,15 @@ import http.server
 import json
 import math
 import mimetypes
+import os
 import pathlib
 import queue
 import re
+import shutil
 import statistics
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from typing import Dict, List, Optional, Set, Tuple
@@ -206,6 +217,7 @@ class MarkdownCompiler:
         self._seen_in_section: Set[str] = set()
         self._balloon_seq = 0
         self._sec_num = 0
+        self._check_seq = 0
         self._pending_search_idx: Optional[int] = None
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
@@ -646,6 +658,7 @@ class MarkdownCompiler:
         pat = _OL_RE if is_ol else _UL_RE
         base_indent = len(pat.match(lines[start]).group(1))
         items: List[str] = []
+        task_items: List[Tuple[bool, str]] = []
         i, n = start, len(lines)
         while i < n:
             m = pat.match(lines[i])
@@ -674,7 +687,32 @@ class MarkdownCompiler:
                     i += 1
                 else:
                     break
-            items.append(f"<li>{self._inline(' '.join(item_text), allow_glossary=allow_glossary)}{sub_html}</li>")
+            joined = " ".join(item_text)
+            tm = re.match(r"^\[([ xX])\]\s+(.*)$", joined) if not is_ol and base_indent == 0 else None
+            if tm:
+                task_items.append((tm.group(1).lower() == "x", self._inline(tm.group(2), allow_glossary=allow_glossary) + sub_html))
+            else:
+                items.append(f"<li>{self._inline(joined, allow_glossary=allow_glossary)}{sub_html}</li>")
+        if task_items and not items:
+            self._check_seq += 1
+            cid = f"cl-{self._check_seq}"
+            done_n = sum(1 for done, _ in task_items if done)
+            total_n = len(task_items)
+            done_lbl = f"{done_n} / {total_n} 完了" if self.ja else f"{done_n} / {total_n} done"
+            li_html = []
+            for idx, (done, content) in enumerate(task_items):
+                chk = " checked" if done else ""
+                li_html.append(
+                    f'<li><label class="dk-check-item">'
+                    f'<input type="checkbox" data-chk="{cid}-{idx}"{chk}>'
+                    f'<span>{content}</span></label></li>'
+                )
+            return (
+                f'<div class="dk-check-wrap" data-checklist="{cid}">'
+                f'<div class="dk-check-head"><span data-chk-count>{done_lbl}</span>'
+                f'<span class="dk-check-bar" aria-hidden="true"><i></i></span></div>'
+                f'<ul class="dk-checklist">{"".join(li_html)}</ul></div>'
+            ), i
         return f"<{tag}>{''.join(items)}</{tag}>", i
 
     # ---- Semantic Directives ----
@@ -799,6 +837,10 @@ class MarkdownCompiler:
                 f'<div class="dk-picker-tabs" role="tablist">{"".join(btns)}</div>'
                 f'{"".join(panels)}</section>'
             )
+
+        # Zero-Dependency Auto SVG Flow Diagram (:::flow [caption])
+        if kind == "flow":
+            return self._render_flow_svg(arg, inner)
 
         # Collapsible disclosure
         if kind == "details":
@@ -929,6 +971,78 @@ class MarkdownCompiler:
             return f"<section>{self._render_blocks(inner)}</section>"
 
         return self._render_blocks(inner)
+
+    def _render_flow_svg(self, caption: str, inner: List[str]) -> str:
+        """Render clean theme-reactive SVG flow diagram from 'A -> *B* (sub) -[lbl]-> C' lines."""
+        rows = []
+        for raw_line in inner:
+            line = raw_line.strip()
+            if not line:
+                continue
+            # Split by -[label]-> or -> or →
+            parts = re.split(r"\s*(?:-\[([^\]]+)\]->|->|→)\s*", line)
+            nodes, edges = [], []
+            for idx, p in enumerate(parts):
+                if idx % 2 == 0:
+                    tok = (p or "").strip()
+                    hi = tok.startswith("*") and tok.endswith("*") and len(tok) > 2
+                    if hi:
+                        tok = tok[1:-1].strip()
+                    sub = ""
+                    sm = re.match(r"^(.+?)\s*[（(]([^）)]+)[）)]$", tok)
+                    if sm:
+                        tok, sub = sm.group(1).strip(), sm.group(2).strip()
+                    nodes.append((tok, sub, hi))
+                else:
+                    edges.append((p or "").strip())
+            if nodes:
+                rows.append((nodes, edges))
+        if not rows:
+            return ""
+        pad_x, pad_y, row_gap, edge_gap = 16, 16, 24, 48
+        box_h = 54
+        svg_els: List[str] = []
+        max_w = 0
+        y = pad_y
+        for nodes, edges in rows:
+            # Measure node widths proportionally
+            widths = []
+            for tok, sub, _ in nodes:
+                w_main = self._visual_width(tok) * 8 + 32
+                w_sub = self._visual_width(sub) * 6.5 + 28 if sub else 0
+                widths.append(max(116, int(max(w_main, w_sub))))
+            x = pad_x
+            for ni, ((tok, sub, hi), bw) in enumerate(zip(nodes, widths)):
+                bcls = "dk-flow-box-hi" if hi else "dk-flow-box"
+                svg_els.append(f'<rect class="{bcls}" x="{x}" y="{y}" width="{bw}" height="{box_h}" rx="8"/>')
+                cx = x + bw / 2
+                if sub:
+                    svg_els.append(f'<text class="dk-flow-label" x="{cx:.1f}" y="{y + 23}" text-anchor="middle">{html.escape(tok)}</text>')
+                    svg_els.append(f'<text class="dk-flow-sub" x="{cx:.1f}" y="{y + 41}" text-anchor="middle">{html.escape(sub)}</text>')
+                else:
+                    svg_els.append(f'<text class="dk-flow-label" x="{cx:.1f}" y="{y + 32}" text-anchor="middle">{html.escape(tok)}</text>')
+                if ni < len(nodes) - 1:
+                    elbl = edges[ni] if ni < len(edges) else ""
+                    eg = max(edge_gap, self._visual_width(elbl) * 7 + 26) if elbl else edge_gap
+                    x1, x2 = x + bw, x + bw + eg
+                    cy = y + box_h / 2
+                    svg_els.append(f'<line class="dk-flow-edge" x1="{x1}" y1="{cy:.1f}" x2="{x2 - 8}" y2="{cy:.1f}"/>')
+                    svg_els.append(f'<polygon class="dk-flow-arrow" points="{x2 - 8},{cy - 4.5:.1f} {x2},{cy:.1f} {x2 - 8},{cy + 4.5:.1f}"/>')
+                    if elbl:
+                        svg_els.append(f'<text class="dk-flow-edge-lbl" x="{(x1 + x2 - 4) / 2:.1f}" y="{cy - 8:.1f}" text-anchor="middle">{html.escape(elbl)}</text>')
+                    x = x2
+                else:
+                    x += bw
+            max_w = max(max_w, x + pad_x)
+            y += box_h + row_gap
+        total_h = y - row_gap + pad_y
+        aria = html.escape(caption or ("フロー図" if self.ja else "Flow diagram"), quote=True)
+        cap_html = f"<figcaption>{self._inline(caption, allow_glossary=False)}</figcaption>" if caption else ""
+        return (
+            f'<figure class="dk-flow" role="img" aria-label="{aria}">'
+            f'<svg viewBox="0 0 {max_w} {total_h}" width="{max_w}" height="{total_h}">'
+            f'{"".join(svg_els)}</svg>{cap_html}</figure>'
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1191,6 +1305,28 @@ const st=localStorage.getItem('dk-theme');if(st==='light'){R.setAttribute('data-
 const th=document.querySelector('[data-toggle-theme]');if(th){th.setAttribute('aria-pressed','true');th.textContent=JA?'暗':'Dark';}}
 const sd=localStorage.getItem('dk-depth');if(sd&&document.querySelector('[data-set-depth]'))setDepth(sd);
 }catch{}
+const syncChecklists=()=>{
+const pKey='dk-chk:'+location.pathname+':'+document.title;
+let saved={};try{saved=JSON.parse(localStorage.getItem(pKey)||'{}');}catch{}
+document.querySelectorAll('[data-checklist]').forEach(wrap=>{
+const boxes=[...wrap.querySelectorAll('input[data-chk]')];
+boxes.forEach(b=>{if(b.dataset.chk in saved)b.checked=!!saved[b.dataset.chk];});
+const upd=()=>{
+const done=boxes.filter(b=>b.checked).length,tot=boxes.length;
+const lbl=wrap.querySelector('[data-chk-count]');
+if(lbl)lbl.textContent=JA?`${done} / ${tot} 完了`:`${done} / ${tot} done`;
+wrap.style.setProperty('--dk-check-pct',(tot?Math.round(done*100/tot):0)+'%');
+};
+upd();
+wrap.addEventListener('change',e=>{
+const inp=e.target.closest('input[data-chk]');if(!inp)return;
+saved[inp.dataset.chk]=inp.checked;
+try{localStorage.setItem(pKey,JSON.stringify(saved));}catch{}
+upd();
+});
+});
+};
+syncChecklists();
 const toc=[...document.querySelectorAll('.dk-toc a[href^="#"]')];
 if(toc.length&&'IntersectionObserver'in window){
 const map=new Map(toc.map(a=>[a.getAttribute('href').slice(1),a]));
@@ -1902,6 +2038,484 @@ def cmd_wrap(args) -> int:
     return rc
 
 
+# ---------------------------------------------------------------------------
+# Cognitive Load Coach (dockit doctor — Zero-LLM, < 5ms)
+# ---------------------------------------------------------------------------
+def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
+    """Analyze a Markdown document for cognitive load & readability issues."""
+    meta, body = parse_frontmatter(src)
+    ja = is_japanese(body)
+    lines = body.replace("\r\n", "\n").split("\n")
+    findings: List[Tuple[str, str]] = []
+    score = 100
+
+    # Strip fenced code blocks and track :::picker / :::cards so option titles aren't flagged as skipped h1->h3
+    prose_lines: List[str] = []
+    in_code = False
+    ui_depth = 0
+    for l in lines:
+        st = l.strip()
+        if _FENCE_RE.match(st):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        dm = _DIRECTIVE_OPEN.match(st)
+        if dm:
+            if dm.group(2).lower() in ("picker", "cards") or ui_depth > 0:
+                ui_depth += 1
+            prose_lines.append(l)
+            continue
+        if re.fullmatch(r":{3,}", st) and ui_depth > 0:
+            ui_depth -= 1
+            prose_lines.append(l)
+            continue
+        prose_lines.append("" if (ui_depth > 0 and st.startswith("### ")) else l)
+    prose_text = "\n".join(prose_lines)
+    prose_len = sum(2 if c > "\u2e7f" else 1 for c in re.sub(r"\s+", "", prose_text))
+
+    # 1. Missing lead or :::tldr on longer docs
+    has_tldr = bool(re.search(r"^:{3,}\s*(?:tldr|summary)\b", body, re.M))
+    if prose_len > 900 and not meta.get("lead") and not has_tldr:
+        score -= 12
+        findings.append(("summary", "冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。" if ja else "Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds."))
+
+    # 2. Skipped heading levels & long sections
+    prev_lvl = 0
+    sec_chars = 0
+    sec_title = ""
+    sec_has_struct = False
+    for idx, l in enumerate(prose_lines, 1):
+        hm = _HEADING_RE.match(l.strip())
+        if hm:
+            lvl = len(hm.group(1))
+            if prev_lvl and lvl > prev_lvl + 1:
+                score -= 6
+                findings.append(("heading", f"見出し階層が飛んでいます（h{prev_lvl} → h{lvl}: {hm.group(2)}）" if ja else f"Skipped heading level h{prev_lvl} -> h{lvl}: {hm.group(2)}"))
+            if sec_title and sec_chars > 1800 and not sec_has_struct:
+                score -= 8
+                findings.append(("section", f"「{sec_title}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）" if ja else f"Section '{sec_title}' is very long without lists, tables, or subheadings."))
+            prev_lvl = lvl
+            sec_title = hm.group(2).strip()
+            sec_chars = 0
+            sec_has_struct = False
+        else:
+            st = l.strip()
+            if st.startswith(("-", "*", "|", ":::", ">")) or re.match(r"^\d+[.)]\s", st):
+                sec_has_struct = True
+            sec_chars += sum(2 if c > "\u2e7f" else 1 for c in st)
+
+    # 3. Wall-of-text paragraphs
+    long_paras = 0
+    cur_p: List[str] = []
+    for l in prose_lines + [""]:
+        st = l.strip()
+        if not st or st.startswith(("#", "-", "*", ">", "|", ":::", "```", "<")) or re.match(r"^\d+[.)]\s", st):
+            if cur_p:
+                p = " ".join(cur_p)
+                w = sum(2 if c > "\u2e7f" else 1 for c in p)
+                sents = len(re.findall(r"[。！？.!?](?:\s|$)", p))
+                if w > 340 or sents >= 5:
+                    long_paras += 1
+                cur_p = []
+        else:
+            cur_p.append(st)
+    if long_paras:
+        score -= min(20, long_paras * 6)
+        findings.append(("paragraph", f"長すぎる段落が {long_paras} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）" if ja else f"{long_paras} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph)."))
+
+    # 4. Missing alt text on images
+    no_alt = len(re.findall(r"!\[\s*\]\([^)]+\)", prose_text))
+    if no_alt:
+        score -= min(12, no_alt * 6)
+        findings.append(("a11y", f"代替テキスト（alt）が空の画像が {no_alt} 件あります" if ja else f"{no_alt} image(s) missing alt text."))
+
+    # 5. Frequent undefined acronyms (jargon without :::glossary)
+    gloss_entries, gloss_map = _extract_glossary(lines)
+    known = {k.lower() for k in gloss_map}
+    acronyms = re.findall(r"\b[A-Z][A-Z0-9]{2,}\b", re.sub(r"`[^`]+`", " ", prose_text))
+    common_ok = {"HTML", "CSS", "URL", "CLI", "PDF", "PNG", "SVG", "JPG", "API", "JSON", "YAML", "HTTP", "HTTPS", "UTF", "FAQ", "README", "MIT"}
+    counts: Dict[str, int] = {}
+    for a in acronyms:
+        al = a.lower()
+        if a not in common_ok and not any(al in k for k in known):
+            counts[a] = counts.get(a, 0) + 1
+    unexplained = [k for k, v in sorted(counts.items(), key=lambda x: -x[1]) if v >= 3][:5]
+    if unexplained:
+        score -= 8
+        joined = ", ".join(unexplained)
+        findings.append(("glossary", f"頻出する略語・専門語が用語集に未登録です: {joined}（:::glossary に追加すると自動で ? バルーンが付きます）" if ja else f"Frequent unexplained acronyms: {joined} (add to :::glossary for automatic ? balloons)."))
+
+    # 6. Long doc without :::deep
+    if prose_len > 3600 and not re.search(r"^:{3,}\s*deep\b", body, re.M):
+        score -= 8
+        findings.append(("depth", "文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。" if ja else "Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle."))
+
+    return max(0, score), findings
+
+
+def cmd_doctor(args) -> int:
+    t0 = time.perf_counter()
+    src = pathlib.Path(args.input).resolve()
+    if not src.exists():
+        sys.exit(f"dockit doctor: file not found: {src}")
+    raw = src.read_text(encoding="utf-8")
+    score, findings = diagnose_markdown(raw)
+    ms = (time.perf_counter() - t0) * 1000.0
+    grade = "A" if score >= 90 else ("B" if score >= 75 else ("C" if score >= 60 else "D"))
+    print(f"dockit doctor: {src.name} — Readability Score {score}/100 ({grade}) in {ms:.2f}ms")
+    if not findings:
+        print("  ✓ No cognitive-load issues found. Crisp and scannable!")
+    else:
+        for cat, msg in findings:
+            print(f"  [{cat}] {msg}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Executive PDF Export (dockit pdf — zero external PDF libraries!)
+# ---------------------------------------------------------------------------
+_BROWSERS = (
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+)
+
+
+def _find_browser() -> Optional[str]:
+    env_b = shutil.which(os.environ.get("DOCKIT_BROWSER", "")) if os.environ.get("DOCKIT_BROWSER") else None
+    if env_b:
+        return env_b
+    for p in _BROWSERS:
+        if pathlib.Path(p).exists():
+            return p
+    return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser")
+
+
+def cmd_pdf(args) -> int:
+    t0 = time.perf_counter()
+    src = pathlib.Path(args.input).resolve()
+    if not src.exists():
+        sys.exit(f"dockit pdf: file not found: {src}")
+    browser = _find_browser()
+    if not browser:
+        sys.exit("dockit pdf: no Chromium-family browser found (install Chrome/Brave/Edge/Chromium or set DOCKIT_BROWSER)")
+    out = pathlib.Path(args.out).resolve() if args.out else src.with_suffix(".pdf")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        if src.suffix.lower() in (".html", ".htm"):
+            html_file = src
+        else:
+            kit_css = load_kit_css()
+            page = build_markdown_file(src, kit_css=kit_css, enable_toc=False)
+            html_file = pathlib.Path(td) / "print.html"
+            html_file.write_text(page, encoding="utf-8")
+        r = subprocess.run(
+            [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                f"--print-to-pdf={out}",
+                f"file://{html_file}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if r.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+            sys.exit(f"dockit pdf: browser failed ({r.returncode}): {r.stderr.strip()[:200]}")
+    ms = (time.perf_counter() - t0) * 1000.0
+    print(f"exported {out} ({out.stat().st_size / 1024:.1f} KB) in {ms:.0f}ms")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Atlassian Confluence Bidirectional Converter (Export & Import)
+# ---------------------------------------------------------------------------
+def markdown_to_confluence(src: str) -> str:
+    """Convert doc-kit Markdown into Atlassian Confluence Storage Format (XHTML + native macros)."""
+    meta, body = parse_frontmatter(src)
+    ja = is_japanese(body)
+    lines = body.replace("\r\n", "\n").split("\n")
+
+    def inline_cf(text: str) -> str:
+        # Strip doc-kit specific inline wrappers into clean Confluence XHTML
+        text = re.sub(r"\{([^|{}\n]+)\|([^|{}\n]+)\}", r"\1(\2)", text)
+        text = re.sub(r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}', lambda m: f"<strong>{m.group(1)}</strong>（{m.group(2) or m.group(3)}）", text)
+        text = re.sub(r"\[\[([^\]]+)\]\]", lambda m: f"<code>{html.escape(m.group(1))}</code>", text)
+        text = re.sub(r"\[([^\]]+)\]\{\.badge\}", lambda m: f'<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">{html.escape(m.group(1))}</ac:parameter></ac:structured-macro>', text)
+        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}", lambda m: f'<a href="{html.escape(m.group(2), quote=True)}"><strong>{html.escape(m.group(1))}</strong></a>', text)
+        placeholders: List[str] = []
+
+        def hold(s: str) -> str:
+            placeholders.append(s)
+            return f"\x00CF{len(placeholders) - 1}\x00"
+
+        text = re.sub(r"`([^`\n]+)`", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
+        text = re.sub(r"<(ac:structured-macro[\s\S]*?</ac:structured-macro>|a\b[^>]*>.*?</a>|strong>.*?</strong>|code>.*?</code>)", lambda m: hold(m.group(0)), text)
+        text = html.escape(text, quote=False)
+        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: hold(f'<a href="{html.escape(m.group(2).strip(), quote=True)}">{m.group(1)}</a>'), text)
+        text = re.sub(r"==(.+?)==", r"<strong>\1</strong>", text)
+        text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+        text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
+        text = re.sub(r"(?:^|\s)---(?:\s|$)", " — ", text)
+        text = re.sub(r"(?<=\d)--(?=\d)", "–", text)
+        for _ in range(3):
+            if "\x00CF" not in text:
+                break
+            text = re.sub(r"\x00CF(\d+)\x00", lambda m: placeholders[int(m.group(1))], text)
+        return text
+
+    def macro(name: str, body_html: str, title: str = "") -> str:
+        t_param = f'<ac:parameter ac:name="title">{html.escape(title)}</ac:parameter>' if title else ""
+        return f'<ac:structured-macro ac:name="{name}">{t_param}<ac:rich-text-body>{body_html}</ac:rich-text-body></ac:structured-macro>'
+
+    def render_cf(blk_lines: List[str]) -> str:
+        out: List[str] = []
+        i, n = 0, len(blk_lines)
+        while i < n:
+            st = blk_lines[i].strip()
+            if not st:
+                i += 1
+                continue
+            dm = _DIRECTIVE_OPEN.match(st)
+            if dm:
+                kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
+                depth, inner = 1, []
+                i += 1
+                while i < n and depth > 0:
+                    s = blk_lines[i].strip()
+                    if _DIRECTIVE_OPEN.match(s):
+                        depth += 1; inner.append(blk_lines[i])
+                    elif re.fullmatch(r":{3,}", s):
+                        depth -= 1
+                        if depth > 0: inner.append(blk_lines[i])
+                    else:
+                        inner.append(blk_lines[i])
+                    i += 1
+                if kind in ("info", "note", "tip"):
+                    out.append(macro("info", render_cf(inner), arg or ("補足" if ja else "Note")))
+                elif kind in ("warn", "warning", "danger"):
+                    out.append(macro("warning", render_cf(inner), arg or ("注意" if ja else "Warning")))
+                elif kind == "ok":
+                    out.append(macro("tip", render_cf(inner), arg or ("ポイント" if ja else "Tip")))
+                elif kind in ("tldr", "summary", "analogy", "simple"):
+                    out.append(macro("panel", render_cf(inner), arg or kind.upper()))
+                elif kind in ("details", "deep"):
+                    out.append(macro("expand", render_cf(inner), arg or ("詳細を見る" if ja else "Details")))
+                elif kind == "glossary":
+                    rows = []
+                    for gl in inner:
+                        e = re.sub(r"^\s*[-*+]\s+", "", gl.strip())
+                        sep = ":" if ":" in e else ("：" if "：" in e else None)
+                        if sep:
+                            t, dsc = e.split(sep, 1)
+                            rows.append(f"<tr><th>{html.escape(t.strip())}</th><td>{inline_cf(dsc.strip())}</td></tr>")
+                    out.append(f'<table><thead><tr><th>{"用語" if ja else "Term"}</th><th>{"説明" if ja else "Definition"}</th></tr></thead><tbody>{"".join(rows)}</tbody></table>')
+                elif kind == "flow":
+                    flow_lines = [html.escape(l.strip()) for l in inner if l.strip()]
+                    out.append(macro("panel", f"<p><code>{' / '.join(flow_lines)}</code></p>", arg or ("フロー" if ja else "Flow")))
+                else:
+                    out.append(render_cf(inner))
+                continue
+
+            fm = _FENCE_RE.match(st)
+            if fm:
+                fc, flen, lang = fm.group(1)[0], len(fm.group(1)), fm.group(2).strip()
+                code_l = []
+                i += 1
+                while i < n:
+                    if re.match(rf"^\s*{re.escape(fc)}{{{flen},}}\s*$", blk_lines[i]):
+                        i += 1; break
+                    code_l.append(blk_lines[i]); i += 1
+                lp = f'<ac:parameter ac:name="language">{html.escape(lang)}</ac:parameter>' if lang else ""
+                cdata = "\n".join(code_l).replace("]]>", "]]]]><![CDATA[>")
+                out.append(f'<ac:structured-macro ac:name="code">{lp}<ac:plain-text-body><![CDATA[{cdata}]]></ac:plain-text-body></ac:structured-macro>')
+                continue
+
+            hm = _HEADING_RE.match(st)
+            if hm:
+                lvl = len(hm.group(1))
+                out.append(f"<h{lvl}>{inline_cf(hm.group(2).strip())}</h{lvl}>")
+                i += 1; continue
+
+            if _HR_RE.match(st):
+                out.append("<hr />"); i += 1; continue
+
+            if st.startswith(">"):
+                ql = []
+                while i < n and blk_lines[i].strip().startswith(">"):
+                    ql.append(re.sub(r"^\s*>\s?", "", blk_lines[i])); i += 1
+                out.append(f"<blockquote>{render_cf(ql)}</blockquote>"); continue
+
+            if "|" in st and i + 1 < n and _TABLE_SEP_RE.match(blk_lines[i + 1].strip()):
+                hdr = MarkdownCompiler._split_table_row(st)
+                i += 2; rows = []
+                while i < n and blk_lines[i].strip() and "|" in blk_lines[i]:
+                    rows.append(MarkdownCompiler._split_table_row(blk_lines[i].strip())); i += 1
+                th = "".join(f"<th>{inline_cf(c)}</th>" for c in hdr)
+                tb = "".join("<tr>" + "".join(f"<td>{inline_cf(c)}</td>" for c in r) + "</tr>" for r in rows)
+                out.append(f"<table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table>"); continue
+
+            if _UL_RE.match(blk_lines[i]) or _OL_RE.match(blk_lines[i]):
+                is_ol = bool(_OL_RE.match(blk_lines[i]))
+                pat = _OL_RE if is_ol else _UL_RE
+                lis = []
+                while i < n and pat.match(blk_lines[i]):
+                    txt = pat.match(blk_lines[i]).group(2).strip()
+                    txt = re.sub(r"^\[([ xX])\]\s+", lambda m: ("☑ " if m.group(1).lower() == "x" else "☐ "), txt)
+                    lis.append(f"<li>{inline_cf(txt)}</li>"); i += 1
+                tag = "ol" if is_ol else "ul"
+                out.append(f"<{tag}>{''.join(lis)}</{tag}>"); continue
+
+            pl = []
+            while i < n and blk_lines[i].strip() and not (
+                _DIRECTIVE_OPEN.match(blk_lines[i].strip()) or _FENCE_RE.match(blk_lines[i].strip())
+                or _HEADING_RE.match(blk_lines[i].strip()) or _HR_RE.match(blk_lines[i].strip())
+                or blk_lines[i].strip().startswith(">") or _UL_RE.match(blk_lines[i]) or _OL_RE.match(blk_lines[i])
+            ):
+                pl.append(blk_lines[i].strip()); i += 1
+            out.append(f"<p>{inline_cf(' '.join(pl))}</p>")
+        return "\n".join(out)
+
+    head_parts = []
+    if meta.get("lead"):
+        head_parts.append(macro("info", f"<p>{html.escape(meta['lead'])}</p>", meta.get("badge", "")))
+    return "\n".join(head_parts + [render_cf(lines)]) + "\n"
+
+
+def confluence_to_markdown(raw: str) -> str:
+    """Convert Atlassian Confluence Storage Format (XHTML) or exported HTML into clean doc-kit Markdown."""
+    s = raw.replace("\r\n", "\n")
+    # Extract <body> if full HTML export
+    bm = re.search(r"(?is)<body\b[^>]*>([\s\S]*?)</body>", s)
+    if bm:
+        s = bm.group(1)
+    # Remove scripts, styles, TOC macros, Confluence chrome
+    s = re.sub(r"(?is)<(script|style|nav|footer)\b[\s\S]*?</\1>", "", s)
+    s = re.sub(r'(?is)<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?</ac:structured-macro>', "", s)
+
+    # 1. Code macros -> fenced code blocks
+    def repl_code(m: re.Match) -> str:
+        body = m.group(0)
+        lm = re.search(r'ac:name="language"[^>]*>([^<]+)<', body)
+        lang = lm.group(1).strip() if lm else ""
+        cm = re.search(r"<!\[CDATA\[([\s\S]*?)\]\]>", body)
+        code = cm.group(1) if cm else re.sub(r"<[^>]+>", "", body)
+        return f"\n\n```{lang}\n{code.strip()}\n```\n\n"
+
+    s = re.sub(r'(?is)<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?</ac:structured-macro>', repl_code, s)
+
+    # 2. Info / Warning / Tip / Note / Expand / Panel macros -> doc-kit :::directives
+    macro_map = {"info": "info", "note": "info", "warning": "warn", "tip": "ok", "expand": "details", "panel": "info"}
+
+    def repl_macro(m: re.Match) -> str:
+        kind = macro_map.get(m.group(1).lower(), "info")
+        inner = m.group(2)
+        tm = re.search(r'ac:name="title"[^>]*>([^<]+)<', inner)
+        title = f" {tm.group(1).strip()}" if tm else ""
+        rm = re.search(r"(?is)<ac:rich-text-body>([\s\S]*?)</ac:rich-text-body>", inner)
+        content = rm.group(1) if rm else inner
+        return f"\n\n:::{kind}{title}\n{confluence_to_markdown(content).strip()}\n:::\n\n"
+
+    s = re.sub(
+        r'(?is)<ac:structured-macro[^>]*ac:name="(info|note|warning|tip|expand|panel)"[^>]*>([\s\S]*?)</ac:structured-macro>',
+        repl_macro,
+        s,
+    )
+
+    # 3. Exported Confluence HTML div callouts
+    def repl_div_macro(m: re.Match) -> str:
+        cls = m.group(1).lower()
+        kind = "warn" if "warning" in cls else ("ok" if "tip" in cls else "info")
+        return f"\n\n:::{kind}\n{confluence_to_markdown(m.group(2)).strip()}\n:::\n\n"
+
+    s = re.sub(r'(?is)<div[^>]*class="[^"]*confluence-information-macro([^"]*)"[^>]*>([\s\S]*?)</div>', repl_div_macro, s)
+
+    # 4. Status macro -> [.badge]
+    s = re.sub(
+        r'(?is)<ac:structured-macro[^>]*ac:name="status"[^>]*>[\s\S]*?ac:name="title"[^>]*>([^<]+)<[\s\S]*?</ac:structured-macro>',
+        lambda m: f"[{m.group(1).strip()}]{{.badge}}",
+        s,
+    )
+
+    # 5. Tables -> Markdown tables
+    def repl_table(m: re.Match) -> str:
+        trs = re.findall(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>", m.group(1))
+        md_rows = []
+        for tr in trs:
+            cells = re.findall(r"(?is)<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>", tr)
+            cleaned = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", c))).strip().replace("|", "\\|") for c in cells]
+            if cleaned:
+                md_rows.append(cleaned)
+        if not md_rows:
+            return ""
+        ncols = max(len(r) for r in md_rows)
+        norm = [r + [""] * (ncols - len(r)) for r in md_rows]
+        out = ["| " + " | ".join(norm[0]) + " |", "| " + " | ".join(["---"] * ncols) + " |"]
+        for r in norm[1:]:
+            out.append("| " + " | ".join(r) + " |")
+        return "\n\n" + "\n".join(out) + "\n\n"
+
+    s = re.sub(r"(?is)<table\b[^>]*>([\s\S]*?)</table>", repl_table, s)
+
+    # 6. Headings, lists, pre, blockquote, inline tags
+    for lvl in range(1, 5):
+        s = re.sub(
+            rf"(?is)<h{lvl}\b[^>]*>([\s\S]*?)</h{lvl}>",
+            lambda m, lv=lvl: f"\n\n{'#' * lv} {re.sub(r'<[^>]+>', '', html.unescape(m.group(1))).strip()}\n\n",
+            s,
+        )
+    s = re.sub(r"(?is)<pre\b[^>]*>([\s\S]*?)</pre>", lambda m: f"\n\n```\n{html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip()}\n```\n\n", s)
+    s = re.sub(r"(?is)<blockquote\b[^>]*>([\s\S]*?)</blockquote>", lambda m: "\n\n" + "\n".join("> " + l for l in confluence_to_markdown(m.group(1)).strip().splitlines()) + "\n\n", s)
+    s = re.sub(r"(?is)<a\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)</a>", lambda m: f"[{re.sub(r'<[^>]+>', '', m.group(2)).strip()}]({m.group(1)})", s)
+    s = re.sub(r"(?is)<(strong|b)\b[^>]*>([\s\S]*?)</\1>", r"**\2**", s)
+    s = re.sub(r"(?is)<(em|i)\b[^>]*>([\s\S]*?)</\1>", r"*\2*", s)
+    s = re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: f"`{html.unescape(m.group(1))}`", s)
+    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: f"\n- {re.sub(r'\\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', m.group(1)))).strip()}", s)
+    s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
+    s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
+    s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    lines_clean = [l.rstrip() for l in s.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines_clean)).strip() + "\n"
+
+
+def cmd_export(args) -> int:
+    t0 = time.perf_counter()
+    src = pathlib.Path(args.input).resolve()
+    if not src.exists():
+        sys.exit(f"dockit export: file not found: {src}")
+    raw = src.read_text(encoding="utf-8")
+    if args.to == "confluence":
+        converted = markdown_to_confluence(raw)
+        out = pathlib.Path(args.out) if args.out else src.with_suffix(".confluence.xml")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(converted, encoding="utf-8")
+        ms = (time.perf_counter() - t0) * 1000.0
+        print(f"exported Confluence Storage Format -> {out} ({len(converted.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+        return 0
+    sys.exit(f"dockit export: unsupported format: {args.to}")
+
+
+def cmd_import(args) -> int:
+    t0 = time.perf_counter()
+    src = pathlib.Path(args.input).resolve()
+    if not src.exists():
+        sys.exit(f"dockit import: file not found: {src}")
+    raw = src.read_text(encoding="utf-8")
+    md = confluence_to_markdown(raw)
+    out = pathlib.Path(args.out) if args.out else src.with_suffix(".md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(md, encoding="utf-8")
+    ms = (time.perf_counter() - t0) * 1000.0
+    print(f"imported {src.name} -> {out} ({len(md.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+    return 0
+
+
 def cmd_check(args) -> int:
     t0 = time.perf_counter()
     kit_css = load_kit_css()
@@ -1916,6 +2530,24 @@ def cmd_check(args) -> int:
     if not bad and not args.quiet:
         print(f"ok ({len(args.pages)} page(s), dark+light WCAG AA + self-contained verified in {elapsed_ms:.2f}ms)")
     return 1 if bad else 0
+
+
+def cmd_playground(args) -> int:
+    t0 = time.perf_counter()
+    tpl_path = pathlib.Path(args.template) if args.template else (REPO_ROOT / "src" / "playground.html")
+    if not tpl_path.exists():
+        sys.exit(f"dockit playground: template not found: {tpl_path}")
+    kit_css = load_kit_css()
+    raw = tpl_path.read_text(encoding="utf-8")
+    safe_css = re.sub(r"(?i)</script", r"<\/script", kit_css)
+    safe_js = re.sub(r"(?i)</script", r"<\/script", _ENHANCE_JS)
+    out_html = raw.replace("__KIT_CSS__", safe_css).replace("__KIT_JS__", safe_js)
+    out = pathlib.Path(args.out) if args.out else (REPO_ROOT / "docs" / "playground.html")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(out_html, encoding="utf-8")
+    ms = (time.perf_counter() - t0) * 1000.0
+    print(f"built playground {out} ({len(out_html.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+    return 0
 
 
 def cmd_minify(args) -> int:
@@ -2051,17 +2683,17 @@ def cmd_bench(args) -> int:
     med_ms = statistics.median(times)
     p95_ms = sorted(times)[int(len(times) * 0.95) - 1]
     print(
-        f"dockit v2.1 benchmark ({args.iterations} runs on {src.name})\n"
+        f"dockit v3.0 benchmark ({args.iterations} runs on {src.name})\n"
         f"  build + WCAG check : mean {mean_ms:.2f}ms | median {med_ms:.2f}ms | p95 {p95_ms:.2f}ms\n"
         f"  throughput         : {1000.0 / mean_ms:.0f} pages/sec\n"
-        f"  css payload        : {len(kit_css.encode('utf-8')) / 1024:.2f} KB (was 41.9 KB)\n"
+        f"  css payload        : {len(kit_css.encode('utf-8')) / 1024:.2f} KB\n"
         f"  html output        : {len(last_page.encode('utf-8')) / 1024:.2f} KB"
     )
     return 0
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="dockit", description="doc-kit v2.1 — fast, universal HTML doc generator")
+    parser = argparse.ArgumentParser(prog="dockit", description="doc-kit v3.0 — fast, universal HTML/PDF/Confluence doc platform")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     i_cmd = sub.add_parser("init", help="Create a ready-to-edit Markdown starter file")
@@ -2088,6 +2720,31 @@ def main() -> None:
     c.add_argument("pages", nargs="+")
     c.add_argument("-q", "--quiet", action="store_true")
     c.set_defaults(run=cmd_check)
+
+    dr = sub.add_parser("doctor", help="Zero-LLM cognitive-load & readability diagnosis (< 5ms)")
+    dr.add_argument("input")
+    dr.set_defaults(run=cmd_doctor)
+
+    pf = sub.add_parser("pdf", help="Export Markdown or HTML to executive-ready PDF")
+    pf.add_argument("input")
+    pf.add_argument("-o", "--out", default=None)
+    pf.set_defaults(run=cmd_pdf)
+
+    ex = sub.add_parser("export", help="Export Markdown to Atlassian Confluence Storage Format")
+    ex.add_argument("input")
+    ex.add_argument("--to", choices=["confluence"], default="confluence")
+    ex.add_argument("-o", "--out", default=None)
+    ex.set_defaults(run=cmd_export)
+
+    im = sub.add_parser("import", help="Import Confluence HTML / Storage Format into clean doc-kit Markdown")
+    im.add_argument("input")
+    im.add_argument("-o", "--out", default=None)
+    im.set_defaults(run=cmd_import)
+
+    pg = sub.add_parser("playground", help="Build standalone zero-install browser Playground HTML")
+    pg.add_argument("-o", "--out", default=None)
+    pg.add_argument("--template", default=None)
+    pg.set_defaults(run=cmd_playground)
 
     m = sub.add_parser("minify", help="Minify src/kit.css -> skills/doc-kit/kit.css")
     m.add_argument("src", nargs="?", default=None)

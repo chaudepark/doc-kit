@@ -1166,6 +1166,156 @@ html:lang(ja) .dk-main em {
 
 .dk-card[hidden] { display: none; }
 
+/* ---- Zero-Dependency Auto SVG Flow Diagram (:::flow — Dark/Light/Print Reactive) ---- */
+.dk-flow {
+  margin: var(--s-6) 0;
+  padding: var(--s-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  overflow-x: auto;
+}
+
+.dk-flow svg {
+  display: block;
+  width: auto !important;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  fill: none !important;
+}
+
+.dk-flow-box {
+  fill: var(--bg-elevated);
+  stroke: var(--border-strong);
+  stroke-width: 1.25;
+}
+
+.dk-flow-box-hi {
+  fill: var(--accent-surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.dk-flow-label {
+  fill: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dk-flow-sub {
+  fill: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.dk-flow-edge {
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.dk-flow-arrow {
+  fill: var(--ink-muted);
+}
+
+.dk-flow-edge-lbl {
+  fill: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.dk-flow figcaption {
+  margin-block-start: var(--s-2);
+  text-align: center;
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+/* ---- Interactive Persistent Checklist (- [ ] / - [x]) ---- */
+.dk-check-wrap {
+  margin: var(--s-6) 0;
+  padding: var(--s-4) var(--s-6);
+  max-width: var(--measure);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+
+.dk-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-block-end: var(--s-3);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-check-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.dk-check-bar > i {
+  display: block;
+  height: 100%;
+  width: var(--dk-check-pct, 0%);
+  background: var(--status-ok);
+  border-radius: var(--r-pill);
+  transition: width var(--t-base) var(--ease-out);
+}
+
+.dk-checklist {
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.dk-checklist > li {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.dk-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-2);
+  margin-inline: calc(var(--s-2) * -1);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease-out);
+}
+
+.dk-check-item:hover {
+  background: var(--bg-elevated);
+}
+
+.dk-check-item input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.22em;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dk-check-item:has(input:checked) > span {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
+}
+
 /* ---- TL;DR (3-Point Summary Card) & Numbered Steps & Glossary ---- */
 .dk-tldr {
   margin: var(--s-6) 0 var(--s-8);
@@ -2137,7 +2287,11 @@ a.dk-card:active {
   }
 }
 
-/* ---- Print Stylesheet ---- */
+/* ---- Print & Executive PDF Stylesheet ---- */
+@page {
+  margin: 16mm 14mm;
+}
+
 @media print {
   :root {
     --bg-canvas: #ffffff;
@@ -2152,10 +2306,13 @@ a.dk-card:active {
     --ink-muted: #475467;
     --accent: #0b57d0;
     --accent-hover: #0842a0;
+    --accent-surface: rgba(11, 87, 208, 0.08);
     --accent-border: rgba(11, 87, 208, 0.4);
   }
   .dk-progress, .dk-controls, .dk-toc, .dk-tabs, .dk-btn-ghost, .dk-code-bar .dk-btn, .dk-help, .dk-balloon-pop, .dk-drawer, .dk-drawer-backdrop, .dk-search-wrap, .dk-filters, .dk-speak-sec, .dk-deep-toggle { display: none !important; }
   .dk-deep-body, .dk-picker-panel { display: block !important; }
   .dk-view { display: block !important; break-before: page; }
   .dk-shell { max-width: none; padding: 0; }
+  .dk-main h1, .dk-main h2, .dk-main h3, .dk-main h4 { break-after: avoid; page-break-after: avoid; }
+  .dk-card, .dk-callout, .dk-analogy, .dk-tldr, .dk-ba, .dk-flow, .dk-fig, .dk-code, .dk-check-wrap, .dk-main tr { break-inside: avoid; page-break-inside: avoid; }
 }
