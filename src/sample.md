@@ -1,6 +1,6 @@
 ---
-badge: doc-kit v3.0
-lead: 老若男女だれが読んでも迷わず、書く人も疲れない超高速ドキュメント基盤。Markdown だけでなく Confluence 相互変換・PDF 出力・自動 SVG フロー図・永続チェックリスト・可読性診断・ブラウザ Playground をゼロ依存・数ミリ秒で提供します。
+badge: doc-kit
+lead: 老若男女だれが読んでも迷わず、書く人も疲れない超高速ドキュメント基盤。Markdown だけでなく Confluence 相互変換・PDF 出力・自動 SVG フロー図・永続チェックリスト・可読性診断・完全オフラインのデスクトップ／ブラウザ Studio をゼロ依存・数ミリ秒で提供します。
 toc: true
 ---
 
@@ -23,7 +23,7 @@ toc: true
 細かい表やコードだけを `:::deep` で囲むと、右上に `かんたん / くわしく` トグルが自動出現し、読了時間も再計算されます。[タイポグラフィと空間リズムを見る](#タイポグラフィと空間リズム)
 :::
 
-[Playground で今すぐ試す](playground.html){.btn-primary} [クイックスタートを見る](#クイックスタート){.btn} [用語集へ移動](#用語集){.btn}
+[Studio で今すぐ試す](playground.html){.btn-primary} [クイックスタートを見る](#クイックスタート){.btn} [用語集へ移動](#用語集){.btn}
 
 ## クイックスタート
 
@@ -38,7 +38,7 @@ toc: true
 :::
 
 :::flow ひとつの文章から、すべての届け先へ（自動 SVG フロー図）
-Markdown / Confluence -> doc-kit v3 (数ms) -> HTML / PDF / Confluence
+Markdown / Confluence -> doc-kit (数ms・完全オフライン) -> HTML / PDF / Confluence
 :::
 
 ### まずは動かしてみる（永続チェックリスト）

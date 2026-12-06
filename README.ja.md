@@ -2,31 +2,38 @@
 
 [English](README.md) | 日本語
 
-**Markdown・PDF・Confluence を約 3ms でつなぐ、ゼロ依存・低認知負荷ドキュメント基盤。**
+**Markdown・PDF・Confluence を約 3ms でつなぐ、ゼロ依存・低認知負荷ドキュメント基盤 ＆ 約 1.5 MB の完全オフラインネイティブエディタ。**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-16a34a.svg)
+![Air-Gapped Offline](https://img.shields.io/badge/Network-0%20Outbound-0f5cc0.svg)
 
-**[▶ オンライン Playground（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)**
+**[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ設計](SECURITY.md)**
 
-![doc-kit v2 表紙ヘッダー・操作バー・3行まとめの表示例](docs/images/01-header-tldr.png)
+![doc-kit 表紙ヘッダー・操作バー・3行まとめの表示例](docs/images/01-header-tldr.png)
 
 ## 特徴
 
 - **約 3ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。
-- **HTML・PDF・Confluence をシームレスに相互変換**: 1 枚の文章から印刷用 PDF（`dockit pdf`）や Atlassian Confluence Storage Format（`dockit export --to confluence` / `dockit import`）へ変換できます。
-- **自動 SVG フロー図＆永続チェックリスト**: `:::flow` に `A -> B -> C` と書くだけでテーマ連動 SVG を自動描画。`- [ ]` で `localStorage` 保存つきの進捗バー付きチェックリストを生成します。
-- **ゼロ LLM 可読性コーチ（`dockit doctor`）**: 5ms 未満で長文の壁・未定義の専門略語・要約不足などを診断し、100 点満点で改善点を提案します。
-- **WCAG AA（4.5:1 以上）を数理保証**: 無彩色ダークグレー基調（＋低眩光ライト切替）の全文字コントラストをビルド時に自動検証します。
-- **老若男女だれでも読める**: `:::glossary` の `?` バルーン＋どこでも開ける用語集ドロワー（`g`）、ページ内即時検索（`/`）、`かんたん / くわしく` 切替（`:::deep`）、`:::tldr`、`:::analogy`、`:::picker`、`{漢字|ふりがな}`、`A/A+/A++` 拡大、Web Speech 音声読み上げを標準装備。
+- **超軽量デスクトップアプリ（約 1.5 MB）**: Electron 不使用・純 Rust **Tauri v2 製「doc-kit Studio」**（macOS / Windows / Linux）。OS ネイティブメニューバー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` スラッシュ挿入、`⌘K` コマンドパレット、200 ステップ Undo/Redo、ファイル内検索/置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ドラッグ幅調整を備えています。
+- **HTML・PDF・Confluence をローカル完結で相互変換**: 1 つの Markdown から印刷用 PDF（`dockit pdf`）や Atlassian Confluence Storage Format（`dockit export --to confluence` / `dockit import`）へ変換できます。
+- **社外秘・貸与端末でも安心の完全オフライン設計**: 外部通信ゼロ（厳格な CSP）、Rust 側最小権限ファイルサンドボックス（`AuthorizedScope`）、認証情報不要、デスクトップ版での `localStorage` 平文下書き非保存を徹底しています。詳細は [SECURITY.md](SECURITY.md) をご覧ください。
+- **自動 SVG フロー図 ＆ 永続チェックリスト**: `:::flow` に `A -> B -> C` と書くだけでテーマ連動 SVG を描画。`- [ ]` で進捗バー付きチェックリストを生成します。
+- **ゼロ LLM 可読性コーチ（`dockit doctor`）**: 5ms 未満で長文の壁・未定義の頻出略語・見出し飛び・要約不足を診断し、100 点満点で改善案を提示します。
+- **WCAG AA（4.5:1 以上）を数理保証**: 無彩色ダークグレー基調（＋低眩光ライト切替）をビルド時に自動検証。`:::glossary` の `?` バルーン＆用語集ドロワー（`g`）、`/` 即時検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` 拡大、Web Speech 音声読み上げを標準装備。
 
-## デスクトップアプリ（Mac / Win / Linux）＆ クイックスタート
+## デスクトップアプリ ＆ クイックスタート
 
-- **デスクトップアプリ（macOS / Windows / Linux）**: Electron 不使用・Node.js 不要の純 Rust **Tauri v2 製「doc-kit Studio」**（約 5〜8 MB）を同梱しています。ビルド・配布手順は [desktop/README.md](desktop/README.md) をご覧ください。CLI から `dockit studio` でもすぐ起動できます。
-- **ブラウザ版 Studio（インストール不要）**: **[オンライン Studio / Playground](https://chaudepark.github.io/doc-kit/playground.html)** ですぐ試せます。
-- **CLI 導入**（Python 3.9+）：
+### 1. デスクトップアプリ（`doc-kit Studio` — macOS / Windows / Linux）
+- [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) からインストーラ（`.dmg` 約 1.5 MB / `.exe` 約 1.2 MB / `.deb` 約 1.6 MB）を入手するか、手元でワンコマンドビルド（macOS: `make app` / 各 OS 開発起動: `make studio`）できます。
+- 詳しい使い方・macOS 初回起動ガイドは [desktop/README.md](desktop/README.md) をご覧ください。
+
+### 2. ブラウザ版 Studio（インストール不要）
+- **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)** でそのまま試せます。
+
+### 3. CLI 導入（Python 3.9+）
 
 ```sh
 uv tool install git+https://github.com/chaudepark/doc-kit
@@ -36,14 +43,14 @@ uv tool install git+https://github.com/chaudepark/doc-kit
 数秒でドキュメント編集・診断・HTML / PDF / Confluence 出力ができます：
 
 ```sh
-dockit studio .                                    # ローカルフォルダを doc-kit Studio で開く
-dockit init guide.md --ja
+dockit studio .                                    # ローカルフォルダを Studio エディタで開く
+dockit init guide.md --ja                          # 雛形 Markdown を生成
 dockit doctor guide.md                             # 可読性スコアを 5ms 未満で診断
 dockit dev guide.md                                # 保存で即時リロード（< 10ms）
 dockit build guide.md -o guide.html                # 単一 HTML ビルド ＋ WCAG AA 検証
 dockit pdf guide.md -o guide.pdf                   # 印刷・配布用 PDF を出力
 dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ出力
-dockit import confluence-export.html -o guide.md   # Confluence から Markdown へ取込
+dockit import confluence-export.html -o guide.md   # Confluence HTML / XML から取込
 ```
 
 **Claude Code プラグイン**としてもそのまま使えます：
@@ -53,11 +60,23 @@ claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
 
+## リポジトリ構成
+
+```text
+crates/dockit-core/      # 純 Rust ドメインロジック（フォルダ走査・横断検索・AuthorizedScope サンドボックス）
+desktop/src-tauri/       # 薄い Tauri v2 OS アダプタ（ネイティブメニュー・ダイアログ・Info.plist・厳格 CSP）
+studio/                  # モジュール分割済み Studio UI（HTML / CSS / 10 JS モジュール・Node.js 不要）
+skills/doc-kit/          # ゼロ依存 Python CLI エンジン（dockit）＆ Claude Code スキル
+src/                     # コアデザインシステム CSS（kit.css）＆ 公式サンプル（sample.md）
+docs/ & showcase/        # 画像付き日英文法ガイド ＆ ジャンル別ショーケース
+```
+
 ## ドキュメント・ライブデモ
 
-- **オンライン Playground（ブラウザだけで編集・PDF・Confluence 変換）**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
+- **オンライン Studio**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
 - **ライブデモ（GitHub Pages）**: [chaudepark.github.io/doc-kit](https://chaudepark.github.io/doc-kit/)
 - **画像つき書き方・UI 文法ガイド**: [docs/syntax.md](docs/syntax.md)（[English](docs/syntax.en.md)）
+- **セキュリティ＆完全オフライン設計書**: [SECURITY.md](SECURITY.md)
 - **ジャンル別ショーケース**: [iPod classic 早見表](https://chaudepark.github.io/doc-kit/showcase/ipod-classic.html) · [Git merge vs rebase](https://chaudepark.github.io/doc-kit/showcase/git-rebase.html) · [基本の味噌汁レシピ](https://chaudepark.github.io/doc-kit/showcase/dashi-miso-soup.html)
 
 ## コントリビュート・ライセンス

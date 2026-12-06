@@ -3,7 +3,7 @@ name: doc-kit
 description: Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform for clean, universally readable, low-cognitive-load documents. Compiles Markdown + :::directives into offline HTML, executive PDF, or Atlassian Confluence Storage Format in milliseconds with auto SVG flow diagrams, persistent checklists, zero-LLM readability doctor, auto-ballooned jargon glossary + drawer, furigana ruby, reader scaling & dark/light WCAG AA (>= 4.5:1) audit.
 ---
 
-# doc-kit v3.0
+# doc-kit
 
 Write clean Markdown for any reader (regardless of expertise or age). Build a single, ultra-fast, low-cognitive-load HTML page in milliseconds.
 
@@ -21,7 +21,10 @@ Write clean Markdown for any reader (regardless of expertise or age). Build a si
 ## Commands
 
 ```sh
-# Build a single Markdown file (runs dark+light WCAG AA + integrity checks in ~2ms)
+# Open a folder or file in the local Studio editor
+python3 scripts/dockit studio [file_or_dir]
+
+# Build a single Markdown file (runs dark+light WCAG AA + integrity checks in ~3ms)
 python3 scripts/dockit build <doc.md> -o <out.html>
 
 # Build a multi-chapter book (auto prev/next/TOC + .md -> .html links)
@@ -50,7 +53,7 @@ python3 scripts/dockit bench <doc.md>
 ### Frontmatter (optional)
 ```yaml
 ---
-badge: v2.2
+badge: Guide
 lead: One-sentence executive summary displayed right under H1.
 toc: auto      # auto (>= 2 H2s) | true | false
 depth: full    # full (default) | simple (collapses :::deep blocks by default)

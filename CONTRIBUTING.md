@@ -2,14 +2,15 @@
 
 Contributions are warmly welcome — whether it is a typography refinement, an accessibility improvement, a directive enhancement, a Rust desktop feature, or a new showcase example.
 
-## Design Guardrails
+## Design & Security Guardrails
 
-Before changing `src/kit.css`, `skills/doc-kit/scripts/dockit`, or `desktop/`, keep these principles intact:
+Before changing `src/kit.css`, `skills/doc-kit/scripts/dockit`, `studio/`, `crates/dockit-core/`, or `desktop/`, keep these principles intact:
 
-1. **Zero bloated dependencies** — Python 3.9+ stdlib for CLI/compiler; pure Rust Tauri v2 for desktop (no `node_modules` or Electron).
-2. **WCAG AA (≥ 4.5:1) mathematically verified** — every text/surface token on both dark and light themes must pass `dockit minify`.
-3. **Neutral surfaces + action-only accent** — accent colors belong strictly to interactive UI elements.
-4. **4px / 8px relative spacing & optical alignment** — keep all spacing tokens as multiples of `0.25rem` (`4px`).
+1. **Zero bloated dependencies** — Python 3.9+ stdlib for CLI/compiler; pure-Rust Cargo workspace + Tauri v2 for desktop (no `node_modules` or Electron).
+2. **Strict air-gapped security** — zero outbound network calls, `unsafe_code = "forbid"` in Rust, strict offline CSP in `tauri.conf.json`, `AuthorizedScope` filesystem enforcement, and zero plaintext document drafts in desktop `localStorage` (see [SECURITY.md](SECURITY.md)).
+3. **WCAG AA (≥ 4.5:1) mathematically verified** — every text/surface token on both dark and light themes must pass `dockit minify`.
+4. **Neutral surfaces + action-only accent** — accent colors belong strictly to interactive UI elements.
+5. **4px / 8px relative spacing & optical alignment** — keep all spacing tokens as multiples of `0.25rem` (`4px`).
 
 ## Developer Setup (Hooks, Linters, Formatters)
 
@@ -22,11 +23,12 @@ make setup
 ### Everyday Commands
 
 ```sh
-make fmt     # Format Rust (rustfmt) & Python (ruff format, if installed)
-make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check, and commit-lint
+make fmt     # Format Rust workspace (rustfmt) & Python (ruff format, if installed)
+make lint    # Run rustfmt --check, cargo clippy --workspace -D warnings, ruff check, and commit-lint
 make build   # Rebuild minified kit.css, sample.html, and Studio / Playground bundles
-make test    # Run full unit, WCAG AA, and performance test suite (~2.5s)
-make studio  # Build Studio frontend and launch native Tauri v2 desktop app
+make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security test suite
+make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
+make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
 ```
 
 ### Commit Message Convention

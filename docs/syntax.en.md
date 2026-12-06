@@ -20,7 +20,7 @@ Start your file with an optional `---` frontmatter block for the eyebrow `badge`
 
 ```markdown
 ---
-badge: doc-kit v2
+badge: doc-kit
 lead: State the main takeaway in one or two crisp sentences right under the title.
 toc: auto       # auto (default when >= 2 H2s) | true | false
 depth: full     # full (default) | simple (start with :::deep blocks folded)
