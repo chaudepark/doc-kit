@@ -943,11 +943,48 @@ class MarkdownCompiler:
 _ENHANCE_JS = """(()=>{
 const R=document.documentElement,JA=R.lang==='ja';
 const dataEl=document.getElementById('dk-data');
-const D=dataEl?JSON.parse(dataEl.textContent||'{}'):{terms:{},search:[]};
+const D=dataEl?JSON.parse(dataEl.textContent||'{}'):{terms:{},search:[],glossary:[]};
 const bal=document.getElementById('dk-balloon');
 const balT=document.getElementById('dk-balloon-t');
 const balB=document.getElementById('dk-balloon-b');
 const balM=document.getElementById('dk-balloon-m');
+const drw=document.getElementById('dk-drawer');
+const drwBg=document.getElementById('dk-drawer-bg');
+const drwList=document.getElementById('dk-drawer-list');
+const drwIn=document.getElementById('dk-drawer-in');
+let drwBuilt=false,drwOpener=null;
+const buildDrawer=()=>{
+if(drwBuilt||!drwList)return;drwBuilt=true;
+drwList.innerHTML=(D.glossary||[]).map(g=>`<div class="dk-drawer-item" data-gid="${g.id}" data-q=""><dt></dt><dd></dd></div>`).join('');
+[...drwList.children].forEach((node,i)=>{
+const g=D.glossary[i];
+node.dataset.q=[g.term,...(g.aliases||[]),g.desc].join(' ').toLowerCase();
+node.querySelector('dt').textContent=g.aliases?.length?`${g.term} (${g.aliases.join(' / ')})`:g.term;
+node.querySelector('dd').textContent=g.desc;
+});
+};
+const openDrawer=(focusId,opener)=>{
+if(!drw||!drwBg)return;
+buildDrawer();
+drwOpener=opener||document.activeElement;
+if(drwIn){drwIn.value='';drwList?.querySelectorAll('.dk-drawer-item').forEach(x=>x.hidden=false);}
+drw.classList.add('is-open');drwBg.classList.add('is-open');
+document.querySelectorAll('[data-open-glossary]').forEach(b=>b.setAttribute('aria-expanded','true'));
+if(focusId&&drwList){
+const it=drwList.querySelector(`[data-gid="${CSS.escape(focusId)}"]`);
+if(it){it.scrollIntoView({behavior:'smooth',block:'center'});it.classList.remove('dk-flash');void it.offsetWidth;it.classList.add('dk-flash');}
+}else{drwIn?.focus();}
+};
+const closeDrawer=()=>{
+if(!drw?.classList.contains('is-open'))return;
+drw.classList.remove('is-open');drwBg?.classList.remove('is-open');
+document.querySelectorAll('[data-open-glossary]').forEach(b=>b.setAttribute('aria-expanded','false'));
+if(drwOpener&&typeof drwOpener.focus==='function')drwOpener.focus();
+};
+drwIn?.addEventListener('input',()=>{
+const q=drwIn.value.trim().toLowerCase();
+drwList?.querySelectorAll('.dk-drawer-item').forEach(it=>{it.hidden=!!q&&!it.dataset.q.includes(q);});
+});
 let pinTerm=null,actTerm=null,balAt=0,hideTm=0;
 const posBal=el=>{
 if(!bal)return;
@@ -1095,14 +1132,21 @@ if(pinTerm)return;
 if(e.target.closest?.('.dk-term'))hideTm=setTimeout(()=>{if(!pinTerm)hideBal();},120);
 });
 document.addEventListener('keydown',e=>{
-if(e.key==='Escape'){hideBal();stopSpeak();sRes?.classList.remove('is-open');}
+if(e.key==='Escape'){hideBal();stopSpeak();closeDrawer();sRes?.classList.remove('is-open');}
 if(e.key==='/'&&sIn&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){e.preventDefault();sIn.focus();}
+if(e.key==='g'&&drw&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){
+e.preventDefault();drw.classList.contains('is-open')?closeDrawer():openDrawer('',null);
+}
 });
 document.addEventListener('click',async e=>{
+const og=e.target.closest('[data-open-glossary]');
+if(og){drw?.classList.contains('is-open')?closeDrawer():openDrawer('',og);return;}
+if(e.target.closest('[data-close-glossary]')||e.target===drwBg){closeDrawer();return;}
 const tm=e.target.closest('.dk-term');
 if(tm){e.stopPropagation();if(pinTerm===tm){hideBal();}else{showBal(tm,true);}return;}
 const bm=e.target.closest('#dk-balloon-m');
-if(bm){e.preventDefault();const h=bm.getAttribute('href');hideBal();jumpTo(h);return;}
+if(bm){e.preventDefault();const id=(bm.getAttribute('href')||'').replace(/^#/,'');hideBal();
+if(drw&&id){openDrawer(id,null);}else{jumpTo('#'+id);}return;}
 if(!e.target.closest('#dk-balloon'))hideBal();
 const jmp=e.target.closest('[data-jump]');
 if(jmp){jumpTo(jmp.dataset.jump);sRes?.classList.remove('is-open');if(sIn)sIn.value='';return;}
@@ -1206,6 +1250,7 @@ def assemble_document(
     has_home: bool = False,
     has_deep: bool = False,
     terms_payload: Optional[Dict[str, Dict[str, str]]] = None,
+    glossary_entries: Optional[List[Dict[str, object]]] = None,
     search_items: Optional[List[Dict[str, str]]] = None,
     book_nav: str = "",
     enable_toc: bool = True,
@@ -1215,6 +1260,7 @@ def assemble_document(
     headings = headings or []
     views = views or []
     terms_payload = terms_payload or {}
+    glossary_entries = glossary_entries or []
     search_items = search_items or []
 
     # Reading time (full vs simple without :::deep blocks)
@@ -1244,6 +1290,16 @@ def assemble_document(
             f'</div>'
         )
 
+    gloss_ctrl = ""
+    if glossary_entries:
+        g_lbl = "用語" if lang == "ja" else "Terms"
+        g_aria = f"用語集を開く（{len(glossary_entries)}語・gキー）" if lang == "ja" else f"Open glossary ({len(glossary_entries)} terms, key g)"
+        gloss_ctrl = (
+            f'<div class="dk-seg">'
+            f'<button type="button" data-open-glossary aria-expanded="false" aria-controls="dk-drawer" aria-label="{g_aria}" title="g">'
+            f'{g_lbl}<span class="dk-count">{len(glossary_entries)}</span></button></div>'
+        )
+
     speak_lbl = "聴く" if lang == "ja" else "Listen"
     speak_aria = "ページ全体を読み上げる" if lang == "ja" else "Read page aloud"
     theme_lbl = "明" if lang == "ja" else "Light"
@@ -1252,6 +1308,7 @@ def assemble_document(
     controls_html = (
         f'<div class="dk-controls">'
         f'{depth_ctrl}'
+        f'{gloss_ctrl}'
         f'<div class="dk-seg" role="group" aria-label="{size_aria}">'
         f'<button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button>'
         f'<button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button>'
@@ -1317,7 +1374,14 @@ def assemble_document(
         for lvl, slug, text in headings:
             sub_cls = ' class="dk-toc-sub"' if lvl == 3 else ""
             items.append(f'<li><a{sub_cls} href="#{html.escape(slug, quote=True)}">{html.escape(text)}</a></li>')
-        toc_html = f'<aside class="dk-toc" aria-label="{toc_title}">{search_html}<p class="dk-toc-title">{toc_title}</p><ol>{"".join(items)}</ol></aside>'
+        toc_gloss_btn = (
+            f'<button type="button" class="dk-toc-gloss" data-open-glossary aria-expanded="false" aria-controls="dk-drawer">'
+            f'<span>{"用語一覧（g）" if lang == "ja" else "Glossary (g)"}</span>'
+            f'<span class="dk-count">{len(glossary_entries)}</span></button>'
+            if glossary_entries
+            else ""
+        )
+        toc_html = f'<aside class="dk-toc" aria-label="{toc_title}">{search_html}<p class="dk-toc-title">{toc_title}</p><ol>{"".join(items)}</ol>{toc_gloss_btn}</aside>'
 
     shell_cls = "dk-shell dk-shell-toc" if toc_html else "dk-shell"
     more_lbl = "用語集で見る →" if lang == "ja" else "See in glossary →"
@@ -1330,8 +1394,27 @@ def assemble_document(
         if terms_payload
         else ""
     )
-    payload_json = json.dumps({"terms": terms_payload, "search": search_items}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    data_tag = f'<script id="dk-data" type="application/json">{payload_json}</script>\n' if (terms_payload or search_items) else ""
+    drawer_html = ""
+    if glossary_entries:
+        d_title = f"用語集（{len(glossary_entries)} 語）" if lang == "ja" else f"Glossary ({len(glossary_entries)})"
+        d_sub = "読む前の予習にも、途中の確認にも使えます（Esc で閉じる）" if lang == "ja" else "Preview terms before reading or review anytime (Esc to close)"
+        d_ph = "用語を絞り込む…" if lang == "ja" else "Filter terms…"
+        d_close = "閉じる" if lang == "ja" else "Close"
+        drawer_html = (
+            f'<div class="dk-drawer-backdrop" id="dk-drawer-bg" aria-hidden="true"></div>\n'
+            f'<aside class="dk-drawer" id="dk-drawer" role="dialog" aria-modal="true" aria-labelledby="dk-drawer-h">'
+            f'<div class="dk-drawer-head"><div><h2 class="dk-drawer-title" id="dk-drawer-h">{d_title}</h2>'
+            f'<p class="dk-drawer-sub">{d_sub}</p></div>'
+            f'<button type="button" class="dk-btn dk-btn-xs" data-close-glossary aria-label="{d_close}">✕</button></div>'
+            f'<div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="{d_ph}" autocomplete="off" aria-label="{d_ph}"></div>'
+            f'<dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>'
+        )
+    payload_json = json.dumps(
+        {"terms": terms_payload, "search": search_items, "glossary": glossary_entries},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).replace("</", "<\\/")
+    data_tag = f'<script id="dk-data" type="application/json">{payload_json}</script>\n' if (terms_payload or search_items or glossary_entries) else ""
     dev_js = (
         "\n<script>new EventSource('/__events').onmessage=()=>location.reload();</script>"
         if dev_reload
@@ -1362,6 +1445,7 @@ def assemble_document(
         f'{book_bottom}\n'
         f'</div>\n'
         f'{balloon_html}\n'
+        f'{drawer_html}\n'
         f'{data_tag}<script>{_ENHANCE_JS}</script>{dev_js}\n'
         f'</body>\n'
         f'</html>\n'
@@ -1618,6 +1702,7 @@ def build_markdown_file(
         has_home=compiler.has_home,
         has_deep=compiler.has_deep,
         terms_payload=compiler.terms_payload,
+        glossary_entries=compiler.glossary_entries,
         search_items=compiler.search_items,
         book_nav=book_nav,
         enable_toc=enable_toc,
@@ -1954,6 +2039,7 @@ def cmd_bench(args) -> int:
             has_home=comp.has_home,
             has_deep=comp.has_deep,
             terms_payload=comp.terms_payload,
+            glossary_entries=comp.glossary_entries,
             search_items=comp.search_items,
         )
         probs = check_page_html(last_page, expected_kit=kit_css)

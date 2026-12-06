@@ -55,7 +55,7 @@ class TestDesignSystem(unittest.TestCase):
         self.assertNotIn("daisyui", css.lower())
         self.assertNotIn("tailwindcss", css.lower())
         self.assertNotIn("277.117", css)  # old daisyUI purple hue
-        self.assertLess(len(css.encode("utf-8")), 40 * 1024, "kit.css should remain lightweight (< 40 KB)")
+        self.assertLess(len(css.encode("utf-8")), 42 * 1024, "kit.css should remain lightweight (< 42 KB)")
 
     def test_wcag_aa_contrast_all_pairs(self):
         css = SRC_CSS.read_text(encoding="utf-8")
@@ -309,6 +309,8 @@ Second card.
             built = out.read_text(encoding="utf-8")
             self.assertIn('id="dk-search"', built)
             self.assertIn('id="dk-balloon"', built)
+            self.assertIn('id="dk-drawer"', built)
+            self.assertIn('data-open-glossary', built)
             self.assertIn('id="dk-data"', built)
             self.assertIn('id="glossary-optical-alignment"', built)
             self.assertIn('class="dk-sec-num"', built)

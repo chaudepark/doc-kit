@@ -500,6 +500,43 @@ body {
   background: var(--accent-surface);
 }
 
+.dk-count {
+  display: inline-block;
+  margin-inline-start: 0.25em;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.dk-toc-gloss {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-block-start: var(--s-4);
+  padding: var(--s-2) var(--s-3);
+  font-family: inherit;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition:
+    color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    background-color var(--t-fast) var(--ease-out);
+}
+
+.dk-toc-gloss:hover,
+.dk-toc-gloss:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-surface);
+}
+
 /* ---- Typography & Gestalt Vertical Rhythm ---- */
 .dk-header h1,
 .dk-main h1,
@@ -901,6 +938,128 @@ html:lang(ja) .dk-main em {
 }
 
 .dk-balloon-more[hidden] { display: none; }
+
+/* ---- Anywhere Glossary Slide Drawer (Pre-read & Mid-read without losing scroll) ---- */
+.dk-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.48);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--t-fast) var(--ease-out), visibility var(--t-fast) var(--ease-out);
+}
+
+.dk-drawer-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.dk-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 85;
+  width: min(25rem, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border-inline-start: 1px solid var(--border-strong);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45);
+  transform: translateX(100%);
+  visibility: hidden;
+  transition:
+    transform var(--t-base) var(--ease-out),
+    visibility var(--t-base) var(--ease-out);
+}
+
+.dk-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.dk-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-6);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.dk-drawer-title {
+  margin: 0;
+  font-size: var(--text-sub);
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.dk-drawer-sub {
+  margin: var(--s-1) 0 0;
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.dk-drawer-filter {
+  padding: var(--s-3) var(--s-6);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.dk-drawer-filter input {
+  width: 100%;
+  height: 2.125rem;
+  padding: 0 var(--s-3);
+  font-family: inherit;
+  font-size: var(--text-ui);
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  transition: border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
+}
+
+.dk-drawer-filter input::placeholder { color: var(--ink-muted); }
+.dk-drawer-filter input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-surface);
+}
+
+.dk-drawer-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--s-4) var(--s-6) var(--s-8);
+  margin: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+}
+
+.dk-drawer-item {
+  padding-block-end: var(--s-4);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.dk-drawer-item:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.dk-drawer-item dt {
+  font-size: var(--text-ui);
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-block-end: var(--s-1);
+}
+
+.dk-drawer-item dd {
+  margin: 0;
+  font-size: var(--text-ui);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.dk-drawer-item[hidden] { display: none; }
 
 /* ---- Interactive Picker / Decision Helper (:::picker) ---- */
 .dk-picker {
@@ -1995,7 +2154,7 @@ a.dk-card:active {
     --accent-hover: #0842a0;
     --accent-border: rgba(11, 87, 208, 0.4);
   }
-  .dk-progress, .dk-controls, .dk-toc, .dk-tabs, .dk-btn-ghost, .dk-code-bar .dk-btn, .dk-help, .dk-balloon-pop, .dk-search-wrap, .dk-filters, .dk-speak-sec, .dk-deep-toggle { display: none !important; }
+  .dk-progress, .dk-controls, .dk-toc, .dk-tabs, .dk-btn-ghost, .dk-code-bar .dk-btn, .dk-help, .dk-balloon-pop, .dk-drawer, .dk-drawer-backdrop, .dk-search-wrap, .dk-filters, .dk-speak-sec, .dk-deep-toggle { display: none !important; }
   .dk-deep-body, .dk-picker-panel { display: block !important; }
   .dk-view { display: block !important; break-before: page; }
   .dk-shell { max-width: none; padding: 0; }

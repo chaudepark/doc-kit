@@ -71,7 +71,7 @@ Define domain terms once in a `:::glossary` block — `dockit` renders the defin
 :::
 ```
 
-Every balloon includes a **See in glossary →** link that jumps and flashes the definition. Instant in-page search (press [[/]] anywhere) is also embedded automatically in the TOC rail.
+Clicking **See in glossary →** inside any balloon or the top-right **`Terms N` button ([[g]] key)** opens a slide-over Glossary Drawer without losing your scroll position — solving both pre-reading prep and mid-reading lookup. Instant in-page search ([[/]] key) is also embedded automatically in the TOC rail.
 
 ## 3. Analogies & Callouts (`:::analogy`, `:::info`, `:::warn`, `:::danger`, `:::ok`)
 
