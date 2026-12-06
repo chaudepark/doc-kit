@@ -457,6 +457,9 @@ dockit build release.md
             self.assertIn('id="cmd-palette"', pg_html)
             self.assertIn('id="slash-menu"', pg_html)
             self.assertIn('id="split-handle"', pg_html)
+            self.assertIn('id="find-bar"', pg_html)
+            self.assertIn('id="proj-search-in"', pg_html)
+            self.assertIn("data-preview-calm", pg_html)
             self.assertIn('data-ins="tldr"', pg_html)
             self.assertIn("pick_open_file", pg_html)
             tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
