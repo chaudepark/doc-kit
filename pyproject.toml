@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doc-kit"
+version = "2.2.0"
+description = "Ultra-fast (~3ms), zero-dependency Markdown-to-HTML document generator with a WCAG AA verified universal design system."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [{ name = "chaudepark" }]
+keywords = [
+  "markdown",
+  "documentation",
+  "static-site-generator",
+  "html",
+  "design-system",
+  "typography",
+  "wcag",
+  "accessibility",
+  "zero-dependencies",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
+  "Programming Language :: Python :: 3",
+  "Topic :: Documentation",
+  "Topic :: Text Processing :: Markup :: Markdown",
+]
+
+[project.urls]
+Homepage = "https://chaudepark.github.io/doc-kit/"
+Repository = "https://github.com/chaudepark/doc-kit"
+Documentation = "https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md"
+
+[project.scripts]
+dockit = "dockit_pkg:main"
+
+[tool.setuptools]
+packages = ["dockit_pkg"]
+package-dir = { "dockit_pkg" = "skills/doc-kit" }
+include-package-data = true
+
+[tool.setuptools.package-data]
+dockit_pkg = ["kit.css", "sample.html", "SKILL.md", "scripts/dockit"]

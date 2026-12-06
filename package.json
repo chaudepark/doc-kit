@@ -1,6 +1,6 @@
 {
   "name": "doc-kit",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Ultra-fast, zero-dependency Markdown-to-HTML document generator with a neutral dark-gray, WCAG AA verified editorial design system.",
   "scripts": {
     "build": "python3 skills/doc-kit/scripts/dockit minify && python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/sample.html",

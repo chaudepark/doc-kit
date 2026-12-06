@@ -20,5 +20,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 tests/test.py
-      - run: python3 skills/doc-kit/scripts/dockit bench src/sample.md -n 50
+      - name: Run unit, WCAG AA, and performance tests
+        run: python3 tests/test.py
+      - name: Verify pip packaging & global dockit CLI
+        run: |
+          python3 -m pip install .
+          dockit init /tmp/smoke.md
+          dockit build /tmp/smoke.md -o /tmp/smoke.html
+          dockit check /tmp/smoke.html
+      - name: Run benchmark
+        run: python3 skills/doc-kit/scripts/dockit bench src/sample.md -n 50

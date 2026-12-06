@@ -1,0 +1,172 @@
+---
+badge: Writing Guide
+lead: Write plain Markdown with lightweight directives to build ultra-fast, low-cognitive-load standalone HTML pages — readable by anyone regardless of background, age, or device.
+toc: true
+---
+
+# doc-kit Writing & UI Syntax Guide
+
+English | [日本語](syntax.md)
+
+:::tldr Key takeaways
+- **Plain Markdown works out of the box** --- headings, lists, tables, and code blocks automatically get a sticky TOC, proportional table columns, reading-time estimates, text scaling, and Web Speech read-aloud.
+- **Zero hand-written HTML/CSS** --- add `:::tldr`, `:::analogy`, `:::cards`, `:::deep`, or `:::glossary` directly inside Markdown.
+- **One command, ~3ms** --- `dockit build guide.md -o guide.html` outputs a single offline HTML file with built-in dark + light WCAG AA (≥ 4.5:1) verification.
+:::
+
+## 1. Frontmatter & 3-Point Summary (`:::tldr`)
+
+Start your file with an optional `---` frontmatter block for the eyebrow `badge` and executive `lead`. The top reader bar (`Simple | Full`, `A / A+ / A++`, `Listen`, `Light / Dark`) is generated automatically.
+
+```markdown
+---
+badge: doc-kit v2
+lead: State the main takeaway in one or two crisp sentences right under the title.
+toc: auto       # auto (default when >= 2 H2s) | true | false
+depth: full     # full (default) | simple (start with :::deep blocks folded)
+---
+
+# Your First Document
+
+:::tldr Key takeaways
+- **Lead with the answer** --- help readers grasp the whole picture in seconds.
+- **Accessible reader controls** --- text scaling, read-aloud, and theme toggle built in.
+:::
+```
+
+![Header, reader controls, and TL;DR summary card](images/01-header-tldr.png)
+
+## 2. Inline Emphasis, Ruby & `?` Speech Balloons
+
+Designed so readers never stall on jargon, dense terminology, or visual glare.
+
+| Purpose | Syntax | Rendered UI |
+|---|---|---|
+| Key phrase (Bold) | `**important**` | Elevated high-contrast bright ink |
+| Subtle emphasis | `*nuance*` | True italic in English; non-oblique dashed underline in Japanese |
+| Soft highlight | `==key takeaway==` | Warm low-glare `<mark>` (AAA contrast) |
+| Smart dashes | `aside --- detail` / `4--8px` | Optically spaced em-dash (`—`) / en-dash (`–`) |
+| Furigana / Ruby | `{錯視\|さくし}` | Native `<ruby>` phonetic guide above difficult kanji |
+| Keyboard key | `[[⌘]] [[K]]` | Tactile keycap (`<kbd>`) |
+| One-off `?` balloon | `[term]{tip="Plain explanation"}` | Circular `?` button + speech balloon (hover, Tab & tap) |
+| Action button | `[Get Started](#start){.btn-primary}` | Accent CTA button (secondary: `{.btn}`) |
+| Static badge | `[beta]{.badge}` | Neutral metadata pill (never accent colored) |
+
+```markdown
+Jargon like [Optical Alignment]{tip="Adjusting position for how the human eye perceives balance, not raw pixel math."} gets an accessible `?` speech balloon.
+
+Use **bold** for key phrases, *emphasis* for nuance, ==highlights== for conclusions, and [[⌘]] [[K]] for shortcuts.
+```
+
+![Inline typography and open speech-balloon UI](images/02-balloon-text.png)
+
+### Auto-Balloon Glossary (`:::glossary`)
+
+Define domain terms once in a `:::glossary` block — `dockit` renders the definition list **and automatically attaches `?` speech balloons to the first occurrence of every term in each section** (so jumping straight to Section 4 still explains forgotten terms without cluttering repeated prose).
+
+```markdown
+:::glossary
+- WCAG AA: International accessibility standard requiring at least 4.5:1 contrast for body text.
+- Optical Alignment: Adjusting alignment to match human visual perception rather than mathematical coordinates.
+:::
+```
+
+## 3. Analogies & Callouts (`:::analogy`, `:::info`, `:::warn`, `:::danger`, `:::ok`)
+
+Pair abstract concepts with everyday physical metaphors using `:::analogy`, and highlight notes or warnings with clean left-accented callouts.
+
+```markdown
+:::analogy Think of it like sticky notes inside a book
+Instead of flipping to the back for a dictionary, the definition sits quietly right beside the word.
+:::
+
+:::info Note
+Helpful context or background tips.
+:::
+
+:::warn Warning
+Common pitfalls or irreversible actions.
+:::
+
+:::ok Good to know
+Recommended practices and shortcuts.
+:::
+```
+
+![Analogy block and semantic callouts](images/03-analogy-callouts.png)
+
+## 4. Cards & Before → After (`:::cards`, `:::ba`)
+
+Use `:::cards` (auto-fit) or `:::cards 2` (2-column grid) for visual navigation or steps, and `:::ba Left | Right` with `---` in the middle for side-by-side comparisons.
+
+```markdown
+:::cards 2
+### [Quick Start](#start)
+
+Clickable cards highlight in the accent color on hover/focus and nudge the arrow 3px forward.
+
+### [Glossary](#glossary)
+
+Use `### 1. Step` for numbered step cards or `### [Title](#anchor)` for interactive links.
+:::
+
+:::ba Before | After
+Walls of dense prose with no clear eye-flow.
+
+---
+
+Clear hierarchy, generous rhythm, and scannable comparisons.
+:::
+```
+
+![Two-column interactive cards and Before -> After comparison](images/04-cards-ba.png)
+
+## 5. Timeline Steps & Progressive Depth (`:::steps`, `:::simple`, `:::deep`)
+
+Use `:::steps` for numbered visual sequences. Wrapping specs or advanced internals in `:::deep` automatically enables the top-right **`Simple | Full`** toggle and dynamically recalculates reading time. Content in `:::simple` is shown only in Simple mode.
+
+```markdown
+:::steps
+1. **Write Markdown** --- mix plain prose with `:::directives`.
+2. **Build in ~3ms** --- run `dockit build` with zero dependencies.
+3. **Share anywhere** --- single offline HTML file, mobile & print ready.
+:::
+
+:::simple Simple view: technical internals folded away
+Show a plain-language summary right here for beginners or readers in a hurry.
+:::
+
+:::deep Technical internals (click Show to peek)
+Detailed specs, tables, or code live here without overwhelming first-time readers.
+:::
+```
+
+![Numbered timeline steps and Simple/Full progressive disclosure](images/05-steps-deep.png)
+
+## 6. Disclosures, Assets & Multi-Chapter Books
+
+- **Collapsible disclosure**: Wrap optional answers or extras in `:::details Summary label ... :::`.
+- **Automatic offline assets**: Local `![caption](diagram.svg)` and `![shot](img.png)` files are automatically embedded inline (SVG or `data:` URI) so your built HTML has zero external dependencies.
+- **Multi-chapter book mode**: Pass multiple Markdown files to `dockit build` to rewrite `.md` links to `.html` and generate Prev / Contents / Next chapter navigation automatically:
+
+```sh
+dockit build README.md 01-intro.md 02-guide.md -o dist/
+```
+
+## 7. Quick Reference
+
+| Syntax | Purpose | Notes |
+|---|---|---|
+| `:::tldr Title` | 3-point summary card | Place right under the title |
+| `:::analogy Title` | Everyday metaphor block | Anchors abstract ideas concretely |
+| `:::steps` | Numbered visual timeline | Guides eyes step by step |
+| `:::simple Title` | Simple-mode-only copy | Shown when reader picks `Simple` |
+| `:::deep Title` | Folded technical detail | Auto-enables `Simple \| Full` toggle |
+| `:::glossary` | Glossary + auto `?` balloons | `- Term: Definition` format |
+| `:::info` / `warn` / `danger` / `ok` | Semantic callouts | High-contrast neutral body + status bar |
+| `:::cards` / `:::cards 2` | Responsive card grid | `### [Title](#id)` makes clickable cards |
+| `:::ba Left \| Right` | Before → After grid | Split sides with `---` |
+| `:::details Summary` | Collapsible `<details>` | Keyboard-accessible disclosure |
+| `{漢字\|ふりがな}` | Ruby / Furigana | Phonetic reading above kanji |
+| `[term]{tip="..."}` | Single `?` speech balloon | Unified hover, Tab & tap UI |
+| `==mark==` / `[[Key]]` | Highlight / Keycap | Soft AAA highlight & `<kbd>` |

@@ -260,6 +260,17 @@ Complex binary format internals.
             css = BUILT_CSS.read_text(encoding="utf-8")
             self.assertNotIn("tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap", css)
 
+    def test_init_command_en_and_ja_build_cleanly(self):
+        with tempfile.TemporaryDirectory() as td:
+            en_md = pathlib.Path(td) / "en.md"
+            ja_md = pathlib.Path(td) / "ja.md"
+            self.assertEqual(run_cli("init", str(en_md)).returncode, 0)
+            self.assertEqual(run_cli("init", str(ja_md), "--ja").returncode, 0)
+            self.assertEqual(run_cli("build", str(en_md), "-o", str(pathlib.Path(td) / "en.html")).returncode, 0)
+            self.assertEqual(run_cli("build", str(ja_md), "-o", str(pathlib.Path(td) / "ja.html")).returncode, 0)
+            self.assertIn('<html lang="en">', (pathlib.Path(td) / "en.html").read_text(encoding="utf-8"))
+            self.assertIn('<html lang="ja">', (pathlib.Path(td) / "ja.html").read_text(encoding="utf-8"))
+
     def test_book_mode_rewrites_links_and_adds_nav(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)

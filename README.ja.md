@@ -1,35 +1,53 @@
-# doc-kit v2
+# doc-kit
 
 [English](README.md) | 日本語
 
-Markdown を **約 3ms** で自己完結 HTML に変える、ゼロ依存・低認知負荷ドキュメント生成エンジンです（Python 3.9+ 標準ライブラリのみ、`node_modules` 不要）。
+**Markdown を約 3ms で自己完結 HTML に変える、ゼロ依存・低認知負荷ドキュメント生成エンジン。**
+
+[![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
+![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-16a34a.svg)
+
+![doc-kit v2 表紙ヘッダー・操作バー・3行まとめの表示例](docs/images/01-header-tldr.png)
 
 ## 特徴
 
-- **迷わないデザイン**: 無彩色ダークグレー基調（＋低眩光ライト切替）、操作 UI 専用アクセント、全テキスト **WCAG AA（4.5:1 以上）** を自動数理検証。
-- **整った空間と文字組み**: 4/8px 倍数の相対余白（セクション間は 2 文字分以上）、Optical Alignment、同心角丸、`150ms ease-out` モーション。
-- **誰でも読める仕組み**: `:::glossary` による専門用語 `?` バルーン、`{漢字|ふりがな}`、`:::tldr`（3行まとめ）、`:::analogy`（たとえ話）、`:::deep`（かんたん/くわしく切替）、文字拡大（`A/A+/A++`）、Web Speech 音声読み上げ。
+- **約 3ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。
+- **迷わないデザイン**: 無彩色ダークグレー基調（＋低眩光ライト切替）、操作 UI 専用アクセント、4/8px 相対余白、Optical Alignment、`150ms ease-out` モーション。
+- **WCAG AA（4.5:1 以上）を数理保証**: ダーク・ライト両テーマの全文字コントラストをビルド時に自動検証します。
+- **老若男女だれでも読める**: `:::glossary` による専門用語 `?` バルーン、`かんたん / くわしく` 切替（`:::deep`）、`:::tldr`、`:::analogy`、`{漢字|ふりがな}`、`A/A+/A++` 拡大、Web Speech 音声読み上げを標準装備。
 
-## 使い方
+## クイックスタート
+
+ワンコマンドでグローバル導入できます（Python 3.9+）：
 
 ```sh
-# ビルド（WCAG AA 検証込み・数ミリ秒）
-python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/sample.html
-
-# ライブプレビュー（保存で即時リロード）
-python3 skills/doc-kit/scripts/dockit dev src/sample.md
-
-# テスト & ベンチマーク
-python3 tests/test.py
-python3 skills/doc-kit/scripts/dockit bench src/sample.md
+uv tool install git+https://github.com/chaudepark/doc-kit
+# または: pipx install git+https://github.com/chaudepark/doc-kit
 ```
 
-## ドキュメント・見本
+数秒でドキュメントを作成・ライブプレビューできます：
 
-- **書き方・UI 文法ガイド（画像つき）**: [docs/syntax.md](docs/syntax.md)（HTML 版: `docs/syntax.html`）
-- **コンポーネント見本 HTML**: `skills/doc-kit/sample.html`
-- **ジャンル別ショーケース**: `showcase/dist/index.html`（iPod 早見表・Git ガイド・味噌汁レシピ）
+```sh
+dockit init guide.md --ja
+dockit dev guide.md                  # 保存で即時リロード（< 10ms）
+dockit build guide.md -o guide.html  # 単一 HTML ビルド ＋ WCAG AA 検証
+```
 
-## ライセンス
+**Claude Code プラグイン**としてもそのまま使えます：
 
-[MIT](LICENSE)
+```sh
+claude plugin marketplace add chaudepark/doc-kit
+claude plugin install doc-kit@doc-kit
+```
+
+## ドキュメント・ライブデモ
+
+- **ライブデモ（GitHub Pages）**: [chaudepark.github.io/doc-kit](https://chaudepark.github.io/doc-kit/)
+- **画像つき書き方・UI 文法ガイド**: [docs/syntax.md](docs/syntax.md)（[English](docs/syntax.en.md)）
+- **ジャンル別ショーケース**: [iPod classic 早見表](https://chaudepark.github.io/doc-kit/showcase/ipod-classic.html) · [Git merge vs rebase](https://chaudepark.github.io/doc-kit/showcase/git-rebase.html) · [基本の味噌汁レシピ](https://chaudepark.github.io/doc-kit/showcase/dashi-miso-soup.html)
+
+## コントリビュート・ライセンス
+
+[CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。[MIT ライセンス](LICENSE) で公開しています。
