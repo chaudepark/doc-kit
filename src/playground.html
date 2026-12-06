@@ -3,82 +3,179 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>doc-kit v3 Playground — Live Markdown / PDF / Confluence Studio</title>
+<title>doc-kit Studio — Fast Markdown / PDF / Confluence Editor</title>
 <style>
-:root{color-scheme:dark;--bg:#111214;--s1:#181a1e;--s2:#202328;--bd:#2a2e35;--bd2:#3e4450;--fg:#f4f6f9;--fg2:#b4bac6;--mut:#939aa8;--acc:#6eb4ff;--acc2:#96caff;--acc-bg:rgba(110,180,255,.12);--acc-bd:rgba(110,180,255,.48);--ok:#7bd8a4;--ease:150ms cubic-bezier(.16,1,.3,1);--sans:"Hiragino Sans","BIZ UDPGothic","Inter",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root{color-scheme:dark;--bg:#111214;--s1:#181a1e;--s2:#202328;--s3:#282c33;--bd:#2a2e35;--bd2:#3e4450;--fg:#f4f6f9;--fg2:#b4bac6;--mut:#939aa8;--acc:#6eb4ff;--acc2:#96caff;--acc-bg:rgba(110,180,255,.12);--acc-bd:rgba(110,180,255,.48);--ok:#7bd8a4;--warn:#f0c36d;--bad:#f28b82;--ease:150ms cubic-bezier(.16,1,.3,1);--sans:"Hiragino Sans","BIZ UDPGothic","Inter",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *,*::before,*::after{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased}
-.pg{display:grid;grid-template-rows:auto 1fr;height:100dvh}
-.pg-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:.625rem 1rem;background:var(--s1);border-bottom:1px solid var(--bd)}
-.pg-brand{display:flex;align-items:center;gap:.625rem;font-weight:700;font-size:.9375rem;letter-spacing:-.01em}
-.pg-badge{font-size:.75rem;font-weight:500;padding:.15rem .5rem;border-radius:6px;background:var(--s2);border:1px solid var(--bd);color:var(--fg2)}
-.pg-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-.pg-btn{display:inline-flex;align-items:center;gap:.375rem;height:2rem;padding:0 .75rem;border-radius:6px;border:1px solid var(--bd2);background:var(--s2);color:var(--fg);font:500 .8125rem/1 var(--sans);cursor:pointer;text-decoration:none;transition:all var(--ease)}
-.pg-btn:hover{border-color:var(--acc-bd);color:var(--acc2);background:#282c33}
-.pg-btn:active{transform:scale(.98)}
-.pg-btn-pri{background:var(--acc);border-color:var(--acc);color:#0c1118;font-weight:600}
-.pg-btn-pri:hover{background:var(--acc2);border-color:var(--acc2);color:#0c1118}
-.pg-select{height:2rem;padding:0 .625rem;border-radius:6px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:500 .8125rem/1 var(--sans);cursor:pointer}
-.pg-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);min-height:0}
-@media(max-width:56rem){.pg-split{grid-template-columns:1fr;grid-template-rows:42% 58%}}
-.pg-pane{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--bd)}
-.pg-pane-head{display:flex;align-items:center;justify-content:space-between;padding:.5rem 1rem;background:var(--s1);border-bottom:1px solid var(--bd);font-size:.75rem;color:var(--mut)}
-.pg-editor{flex:1;width:100%;padding:1rem 1.25rem;border:0;outline:none;resize:none;background:var(--bg);color:#dde1e8;font:400 .875rem/1.7 var(--mono);tab-size:2}
-.pg-preview{flex:1;width:100%;height:100%;border:0;background:var(--bg)}
-.pg-stat{font-family:var(--mono);font-size:.75rem;color:var(--ok)}
-.pg-modal-bg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:1rem}
-.pg-modal-bg.open{display:flex}
-.pg-modal{width:min(38rem,100%);background:var(--s1);border:1px solid var(--bd2);border-radius:12px;padding:1.25rem;display:grid;gap:.75rem}
-.pg-modal h2{margin:0;font-size:1rem}
-.pg-modal p{margin:0;font-size:.8125rem;color:var(--fg2)}
-.pg-modal textarea{width:100%;height:12rem;padding:.75rem;border-radius:8px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:400 .8125rem/1.5 var(--mono)}
-.pg-modal-foot{display:flex;justify-content:flex-end;gap:.5rem}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+.st{display:grid;grid-template-rows:auto 1fr;height:100dvh}
+.st-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.5rem .75rem;background:var(--s1);border-bottom:1px solid var(--bd);min-height:3rem}
+.st-left,.st-right{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem}
+.st-brand{display:inline-flex;align-items:center;gap:.5rem;font-weight:700;font-size:.9375rem;letter-spacing:-.01em;margin-right:.25rem}
+.st-badge{font-size:.6875rem;font-weight:600;padding:.15rem .45rem;border-radius:5px;background:var(--s2);border:1px solid var(--bd);color:var(--fg2)}
+.st-file{display:inline-flex;align-items:center;gap:.375rem;max-width:16rem;font:500 .8125rem/1 var(--mono);color:var(--fg2);padding:.25rem .5rem;border-radius:6px;background:var(--bg);border:1px solid var(--bd);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-dot{width:.45rem;height:.45rem;border-radius:999px;background:var(--warn);display:none;flex:none}
+.st-file.dirty .st-dot{display:inline-block}
+.st-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:1.875rem;padding:0 .625rem;border-radius:6px;border:1px solid var(--bd2);background:var(--s2);color:var(--fg);font:500 .8125rem/1 var(--sans);cursor:pointer;text-decoration:none;white-space:nowrap;transition:all var(--ease)}
+.st-btn:hover{border-color:var(--acc-bd);color:var(--acc2);background:var(--s3)}
+.st-btn:active{transform:scale(.98)}
+.st-btn-ghost{background:transparent;border-color:transparent;color:var(--fg2)}
+.st-btn-ghost:hover{background:var(--s2);border-color:var(--bd);color:var(--fg)}
+.st-btn-pri{background:var(--acc);border-color:var(--acc);color:#0c1118;font-weight:600}
+.st-btn-pri:hover{background:var(--acc2);border-color:var(--acc2);color:#0c1118}
+.st-seg{display:inline-flex;padding:2px;border-radius:7px;background:var(--bg);border:1px solid var(--bd)}
+.st-seg button{height:1.625rem;padding:0 .5rem;border:0;border-radius:5px;background:transparent;color:var(--mut);font:500 .75rem/1 var(--sans);cursor:pointer;transition:all var(--ease)}
+.st-seg button:hover{color:var(--fg)}
+.st-seg button[aria-pressed="true"]{background:var(--s3);color:var(--fg)}
+.st-select{height:1.875rem;padding:0 .5rem;border-radius:6px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:500 .8125rem/1 var(--sans);cursor:pointer}
+.st-body{display:grid;grid-template-columns:14.5rem minmax(0,1fr);min-height:0;position:relative}
+.st-body.no-side{grid-template-columns:minmax(0,1fr)}
+.st-side{display:flex;flex-direction:column;min-height:0;background:var(--s1);border-right:1px solid var(--bd)}
+.st-body.no-side .st-side{display:none}
+.st-side-head{display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;border-bottom:1px solid var(--bd);font-size:.75rem;font-weight:600;color:var(--mut)}
+.st-side-list{flex:1;overflow:auto;padding:.375rem}
+.st-side-item{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:.45rem .6rem;border:0;border-radius:6px;background:transparent;color:var(--fg2);font:400 .8125rem/1.3 var(--sans);cursor:pointer;transition:all var(--ease)}
+.st-side-item:hover{background:var(--s2);color:var(--fg)}
+.st-side-item.active{background:var(--acc-bg);color:var(--acc2);font-weight:600}
+.st-side-empty{padding:.75rem;font-size:.75rem;line-height:1.5;color:var(--mut)}
+.st-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);min-height:0}
+.st-split[data-mode="edit"]{grid-template-columns:minmax(0,1fr)}
+.st-split[data-mode="edit"] .st-pane-pv{display:none}
+.st-split[data-mode="preview"]{grid-template-columns:minmax(0,1fr)}
+.st-split[data-mode="preview"] .st-pane-ed{display:none}
+@media(max-width:56rem){.st-body{grid-template-columns:minmax(0,1fr)}.st-side{display:none}.st-split{grid-template-columns:1fr;grid-template-rows:45% 55%}}
+.st-pane{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--bd)}
+.st-pane-pv{border-right:0}
+.st-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;padding:.375rem .625rem;background:var(--s1);border-bottom:1px solid var(--bd)}
+.st-tool{height:1.625rem;padding:0 .45rem;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--fg2);font:500 .75rem/1 var(--sans);cursor:pointer;transition:all var(--ease)}
+.st-tool:hover{background:var(--s2);border-color:var(--bd);color:var(--fg)}
+.st-tool-sep{width:1px;height:1rem;background:var(--bd);margin:0 .15rem}
+.st-pane-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.375rem .75rem;background:var(--s1);border-bottom:1px solid var(--bd);font-size:.75rem;color:var(--mut)}
+.st-editor{flex:1;width:100%;padding:1rem 1.25rem;border:0;outline:none;resize:none;background:var(--bg);color:#dde1e8;font:400 .875rem/1.75 var(--mono);tab-size:2}
+.st-preview{flex:1;width:100%;height:100%;border:0;background:var(--bg)}
+.st-stat{font-family:var(--mono);font-size:.75rem;color:var(--mut)}
+.st-doc-btn{display:inline-flex;align-items:center;gap:.35rem;height:1.5rem;padding:0 .5rem;border-radius:999px;border:1px solid var(--bd2);background:var(--s2);color:var(--ok);font:600 .75rem/1 var(--mono);cursor:pointer;transition:all var(--ease)}
+.st-doc-btn.warn{color:var(--warn)}
+.st-doc-btn.bad{color:var(--bad)}
+.st-doc-btn:hover{border-color:var(--acc-bd)}
+.st-pop{position:fixed;top:6.2rem;right:1.25rem;z-index:40;width:min(24rem,calc(100vw - 2rem));background:var(--s1);border:1px solid var(--bd2);border-radius:10px;padding:.875rem 1rem;box-shadow:0 12px 32px rgba(0,0,0,.45);display:none}
+.st-pop.open{display:block}
+.st-pop h3{margin:0 0 .5rem;font-size:.875rem}
+.st-pop ul{margin:0;padding-left:1.1rem;font-size:.8125rem;line-height:1.6;color:var(--fg2)}
+.st-pop li+li{margin-top:.35rem}
+.st-pop-ok{margin:0;font-size:.8125rem;color:var(--ok)}
+.st-modal-bg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:1rem}
+.st-modal-bg.open{display:flex}
+.st-modal{width:min(38rem,100%);background:var(--s1);border:1px solid var(--bd2);border-radius:12px;padding:1.25rem;display:grid;gap:.75rem}
+.st-modal h2{margin:0;font-size:1rem}
+.st-modal p{margin:0;font-size:.8125rem;color:var(--fg2)}
+.st-modal textarea{width:100%;height:12rem;padding:.75rem;border-radius:8px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:400 .8125rem/1.5 var(--mono)}
+.st-modal-foot{display:flex;justify-content:flex-end;gap:.5rem}
+.st-toast{position:fixed;bottom:1rem;right:1rem;z-index:60;padding:.5rem .875rem;border-radius:8px;background:var(--s2);border:1px solid var(--bd2);color:var(--fg);font-size:.8125rem;opacity:0;transform:translateY(6px);pointer-events:none;transition:all var(--ease)}
+.st-toast.show{opacity:1;transform:translateY(0)}
+.st-drop{position:fixed;inset:0;z-index:70;background:rgba(17,18,20,.82);border:2px dashed var(--acc);display:none;align-items:center;justify-content:center;font-size:1.125rem;font-weight:600;color:var(--acc2);pointer-events:none}
+.st-drop.open{display:flex}
 </style>
 </head>
 <body>
-<div class="pg">
-  <header class="pg-bar">
-    <div class="pg-brand">
-      <span>doc-kit Playground</span>
-      <span class="pg-badge">v3.0 · Zero Install</span>
-      <a class="pg-btn" href="index.html">Demo</a>
-      <a class="pg-btn" href="syntax.html">文法ガイド</a>
+<div class="st">
+  <header class="st-bar">
+    <div class="st-left">
+      <button type="button" class="st-btn st-btn-ghost" id="btn-side" title="サイドバー切替 (⌘\)">☰</button>
+      <span class="st-brand">doc-kit Studio <span class="st-badge" id="env-badge">v3.0</span></span>
+      <span class="st-file" id="file-label" title="現在のファイル"><span class="st-dot"></span><span id="file-name">untitled.md</span></span>
+      <button type="button" class="st-btn" id="btn-new" title="新規作成 (⌘N)">新規</button>
+      <button type="button" class="st-btn" id="btn-open" title="ファイルを開く (⌘O)">開く</button>
+      <button type="button" class="st-btn" id="btn-save" title="Markdown を保存 (⌘S)">保存</button>
     </div>
-    <div class="pg-actions">
-      <select id="preset" class="pg-select" aria-label="テンプレート選択">
-        <option value="ja">テンプレート：日本語ガイド</option>
+    <div class="st-right">
+      <select id="preset" class="st-select" aria-label="テンプレート選択">
+        <option value="ja">雛形：日本語ガイド</option>
         <option value="en">Template: English Guide</option>
-        <option value="runbook">テンプレート：手順書・チェックリスト</option>
+        <option value="runbook">雛形：手順書・チェックリスト</option>
       </select>
-      <button type="button" class="pg-btn" id="btn-import-cf">Confluence 取込</button>
-      <button type="button" class="pg-btn" id="btn-copy-cf">Confluence コピー</button>
-      <button type="button" class="pg-btn" id="btn-pdf">PDF / 印刷</button>
-      <button type="button" class="pg-btn pg-btn-pri" id="btn-dl">HTML ダウンロード</button>
+      <div class="st-seg" role="group" aria-label="表示モード">
+        <button type="button" data-view="edit" aria-pressed="false">編集</button>
+        <button type="button" data-view="split" aria-pressed="true">分割</button>
+        <button type="button" data-view="preview" aria-pressed="false">プレビュー</button>
+      </div>
+      <button type="button" class="st-btn" id="btn-import-cf">Confluence 取込</button>
+      <button type="button" class="st-btn" id="btn-copy-cf">Confluence コピー</button>
+      <button type="button" class="st-btn" id="btn-pdf">PDF / 印刷</button>
+      <button type="button" class="st-btn st-btn-pri" id="btn-dl">HTML 出力</button>
     </div>
   </header>
-  <div class="pg-split">
-    <section class="pg-pane">
-      <div class="pg-pane-head"><span>Markdown + :::directives</span><span id="stat" class="pg-stat">ready</span></div>
-      <textarea id="ed" class="pg-editor" spellcheck="false" aria-label="Markdown editor"></textarea>
-    </section>
-    <section class="pg-pane" style="border-right:0">
-      <div class="pg-pane-head"><span>Live Preview（WCAG AA 準拠・実出力そのまま）</span><span style="font-size:.75rem;color:var(--mut)">/ で検索 · g で用語集</span></div>
-      <iframe id="pv" class="pg-preview" title="Live preview"></iframe>
-    </section>
+
+  <div class="st-body no-side" id="st-body">
+    <aside class="st-side" aria-label="ファイル一覧">
+      <div class="st-side-head">
+        <span id="side-title">ワークスペース</span>
+        <button type="button" class="st-btn st-btn-ghost" id="btn-folder" style="height:1.5rem;padding:0 .4rem;font-size:.75rem">フォルダを開く</button>
+      </div>
+      <div class="st-side-list" id="side-list">
+        <div class="st-side-empty">フォルダを開くと .md ファイル一覧が表示されます。ファイルをそのままドラッグ＆ドロップでも開けます。</div>
+      </div>
+    </aside>
+
+    <div class="st-split" id="st-split" data-mode="split">
+      <section class="st-pane st-pane-ed">
+        <div class="st-tools" aria-label="書式・ブロック挿入">
+          <button type="button" class="st-tool" data-ins="h2" title="見出し">H2</button>
+          <button type="button" class="st-tool" data-ins="bold" title="太字 (⌘B)"><b>B</b></button>
+          <button type="button" class="st-tool" data-ins="mark" title="ハイライト (⌘⇧H)">==強調==</button>
+          <button type="button" class="st-tool" data-ins="ruby" title="ふりがな">{ルビ}</button>
+          <button type="button" class="st-tool" data-ins="kbd" title="キー表記">[[Key]]</button>
+          <span class="st-tool-sep"></span>
+          <button type="button" class="st-tool" data-ins="tldr">+ 要約</button>
+          <button type="button" class="st-tool" data-ins="analogy">+ たとえ話</button>
+          <button type="button" class="st-tool" data-ins="steps">+ 手順</button>
+          <button type="button" class="st-tool" data-ins="flow">+ フロー図</button>
+          <button type="button" class="st-tool" data-ins="check">+ チェック</button>
+          <button type="button" class="st-tool" data-ins="deep">+ 詳細</button>
+          <button type="button" class="st-tool" data-ins="warn">+ 注意</button>
+          <button type="button" class="st-tool" data-ins="glossary">+ 用語集</button>
+        </div>
+        <div class="st-pane-head">
+          <span>Markdown + :::directives</span>
+          <div style="display:flex;align-items:center;gap:.5rem">
+            <button type="button" class="st-doc-btn" id="btn-doctor" aria-expanded="false">Doctor 100 · A</button>
+            <span id="stat" class="st-stat">ready</span>
+          </div>
+        </div>
+        <textarea id="ed" class="st-editor" spellcheck="false" aria-label="Markdown editor"></textarea>
+      </section>
+
+      <section class="st-pane st-pane-pv">
+        <div class="st-pane-head">
+          <span>Live Preview（WCAG AA 準拠・実出力）</span>
+          <span>/ で検索 · g で用語集 · ドラッグ＆ドロップ対応</span>
+        </div>
+        <iframe id="pv" class="st-preview" title="Live preview"></iframe>
+      </section>
+    </div>
   </div>
 </div>
 
-<div class="pg-modal-bg" id="cf-modal">
-  <div class="pg-modal" role="dialog" aria-modal="true" aria-labelledby="cf-title">
+<div class="st-pop" id="doc-pop" role="dialog" aria-label="可読性診断">
+  <h3 id="doc-pop-title">doc-kit Doctor</h3>
+  <div id="doc-pop-body"></div>
+</div>
+
+<div class="st-modal-bg" id="cf-modal">
+  <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="cf-title">
     <h2 id="cf-title">Confluence HTML / Storage Format を取り込む</h2>
     <p>Confluence からエクスポートした HTML や Storage Format（XML）を下に貼り付けると、doc-kit の Markdown へ変換します。</p>
     <textarea id="cf-in" placeholder="<ac:structured-macro ac:name=&quot;info&quot;>...</ac:structured-macro>"></textarea>
-    <div class="pg-modal-foot">
-      <button type="button" class="pg-btn" id="cf-cancel">キャンセル</button>
-      <button type="button" class="pg-btn pg-btn-pri" id="cf-apply">Markdown へ変換</button>
+    <div class="st-modal-foot">
+      <button type="button" class="st-btn" id="cf-cancel">キャンセル</button>
+      <button type="button" class="st-btn st-btn-pri" id="cf-apply">Markdown へ変換</button>
     </div>
   </div>
 </div>
+
+<input type="file" id="file-in" accept=".md,.markdown,.txt,.html,.htm,.xml" hidden>
+<div class="st-toast" id="toast" role="status" aria-live="polite"></div>
+<div class="st-drop" id="drop-overlay">.md / Confluence HTML をドロップして開く</div>
 
 <script id="kit-css" type="text/plain">__KIT_CSS__</script>
 <script id="kit-js" type="text/plain">__KIT_JS__</script>
@@ -87,35 +184,59 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 const KIT_CSS=document.getElementById('kit-css').textContent;
 const KIT_JS=document.getElementById('kit-js').textContent;
 const ed=document.getElementById('ed'),pv=document.getElementById('pv'),stat=document.getElementById('stat');
+const bodyEl=document.getElementById('st-body'),splitEl=document.getElementById('st-split');
+const fileLabel=document.getElementById('file-label'),fileNameEl=document.getElementById('file-name');
+const sideList=document.getElementById('side-list'),sideTitle=document.getElementById('side-title');
+const docBtn=document.getElementById('btn-doctor'),docPop=document.getElementById('doc-pop');
+const docTitle=document.getElementById('doc-pop-title'),docBody=document.getElementById('doc-pop-body');
+const toastEl=document.getElementById('toast'),envBadge=document.getElementById('env-badge');
+
+const IS_TAURI=Boolean(window.__TAURI_INTERNALS__&&typeof window.__TAURI_INTERNALS__.invoke==='function');
+const tauriInvoke=(cmd,args={})=>window.__TAURI_INTERNALS__.invoke(cmd,args);
+let IS_STUDIO_SERVER=false;
+let currentPath=null,currentName='untitled.md',fileHandle=null,isDirty=false,lastHtml='',toastTimer=0;
+
+function showToast(msg){
+  toastEl.textContent=msg;toastEl.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),1800);
+}
+function setFileMeta(name,path=null,dirty=false){
+  currentName=name||'untitled.md';currentPath=path;isDirty=dirty;
+  fileNameEl.textContent=currentName;
+  fileLabel.title=path||currentName;
+  fileLabel.classList.toggle('dirty',dirty);
+  document.title=(dirty?'• ':'')+currentName+' — doc-kit Studio';
+}
+function markDirty(v=true){if(isDirty!==v){isDirty=v;fileLabel.classList.toggle('dirty',v);document.title=(v?'• ':'')+currentName+' — doc-kit Studio';}}
 
 const PRESETS={
 ja:`---
-badge: Playground Demo
-lead: 左側を編集すると、右側に doc-kit v3 の自己完結 HTML がリアルタイム描画されます。そのまま HTML ダウンロード・PDF 出力・Confluence コピーができます。
+badge: doc-kit Studio
+lead: 左側で Markdown を書くと、右側に WCAG AA 準拠の自己完結 HTML がリアルタイム描画されます。そのままローカル保存・HTML 出力・PDF 印刷・Confluence 変換ができます。
 toc: true
 ---
 
-# はじめての doc-kit v3
+# はじめての doc-kit Studio
 
 :::tldr このページの要点（3行まとめ）
-- **ゼロ依存・数ミリ秒** --- Markdown を書くだけで美しいドキュメントが完成します。
-- **自動で図解・用語サポート** --- \`:::flow\` で SVG フロー図、\`:::glossary\` で \`?\` バルーン＆用語集ドロワー（[[g]] キー）が付きます。
-- **どこへでも出力** --- 自己完結 HTML、PDF 印刷、Confluence 形式へワンクリック変換できます。
+- **記法を覚えなくてOK** --- エディタ上のボタンから \`要約\`・\`フロー図\`・\`用語集\` をワンクリック挿入できます。
+- **リアルタイム可読性診断** --- 右上の \`Doctor\` が長文の壁や未定義の専門略語を書きながらチェックします。
+- **どこへでも出力** --- ローカル \`.md\` 保存に加え、HTML・PDF・Confluence へそのまま変換できます。
 :::
 
 ## しくみ（自動 SVG フロー）
 
 :::flow 執筆から共有までの流れ
-Markdown執筆 (普段どおり) -> *doc-kit v3* (約 3ms) -> HTML / PDF / Confluence
+Markdown執筆 (普段どおり) -> *doc-kit Studio* (約 3ms) -> HTML / PDF / Confluence
 :::
 
 :::analogy たとえるなら「万能な組版スタジオ」
-文章の中身を書くだけで、デザイナー・校正者・Web エンジニアの仕事を 3 ミリ秒で肩代わりしてくれます。
+文章の中身を書くだけで、デザイナー・校正者・Web エンジニアの仕事を数ミリ秒で肩代わりしてくれます。
 :::
 
 ## 公開前チェックリスト
 
-チェックを入れると進捗バーが進み、ブラウザに自動保存されます。
+チェックを入れると進捗バーが進み、状態が自動保存されます。
 
 - [x] 冒頭に \`lead\` または \`:::tldr\` を置いた
 - [ ] 専門用語を \`:::glossary\` に登録した
@@ -132,23 +253,23 @@ Markdown執筆 (普段どおり) -> *doc-kit v3* (約 3ms) -> HTML / PDF / Confl
 - Optical Alignment | 光学揃え: 数学的な座標ではなく、人間の目の見え方に合わせて微調整する配置手法。
 :::`,
 en:`---
-badge: Playground Demo
-lead: Edit Markdown on the left to preview a live, WCAG AA verified doc-kit v3 page on the right — then download HTML, print PDF, or copy Confluence Storage Format.
+badge: doc-kit Studio
+lead: Write clean Markdown on the left to preview a live, WCAG AA verified page on the right — then save locally, export HTML, print PDF, or copy Confluence Storage Format.
 toc: true
 ---
 
-# Welcome to doc-kit v3
+# Welcome to doc-kit Studio
 
 :::tldr Key takeaways
-- **Zero dependencies** --- clean dark-gray editorial design with optional light mode and text scaling.
-- **Built-in diagrams & glossary** --- \`:::flow\` draws crisp theme-reactive SVGs; \`:::glossary\` auto-attaches \`?\` balloons and the [[g]] drawer.
-- **Export everywhere** --- standalone offline HTML, executive PDF, or Atlassian Confluence macros.
+- **Zero syntax memorization** --- insert TL;DR, flows, checklists, and glossaries right from the toolbar.
+- **Live readability coach** --- the Doctor badge flags walls of text and undefined acronyms as you write.
+- **Export everywhere** --- save local \`.md\`, export standalone HTML, print executive PDF, or copy Confluence macros.
 :::
 
 ## How It Works
 
 :::flow One source, every format
-Write Markdown -> *doc-kit v3* (~3ms) -> HTML / PDF / Confluence
+Write Markdown -> *doc-kit Studio* (~3ms) -> HTML / PDF / Confluence
 :::
 
 ## Launch Checklist
@@ -208,11 +329,99 @@ kubectl rollout status deployment/api-server
 
 :::glossary
 - ポストモーテム: 障害後に「人を責めず、仕組みを改善する」目的で書く振り返り記録。
-:::`
+:::`,
+blank:`---
+badge: Draft
+lead: このドキュメントで伝えたい結論を 1〜2 文で書きます。
+toc: auto
+---
+
+# 新しいドキュメント
+
+:::tldr 3行まとめ
+- **要点 1** --- 最初に結論を書きます。
+- **要点 2** --- 必要な手順や比較を整理します。
+:::
+
+## はじめに
+
+ここから書き始めましょう。
+`
 };
 
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const visW=s=>[...s.replace(/<[^>]+>|[`*~\[\]]/g,'')].reduce((a,c)=>a+(c>'\u2e7f'?2:1),0);
+
+// Live zero-LLM Doctor diagnosis (< 1ms)
+function diagnoseMd(raw){
+  let meta={},body=raw.replace(/\r\n/g,'\n');
+  const fm=body.match(/^---\n([\s\S]*?)\n---\n?/);
+  if(fm){
+    fm[1].split('\n').forEach(l=>{const i=l.indexOf(':');if(i>0)meta[l.slice(0,i).trim().toLowerCase()]=l.slice(i+1).trim();});
+    body=body.slice(fm[0].length);
+  }
+  const jp=(body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g)||[]).length,lat=(body.match(/[A-Za-z]/g)||[]).length;
+  const ja=jp*10>jp+lat;
+  const lines=body.split('\n');
+  const prose=[];let inCode=false,uiD=0;
+  for(const l of lines){
+    const st=l.trim();
+    if(/^(`{3,}|~{3,})/.test(st)){inCode=!inCode;continue;}
+    if(inCode)continue;
+    const dm=st.match(/^:{3,}\s*([a-zA-Z][\w-]*)/);
+    if(dm){if(['picker','cards'].includes(dm[1].toLowerCase())||uiD>0)uiD++;prose.push(l);continue;}
+    if(/^:{3,}$/.test(st)&&uiD>0){uiD--;prose.push(l);continue;}
+    prose.push(uiD>0&&st.startsWith('### ')?'':l);
+  }
+  const pTxt=prose.join('\n');
+  const pLen=visW(pTxt.replace(/\s+/g,''));
+  let score=100;const findings=[];
+  if(pLen>900&&!meta.lead&&!/^:{3,}\s*(?:tldr|summary)\b/m.test(body)){
+    score-=12;findings.push(ja?'冒頭に lead または :::tldr（3行まとめ）を追加すると全体像が3秒で伝わります。':'Add `lead:` or `:::tldr` so readers grasp the takeaway in seconds.');
+  }
+  let prevLvl=0,longP=0,curP=[];
+  for(const l of [...prose,'']){
+    const st=l.trim();
+    const hm=st.match(/^(#{1,4})\s+(.+)$/);
+    if(hm){
+      const lv=hm[1].length;
+      if(prevLvl&&lv>prevLvl+1){score-=6;findings.push(ja?`見出し階層が飛んでいます（h${prevLvl} → h${lv}: ${hm[2]}）`:`Skipped heading h${prevLvl} → h${lv}: ${hm[2]}`);}
+      prevLvl=lv;
+    }
+    if(!st||/^(#|[-*+]\s|\d+[.)]\s|>|\||:::|```|<)/.test(st)){
+      if(curP.length){
+        const p=curP.join(' '),w=visW(p),sents=(p.match(/[。！？.!?](?:\s|$)/g)||[]).length;
+        if(w>340||sents>=5)longP++;
+        curP=[];
+      }
+    }else curP.push(st);
+  }
+  if(longP){score-=Math.min(20,longP*6);findings.push(ja?`長すぎる段落が ${longP} 箇所あります（1段落 1〜3 文が理想です）`:`${longP} long wall-of-text paragraph(s) found (aim for 1–3 sentences).`);}
+  const noAlt=(pTxt.match(/!\[\s*\]\([^)]+\)/g)||[]).length;
+  if(noAlt){score-=Math.min(12,noAlt*6);findings.push(ja?`代替テキスト（alt）が空の画像が ${noAlt} 件あります`:`${noAlt} image(s) missing alt text.`);}
+  const known=new Set();
+  for(let i=0;i<lines.length;i++){
+    if(/^:{3,}\s*glossary\b/i.test(lines[i].trim())){
+      i++;while(i<lines.length&&!/^:{3,}$/.test(lines[i].trim())){
+        const e=lines[i].trim().replace(/^[-*+]\s+/,''),sp=e.includes(':')?':':(e.includes('：')?'：':null);
+        if(sp)e.slice(0,e.indexOf(sp)).split('|').forEach(x=>known.add(x.trim().toLowerCase()));
+        i++;
+      }
+    }
+  }
+  const okSet=new Set(['HTML','CSS','URL','CLI','PDF','PNG','SVG','JPG','API','JSON','YAML','HTTP','HTTPS','UTF','FAQ','README','MIT']);
+  const acMap={};
+  (pTxt.replace(/`[^`]+`/g,' ').match(/\b[A-Z][A-Z0-9]{2,}\b/g)||[]).forEach(a=>{
+    const al=a.toLowerCase();
+    if(!okSet.has(a)&&![...known].some(k=>k.includes(al)))acMap[a]=(acMap[a]||0)+1;
+  });
+  const unexp=Object.entries(acMap).filter(([,v])=>v>=3).map(([k])=>k).slice(0,4);
+  if(unexp.length){score-=8;findings.push(ja?`未定義の頻出略語: ${unexp.join(', ')}（:::glossary に追加すると ? バルーンが付きます）`:`Frequent unexplained acronyms: ${unexp.join(', ')} (add to :::glossary).`);}
+  if(pLen>3600&&!/^:{3,}\s*deep\b/m.test(body)){score-=8;findings.push(ja?'文量が多いページです。詳細仕様を :::deep で囲むと「かんたん / くわしく」切替が有効になります。':'Long doc without :::deep blocks — wrap technical specs to enable Simple | Full.');}
+  score=Math.max(0,score);
+  const grade=score>=90?'A':(score>=75?'B':(score>=60?'C':'D'));
+  return{score,grade,findings,ja};
+}
 
 function compileMd(raw){
   let meta={},body=raw.replace(/\r\n/g,'\n');
@@ -226,7 +435,6 @@ function compileMd(raw){
   const ja=jp*10>jp+lat;
   const lines=body.split('\n');
 
-  // Pre-scan glossary
   const gloss=[],byWord=new Map(),terms={};
   for(let i=0;i<lines.length;i++){
     if(/^:{3,}\s*glossary\b/i.test(lines[i].trim())){
@@ -459,31 +667,246 @@ function fromConfluence(raw){
     .replace(/<[^>]+>/g,'').replace(/\n{3,}/g,'\n\n').trim();
 }
 
-let lastHtml='';
+// Toolbar snippet insertion
+const SNIPPETS={
+  h2:['\n## ','見出し','\n'],
+  bold:['**','重要な言葉','**'],
+  mark:['==','ハイライト','=='],
+  ruby:['{','漢字','|ふりがな}'],
+  kbd:['[[','⌘',']]'],
+  tldr:['\n:::tldr 3行まとめ\n- **要点 1** --- ','結論を1文で書く','\n- **要点 2** --- 次のポイント\n:::\n'],
+  analogy:['\n:::analogy たとえるなら「身近な例」\n','抽象的な仕組みを日常の例にたとえて説明します。','\n:::\n'],
+  steps:['\n:::steps\n1. **手順 1** --- ','まず行う操作','\n2. **手順 2** --- 次の操作\n:::\n'],
+  flow:['\n:::flow 処理の流れ\n','入力 -> *doc-kit* -> 出力','\n:::\n'],
+  check:['\n- [ ] ','確認する項目 1','\n- [ ] 確認する項目 2\n'],
+  deep:['\n:::deep くわしい仕様\n','細かい仕様やコマンドをここに書きます。','\n:::\n'],
+  warn:['\n:::warn 注意\n','気をつけるポイントを書きます。','\n:::\n'],
+  glossary:['\n:::glossary\n- ','用語名 | 別名: 専門知識がなくてもわかるやさしい説明。','\n:::\n']
+};
+function insertSnippet(key){
+  const sn=SNIPPETS[key];if(!sn)return;
+  const s=ed.selectionStart,e=ed.selectionEnd,sel=ed.value.slice(s,e)||sn[1];
+  const rep=sn[0]+sel+sn[2];
+  ed.setRangeText(rep,s,e,'select');
+  ed.selectionStart=s+sn[0].length;ed.selectionEnd=s+sn[0].length+sel.length;
+  ed.focus();markDirty(true);render();
+}
+document.querySelectorAll('[data-ins]').forEach(b=>b.addEventListener('click',()=>insertSnippet(b.dataset.ins)));
+
+// Render + live Doctor
+function updateDoctor(md){
+  const d=diagnoseMd(md);
+  docBtn.textContent=`Doctor ${d.score} · ${d.grade}`;
+  docBtn.classList.toggle('warn',d.score<90&&d.score>=75);
+  docBtn.classList.toggle('bad',d.score<75);
+  docTitle.textContent=`doc-kit Doctor — ${d.score}/100 (${d.grade})`;
+  docBody.innerHTML=d.findings.length?`<ul>${d.findings.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`:`<p class="st-pop-ok">✓ ${d.ja?'認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！':'No cognitive-load issues found. Crisp and scannable!'}</p>`;
+}
 function render(){
   const t0=performance.now();
   lastHtml=compileMd(ed.value);
   pv.srcdoc=lastHtml;
+  updateDoctor(ed.value);
   stat.textContent=`${(performance.now()-t0).toFixed(1)}ms · ${(new Blob([lastHtml]).size/1024).toFixed(1)} KB`;
+  try{localStorage.setItem('dk-studio-draft',ed.value);}catch(_){}
 }
-let tm=0;
-ed.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(render,60);});
-document.getElementById('preset').addEventListener('change',e=>{ed.value=PRESETS[e.target.value];render();});
-document.getElementById('btn-dl').addEventListener('click',()=>{
+
+// Workspace file sidebar
+function renderSidebar(files,folderName){
+  if(folderName)sideTitle.textContent=folderName;
+  if(!files||!files.length){sideList.innerHTML='<div class="st-side-empty">.md ファイルが見つかりませんでした</div>';return;}
+  sideList.innerHTML='';
+  files.forEach(f=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='st-side-item'+(f.path===currentPath?' active':'');
+    b.textContent=f.name;b.title=f.path;
+    b.addEventListener('click',()=>openByPath(f.path,f.name));
+    sideList.appendChild(b);
+  });
+}
+
+async function openByPath(path,name){
+  try{
+    let text='';
+    if(IS_TAURI){text=await tauriInvoke('read_text_file',{path});}
+    else if(IS_STUDIO_SERVER){const r=await fetch('/__api/file?path='+encodeURIComponent(path));text=await r.text();}
+    ed.value=text;setFileMeta(name||path.split(/[\\/]/).pop(),path,false);render();
+    sideList.querySelectorAll('.st-side-item').forEach(x=>x.classList.toggle('active',x.title===path));
+  }catch(e){showToast('読み込みに失敗しました: '+e);}
+}
+
+async function openFile(){
+  if(IS_TAURI){
+    const res=await tauriInvoke('pick_open_file');
+    if(res){
+      if(/\.(html|htm|xml)$/i.test(res.name)||res.content.includes('<ac:structured-macro')){
+        loadIncomingText(res.name,res.content);
+      }else{
+        ed.value=res.content;setFileMeta(res.name,res.path,false);render();showToast(res.name+' を開きました');
+      }
+    }
+    return;
+  }
+  if(window.showOpenFilePicker){
+    try{
+      const[h]=await window.showOpenFilePicker({types:[{description:'Markdown / Confluence',accept:{'text/markdown':['.md','.markdown'],'text/plain':['.txt'],'text/html':['.html','.htm','.xml']}}]});
+      fileHandle=h;const f=await h.getFile(),txt=await f.text();
+      loadIncomingText(f.name,txt);return;
+    }catch(_){return;}
+  }
+  document.getElementById('file-in').click();
+}
+
+async function openFolder(){
+  if(IS_TAURI){
+    const res=await tauriInvoke('pick_open_folder');
+    if(res){bodyEl.classList.remove('no-side');renderSidebar(res.files,res.name);showToast(res.name+' を開きました');}
+    return;
+  }
+  if(IS_STUDIO_SERVER){
+    const r=await fetch('/__api/files');const d=await r.json();
+    bodyEl.classList.remove('no-side');renderSidebar(d.files,d.root);return;
+  }
+  showToast('フォルダ一覧は Tauri デスクトップ版または dockit studio で利用できます');
+}
+
+async function saveFile(){
+  const content=ed.value;
+  if(IS_TAURI){
+    if(currentPath){
+      await tauriInvoke('write_text_file',{path:currentPath,content});
+      markDirty(false);showToast('保存しました ✓');
+    }else{
+      const saved=await tauriInvoke('pick_save_file',{defaultName:currentName,content});
+      if(saved){setFileMeta(saved.name,saved.path,false);showToast(saved.name+' に保存しました ✓');}
+    }
+    return;
+  }
+  if(IS_STUDIO_SERVER&&currentPath){
+    const r=await fetch('/__api/file',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:currentPath,content})});
+    if(r.ok){markDirty(false);showToast('保存しました ✓');}
+    return;
+  }
+  if(fileHandle&&fileHandle.createWritable){
+    const w=await fileHandle.createWritable();await w.write(content);await w.close();
+    markDirty(false);showToast('保存しました ✓');return;
+  }
+  if(window.showSaveFilePicker){
+    try{
+      const h=await window.showSaveFilePicker({suggestedName:currentName,types:[{description:'Markdown',accept:{'text/markdown':['.md']}}]});
+      fileHandle=h;const w=await h.createWritable();await w.write(content);await w.close();
+      setFileMeta(h.name,null,false);showToast(h.name+' に保存しました ✓');return;
+    }catch(_){return;}
+  }
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type:'text/markdown;charset=utf-8'}));
+  a.download=currentName;a.click();markDirty(false);showToast(currentName+' をダウンロードしました');
+}
+
+async function exportHtml(){
+  const htmlName=currentName.replace(/\.(md|markdown|txt)$/i,'')+'.html';
+  if(IS_TAURI){
+    const saved=await tauriInvoke('pick_save_html',{defaultName:htmlName,content:lastHtml});
+    if(saved)showToast(saved.name+' を出力しました ✓');
+    return;
+  }
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([lastHtml],{type:'text/html;charset=utf-8'}));
-  a.download='document.html';a.click();
+  a.download=htmlName;a.click();showToast(htmlName+' を出力しました ✓');
+}
+
+function loadIncomingText(name,txt){
+  if(/\.(html|htm|xml)$/i.test(name)||txt.includes('<ac:structured-macro')){
+    ed.value=fromConfluence(txt);setFileMeta(name.replace(/\.(html|htm|xml)$/i,'.md'),null,true);
+    showToast('Confluence 形式を Markdown に変換しました ✓');
+  }else{
+    ed.value=txt;setFileMeta(name,null,false);showToast(name+' を開きました');
+  }
+  render();
+}
+
+// Events
+let tm=0;
+ed.addEventListener('input',()=>{markDirty(true);clearTimeout(tm);tm=setTimeout(render,55);});
+ed.addEventListener('keydown',e=>{
+  if(e.key==='Tab'){e.preventDefault();const s=ed.selectionStart;ed.setRangeText('  ',s,ed.selectionEnd,'end');markDirty(true);}
 });
+document.getElementById('btn-side').addEventListener('click',()=>bodyEl.classList.toggle('no-side'));
+document.getElementById('btn-new').addEventListener('click',()=>{fileHandle=null;ed.value=PRESETS.blank;setFileMeta('untitled.md',null,true);render();ed.focus();});
+document.getElementById('btn-open').addEventListener('click',openFile);
+document.getElementById('btn-save').addEventListener('click',saveFile);
+document.getElementById('btn-folder').addEventListener('click',openFolder);
+document.getElementById('btn-dl').addEventListener('click',exportHtml);
 document.getElementById('btn-pdf').addEventListener('click',()=>{pv.contentWindow?.focus();pv.contentWindow?.print();});
-document.getElementById('btn-copy-cf').addEventListener('click',async e=>{
+document.getElementById('btn-copy-cf').addEventListener('click',async()=>{
   await navigator.clipboard.writeText(toConfluence(ed.value));
-  const b=e.currentTarget,o=b.textContent;b.textContent='コピー済 ✓';setTimeout(()=>b.textContent=o,1400);
+  showToast('Confluence Storage Format をコピーしました ✓');
 });
+document.getElementById('preset').addEventListener('change',e=>{fileHandle=null;ed.value=PRESETS[e.target.value];setFileMeta(e.target.value+'.md',null,false);render();});
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{
+  splitEl.dataset.mode=b.dataset.view;
+  document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+}));
+docBtn.addEventListener('click',e=>{e.stopPropagation();const o=docPop.classList.toggle('open');docBtn.setAttribute('aria-expanded',o?'true':'false');});
+document.addEventListener('click',e=>{if(!docPop.contains(e.target)&&e.target!==docBtn){docPop.classList.remove('open');docBtn.setAttribute('aria-expanded','false');}});
+
 const cfMod=document.getElementById('cf-modal'),cfIn=document.getElementById('cf-in');
 document.getElementById('btn-import-cf').addEventListener('click',()=>{cfMod.classList.add('open');cfIn.focus();});
 document.getElementById('cf-cancel').addEventListener('click',()=>cfMod.classList.remove('open'));
-document.getElementById('cf-apply').addEventListener('click',()=>{ed.value=fromConfluence(cfIn.value);cfMod.classList.remove('open');render();});
-ed.value=PRESETS.ja;render();
+document.getElementById('cf-apply').addEventListener('click',()=>{ed.value=fromConfluence(cfIn.value);cfMod.classList.remove('open');markDirty(true);render();showToast('Confluence から取り込みました ✓');});
+
+document.getElementById('file-in').addEventListener('change',async e=>{
+  const f=e.target.files?.[0];if(!f)return;
+  loadIncomingText(f.name,await f.text());e.target.value='';
+});
+
+// Drag & Drop
+const dropEl=document.getElementById('drop-overlay');
+let dragN=0;
+window.addEventListener('dragenter',e=>{e.preventDefault();dragN++;dropEl.classList.add('open');});
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('dragleave',()=>{dragN=Math.max(0,dragN-1);if(!dragN)dropEl.classList.remove('open');});
+window.addEventListener('drop',async e=>{
+  e.preventDefault();dragN=0;dropEl.classList.remove('open');
+  const f=e.dataTransfer?.files?.[0];if(!f)return;
+  loadIncomingText(f.name,await f.text());
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown',e=>{
+  const mod=e.metaKey||e.ctrlKey;
+  if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();saveFile();}
+  else if(mod&&e.key.toLowerCase()==='o'){e.preventDefault();openFile();}
+  else if(mod&&e.key.toLowerCase()==='n'){e.preventDefault();document.getElementById('btn-new').click();}
+  else if(mod&&e.key==='\\'){e.preventDefault();bodyEl.classList.toggle('no-side');}
+  else if(mod&&e.key.toLowerCase()==='b'&&document.activeElement===ed){e.preventDefault();insertSnippet('bold');}
+  else if(mod&&e.shiftKey&&e.key.toLowerCase()==='h'&&document.activeElement===ed){e.preventDefault();insertSnippet('mark');}
+  else if(e.key==='Escape'){docPop.classList.remove('open');cfMod.classList.remove('open');}
+});
+
+// Startup runtime detection
+(async()=>{
+  if(IS_TAURI){
+    envBadge.textContent='Desktop';
+    try{
+      const init=await tauriInvoke('get_initial_file');
+      if(init&&init.content!=null){ed.value=init.content;setFileMeta(init.name,init.path,false);render();return;}
+    }catch(_){}
+  }else if(location.protocol.startsWith('http')){
+    try{
+      const r=await fetch('/__api/files');
+      if(r.ok){
+        const d=await r.json();IS_STUDIO_SERVER=true;envBadge.textContent='Local Studio';
+        bodyEl.classList.remove('no-side');renderSidebar(d.files,d.root);
+        if(d.active){await openByPath(d.active.path,d.active.name);return;}
+      }
+    }catch(_){}
+  }
+  let saved='';try{saved=localStorage.getItem('dk-studio-draft')||'';}catch(_){}
+  ed.value=saved||PRESETS.ja;
+  setFileMeta('untitled.md',null,false);
+  render();
+})();
 })();
 </script>
 </body>

@@ -22,18 +22,21 @@ English | [日本語](README.ja.md)
 - **Mathematically verified WCAG AA (≥ 4.5:1)**: Calm neutral dark-gray (+ low-glare light mode) design system checked on every build.
 - **Readable by anyone**: Auto `?` balloons + anywhere Glossary Drawer (`g`), instant `/` search, `Simple | Full` toggle (`:::deep`), `:::tldr`, `:::analogy`, `:::picker`, `{ruby|furigana}`, `A / A+ / A++` scaling, and zero-network Web Speech read-aloud.
 
-## Quick Start
+## Desktop App & Quick Start
 
-Try instantly in your browser via the **[Zero-Install Playground](https://chaudepark.github.io/doc-kit/playground.html)**, or install the CLI with one command (requires Python 3.9+):
+- **Desktop App (macOS / Windows / Linux)**: Native ~5–8 MB **doc-kit Studio** built with pure-Rust Tauri v2 (zero Electron / zero Node.js) — see [desktop/README.md](desktop/README.md) or launch directly from CLI with `dockit studio`.
+- **Browser Studio (Zero Install)**: Try instantly in the **[Online Studio / Playground](https://chaudepark.github.io/doc-kit/playground.html)**.
+- **CLI Install** (Python 3.9+):
 
 ```sh
 uv tool install git+https://github.com/chaudepark/doc-kit
 # or: pipx install git+https://github.com/chaudepark/doc-kit
 ```
 
-Create, diagnose, preview, and export to HTML, PDF, or Confluence:
+Create, edit, diagnose, preview, and export to HTML, PDF, or Confluence:
 
 ```sh
+dockit studio .                                    # open local folder in doc-kit Studio editor
 dockit init guide.md
 dockit doctor guide.md                             # readability score (< 5ms)
 dockit dev guide.md                                # live-reload preview (< 10ms)

@@ -443,7 +443,7 @@ dockit build release.md
             self.assertIn("```sh", rt_md)
             self.assertIn("# Release Runbook", rt_md)
 
-            # 4. Standalone Playground build substitutes CSS & JS cleanly
+            # 4. Standalone Studio / Playground build substitutes CSS & JS cleanly + desktop app config valid
             r_pg = run_cli("playground", "-o", str(out_pg))
             self.assertEqual(r_pg.returncode, 0, r_pg.stderr)
             pg_html = out_pg.read_text(encoding="utf-8")
@@ -451,6 +451,14 @@ dockit build release.md
             self.assertNotIn("__KIT_JS__", pg_html)
             self.assertIn("dk-flow", pg_html)
             self.assertIn("data-checklist", pg_html)
+            self.assertIn('id="btn-doctor"', pg_html)
+            self.assertIn('data-ins="tldr"', pg_html)
+            self.assertIn("pick_open_file", pg_html)
+            tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
+            self.assertTrue(tauri_cfg.exists())
+            self.assertIn("doc-kit Studio", tauri_cfg.read_text(encoding="utf-8"))
+            for ico in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns"):
+                self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
 
     def test_wrap_subcommand(self):
         with tempfile.TemporaryDirectory() as td:

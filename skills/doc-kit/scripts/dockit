@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dockit v2.1 — Ultra-fast, zero-dependency universal document generator & WCAG checker.
+"""dockit v3.0 — Ultra-fast, zero-dependency universal document platform & WCAG checker.
 
 Commands:
   dockit init [<doc.md>] [--ja]
@@ -19,6 +19,10 @@ Commands:
   dockit check <page.html...>
       Deterministic gate (< 15ms): mathematical WCAG AA contrast (>= 4.5:1) on BOTH dark and
       light themes, self-contained assets, zero inline styles, valid anchors, current kit.css.
+  dockit studio [<file_or_dir>] [--port 4174]
+      Launch local doc-kit Studio Markdown editor with real disk save & live preview.
+  dockit playground [-o <docs/playground.html>]
+      Build standalone zero-install browser Playground / Studio HTML.
   dockit dev <src.md> [--port 4173]
       Zero-dependency live-reload preview server (rebuilds in < 10ms on save).
   dockit minify [<src/kit.css>] [-o <skills/doc-kit/kit.css>]
@@ -47,6 +51,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 from typing import Dict, List, Optional, Set, Tuple
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -2532,21 +2537,108 @@ def cmd_check(args) -> int:
     return 1 if bad else 0
 
 
-def cmd_playground(args) -> int:
-    t0 = time.perf_counter()
-    tpl_path = pathlib.Path(args.template) if args.template else (REPO_ROOT / "src" / "playground.html")
+def _build_playground_html(template_path: Optional[pathlib.Path] = None) -> str:
+    tpl_path = template_path or (REPO_ROOT / "src" / "playground.html")
     if not tpl_path.exists():
         sys.exit(f"dockit playground: template not found: {tpl_path}")
     kit_css = load_kit_css()
     raw = tpl_path.read_text(encoding="utf-8")
     safe_css = re.sub(r"(?i)</script", r"<\/script", kit_css)
     safe_js = re.sub(r"(?i)</script", r"<\/script", _ENHANCE_JS)
-    out_html = raw.replace("__KIT_CSS__", safe_css).replace("__KIT_JS__", safe_js)
+    return raw.replace("__KIT_CSS__", safe_css).replace("__KIT_JS__", safe_js)
+
+
+def cmd_playground(args) -> int:
+    t0 = time.perf_counter()
+    tpl_path = pathlib.Path(args.template) if args.template else None
+    out_html = _build_playground_html(tpl_path)
     out = pathlib.Path(args.out) if args.out else (REPO_ROOT / "docs" / "playground.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(out_html, encoding="utf-8")
     ms = (time.perf_counter() - t0) * 1000.0
     print(f"built playground {out} ({len(out_html.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+    return 0
+
+
+def cmd_studio(args) -> int:
+    """Launch doc-kit Studio locally with real disk read/write for a folder or Markdown file."""
+    target = pathlib.Path(args.target).resolve() if args.target else pathlib.Path.cwd().resolve()
+    if not target.exists():
+        sys.exit(f"dockit studio: path not found: {target}")
+    root_dir = target.parent if target.is_file() else target
+    active_file = target if target.is_file() else None
+    studio_html = _build_playground_html().encode("utf-8")
+
+    def list_md() -> List[Dict[str, str]]:
+        items: List[Dict[str, str]] = []
+        for p in sorted(root_dir.rglob("*.md")):
+            if any(part.startswith(".") or part in ("node_modules", "target", "dist") for part in p.relative_to(root_dir).parts):
+                continue
+            items.append({"name": str(p.relative_to(root_dir)), "path": str(p)})
+            if len(items) >= 300:
+                break
+        return items
+
+    def safe_path(raw_p: str) -> Optional[pathlib.Path]:
+        cand = pathlib.Path(raw_p).resolve()
+        try:
+            cand.relative_to(root_dir)
+            return cand
+        except ValueError:
+            return None
+
+    class StudioHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt, *a):
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/__api/files":
+                files = list_md()
+                act = {"name": active_file.name, "path": str(active_file)} if active_file else (files[0] if files else None)
+                payload = json.dumps({"root": root_dir.name, "files": files, "active": act}, ensure_ascii=False).encode("utf-8")
+                self._send(200, payload, "application/json; charset=utf-8")
+            elif parsed.path == "/__api/file":
+                q = urllib.parse.parse_qs(parsed.query)
+                p = safe_path(q.get("path", [""])[0])
+                if not p or not p.is_file():
+                    self._send(404, b"Not found", "text/plain")
+                    return
+                self._send(200, p.read_bytes(), "text/plain; charset=utf-8")
+            else:
+                self._send(200, studio_html, "text/html; charset=utf-8")
+
+        def do_POST(self):
+            if self.path == "/__api/file":
+                length = int(self.headers.get("Content-Length", "0"))
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                p = safe_path(data.get("path", ""))
+                if not p:
+                    self._send(403, b"Forbidden", "text/plain")
+                    return
+                p.write_text(data.get("content", ""), encoding="utf-8")
+                self._send(200, b'{"ok":true}', "application/json")
+            else:
+                self._send(404, b"Not found", "text/plain")
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), StudioHandler)
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"[studio] editing {root_dir} at {url} (Ctrl+C to stop)", flush=True)
+    if not args.no_open:
+        browser = _find_browser()
+        if browser:
+            subprocess.Popen([browser, f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[studio] stopped")
     return 0
 
 
@@ -2741,10 +2833,16 @@ def main() -> None:
     im.add_argument("-o", "--out", default=None)
     im.set_defaults(run=cmd_import)
 
-    pg = sub.add_parser("playground", help="Build standalone zero-install browser Playground HTML")
+    pg = sub.add_parser("playground", help="Build standalone zero-install browser Playground / Studio HTML")
     pg.add_argument("-o", "--out", default=None)
     pg.add_argument("--template", default=None)
     pg.set_defaults(run=cmd_playground)
+
+    st = sub.add_parser("studio", help="Launch local doc-kit Studio Markdown editor for a file or folder")
+    st.add_argument("target", nargs="?", default=None)
+    st.add_argument("--port", type=int, default=4174)
+    st.add_argument("--no-open", action="store_true")
+    st.set_defaults(run=cmd_studio)
 
     m = sub.add_parser("minify", help="Minify src/kit.css -> skills/doc-kit/kit.css")
     m.add_argument("src", nargs="?", default=None)

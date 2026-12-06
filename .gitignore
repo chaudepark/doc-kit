@@ -13,3 +13,6 @@ evals/results/
 .figure-check/
 tests/figure-check/.out/
 showcase/local/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/dist/

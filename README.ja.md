@@ -22,18 +22,21 @@
 - **WCAG AA（4.5:1 以上）を数理保証**: 無彩色ダークグレー基調（＋低眩光ライト切替）の全文字コントラストをビルド時に自動検証します。
 - **老若男女だれでも読める**: `:::glossary` の `?` バルーン＋どこでも開ける用語集ドロワー（`g`）、ページ内即時検索（`/`）、`かんたん / くわしく` 切替（`:::deep`）、`:::tldr`、`:::analogy`、`:::picker`、`{漢字|ふりがな}`、`A/A+/A++` 拡大、Web Speech 音声読み上げを標準装備。
 
-## クイックスタート
+## デスクトップアプリ（Mac / Win / Linux）＆ クイックスタート
 
-まずはインストール不要の **[オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html)** でそのまま試せます。CLI はワンコマンドで導入できます（Python 3.9+）：
+- **デスクトップアプリ（macOS / Windows / Linux）**: Electron 不使用・Node.js 不要の純 Rust **Tauri v2 製「doc-kit Studio」**（約 5〜8 MB）を同梱しています。ビルド・配布手順は [desktop/README.md](desktop/README.md) をご覧ください。CLI から `dockit studio` でもすぐ起動できます。
+- **ブラウザ版 Studio（インストール不要）**: **[オンライン Studio / Playground](https://chaudepark.github.io/doc-kit/playground.html)** ですぐ試せます。
+- **CLI 導入**（Python 3.9+）：
 
 ```sh
 uv tool install git+https://github.com/chaudepark/doc-kit
 # または: pipx install git+https://github.com/chaudepark/doc-kit
 ```
 
-数秒でドキュメント作成・診断・HTML / PDF / Confluence 出力ができます：
+数秒でドキュメント編集・診断・HTML / PDF / Confluence 出力ができます：
 
 ```sh
+dockit studio .                                    # ローカルフォルダを doc-kit Studio で開く
 dockit init guide.md --ja
 dockit doctor guide.md                             # 可読性スコアを 5ms 未満で診断
 dockit dev guide.md                                # 保存で即時リロード（< 10ms）
