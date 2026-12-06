@@ -21,6 +21,7 @@
   form-action 'none'
   ```
   Even if a pasted Markdown or imported Confluence document references an external image (`![](https://...)`), font, or tracking pixel, the OS WebView blocks the outbound request completely.
+  - `dangerousDisableAssetCspModification` is explicitly scoped to `["style-src"]` (never `true` or `"script-src"`): Tauri's automatic `style-src` nonce injection is disabled so dynamically generated `<style>` blocks inside the `srcdoc` live preview inherit `style-src 'self' 'unsafe-inline'`, while Tauri's automatic `script-src` SHA-256 hash protection remains active so arbitrary inline event handlers stay blocked.
 - **Sandboxed Live Preview `<iframe>`**:
   - Enforces `sandbox="allow-scripts allow-same-origin allow-modals"`, `referrerpolicy="no-referrer"`, and its own `<meta http-equiv="Content-Security-Policy">` with `connect-src 'none'` and `img-src data:`.
   - Clicking external `http://` / `https://` links inside the preview is intercepted and blocked so confidential sessions never navigate onto the internet.

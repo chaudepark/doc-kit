@@ -235,6 +235,7 @@ button, input, select, textarea { font-family: inherit; }
   font: 500 .72rem/1 var(--mono); color: var(--mut); user-select: none;
 }
 .st-foot-l, .st-foot-r { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.st-sec { color: var(--ok); }
 .st-foot-btn {
   display: inline-flex; align-items: center; gap: .3rem; height: 20px; padding: 0 .45rem;
   border-radius: 999px; border: 1px solid transparent; background: transparent;

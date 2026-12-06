@@ -481,6 +481,19 @@ dockit build release.md
             self.assertIn("doc-kit Studio", cfg_text)
             self.assertIn("default-src 'none'", cfg_text)
             self.assertIn("connect-src ipc: http://ipc.localhost", cfg_text)
+            cfg_obj = json.loads(cfg_text)
+            sec_cfg = cfg_obj["app"]["security"]
+            self.assertEqual(sec_cfg.get("dangerousDisableAssetCspModification"), ["style-src"])
+            csp_directives = {
+                part.strip().split()[0]: part.strip().split()[1:]
+                for part in sec_cfg["csp"].split(";")
+                if part.strip()
+            }
+            script_src = csp_directives.get("script-src", [])
+            for forbidden in ("'unsafe-eval'", "http:", "https:", "*"):
+                self.assertNotIn(forbidden, script_src)
+            studio_tpl = (REPO / "studio" / "index.html").read_text(encoding="utf-8")
+            self.assertNotIn("style=", studio_tpl)
             self.assertIn('sandbox="allow-scripts allow-same-origin allow-modals"', pg_html)
             self.assertIn('referrerpolicy="no-referrer"', pg_html)
             info_plist = REPO / "desktop" / "src-tauri" / "Info.plist"
