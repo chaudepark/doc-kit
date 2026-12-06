@@ -89,7 +89,7 @@
   --ls-meta: 0.04em;
 
   /* ---- 4. Layout Measure ---- */
-  --measure: 64ch;            /* Ideal reading measure (~36-40 JP / ~64 EN chars) */
+  --measure: 42rem;           /* Consistent reading column (~38-42 JP / ~66 EN chars, flush across text sizes) */
   --page-max: 72rem;          /* 1152px max shell width */
   --toc-width: 13.5rem;       /* Sticky navigation rail width */
 

@@ -24,7 +24,11 @@ python3 tests/test.py
 python3 skills/doc-kit/scripts/dockit bench src/sample.md
 ```
 
-見本ページは `skills/doc-kit/sample.html` をブラウザでそのまま開けます。
+## ドキュメント・見本
+
+- **書き方・UI 文法ガイド（画像つき）**: [docs/syntax.md](docs/syntax.md)（HTML 版: `docs/syntax.html`）
+- **コンポーネント見本 HTML**: `skills/doc-kit/sample.html`
+- **ジャンル別ショーケース**: `showcase/dist/index.html`（iPod 早見表・Git ガイド・味噌汁レシピ）
 
 ## ライセンス
 

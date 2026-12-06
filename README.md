@@ -24,7 +24,11 @@ python3 tests/test.py
 python3 skills/doc-kit/scripts/dockit bench src/sample.md
 ```
 
-Open `skills/doc-kit/sample.html` directly in your browser to preview all components.
+## Docs & Examples
+
+- **Authoring & UI Syntax Guide (with screenshots)**: [docs/syntax.md](docs/syntax.md) (HTML: `docs/syntax.html`)
+- **Component Showcase HTML**: `skills/doc-kit/sample.html`
+- **Multi-Genre Showcase**: `showcase/dist/index.html`
 
 ## License
 
