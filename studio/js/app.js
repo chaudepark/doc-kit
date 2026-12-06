@@ -53,7 +53,7 @@ ed.addEventListener('keydown', e => {
 // Button bindings
 document.getElementById('btn-side').addEventListener('click', () => bodyEl.classList.toggle('no-side'));
 fileLabel.addEventListener('click', openFile);
-document.getElementById('btn-new').addEventListener('click', () => { closeMenus(); newDocument(); ed.focus(); });
+document.getElementById('btn-new').addEventListener('click', async () => { closeMenus(); if (await newDocument()) ed.focus(); });
 document.getElementById('btn-open').addEventListener('click', openFile);
 document.getElementById('btn-open-folder-menu').addEventListener('click', openFolder);
 document.getElementById('btn-save').addEventListener('click', () => saveFile());
@@ -68,17 +68,18 @@ docBtn.addEventListener('click', e => { e.stopPropagation(); const o = docPop.cl
 document.getElementById('btn-import-cf').addEventListener('click', () => { closeMenus(); cfMod.classList.add('open'); cfIn.focus(); });
 document.getElementById('cf-cancel').addEventListener('click', () => cfMod.classList.remove('open'));
 document.getElementById('cf-apply').addEventListener('click', () => { cfMod.classList.remove('open'); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
-document.getElementById('file-in').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; loadIncomingText(f.name, await f.text()); e.target.value = ''; });
+document.getElementById('file-in').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; await loadIncomingText(f.name, await f.text()); e.target.value = ''; });
 
 // Native OS Bridge (Tauri DragDrop + OS Menu Bar)
 window.__dkNative = {
   drag(on) { dropEl.classList.toggle('open', Boolean(on)); },
   openFolder(payload) { applyOpenedFolder(payload); },
-  openFile(payload) {
+  async openFile(payload, opts = {}) {
     if (!payload) return;
     if (/\.(html|htm|xml)$/i.test(payload.name) || (payload.content || '').includes('<ac:structured-macro')) {
-      loadIncomingText(payload.name, payload.content);
+      await loadIncomingText(payload.name, payload.content, null, opts);
     } else {
+      if (!opts.skipConfirm && !(await confirmDiscardUnsaved('discard'))) return;
       setDocument({
         name: payload.name,
         path: payload.path,
@@ -130,7 +131,13 @@ if (!IS_TAURI) {
   window.addEventListener('drop', async e => {
     e.preventDefault(); dragN = 0; dropEl.classList.remove('open');
     const f = e.dataTransfer?.files?.[0];
-    if (f) loadIncomingText(f.name, await f.text());
+    if (f) await loadIncomingText(f.name, await f.text());
+  });
+  window.addEventListener('beforeunload', e => {
+    if (appState.isDirty) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
   });
 }
 

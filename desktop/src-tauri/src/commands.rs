@@ -1,16 +1,20 @@
 use dockit_core::{
     build_folder_payload, file_name_of, read_verified, search_folder, write_verified,
-    AuthorizedScope, FilePayload, FolderPayload, InitialTarget, SavedFile, SearchHit,
+    AuthorizedScope, DirtyGuard, FilePayload, FolderPayload, InitialTarget, SavedFile, SearchHit,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Holds a folder or file path received via macOS Dock drop (`RunEvent::Opened`)
 /// before the `WebView` frontend has finished booting.
 #[derive(Default)]
 pub struct PendingOpen(pub Mutex<Option<PathBuf>>);
+
+/// Tracks whether the active `WebView` document has unsaved edits for native close/quit guards.
+#[derive(Default)]
+pub struct DirtyState(pub DirtyGuard);
 
 /// Least-privilege filesystem allowlist managed by the Rust backend.
 /// Only paths explicitly granted by the user via OS dialogs, OS drag-and-drop,
@@ -203,6 +207,41 @@ pub async fn pick_save_file(
         name: file_name_of(&path),
         path: saved_canon.to_string_lossy().into_owned(),
     }))
+}
+
+#[tauri::command]
+pub fn set_dirty_state(dirty: bool, state: tauri::State<'_, DirtyState>) {
+    state.0.set_dirty(dirty);
+}
+
+#[tauri::command]
+pub async fn confirm_discard_unsaved(
+    app: tauri::AppHandle,
+    kind: Option<String>,
+) -> Result<bool, String> {
+    let (message, ok_label) = match kind.as_deref() {
+        Some("replace") => (
+            "未保存の変更があります。現在の内容を置き換えますか？",
+            "置き換える",
+        ),
+        _ => (
+            "未保存の変更があります。破棄して続けますか？",
+            "破棄して続ける",
+        ),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .message(message)
+            .title("doc-kit Studio")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                ok_label.to_string(),
+                "キャンセル".to_string(),
+            ))
+            .blocking_show()
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

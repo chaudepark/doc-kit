@@ -4,9 +4,11 @@
 //! project-wide Markdown search, path authorization, and serialization can be
 //! unit-tested in milliseconds via `cargo test -p dockit-core`.
 
+pub mod dirty;
 pub mod scope;
 pub mod workspace;
 
+pub use dirty::{CloseDecision, DirtyGuard};
 pub use scope::{read_verified, write_verified, AuthorizedPath, AuthorizedScope, ScopeError};
 pub use workspace::{
     build_folder_payload, collect_md, file_name_of, js_json, search_folder, FileEntry, FilePayload,

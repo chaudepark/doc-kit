@@ -1,10 +1,13 @@
 mod commands;
 mod menu;
 
-use commands::{PendingOpen, ScopeState};
-use dockit_core::{build_folder_payload, file_name_of, js_json, read_verified, FilePayload};
+use commands::{DirtyState, PendingOpen, ScopeState};
+use dockit_core::{
+    build_folder_payload, file_name_of, js_json, read_verified, CloseDecision, FilePayload,
+};
 use std::path::Path;
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
     let Some(scope) = window.app_handle().try_state::<ScopeState>() else {
@@ -49,11 +52,76 @@ fn dispatch_action(app: &tauri::AppHandle, id: &str) {
     }
 }
 
+fn handle_quit_request(app: &tauri::AppHandle) {
+    let decision = app
+        .try_state::<DirtyState>()
+        .map_or(CloseDecision::Allow, |s| s.0.request_close());
+    match decision {
+        CloseDecision::Allow => app.exit(0),
+        CloseDecision::IgnoreWhilePromptOpen => {}
+        CloseDecision::Prompt => {
+            let handle = app.clone();
+            app.dialog()
+                .message("未保存の変更があります。保存せずに終了しますか？")
+                .title("doc-kit Studio")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "破棄して終了".to_string(),
+                    "キャンセル".to_string(),
+                ))
+                .show(move |discard| {
+                    if let Some(state) = handle.try_state::<DirtyState>() {
+                        state.0.finish_prompt(discard);
+                    }
+                    if discard {
+                        handle.exit(0);
+                    }
+                });
+        }
+    }
+}
+
+fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    let decision = window
+        .app_handle()
+        .try_state::<DirtyState>()
+        .map_or(CloseDecision::Allow, |s| s.0.request_close());
+    match decision {
+        CloseDecision::Allow => {}
+        CloseDecision::IgnoreWhilePromptOpen => {
+            api.prevent_close();
+        }
+        CloseDecision::Prompt => {
+            api.prevent_close();
+            let handle = window.app_handle().clone();
+            let win = window.clone();
+            handle
+                .dialog()
+                .message("未保存の変更があります。保存せずにウィンドウを閉じますか？")
+                .title("doc-kit Studio")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "破棄して閉じる".to_string(),
+                    "キャンセル".to_string(),
+                ))
+                .show(move |discard| {
+                    if let Some(state) = handle.try_state::<DirtyState>() {
+                        state.0.finish_prompt(discard);
+                    }
+                    if discard {
+                        let _ = win.close();
+                    }
+                });
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(PendingOpen::default())
         .manage(ScopeState::default())
+        .manage(DirtyState::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_menu = menu::build_app_menu(app)?;
@@ -61,10 +129,18 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(|app, event| {
-            dispatch_action(app, event.id().as_ref());
+            let id = event.id().as_ref();
+            if id == "app-quit" {
+                handle_quit_request(app);
+            } else {
+                dispatch_action(app, id);
+            }
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::DragDrop(ev) = event {
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                handle_close_request(window, api);
+            }
+            tauri::WindowEvent::DragDrop(ev) => {
                 let Some(webview) = window.app_handle().get_webview_window(window.label()) else {
                     return;
                 };
@@ -84,6 +160,7 @@ pub fn run() {
                     _ => {}
                 }
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_initial_target,
@@ -94,6 +171,8 @@ pub fn run() {
             commands::pick_open_folder,
             commands::pick_save_file,
             commands::pick_save_html,
+            commands::set_dirty_state,
+            commands::confirm_discard_unsaved,
         ])
         .build(tauri::generate_context!())
         .expect("error while building doc-kit Studio")

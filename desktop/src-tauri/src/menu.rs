@@ -198,7 +198,12 @@ pub fn build_app_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
             .item(&PredefinedMenuItem::hide_others(app, None)?)
             .item(&PredefinedMenuItem::show_all(app, None)?)
             .separator()
-            .item(&PredefinedMenuItem::quit(app, None)?)
+            .item(&menu_item(
+                app,
+                "app-quit",
+                "Quit doc-kit Studio",
+                Some("CmdOrCtrl+Q"),
+            )?)
             .build()?;
         MenuBuilder::new(app).item(&app_sub)
     };

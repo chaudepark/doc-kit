@@ -416,7 +416,7 @@ async function runBrowserSuite() {
   window.showOpenFilePicker = async () => [handleA];
   await openFile();
   assert.strictEqual(appState.fileHandle, handleA);
-  loadIncomingText('b.md', '# File B');
+  await loadIncomingText('b.md', '# File B');
   assert.strictEqual(appState.fileHandle, null);
   assert.strictEqual(appState.currentPath, null);
   window.showSaveFilePicker = undefined;
@@ -455,7 +455,7 @@ async function runBrowserSuite() {
   assert.strictEqual(appState.currentPath, '/work/doc.md');
   ed.value = '# Unsaved edit';
   pushHistory(true);
-  loadPreset('runbook', 'Runbook loaded');
+  await loadPreset('runbook', 'Runbook loaded');
   assert.strictEqual(appState.currentPath, null);
   assert.strictEqual(appState.fileHandle, null);
   assert.strictEqual(appState.currentName, 'untitled.md');
@@ -473,16 +473,74 @@ async function runBrowserSuite() {
   fetchCalls.length = 0;
   await saveFileAs();
   assert.strictEqual(fetchCalls.filter(c => c.opts && c.opts.method === 'POST').length, 0, 'Save As in studio server must not POST to existing path');
+
+  // (#81) Unsaved changes guard blocks openByPath, loadIncomingText, newDocument, loadPreset, applyOpenedFolder when cancelled
+  await openByPath('/work/doc.md', 'doc.md');
+  ed.value = '# Dirty content';
+  markDirty(true);
+  let confirmCalls = 0;
+  window.confirm = () => { confirmCalls++; return false; };
+  assert.strictEqual(await openByPath('/work/other.md', 'other.md'), false);
+  assert.strictEqual(await loadIncomingText('drop.md', '# Dropped'), false);
+  assert.strictEqual(await newDocument(), false);
+  assert.strictEqual(await loadPreset('ja', 'Welcome'), false);
+  const prevRoot = appState.workspaceRoot;
+  assert.strictEqual(await applyOpenedFolder({ root: '/other', name: 'other', files: [{ name: 'a.md', path: '/other/a.md' }] }), false);
+  assert.strictEqual(appState.workspaceRoot, prevRoot, 'cancelled applyOpenedFolder must not update workspaceRoot');
+  assert.strictEqual(ed.value, '# Dirty content');
+  assert.strictEqual(appState.currentPath, '/work/doc.md');
+  assert.strictEqual(appState.isDirty, true);
+  assert.strictEqual(confirmCalls, 5);
+
+  // (#81) Confirming OK proceeds with switching document
+  window.confirm = () => true;
+  assert.strictEqual(await newDocument(), true);
+  assert.strictEqual(appState.currentPath, null);
+  assert.strictEqual(appState.isDirty, false);
+
+  // (#81 M3 / #80 N4) In-flight Save As where document switches mid-await must not rebind new document's handle/path
+  const hInit = makeHandle('init.md', '# Init');
+  setDocument({ name: 'init.md', path: null, handle: hInit, text: '# Init', dirty: true });
+  const hNew = makeHandle('new.md', '');
+  let resolvePicker;
+  window.showSaveFilePicker = () => new Promise(res => { resolvePicker = res; });
+  const savePromise = saveFileAs();
+  setDocument({ name: 'other.md', path: '/work/other.md', handle: null, text: '# Other', dirty: true });
+  resolvePicker(hNew);
+  await savePromise;
+  assert.strictEqual(appState.currentPath, '/work/other.md', 'in-flight Save As must not overwrite switched document path');
+  assert.strictEqual(appState.fileHandle, null, 'in-flight Save As must not attach old save handle to switched document');
+  assert.strictEqual(appState.isDirty, true, 'in-flight Save As must not clear dirty on switched document');
+
+  // (#81 N4) Editing during in-flight save keeps dirty=true while updating save handle on same document
+  setDocument({ name: 'same.md', path: null, handle: null, text: '# V1', dirty: true });
+  let resolvePicker2;
+  const hSame = makeHandle('same-saved.md', '');
+  window.showSaveFilePicker = () => new Promise(res => { resolvePicker2 = res; });
+  const savePromise2 = saveFileAs();
+  ed.value = '# V2 typed during save';
+  resolvePicker2(hSame);
+  await savePromise2;
+  assert.strictEqual(appState.fileHandle, hSame, 'same-doc Save As updates handle');
+  assert.strictEqual(appState.isDirty, true, 'typing during save must keep dirty=true');
 }
 
 async function runTauriSuite() {
   const tauriCalls = [];
+  let confirmResult = true;
+  let pickSaveResolver = null;
   global.window = {
     __TAURI_INTERNALS__: {
       async invoke(cmd, args) {
         tauriCalls.push({ cmd, args });
         if (cmd === 'read_text_file') return '# Desktop file';
-        if (cmd === 'pick_save_file') return { name: 'saved.md', path: '/work/saved.md' };
+        if (cmd === 'confirm_discard_unsaved') return confirmResult;
+        if (cmd === 'pick_save_file') {
+          if (pickSaveResolver) {
+            return await new Promise(res => { pickSaveResolver = () => res({ name: 'saved.md', path: '/work/saved.md' }); });
+          }
+          return { name: 'saved.md', path: '/work/saved.md' };
+        }
         return null;
       },
     },
@@ -494,7 +552,7 @@ async function runTauriSuite() {
   assert.strictEqual(appState.currentPath, '/work/orig.md');
   ed.value = '# Important edit';
   pushHistory(true);
-  loadPreset('ja', 'Welcome');
+  await loadPreset('ja', 'Welcome');
   assert.strictEqual(appState.currentPath, null);
   doUndo();
   assert.strictEqual(ed.value, '# Important edit');
@@ -513,13 +571,22 @@ async function runTauriSuite() {
 
   // (b-native) Native openFile on Confluence .html clears currentPath and never overwrites .html
   await openByPath('/work/orig.md', 'orig.md');
-  loadIncomingText('export.html', '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>X</p></ac:rich-text-body></ac:structured-macro>');
+  await loadIncomingText('export.html', '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>X</p></ac:rich-text-body></ac:structured-macro>');
   assert.strictEqual(appState.currentPath, null);
   assert.strictEqual(appState.currentName, 'export.md');
   tauriCalls.length = 0;
   await saveFile();
   assert.strictEqual(tauriCalls.some(c => c.cmd === 'write_text_file'), false, 'native Confluence import must not overwrite previous or html path');
   assert.strictEqual(tauriCalls.some(c => c.cmd === 'pick_save_file'), true);
+
+  // (#81) Tauri syncs dirty state via set_dirty_state and prompts via confirm_discard_unsaved
+  tauriCalls.length = 0;
+  markDirty(true);
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'set_dirty_state' && c.args.dirty === true), true);
+  confirmResult = false;
+  assert.strictEqual(await openByPath('/work/other.md', 'other.md'), false);
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'confirm_discard_unsaved' && c.args.kind === 'discard'), true);
+  assert.strictEqual(appState.isDirty, true);
 }
 
 (async () => {

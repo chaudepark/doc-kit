@@ -41,7 +41,7 @@ async function runProjectSearch() {
     b.type = 'button';
     b.className = 'st-hit';
     b.innerHTML = `<span class="st-hit-file">${esc(h.name)}:${h.line}</span><span class="st-hit-txt">${esc(h.preview)}</span>`;
-    b.addEventListener('click', async () => { await openByPath(h.path, h.name); jumpToLine(h.line); });
+    b.addEventListener('click', async () => { if (await openByPath(h.path, h.name)) jumpToLine(h.line); });
     sideList.appendChild(b);
   });
 }
@@ -93,8 +93,24 @@ function renderSidebar(files, folderName) {
 }
 sideFilter.addEventListener('input', () => renderSidebar());
 
-async function applyOpenedFolder(res) {
-  if (!res) return;
+async function confirmDiscardUnsaved(kind = 'discard') {
+  if (!appState.isDirty) return true;
+  if (IS_TAURI) {
+    try {
+      return Boolean(await tauriInvoke('confirm_discard_unsaved', { kind }));
+    } catch (_) {
+      return false;
+    }
+  }
+  const msg = kind === 'replace'
+    ? '未保存の変更があります。現在の内容を置き換えますか？'
+    : '未保存の変更があります。破棄して続けますか？';
+  return typeof window.confirm === 'function' ? window.confirm(msg) : true;
+}
+
+async function applyOpenedFolder(res, { skipConfirm = false } = {}) {
+  if (!res) return false;
+  if (!skipConfirm && !(await confirmDiscardUnsaved('discard'))) return false;
   if (res.root) appState.workspaceRoot = res.root;
   bodyEl.classList.remove('no-side');
   sideFilter.value = '';
@@ -103,12 +119,14 @@ async function applyOpenedFolder(res) {
   showToast(`📁 ${res.name}（${res.files.length} 件の .md）を開きました`);
   if (res.files.length) {
     const pick = res.files.find(f => /^readme\.md$/i.test(f.name)) || res.files[0];
-    await openByPath(pick.path, pick.name);
+    await openByPath(pick.path, pick.name, { skipConfirm: true });
   }
+  return true;
 }
 
 function setDocument({ name = 'untitled.md', path = null, handle = null, text = '', dirty = false, toast = '', keepHistory = false } = {}) {
   if (keepHistory) pushHistory(true);
+  appState.docSeq++;
   appState.fileHandle = handle || null;
   ed.value = text;
   ed.selectionStart = 0;
@@ -120,7 +138,8 @@ function setDocument({ name = 'untitled.md', path = null, handle = null, text = 
   if (toast) showToast(keepHistory ? toast + '（⌘Z で元に戻せます）' : toast);
 }
 
-function newDocument() {
+async function newDocument() {
+  if (!(await confirmDiscardUnsaved('replace'))) return false;
   setDocument({
     name: 'untitled.md',
     path: null,
@@ -130,10 +149,12 @@ function newDocument() {
     toast: '新規ドキュメントを作成しました',
     keepHistory: true,
   });
+  return true;
 }
 
-function loadPreset(key, toast = 'テンプレートを読み込みました') {
-  if (!Object.prototype.hasOwnProperty.call(PRESETS, key)) return;
+async function loadPreset(key, toast = 'テンプレートを読み込みました') {
+  if (!Object.prototype.hasOwnProperty.call(PRESETS, key)) return false;
+  if (!(await confirmDiscardUnsaved('replace'))) return false;
   setDocument({
     name: 'untitled.md',
     path: null,
@@ -143,9 +164,11 @@ function loadPreset(key, toast = 'テンプレートを読み込みました') {
     toast,
     keepHistory: true,
   });
+  return true;
 }
 
-async function openByPath(path, name) {
+async function openByPath(path, name, { skipConfirm = false } = {}) {
+  if (!skipConfirm && !(await confirmDiscardUnsaved('discard'))) return false;
   try {
     let text = '';
     if (IS_TAURI) text = await tauriInvoke('read_text_file', { path });
@@ -161,23 +184,27 @@ async function openByPath(path, name) {
       text,
       dirty: false,
     });
+    return true;
   } catch (e) {
     showToast('読み込みに失敗しました: ' + e);
+    return false;
   }
 }
 
 async function openFile() {
   closeMenus();
   if (IS_TAURI) {
+    if (!(await confirmDiscardUnsaved('discard'))) return;
     const res = await tauriInvoke('pick_open_file');
-    if (res) window.__dkNative.openFile(res);
+    if (res) await window.__dkNative.openFile(res, { skipConfirm: true });
     return;
   }
   if (window.showOpenFilePicker) {
+    if (!(await confirmDiscardUnsaved('discard'))) return;
     try {
       const [h] = await window.showOpenFilePicker({ types: [{ description: 'Markdown / Confluence', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'], 'text/html': ['.html', '.htm', '.xml'] } }] });
       const f = await h.getFile();
-      loadIncomingText(f.name, await f.text(), h);
+      await loadIncomingText(f.name, await f.text(), h, { skipConfirm: true });
       return;
     } catch (_) { return; }
   }
@@ -187,8 +214,9 @@ async function openFile() {
 async function openFolder() {
   closeMenus();
   if (IS_TAURI) {
+    if (!(await confirmDiscardUnsaved('discard'))) return;
     const res = await tauriInvoke('pick_open_folder');
-    if (res) await applyOpenedFolder(res);
+    if (res) await applyOpenedFolder(res, { skipConfirm: true });
     return;
   }
   if (appState.isStudioServer) {
@@ -214,16 +242,25 @@ async function saveFile(forceSaveAs = false) {
   closeMenus();
   const asNew = forceSaveAs === true;
   const content = ed.value;
+  const startDoc = appState.docSeq;
+  const clearDirtyIfSame = () => {
+    if (appState.docSeq === startDoc && ed.value === content) markDirty(false);
+  };
+  const applySavedMeta = (newName, newPath, newHandle) => {
+    if (appState.docSeq !== startDoc) return;
+    const unchanged = ed.value === content;
+    if (newHandle !== undefined) appState.fileHandle = newHandle;
+    setFileMeta(newName, newPath, !unchanged);
+  };
   if (IS_TAURI) {
     if (!asNew && appState.currentPath) {
       await tauriInvoke('write_text_file', { path: appState.currentPath, content });
-      markDirty(false);
+      clearDirtyIfSame();
       showToast('保存しました ✓');
     } else {
       const saved = await tauriInvoke('pick_save_file', { defaultName: appState.currentName, content });
       if (saved) {
-        appState.fileHandle = null;
-        setFileMeta(saved.name, saved.path, false);
+        applySavedMeta(saved.name, saved.path, null);
         showToast(saved.name + ' に保存しました ✓');
       }
     }
@@ -236,7 +273,7 @@ async function saveFile(forceSaveAs = false) {
         headers: studioApiHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ path: appState.currentPath, content }),
       });
-      if (r.ok) { markDirty(false); showToast('保存しました ✓'); }
+      if (r.ok) { clearDirtyIfSame(); showToast('保存しました ✓'); }
       else showToast('保存に失敗しました (HTTP ' + r.status + ')');
     } catch (e) {
       showToast('保存に失敗しました: ' + e);
@@ -246,22 +283,21 @@ async function saveFile(forceSaveAs = false) {
   if (!asNew && appState.fileHandle && appState.fileHandle.createWritable) {
     const w = await appState.fileHandle.createWritable();
     await w.write(content); await w.close();
-    markDirty(false); showToast('保存しました ✓'); return;
+    clearDirtyIfSame(); showToast('保存しました ✓'); return;
   }
   if (window.showSaveFilePicker) {
     try {
       const h = await window.showSaveFilePicker({ suggestedName: appState.currentName, types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }] });
       const w = await h.createWritable();
       await w.write(content); await w.close();
-      appState.fileHandle = h;
-      setFileMeta(h.name, null, false); showToast(h.name + ' に保存しました ✓'); return;
+      applySavedMeta(h.name, null, h); showToast(h.name + ' に保存しました ✓'); return;
     } catch (_) { return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }));
   a.download = appState.currentName;
   a.click();
-  markDirty(false);
+  clearDirtyIfSame();
   showToast(appState.currentName + ' をダウンロードしました');
 }
 
@@ -280,8 +316,10 @@ async function exportHtml() {
   showToast(htmlName + ' を出力しました ✓');
 }
 
-function loadIncomingText(name, txt, handle = null) {
-  if (/\.(html|htm|xml)$/i.test(name) || txt.includes('<ac:structured-macro')) {
+async function loadIncomingText(name, txt, handle = null, { skipConfirm = false } = {}) {
+  const isCf = /\.(html|htm|xml)$/i.test(name) || txt.includes('<ac:structured-macro');
+  if (!skipConfirm && !(await confirmDiscardUnsaved(isCf ? 'replace' : 'discard'))) return false;
+  if (isCf) {
     setDocument({
       name: name.replace(/\.(html|htm|xml)$/i, '.md'),
       path: null,
@@ -302,4 +340,5 @@ function loadIncomingText(name, txt, handle = null) {
       keepHistory: false,
     });
   }
+  return true;
 }

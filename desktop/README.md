@@ -49,3 +49,6 @@ cd desktop/src-tauri && cargo tauri build
 
 ## Automated Multi-OS Releases
 Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) or manually triggering the `release-desktop` workflow builds and attaches native installers for **macOS (Apple Silicon & Intel), Windows, and Linux** to a GitHub Release draft.
+
+## Known Limitations
+- **Unsaved changes on macOS Dock Quit / OS shutdown & WebView reload**: Closing the window (`⌘W` / close button), menu **Quit** (`⌘Q`), opening/dropping files, switching sidebar files, or loading templates all prompt before discarding unsaved edits. However, quitting directly from the macOS Dock menu, OS logout/restart (which invoke `terminate:` directly), or manually reloading the desktop WebView cannot be intercepted.

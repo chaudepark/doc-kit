@@ -50,6 +50,7 @@ const appState = {
   currentName: 'untitled.md',
   fileHandle: null,
   isDirty: false,
+  docSeq: 0,
   lastHtml: '',
   toastTimer: 0,
   workspaceFiles: [],
@@ -79,6 +80,13 @@ function showToast(msg) {
   appState.toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
 }
 
+function syncNativeDirty(v) {
+  if (!IS_TAURI) return;
+  try {
+    Promise.resolve(tauriInvoke('set_dirty_state', { dirty: Boolean(v) })).catch(() => {});
+  } catch (_) {}
+}
+
 function setFileMeta(name, path = null, dirty = false) {
   appState.currentName = name || 'untitled.md';
   appState.currentPath = path;
@@ -88,6 +96,7 @@ function setFileMeta(name, path = null, dirty = false) {
   fileLabel.classList.toggle('dirty', dirty);
   document.title = (dirty ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
   sideList.querySelectorAll('.st-side-item').forEach(x => x.classList.toggle('active', Boolean(path) && x.title === path));
+  syncNativeDirty(dirty);
 }
 
 function markDirty(v = true) {
@@ -95,6 +104,7 @@ function markDirty(v = true) {
     appState.isDirty = v;
     fileLabel.classList.toggle('dirty', v);
     document.title = (v ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
+    syncNativeDirty(v);
   }
 }
 
