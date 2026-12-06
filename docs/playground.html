@@ -4,325 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>doc-kit Studio — Low-Cognitive-Load Markdown / PDF / Confluence Editor</title>
-<style>
-:root{
-  color-scheme:dark;
-  /* Neutral dark-gray surfaces (Linear / doc-kit DNA) */
-  --bg:#0f1012;
-  --s1:#16181c;
-  --s2:#1e2126;
-  --s3:#262a31;
-  --bd:rgba(255,255,255,.08);
-  --bd2:rgba(255,255,255,.14);
-  --bd3:rgba(255,255,255,.22);
-  --fg:#f3f5f8;
-  --fg2:#b6bcc8;
-  --mut:#8c93a3;
-  /* Action-only accent */
-  --acc:#6eb4ff;
-  --acc2:#96caff;
-  --acc-bg:rgba(110,180,255,.12);
-  --acc-bd:rgba(110,180,255,.45);
-  /* Semantic status */
-  --ok:#7bd8a4;
-  --warn:#f0c36d;
-  --bad:#f28b82;
-  /* Concentric radii & 4/8px motion */
-  --r-sm:6px;--r-md:8px;--r-lg:12px;
-  --ease:150ms cubic-bezier(.16,1,.3,1);
-  --shadow:0 16px 40px rgba(0,0,0,.55),0 0 0 1px var(--bd2);
-  --sans:"Hiragino Sans","BIZ UDPGothic","Inter",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
-  --ed-size:14.4px;
-}
-*,*::before,*::after{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased;overflow:hidden}
-button,input,select,textarea{font-family:inherit}
-:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-::-webkit-scrollbar{width:8px;height:8px}
-::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:999px;border:2px solid transparent;background-clip:content-box}
-::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22);background-clip:content-box}
-
-/* App Shell: 3-row Linear/VSCode frame (44px header / fluid workspace / 28px statusbar) */
-.st{display:grid;grid-template-rows:44px 1fr 28px;height:100dvh}
-
-/* Header: 3 calm optical zones (Left: context | Center: view mode | Right: primary actions) */
-.st-bar{
-  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem;
-  padding:0 .75rem;background:var(--s1);border-bottom:1px solid var(--bd);user-select:none;
-}
-.st-left{display:flex;align-items:center;gap:.375rem;min-width:0}
-.st-center{display:flex;align-items:center;justify-content:center}
-.st-right{display:flex;align-items:center;justify-content:flex-end;gap:.375rem;min-width:0}
-
-.st-logo{display:inline-flex;align-items:center;gap:.45rem;font-weight:700;font-size:.875rem;letter-spacing:-.015em;color:var(--fg);flex:none}
-.st-logo svg{width:18px;height:18px;flex:none}
-.st-crumb{
-  display:inline-flex;align-items:center;gap:.35rem;min-width:0;max-width:17rem;
-  padding:.22rem .5rem;border-radius:var(--r-sm);background:var(--bg);border:1px solid var(--bd);
-  font:500 .78rem/1 var(--mono);color:var(--fg2);cursor:pointer;transition:border-color var(--ease);
-}
-.st-crumb:hover{border-color:var(--bd2);color:var(--fg)}
-.st-crumb-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-dot{width:6px;height:6px;border-radius:999px;background:var(--warn);display:none;flex:none}
-.st-crumb.dirty .st-dot{display:inline-block}
-.st-env{font-size:.6875rem;font-weight:500;padding:.12rem .4rem;border-radius:4px;background:var(--s2);color:var(--mut);flex:none}
-
-/* Buttons (Radix / Linear tactile style) */
-.st-btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:.35rem;
-  height:28px;padding:0 .6rem;border-radius:var(--r-sm);border:1px solid var(--bd2);
-  background:var(--s2);color:var(--fg);font:500 .78rem/1 var(--sans);cursor:pointer;
-  white-space:nowrap;transition:background var(--ease),border-color var(--ease),color var(--ease),transform var(--ease);
-}
-.st-btn:hover:not(:disabled){border-color:var(--acc-bd);color:var(--acc2);background:var(--s3)}
-.st-btn:active:not(:disabled){transform:scale(.97)}
-.st-btn:disabled{opacity:.36;cursor:not-allowed}
-.st-btn-icon{width:28px;padding:0}
-.st-btn-ghost{background:transparent;border-color:transparent;color:var(--fg2)}
-.st-btn-ghost:hover:not(:disabled){background:var(--s2);border-color:var(--bd);color:var(--fg)}
-.st-btn-pri{background:var(--acc);border-color:var(--acc);color:#0b1017;font-weight:600}
-.st-btn-pri:hover:not(:disabled){background:var(--acc2);border-color:var(--acc2);color:#0b1017}
-.st-btn svg{width:14px;height:14px;flex:none}
-.st-kbd{
-  display:inline-flex;align-items:center;padding:.1rem .32rem;border-radius:4px;
-  background:rgba(255,255,255,.06);border:1px solid var(--bd);
-  font:500 .68rem/1 var(--mono);color:var(--mut);
-}
-
-/* Segmented control */
-.st-seg{display:inline-flex;padding:2px;border-radius:var(--r-md);background:var(--bg);border:1px solid var(--bd)}
-.st-seg button{
-  height:24px;padding:0 .6rem;border:0;border-radius:6px;background:transparent;
-  color:var(--mut);font:500 .75rem/1 var(--sans);cursor:pointer;transition:all var(--ease);
-}
-.st-seg button:hover{color:var(--fg)}
-.st-seg button[aria-pressed="true"]{background:var(--s3);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.35)}
-
-/* Workspace Body */
-.st-body{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:0;position:relative}
-.st-body.no-side{grid-template-columns:minmax(0,1fr)}
-.st-body.no-side .st-side{display:none}
-
-/* Sidebar (Linear / Bear file tree) */
-.st-side{display:flex;flex-direction:column;min-height:0;background:var(--s1);border-right:1px solid var(--bd);user-select:none}
-.st-side-head{display:flex;align-items:center;justify-content:space-between;gap:.35rem;padding:.5rem .625rem;border-bottom:1px solid var(--bd)}
-.st-side-title{font-size:.75rem;font-weight:600;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-side-acts{display:flex;align-items:center;gap:.2rem;flex:none}
-.st-side-tabs{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:.35rem .5rem 0;border-bottom:1px solid var(--bd)}
-.st-side-tab{height:26px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--mut);font:600 .73rem/1 var(--sans);cursor:pointer;transition:all var(--ease)}
-.st-side-tab:hover{color:var(--fg)}
-.st-side-tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--acc)}
-.st-side-filter{padding:.4rem .5rem;border-bottom:1px solid var(--bd)}
-.st-hit{display:grid;gap:2px;width:100%;text-align:left;padding:.45rem .55rem;border:0;border-radius:var(--r-sm);background:transparent;cursor:pointer;transition:background var(--ease)}
-.st-hit:hover{background:var(--s2)}
-.st-hit-file{font:600 .74rem/1.2 var(--mono);color:var(--acc2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-hit-txt{font:400 .74rem/1.35 var(--mono);color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-side-filter input{
-  width:100%;height:28px;padding:0 .55rem;border-radius:var(--r-sm);border:1px solid var(--bd);
-  background:var(--bg);color:var(--fg);font-size:.75rem;outline:none;transition:border-color var(--ease);
-}
-.st-side-filter input:focus{border-color:var(--acc-bd)}
-.st-side-list{flex:1;overflow:auto;padding:.375rem}
-.st-side-group{margin:.5rem 0 .2rem;padding:0 .5rem;font-size:.6875rem;font-weight:600;letter-spacing:.03em;color:var(--mut);text-transform:uppercase}
-.st-side-group:first-child{margin-top:.15rem}
-.st-side-item{
-  position:relative;display:flex;align-items:center;gap:.45rem;width:100%;text-align:left;
-  padding:.38rem .55rem;border:0;border-radius:var(--r-sm);background:transparent;
-  color:var(--fg2);font-size:.8rem;line-height:1.35;cursor:pointer;transition:background var(--ease),color var(--ease);
-}
-.st-side-item:hover{background:var(--s2);color:var(--fg)}
-.st-side-item.active{background:var(--acc-bg);color:var(--acc2);font-weight:600}
-.st-side-item.active::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:2.5px;border-radius:99px;background:var(--acc)}
-.st-side-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-side-empty{padding:.85rem .65rem;font-size:.76rem;line-height:1.6;color:var(--mut)}
-
-/* Split Workspace with draggable resizer */
-.st-split{
-  --split-ratio:47%;
-  display:grid;grid-template-columns:minmax(260px,var(--split-ratio)) 5px minmax(260px,1fr);min-height:0;
-}
-.st-split[data-mode="edit"]{grid-template-columns:minmax(0,1fr)}
-.st-split[data-mode="edit"] .st-pane-pv,.st-split[data-mode="edit"] .st-resizer{display:none}
-.st-split[data-mode="preview"]{grid-template-columns:minmax(0,1fr)}
-.st-split[data-mode="preview"] .st-pane-ed,.st-split[data-mode="preview"] .st-resizer{display:none}
-.st-resizer{
-  position:relative;cursor:col-resize;background:var(--bd);transition:background var(--ease);
-}
-.st-resizer::after{content:"";position:absolute;inset:0 -3px}
-.st-resizer:hover,.st-resizer.dragging{background:var(--acc)}
-.st-split.dragging iframe{pointer-events:none}
-
-@media(max-width:56rem){
-  .st-bar{grid-template-columns:1fr auto}
-  .st-center{display:none}
-  .st-body{grid-template-columns:minmax(0,1fr)}
-  .st-side{display:none}
-  .st-split{grid-template-columns:1fr;grid-template-rows:46% 1px 54%}
-  .st-resizer{cursor:default}
-}
-
-.st-pane{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
-
-/* Calm Editor Formatting Ribbon */
-.st-ribbon{
-  display:flex;align-items:center;justify-content:space-between;gap:.35rem;
-  padding:.3rem .625rem;background:var(--s1);border-bottom:1px solid var(--bd);user-select:none;
-}
-.st-tools{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
-.st-tool{
-  display:inline-flex;align-items:center;justify-content:center;gap:.25rem;
-  height:26px;padding:0 .45rem;border-radius:5px;border:1px solid transparent;
-  background:transparent;color:var(--fg2);font:500 .75rem/1 var(--sans);cursor:pointer;transition:all var(--ease);
-}
-.st-tool:hover:not(:disabled){background:var(--s2);border-color:var(--bd);color:var(--fg)}
-.st-tool:active:not(:disabled){transform:scale(.96)}
-.st-tool:disabled{opacity:.3;cursor:not-allowed}
-.st-tool svg{width:14px;height:14px}
-.st-tool-sep{width:1px;height:14px;background:var(--bd2);margin:0 .25rem}
-.st-tool-accent{color:var(--acc2)}
-
-/* Editor Canvas (iA Writer / Bear comfortable reading measure) */
-.st-editor-wrap{position:relative;flex:1;display:flex;min-height:0;background:var(--bg)}
-.st-editor{
-  flex:1;width:100%;height:100%;padding:1.25rem clamp(1rem,3vw,2.25rem) 4rem;
-  border:0;outline:none;resize:none;background:transparent;color:#e0e4eb;
-  font:400 var(--ed-size)/1.8 var(--mono);tab-size:2;caret-color:var(--acc);
-}
-/* Zed / VSCode floating Find & Replace bar */
-.st-find{
-  position:absolute;top:.5rem;right:.75rem;z-index:42;width:min(24rem,calc(100% - 1.5rem));
-  padding:.5rem;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--shadow);
-  display:none;flex-direction:column;gap:.35rem;
-}
-.st-find.open{display:flex;animation:popIn var(--ease)}
-.st-find-row{display:flex;align-items:center;gap:.3rem}
-.st-find-in{
-  flex:1;min-width:0;height:26px;padding:0 .5rem;border-radius:5px;border:1px solid var(--bd2);
-  background:var(--bg);color:var(--fg);font:400 .78rem/1 var(--mono);outline:none;
-}
-.st-find-in:focus{border-color:var(--acc-bd)}
-.st-find-cnt{font:500 .72rem/1 var(--mono);color:var(--mut);min-width:3.2rem;text-align:right}
-.st-find-rep{display:none}
-.st-find.with-rep .st-find-rep{display:flex}
-.st-editor::placeholder{color:var(--mut)}
-.st-preview{flex:1;width:100%;height:100%;border:0;background:var(--bg)}
-
-/* Bottom Status Bar (VS Code / Bear subtle telemetry) */
-.st-foot{
-  display:flex;align-items:center;justify-content:space-between;gap:.75rem;
-  padding:0 .75rem;background:var(--s1);border-top:1px solid var(--bd);
-  font:500 .72rem/1 var(--mono);color:var(--mut);user-select:none;
-}
-.st-foot-l,.st-foot-r{display:flex;align-items:center;gap:.75rem;min-width:0}
-.st-foot-btn{
-  display:inline-flex;align-items:center;gap:.3rem;height:20px;padding:0 .45rem;
-  border-radius:999px;border:1px solid transparent;background:transparent;
-  color:var(--mut);font:500 .72rem/1 var(--mono);cursor:pointer;transition:all var(--ease);
-}
-.st-foot-btn:hover{background:var(--s2);color:var(--fg)}
-.st-foot-btn[aria-pressed="true"]{color:var(--acc2)}
-.st-doc-btn{
-  display:inline-flex;align-items:center;gap:.3rem;height:20px;padding:0 .5rem;
-  border-radius:999px;border:1px solid var(--bd2);background:var(--s2);
-  color:var(--ok);font:600 .72rem/1 var(--mono);cursor:pointer;transition:all var(--ease);
-}
-.st-doc-btn.warn{color:var(--warn)}
-.st-doc-btn.bad{color:var(--bad)}
-.st-doc-btn:hover{border-color:var(--acc-bd)}
-
-/* Radix-style Popovers & Dropdown Menus */
-.st-menu-wrap{position:relative}
-.st-menu{
-  position:absolute;top:calc(100% + 6px);right:0;z-index:45;min-width:15.5rem;
-  padding:.35rem;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--shadow);
-  display:none;flex-direction:column;gap:2px;
-}
-.st-menu.left{right:auto;left:0}
-.st-menu.open{display:flex;animation:popIn var(--ease)}
-.st-menu-lbl{padding:.3rem .55rem .2rem;font-size:.68rem;font-weight:600;color:var(--mut);letter-spacing:.03em;text-transform:uppercase}
-.st-menu-sep{height:1px;background:var(--bd);margin:.25rem .2rem}
-.st-menu-item{
-  display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;
-  padding:.45rem .55rem;border:0;border-radius:var(--r-sm);background:transparent;
-  color:var(--fg);font:500 .8rem/1.2 var(--sans);cursor:pointer;text-align:left;transition:background var(--ease);
-}
-.st-menu-item:hover,.st-menu-item.active{background:var(--acc-bg);color:var(--acc2)}
-.st-menu-sub{font-size:.72rem;color:var(--mut);font-weight:400}
-
-/* Doctor Popover */
-.st-pop{
-  position:fixed;bottom:36px;right:.75rem;z-index:45;width:min(25rem,calc(100vw - 1.5rem));
-  background:var(--s1);border-radius:var(--r-lg);padding:.9rem 1rem;box-shadow:var(--shadow);display:none;
-}
-.st-pop.open{display:block;animation:popIn var(--ease)}
-.st-pop h3{margin:0 0 .5rem;font-size:.875rem}
-.st-pop ul{margin:0;padding-left:1.1rem;font-size:.8rem;line-height:1.65;color:var(--fg2)}
-.st-pop li+li{margin-top:.3rem}
-.st-pop-ok{margin:0;font-size:.8rem;color:var(--ok)}
-
-/* Raycast / Linear Command Palette (⌘K) */
-.st-cmd-bg{
-  position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.58);backdrop-filter:blur(3px);
-  display:none;align-items:flex-start;justify-content:center;padding:12vh 1rem 1rem;
-}
-.st-cmd-bg.open{display:flex}
-.st-cmd{
-  width:min(34rem,100%);background:var(--s1);border-radius:var(--r-lg);box-shadow:var(--shadow);
-  overflow:hidden;animation:popIn var(--ease);
-}
-.st-cmd-in{
-  width:100%;padding:.85rem 1rem;border:0;border-bottom:1px solid var(--bd);
-  background:transparent;color:var(--fg);font:500 .9375rem/1.3 var(--sans);outline:none;
-}
-.st-cmd-list{max-height:min(22rem,55vh);overflow:auto;padding:.375rem}
-.st-cmd-item{
-  display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;
-  padding:.5rem .65rem;border:0;border-radius:var(--r-sm);background:transparent;
-  color:var(--fg);font-size:.83rem;cursor:pointer;text-align:left;
-}
-.st-cmd-item.active,.st-cmd-item:hover{background:var(--acc-bg);color:var(--acc2)}
-.st-cmd-meta{display:flex;align-items:center;gap:.4rem;font-size:.72rem;color:var(--mut)}
-.st-cmd-foot{
-  display:flex;align-items:center;justify-content:space-between;padding:.45rem .85rem;
-  border-top:1px solid var(--bd);background:rgba(0,0,0,.18);font-size:.7rem;color:var(--mut);
-}
-
-/* Notion-style Floating Slash Command Menu */
-.st-slash{
-  position:absolute;left:1.5rem;top:3rem;z-index:40;width:17.5rem;max-height:17rem;overflow:auto;
-  padding:.35rem;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--shadow);display:none;
-}
-.st-slash.open{display:block;animation:popIn var(--ease)}
-
-/* Confluence Modal */
-.st-modal-bg{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.58);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:1rem}
-.st-modal-bg.open{display:flex}
-.st-modal{width:min(38rem,100%);background:var(--s1);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:1.25rem;display:grid;gap:.75rem}
-.st-modal h2{margin:0;font-size:1rem}
-.st-modal p{margin:0;font-size:.8125rem;color:var(--fg2);line-height:1.55}
-.st-modal textarea{width:100%;height:12rem;padding:.75rem;border-radius:var(--r-md);border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:400 .8125rem/1.55 var(--mono);outline:none}
-.st-modal textarea:focus{border-color:var(--acc-bd)}
-.st-modal-foot{display:flex;justify-content:flex-end;gap:.5rem}
-
-/* Toast & Drop Overlay */
-.st-toast{
-  position:fixed;bottom:38px;left:50%;z-index:75;padding:.45rem .9rem;border-radius:999px;
-  background:var(--s2);box-shadow:var(--shadow);color:var(--fg);font-size:.8rem;font-weight:500;
-  opacity:0;transform:translate(-50%,8px);pointer-events:none;transition:all var(--ease);
-}
-.st-toast.show{opacity:1;transform:translate(-50%,0)}
-.st-drop{
-  position:fixed;inset:0;z-index:80;background:rgba(15,16,18,.84);backdrop-filter:blur(4px);
-  border:2px dashed var(--acc);margin:8px;border-radius:var(--r-lg);
-  display:none;flex-direction:column;gap:.4rem;align-items:center;justify-content:center;
-  font-size:1.05rem;font-weight:600;color:var(--acc2);pointer-events:none;
-}
-.st-drop small{font-size:.8rem;font-weight:400;color:var(--fg2)}
-.st-drop.open{display:flex}
-@keyframes popIn{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style>
+<style>:root{color-scheme:dark;--bg:#0f1012;--s1:#16181c;--s2:#1e2126;--s3:#262a31;--bd:rgba(255,255,255,.08);--bd2:rgba(255,255,255,.14);--bd3:rgba(255,255,255,.22);--fg:#f3f5f8;--fg2:#b6bcc8;--mut:#8c93a3;--acc:#6eb4ff;--acc2:#96caff;--acc-bg:rgba(110,180,255,.12);--acc-bd:rgba(110,180,255,.45);--ok:#7bd8a4;--warn:#f0c36d;--bad:#f28b82;--r-sm:6px;--r-md:8px;--r-lg:12px;--ease:150ms cubic-bezier(.16,1,.3,1);--shadow:0 16px 40px rgba(0,0,0,.55),0 0 0 1px var(--bd2);--sans:"Hiragino Sans","BIZ UDPGothic","Inter",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;--ed-size:14.4px}*,*::before,*::after{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased;overflow:hidden}button,input,select,textarea{font-family:inherit}:focus-visible{outline:2px solid var(--acc);outline-offset:1px}::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:999px;border:2px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22);background-clip:content-box}.st{display:grid;grid-template-rows:44px 1fr 28px;height:100dvh}.st-bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem;padding:0 .75rem;background:var(--s1);border-bottom:1px solid var(--bd);user-select:none}.st-left{display:flex;align-items:center;gap:.375rem;min-width:0}.st-center{display:flex;align-items:center;justify-content:center}.st-right{display:flex;align-items:center;justify-content:flex-end;gap:.375rem;min-width:0}.st-logo{display:inline-flex;align-items:center;gap:.45rem;font-weight:700;font-size:.875rem;letter-spacing:-.015em;color:var(--fg);flex:none}.st-logo svg{width:18px;height:18px;flex:none}.st-crumb{display:inline-flex;align-items:center;gap:.35rem;min-width:0;max-width:17rem;padding:.22rem .5rem;border-radius:var(--r-sm);background:var(--bg);border:1px solid var(--bd);font:500 .78rem/1 var(--mono);color:var(--fg2);cursor:pointer;transition:border-color var(--ease)}.st-crumb:hover{border-color:var(--bd2);color:var(--fg)}.st-crumb-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-dot{width:6px;height:6px;border-radius:999px;background:var(--warn);display:none;flex:none}.st-crumb.dirty .st-dot{display:inline-block}.st-env{font-size:.6875rem;font-weight:500;padding:.12rem .4rem;border-radius:4px;background:var(--s2);color:var(--mut);flex:none}.st-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:28px;padding:0 .6rem;border-radius:var(--r-sm);border:1px solid var(--bd2);background:var(--s2);color:var(--fg);font:500 .78rem/1 var(--sans);cursor:pointer;white-space:nowrap;transition:background var(--ease),border-color var(--ease),color var(--ease),transform var(--ease)}.st-btn:hover:not(:disabled){border-color:var(--acc-bd);color:var(--acc2);background:var(--s3)}.st-btn:active:not(:disabled){transform:scale(.97)}.st-btn:disabled{opacity:.36;cursor:not-allowed}.st-btn-icon{width:28px;padding:0}.st-btn-sm{height:26px;font-size:.73rem}.st-btn-ghost{background:transparent;border-color:transparent;color:var(--fg2)}.st-btn-ghost:hover:not(:disabled){background:var(--s2);border-color:var(--bd);color:var(--fg)}.st-btn-pri{background:var(--acc);border-color:var(--acc);color:#0b1017;font-weight:600}.st-btn-pri:hover:not(:disabled){background:var(--acc2);border-color:var(--acc2);color:#0b1017}.st-btn svg{width:14px;height:14px;flex:none}.st-kbd{display:inline-flex;align-items:center;padding:.1rem .32rem;border-radius:4px;background:rgba(255,255,255,.06);border:1px solid var(--bd);font:500 .68rem/1 var(--mono);color:var(--mut)}.st-seg{display:inline-flex;padding:2px;border-radius:var(--r-md);background:var(--bg);border:1px solid var(--bd)}.st-seg button{height:24px;padding:0 .6rem;border:0;border-radius:6px;background:transparent;color:var(--mut);font:500 .75rem/1 var(--sans);cursor:pointer;transition:all var(--ease)}.st-seg button:hover{color:var(--fg)}.st-seg button[aria-pressed="true"]{background:var(--s3);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.35)}.st-body{--side-w:244px;display:grid;grid-template-columns:minmax(160px,var(--side-w)) 5px minmax(0,1fr);min-height:0;position:relative}.st-body.no-side{grid-template-columns:minmax(0,1fr)}.st-body.no-side .st-side,.st-body.no-side #side-handle{display:none}.st-body.dragging iframe{pointer-events:none}.st-body.dragging{user-select:none}.st-side{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--s1);user-select:none}.st-side-head{display:flex;align-items:center;justify-content:space-between;gap:.35rem;padding:.5rem .625rem;border-bottom:1px solid var(--bd)}.st-side-title{font-size:.75rem;font-weight:600;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-side-acts{display:flex;align-items:center;gap:.2rem;flex:none}.st-side-tabs{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:.35rem .5rem 0;border-bottom:1px solid var(--bd)}.st-side-tab{height:26px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--mut);font:600 .73rem/1 var(--sans);cursor:pointer;transition:all var(--ease)}.st-side-tab:hover{color:var(--fg)}.st-side-tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--acc)}.st-side-filter{padding:.4rem .5rem;border-bottom:1px solid var(--bd)}.st-side-filter input{width:100%;height:28px;padding:0 .55rem;border-radius:var(--r-sm);border:1px solid var(--bd);background:var(--bg);color:var(--fg);font-size:.75rem;outline:none;transition:border-color var(--ease)}.st-side-filter input:focus{border-color:var(--acc-bd)}.st-side-list{flex:1;overflow:auto;padding:.375rem}.st-side-group{margin:.5rem 0 .2rem;padding:0 .5rem;font-size:.6875rem;font-weight:600;letter-spacing:.03em;color:var(--mut);text-transform:uppercase}.st-side-group:first-child{margin-top:.15rem}.st-side-item{position:relative;display:flex;align-items:center;gap:.45rem;width:100%;text-align:left;padding:.38rem .55rem;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg2);font-size:.8rem;line-height:1.35;cursor:pointer;transition:background var(--ease),color var(--ease)}.st-side-item:hover{background:var(--s2);color:var(--fg)}.st-side-item.active{background:var(--acc-bg);color:var(--acc2);font-weight:600}.st-side-item.active::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:2.5px;border-radius:99px;background:var(--acc)}.st-side-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-side-empty{padding:.85rem .65rem;font-size:.76rem;line-height:1.6;color:var(--mut)}.st-hit{display:grid;gap:2px;width:100%;text-align:left;padding:.45rem .55rem;border:0;border-radius:var(--r-sm);background:transparent;cursor:pointer;transition:background var(--ease)}.st-hit:hover{background:var(--s2)}.st-hit-file{font:600 .74rem/1.2 var(--mono);color:var(--acc2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-hit-txt{font:400 .74rem/1.35 var(--mono);color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-split{--split-ratio:47%;display:grid;grid-template-columns:minmax(240px,var(--split-ratio)) 5px minmax(240px,1fr);min-height:0;min-width:0}.st-split[data-mode="edit"]{grid-template-columns:minmax(0,1fr)}.st-split[data-mode="edit"] .st-pane-pv,.st-split[data-mode="edit"] #split-handle{display:none}.st-split[data-mode="preview"]{grid-template-columns:minmax(0,1fr)}.st-split[data-mode="preview"] .st-pane-ed,.st-split[data-mode="preview"] #split-handle{display:none}.st-resizer{position:relative;cursor:col-resize;background:var(--bd);display:flex;align-items:center;justify-content:center;transition:background var(--ease)}.st-resizer::before{content:"";width:2px;height:28px;border-radius:99px;background:transparent;transition:background var(--ease)}.st-resizer::after{content:"";position:absolute;inset:0 -4px}.st-resizer:hover{background:var(--acc-bd)}.st-resizer:hover::before,.st-resizer.dragging::before{background:var(--acc2)}.st-resizer.dragging{background:var(--acc)}@media (max-width:56rem){.st-bar{grid-template-columns:1fr auto}.st-center{display:none}.st-body{grid-template-columns:minmax(0,1fr)}.st-side,#side-handle{display:none}.st-split{grid-template-columns:1fr;grid-template-rows:46% 1px 54%}.st-resizer{cursor:default}}.st-pane{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}.st-ribbon{display:flex;align-items:center;justify-content:space-between;gap:.35rem;padding:.3rem .625rem;background:var(--s1);border-bottom:1px solid var(--bd);user-select:none}.st-tools{display:flex;flex-wrap:wrap;align-items:center;gap:2px}.st-tool{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;height:26px;padding:0 .45rem;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--fg2);font:500 .75rem/1 var(--sans);cursor:pointer;transition:all var(--ease)}.st-tool:hover:not(:disabled){background:var(--s2);border-color:var(--bd);color:var(--fg)}.st-tool:active:not(:disabled){transform:scale(.96)}.st-tool:disabled{opacity:.3;cursor:not-allowed}.st-tool svg{width:14px;height:14px}.st-tool-sep{width:1px;height:14px;background:var(--bd2);margin:0 .25rem}.st-tool-accent{color:var(--acc2)}.st-hint{font-size:.7rem;color:var(--mut);white-space:nowrap}.st-editor-wrap{position:relative;flex:1;display:flex;min-height:0;background:var(--bg)}.st-editor{flex:1;width:100%;height:100%;padding:1.25rem clamp(1rem,3vw,2.25rem) 4rem;border:0;outline:none;resize:none;background:transparent;color:#e0e4eb;font:400 var(--ed-size)/1.8 var(--mono);tab-size:2;caret-color:var(--acc)}.st-editor::placeholder{color:var(--mut)}.st-preview{flex:1;width:100%;height:100%;border:0;background:var(--bg)}.st-find{position:absolute;top:.5rem;right:.75rem;z-index:42;width:min(24rem,calc(100% - 1.5rem));padding:.5rem;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--shadow);display:none;flex-direction:column;gap:.35rem}.st-find.open{display:flex;animation:popIn var(--ease)}.st-find-row{display:flex;align-items:center;gap:.3rem}.st-find-in{flex:1;min-width:0;height:26px;padding:0 .5rem;border-radius:5px;border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:400 .78rem/1 var(--mono);outline:none}.st-find-in:focus{border-color:var(--acc-bd)}.st-find-cnt{font:500 .72rem/1 var(--mono);color:var(--mut);min-width:3.2rem;text-align:right}.st-find-rep{display:none}.st-find.with-rep .st-find-rep{display:flex}.st-foot{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:0 .75rem;background:var(--s1);border-top:1px solid var(--bd);font:500 .72rem/1 var(--mono);color:var(--mut);user-select:none}.st-foot-l,.st-foot-r{display:flex;align-items:center;gap:.75rem;min-width:0}.st-foot-btn{display:inline-flex;align-items:center;gap:.3rem;height:20px;padding:0 .45rem;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--mut);font:500 .72rem/1 var(--mono);cursor:pointer;transition:all var(--ease)}.st-foot-btn:hover{background:var(--s2);color:var(--fg)}.st-foot-btn[aria-pressed="true"]{color:var(--acc2)}.st-doc-btn{display:inline-flex;align-items:center;gap:.3rem;height:20px;padding:0 .5rem;border-radius:999px;border:1px solid var(--bd2);background:var(--s2);color:var(--ok);font:600 .72rem/1 var(--mono);cursor:pointer;transition:all var(--ease)}.st-doc-btn.warn{color:var(--warn)}.st-doc-btn.bad{color:var(--bad)}.st-doc-btn:hover{border-color:var(--acc-bd)}.st-menu-wrap{position:relative}.st-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;min-width:15.5rem;padding:.35rem;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--shadow);display:none;flex-direction:column;gap:2px}.st-menu.left{right:auto;left:0}.st-menu.open{display:flex;animation:popIn var(--ease)}.st-menu-lbl{padding:.3rem .55rem .2rem;font-size:.68rem;font-weight:600;color:var(--mut);letter-spacing:.03em;text-transform:uppercase}.st-menu-sep{height:1px;background:var(--bd);margin:.25rem .2rem}.st-menu-item{display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;padding:.45rem .55rem;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg);font:500 .8rem/1.2 var(--sans);cursor:pointer;text-align:left;transition:background var(--ease)}.st-menu-item:hover,.st-menu-item.active{background:var(--acc-bg);color:var(--acc2)}.st-menu-sub{font-size:.72rem;color:var(--mut);font-weight:400}.st-pop{position:fixed;bottom:36px;right:.75rem;z-index:45;width:min(25rem,calc(100vw - 1.5rem));background:var(--s1);border-radius:var(--r-lg);padding:.9rem 1rem;box-shadow:var(--shadow);display:none}.st-pop.open{display:block;animation:popIn var(--ease)}.st-pop h3{margin:0 0 .5rem;font-size:.875rem}.st-pop ul{margin:0;padding-left:1.1rem;font-size:.8rem;line-height:1.65;color:var(--fg2)}.st-pop li + li{margin-top:.3rem}.st-pop-ok{margin:0;font-size:.8rem;color:var(--ok)}.st-cmd-bg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.58);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;padding:12vh 1rem 1rem}.st-cmd-bg.open{display:flex}.st-cmd{width:min(34rem,100%);background:var(--s1);border-radius:var(--r-lg);box-shadow:var(--shadow);overflow:hidden;animation:popIn var(--ease)}.st-cmd-in{width:100%;padding:.85rem 1rem;border:0;border-bottom:1px solid var(--bd);background:transparent;color:var(--fg);font:500 .9375rem/1.3 var(--sans);outline:none}.st-cmd-list{max-height:min(22rem,55vh);overflow:auto;padding:.375rem}.st-cmd-item{display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;padding:.5rem .65rem;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg);font-size:.83rem;cursor:pointer;text-align:left}.st-cmd-item.active,.st-cmd-item:hover{background:var(--acc-bg);color:var(--acc2)}.st-cmd-meta{display:flex;align-items:center;gap:.4rem;font-size:.72rem;color:var(--mut)}.st-cmd-foot{display:flex;align-items:center;justify-content:space-between;padding:.45rem .85rem;border-top:1px solid var(--bd);background:rgba(0,0,0,.18);font-size:.7rem;color:var(--mut)}.st-slash{position:absolute;left:1.5rem;top:3rem;z-index:40;width:17.5rem;max-height:17rem;overflow:auto;padding:.35rem;border-radius:var(--r-md);background:var(--s1);box-shadow:var(--shadow);display:none}.st-slash.open{display:block;animation:popIn var(--ease)}.st-modal-bg{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.58);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:1rem}.st-modal-bg.open{display:flex}.st-modal{width:min(38rem,100%);background:var(--s1);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:1.25rem;display:grid;gap:.75rem}.st-modal h2{margin:0;font-size:1rem}.st-modal p{margin:0;font-size:.8125rem;color:var(--fg2);line-height:1.55}.st-modal textarea{width:100%;height:12rem;padding:.75rem;border-radius:var(--r-md);border:1px solid var(--bd2);background:var(--bg);color:var(--fg);font:400 .8125rem/1.55 var(--mono);outline:none}.st-modal textarea:focus{border-color:var(--acc-bd)}.st-modal-foot{display:flex;justify-content:flex-end;gap:.5rem}.st-toast{position:fixed;bottom:38px;left:50%;z-index:75;padding:.45rem .9rem;border-radius:999px;background:var(--s2);box-shadow:var(--shadow);color:var(--fg);font-size:.8rem;font-weight:500;opacity:0;transform:translate(-50%,8px);pointer-events:none;transition:all var(--ease)}.st-toast.show{opacity:1;transform:translate(-50%,0)}.st-drop{position:fixed;inset:0;z-index:80;background:rgba(15,16,18,.84);backdrop-filter:blur(4px);border:2px dashed var(--acc);margin:8px;border-radius:var(--r-lg);display:none;flex-direction:column;gap:.4rem;align-items:center;justify-content:center;font-size:1.05rem;font-weight:600;color:var(--acc2);pointer-events:none}.st-drop small{font-size:.8rem;font-weight:400;color:var(--fg2)}.st-drop.open{display:flex}@keyframes popIn{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}</style>
 </head>
 <body>
 <div class="st">
@@ -407,6 +89,9 @@ button,input,select,textarea{font-family:inherit}
       </div>
     </aside>
 
+    <!-- Draggable Workspace Sidebar Resizer -->
+    <div class="st-resizer" id="side-handle" role="separator" aria-orientation="vertical" title="ドラッグでサイドバー幅を調整（ダブルクリックでリセット）"></div>
+
     <div class="st-split" id="st-split" data-mode="split">
       <!-- Left: Editor Pane -->
       <section class="st-pane st-pane-ed">
@@ -443,7 +128,7 @@ button,input,select,textarea{font-family:inherit}
               </div>
             </div>
           </div>
-          <span style="font-size:.7rem;color:var(--mut);white-space:nowrap">行頭で <code>/</code> 挿入</span>
+          <span class="st-hint">行頭で <code>/</code> 挿入</span>
         </div>
 
         <div class="st-editor-wrap">
@@ -459,8 +144,8 @@ button,input,select,textarea{font-family:inherit}
             </div>
             <div class="st-find-row st-find-rep">
               <input type="text" class="st-find-in" id="rep-in" placeholder="置換後のテキスト…">
-              <button type="button" class="st-btn" id="rep-one" style="height:26px;font-size:.73rem">置換</button>
-              <button type="button" class="st-btn" id="rep-all" style="height:26px;font-size:.73rem">すべて</button>
+              <button type="button" class="st-btn st-btn-sm" id="rep-one">置換</button>
+              <button type="button" class="st-btn st-btn-sm" id="rep-all">すべて</button>
             </div>
           </div>
           <textarea id="ed" class="st-editor" spellcheck="false" aria-label="Markdown editor" placeholder="# タイトル&#10;&#10;行頭で / を押すと doc-kit ブロックをすぐ挿入できます…"></textarea>
@@ -469,7 +154,7 @@ button,input,select,textarea{font-family:inherit}
       </section>
 
       <!-- Draggable Split Resizer -->
-      <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" title="ドラッグで幅を調整（ダブルクリックでリセット）"></div>
+      <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" title="ドラッグで分割幅を調整（ダブルクリックでリセット）"></div>
 
       <!-- Right: Live Preview Pane -->
       <section class="st-pane st-pane-pv">
@@ -478,7 +163,7 @@ button,input,select,textarea{font-family:inherit}
     </div>
   </div>
 
-  <!-- Clean VS Code / Bear Bottom Status Bar -->
+  <!-- Bottom Status Bar -->
   <footer class="st-foot">
     <div class="st-foot-l">
       <span id="stat-pos">Ln 1, Col 1</span>
@@ -499,7 +184,7 @@ button,input,select,textarea{font-family:inherit}
   <div id="doc-pop-body"></div>
 </div>
 
-<!-- Raycast / Linear Command Palette -->
+<!-- Command Palette -->
 <div class="st-cmd-bg" id="cmd-palette">
   <div class="st-cmd" role="dialog" aria-modal="true" aria-label="コマンドパレット">
     <input type="search" class="st-cmd-in" id="cmd-in" placeholder="コマンド・ブロック挿入・ワークスペース内ファイルを検索…">
@@ -829,113 +514,121 @@ if(!ticking){ticking=true;requestAnimationFrame(prog);}
 },{passive:true});prog();
 addEventListener('beforeunload',stopSpeak);
 })();</script>
-<script>
-(()=>{
-const KIT_CSS=document.getElementById('kit-css').textContent;
-const KIT_JS=document.getElementById('kit-js').textContent;
-const ed=document.getElementById('ed'),pv=document.getElementById('pv');
-const stat=document.getElementById('stat'),statPos=document.getElementById('stat-pos'),statCount=document.getElementById('stat-count'),statHist=document.getElementById('stat-hist');
-const bodyEl=document.getElementById('st-body'),splitEl=document.getElementById('st-split'),resizer=document.getElementById('split-handle');
-const fileLabel=document.getElementById('file-label'),fileNameEl=document.getElementById('file-name');
-const sideList=document.getElementById('side-list'),sideTitle=document.getElementById('side-title'),sideFilter=document.getElementById('side-filter');
-const docBtn=document.getElementById('btn-doctor'),docPop=document.getElementById('doc-pop'),docTitle=document.getElementById('doc-pop-title'),docBody=document.getElementById('doc-pop-body');
-const undoBtn=document.getElementById('btn-undo'),redoBtn=document.getElementById('btn-redo');
-const exportBtn=document.getElementById('btn-export-menu'),exportMenu=document.getElementById('export-menu');
-const moreBtn=document.getElementById('btn-more-blocks'),moreMenu=document.getElementById('more-blocks-menu');
-const cmdBg=document.getElementById('cmd-palette'),cmdIn=document.getElementById('cmd-in'),cmdList=document.getElementById('cmd-list');
-const slashMenu=document.getElementById('slash-menu'),syncBtn=document.getElementById('btn-sync');
-const toastEl=document.getElementById('toast'),envBadge=document.getElementById('env-badge'),dropEl=document.getElementById('drop-overlay');
+<script>(() => {
+// --- state.js ---
+// Shared Studio state, DOM references, runtime detection, and tiny helpers
+const KIT_CSS = document.getElementById('kit-css').textContent;
+const KIT_JS = document.getElementById('kit-js').textContent;
 
-const IS_TAURI=Boolean(window.__TAURI_INTERNALS__&&typeof window.__TAURI_INTERNALS__.invoke==='function');
-const tauriInvoke=(cmd,args={})=>window.__TAURI_INTERNALS__.invoke(cmd,args);
-let IS_STUDIO_SERVER=false,syncScroll=true;
-let currentPath=null,currentName='untitled.md',fileHandle=null,isDirty=false,lastHtml='',toastTimer=0;
-let workspaceFiles=[],workspaceRoot=null,sideTab='files';
-let pvLoaded=false,pvSig='',scrollRaf=0;
-let edFontSize=14.4;
-try{const sf=parseFloat(localStorage.getItem('dk-ed-size'));if(sf>=11&&sf<=24){edFontSize=sf;document.documentElement.style.setProperty('--ed-size',sf+'px');}}catch(_){}
+const ed = document.getElementById('ed');
+const pv = document.getElementById('pv');
+const stat = document.getElementById('stat');
+const statPos = document.getElementById('stat-pos');
+const statCount = document.getElementById('stat-count');
+const statHist = document.getElementById('stat-hist');
+const bodyEl = document.getElementById('st-body');
+const splitEl = document.getElementById('st-split');
+const sideHandle = document.getElementById('side-handle');
+const splitHandle = document.getElementById('split-handle');
+const fileLabel = document.getElementById('file-label');
+const fileNameEl = document.getElementById('file-name');
+const sideList = document.getElementById('side-list');
+const sideTitle = document.getElementById('side-title');
+const sideFilter = document.getElementById('side-filter');
+const docBtn = document.getElementById('btn-doctor');
+const docPop = document.getElementById('doc-pop');
+const docTitle = document.getElementById('doc-pop-title');
+const docBody = document.getElementById('doc-pop-body');
+const undoBtn = document.getElementById('btn-undo');
+const redoBtn = document.getElementById('btn-redo');
+const exportBtn = document.getElementById('btn-export-menu');
+const exportMenu = document.getElementById('export-menu');
+const moreBtn = document.getElementById('btn-more-blocks');
+const moreMenu = document.getElementById('more-blocks-menu');
+const cmdBg = document.getElementById('cmd-palette');
+const cmdIn = document.getElementById('cmd-in');
+const cmdList = document.getElementById('cmd-list');
+const slashMenu = document.getElementById('slash-menu');
+const syncBtn = document.getElementById('btn-sync');
+const toastEl = document.getElementById('toast');
+const envBadge = document.getElementById('env-badge');
+const dropEl = document.getElementById('drop-overlay');
+const cfMod = document.getElementById('cf-modal');
+const cfIn = document.getElementById('cf-in');
 
-function setEditorZoom(delta){
-  edFontSize=delta===0?14.4:Math.max(11,Math.min(24,Math.round((edFontSize+delta)*10)/10));
-  document.documentElement.style.setProperty('--ed-size',edFontSize+'px');
-  try{localStorage.setItem('dk-ed-size',String(edFontSize));}catch(_){}
-  showToast(`エディタ文字サイズ ${Math.round(edFontSize)}px`);
-}
+const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+const tauriInvoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
 
-function showToast(msg){
-  toastEl.textContent=msg;toastEl.classList.add('show');
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),1800);
-}
-function setFileMeta(name,path=null,dirty=false){
-  currentName=name||'untitled.md';currentPath=path;isDirty=dirty;
-  fileNameEl.textContent=currentName;
-  fileLabel.title=path||currentName;
-  fileLabel.classList.toggle('dirty',dirty);
-  document.title=(dirty?'• ':'')+currentName+' — doc-kit Studio';
-}
-function markDirty(v=true){if(isDirty!==v){isDirty=v;fileLabel.classList.toggle('dirty',v);document.title=(v?'• ':'')+currentName+' — doc-kit Studio';}}
+const appState = {
+  isStudioServer: false,
+  syncScroll: true,
+  currentPath: null,
+  currentName: 'untitled.md',
+  fileHandle: null,
+  isDirty: false,
+  lastHtml: '',
+  toastTimer: 0,
+  workspaceFiles: [],
+  workspaceRoot: null,
+  sideTab: 'files',
+  pvLoaded: false,
+  pvSig: '',
+  scrollRaf: 0,
+  edFontSize: 14.4,
+};
 
-// ---------------------------------------------------------------------------
-// Bulletproof Custom Undo / Redo History Engine (survives ALL toolbar/preset/import clicks!)
-// ---------------------------------------------------------------------------
-const HIST_MAX=200;
-let hist=[],histIdx=-1,lastTypeAt=0;
-
-function updateHistUI(){
-  undoBtn.disabled=histIdx<=0;
-  redoBtn.disabled=histIdx<0||histIdx>=hist.length-1;
-  statHist.textContent=`履歴 ${histIdx+1}/${hist.length}`;
-}
-function resetHistory(val){
-  hist=[{v:val,s:0,e:0}];histIdx=0;lastTypeAt=0;updateHistUI();
-}
-function pushHistory(force=false){
-  const v=ed.value,s=ed.selectionStart,e=ed.selectionEnd,now=Date.now();
-  const cur=hist[histIdx];
-  if(cur&&cur.v===v){cur.s=s;cur.e=e;return;}
-  if(!force&&cur&&(now-lastTypeAt)<450&&Math.abs(v.length-cur.v.length)<=2&&!v.endsWith('\n')){
-    cur.v=v;cur.s=s;cur.e=e;lastTypeAt=now;return;
+try {
+  const sf = parseFloat(localStorage.getItem('dk-ed-size'));
+  if (sf >= 11 && sf <= 24) {
+    appState.edFontSize = sf;
+    document.documentElement.style.setProperty('--ed-size', sf + 'px');
   }
-  if(histIdx<hist.length-1)hist=hist.slice(0,histIdx+1);
-  hist.push({v,s,e});
-  if(hist.length>HIST_MAX)hist.shift();
-  histIdx=hist.length-1;
-  lastTypeAt=now;
-  updateHistUI();
-}
-function applyEditorValue(newVal,label='',selStart=null,selEnd=null){
-  pushHistory(true);
-  ed.value=newVal;
-  const s=selStart==null?0:selStart,e=selEnd==null?s:selEnd;
-  ed.selectionStart=s;ed.selectionEnd=e;
-  pushHistory(true);
-  markDirty(true);render();
-  if(label)showToast(label+'（⌘Z で元に戻せます）');
-}
-function doUndo(){
-  if(histIdx<=0)return;
-  histIdx--;
-  const st=hist[histIdx];
-  ed.value=st.v;ed.selectionStart=st.s;ed.selectionEnd=st.e;
-  ed.focus();markDirty(true);updateHistUI();render();
-  showToast('元に戻しました ↶');
-}
-function doRedo(){
-  if(histIdx>=hist.length-1)return;
-  histIdx++;
-  const st=hist[histIdx];
-  ed.value=st.v;ed.selectionStart=st.s;ed.selectionEnd=st.e;
-  ed.focus();markDirty(true);updateHistUI();render();
-  showToast('やり直しました ↷');
-}
-undoBtn.addEventListener('click',doUndo);
-redoBtn.addEventListener('click',doRedo);
+} catch (_) {}
 
-// ---------------------------------------------------------------------------
-// Presets
-// ---------------------------------------------------------------------------
-const PRESETS={
-ja:`---
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(appState.toastTimer);
+  appState.toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+
+function setFileMeta(name, path = null, dirty = false) {
+  appState.currentName = name || 'untitled.md';
+  appState.currentPath = path;
+  appState.isDirty = dirty;
+  fileNameEl.textContent = appState.currentName;
+  fileLabel.title = path || appState.currentName;
+  fileLabel.classList.toggle('dirty', dirty);
+  document.title = (dirty ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
+}
+
+function markDirty(v = true) {
+  if (appState.isDirty !== v) {
+    appState.isDirty = v;
+    fileLabel.classList.toggle('dirty', v);
+    document.title = (v ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
+  }
+}
+
+function setEditorZoom(delta) {
+  appState.edFontSize = delta === 0 ? 14.4 : Math.max(11, Math.min(24, Math.round((appState.edFontSize + delta) * 10) / 10));
+  document.documentElement.style.setProperty('--ed-size', appState.edFontSize + 'px');
+  try { localStorage.setItem('dk-ed-size', String(appState.edFontSize)); } catch (_) {}
+  showToast(`エディタ文字サイズ ${Math.round(appState.edFontSize)}px`);
+}
+
+function setViewMode(mode) {
+  splitEl.dataset.mode = mode;
+  document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x.dataset.view === mode ? 'true' : 'false'));
+}
+
+// --- presets.js ---
+// Starter document templates
+const PRESETS = {
+  ja: `---
 badge: doc-kit Studio
 lead: 左側で Markdown を書くと、右側に WCAG AA 準拠の自己完結 HTML がリアルタイム描画されます。⌘K コマンドパレット・行頭 / 挿入・⌘Z 元に戻すを標準装備。
 toc: true
@@ -975,7 +668,7 @@ Markdown執筆 (行頭 / で挿入) -> *doc-kit Studio* (約 3ms) -> HTML / PDF 
 - WCAG AA: 通常テキストで 4.5:1 以上のコントラスト比を求めるアクセシビリティ基準。
 - Optical Alignment | 光学揃え: 数学的な座標ではなく、人間の目の見え方に合わせて微調整する配置手法。
 :::`,
-en:`---
+  en: `---
 badge: doc-kit Studio
 lead: Write clean Markdown on the left to preview a live, WCAG AA verified page on the right — with / slash blocks, ⌘K command palette, full Undo/Redo, PDF, and Confluence export.
 toc: true
@@ -1010,7 +703,7 @@ Toggle **Simple** in the top-right bar to fold technical blocks into a one-line 
 :::glossary
 - WCAG AA: International accessibility standard requiring at least 4.5:1 contrast for body text.
 :::`,
-runbook:`---
+  runbook: `---
 badge: Runbook
 lead: 障害発生時の初動対応マニュアル。チェックリストで実施状況を管理しながら進められます。
 toc: true
@@ -1053,7 +746,7 @@ kubectl rollout status deployment/api-server
 :::glossary
 - ポストモーテム: 障害後に「人を責めず、仕組みを改善する」目的で書く振り返り記録。
 :::`,
-blank:`---
+  blank: `---
 badge: Draft
 lead: このドキュメントで伝えたい結論を 1〜2 文で書きます。
 toc: auto
@@ -1069,1084 +762,1349 @@ toc: auto
 ## はじめに
 
 行頭で \`/\` を入力するとブロックメニューが開きます。
-`
+`,
 };
 
-const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const visW=s=>[...s.replace(/<[^>]+>|[`*~\[\]]/g,'')].reduce((a,c)=>a+(c>'\u2e7f'?2:1),0);
-
-// ---------------------------------------------------------------------------
-// Live Zero-LLM Doctor & Markdown Compiler
-// ---------------------------------------------------------------------------
-function diagnoseMd(raw){
-  let meta={},body=raw.replace(/\r\n/g,'\n');
-  const fm=body.match(/^---\n([\s\S]*?)\n---\n?/);
-  if(fm){
-    fm[1].split('\n').forEach(l=>{const i=l.indexOf(':');if(i>0)meta[l.slice(0,i).trim().toLowerCase()]=l.slice(i+1).trim();});
-    body=body.slice(fm[0].length);
+// --- compiler.js ---
+// Zero-LLM Doctor, Markdown + :::directives compiler, SVG flow renderer, and Confluence I/O
+function diagnoseMd(raw) {
+  let meta = {}, body = raw.replace(/\r\n/g, '\n');
+  const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (fm) {
+    fm[1].split('\n').forEach(l => { const i = l.indexOf(':'); if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); });
+    body = body.slice(fm[0].length);
   }
-  const jp=(body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g)||[]).length,lat=(body.match(/[A-Za-z]/g)||[]).length;
-  const ja=jp*10>jp+lat;
-  const lines=body.split('\n');
-  const prose=[];let inCode=false,uiD=0;
-  for(const l of lines){
-    const st=l.trim();
-    if(/^(`{3,}|~{3,})/.test(st)){inCode=!inCode;continue;}
-    if(inCode)continue;
-    const dm=st.match(/^:{3,}\s*([a-zA-Z][\w-]*)/);
-    if(dm){if(['picker','cards'].includes(dm[1].toLowerCase())||uiD>0)uiD++;prose.push(l);continue;}
-    if(/^:{3,}$/.test(st)&&uiD>0){uiD--;prose.push(l);continue;}
-    prose.push(uiD>0&&st.startsWith('### ')?'':l);
+  const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
+  const lat = (body.match(/[A-Za-z]/g) || []).length;
+  const ja = jp * 10 > jp + lat;
+  const lines = body.split('\n');
+  const prose = [];
+  let inCode = false, uiD = 0;
+  for (const l of lines) {
+    const st = l.trim();
+    if (/^(`{3,}|~{3,})/.test(st)) { inCode = !inCode; continue; }
+    if (inCode) continue;
+    const dm = st.match(/^:{3,}\s*([a-zA-Z][\w-]*)/);
+    if (dm) { if (['picker', 'cards'].includes(dm[1].toLowerCase()) || uiD > 0) uiD++; prose.push(l); continue; }
+    if (/^:{3,}$/.test(st) && uiD > 0) { uiD--; prose.push(l); continue; }
+    prose.push(uiD > 0 && st.startsWith('### ') ? '' : l);
   }
-  const pTxt=prose.join('\n');
-  const pLen=visW(pTxt.replace(/\s+/g,''));
-  let score=100;const findings=[];
-  if(pLen>900&&!meta.lead&&!/^:{3,}\s*(?:tldr|summary)\b/m.test(body)){
-    score-=12;findings.push(ja?'冒頭に lead または :::tldr（3行まとめ）を追加すると全体像が3秒で伝わります。':'Add `lead:` or `:::tldr` so readers grasp the takeaway in seconds.');
+  const pTxt = prose.join('\n');
+  const pLen = visW(pTxt.replace(/\s+/g, ''));
+  let score = 100;
+  const findings = [];
+  if (pLen > 900 && !meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(body)) {
+    score -= 12;
+    findings.push(ja ? '冒頭に lead または :::tldr（3行まとめ）を追加すると全体像が3秒で伝わります。' : 'Add `lead:` or `:::tldr` so readers grasp the takeaway in seconds.');
   }
-  let prevLvl=0,longP=0,curP=[];
-  for(const l of [...prose,'']){
-    const st=l.trim();
-    const hm=st.match(/^(#{1,4})\s+(.+)$/);
-    if(hm){
-      const lv=hm[1].length;
-      if(prevLvl&&lv>prevLvl+1){score-=6;findings.push(ja?`見出し階層が飛んでいます（h${prevLvl} → h${lv}: ${hm[2]}）`:`Skipped heading h${prevLvl} → h${lv}: ${hm[2]}`);}
-      prevLvl=lv;
-    }
-    if(!st||/^(#|[-*+]\s|\d+[.)]\s|>|\||:::|```|<)/.test(st)){
-      if(curP.length){
-        const p=curP.join(' '),w=visW(p),sents=(p.match(/[。！？.!?](?:\s|$)/g)||[]).length;
-        if(w>340||sents>=5)longP++;
-        curP=[];
+  let prevLvl = 0, longP = 0, curP = [];
+  for (const l of [...prose, '']) {
+    const st = l.trim();
+    const hm = st.match(/^(#{1,4})\s+(.+)$/);
+    if (hm) {
+      const lv = hm[1].length;
+      if (prevLvl && lv > prevLvl + 1) {
+        score -= 6;
+        findings.push(ja ? `見出し階層が飛んでいます（h${prevLvl} → h${lv}: ${hm[2]}）` : `Skipped heading h${prevLvl} → h${lv}: ${hm[2]}`);
       }
-    }else curP.push(st);
+      prevLvl = lv;
+    }
+    if (!st || /^(#|[-*+]\s|\d+[.)]\s|>|\||:::|```|<)/.test(st)) {
+      if (curP.length) {
+        const p = curP.join(' '), w = visW(p), sents = (p.match(/[。！？.!?](?:\s|$)/g) || []).length;
+        if (w > 340 || sents >= 5) longP++;
+        curP = [];
+      }
+    } else curP.push(st);
   }
-  if(longP){score-=Math.min(20,longP*6);findings.push(ja?`長すぎる段落が ${longP} 箇所あります（1段落 1〜3 文が理想です）`:`${longP} long wall-of-text paragraph(s) found (aim for 1–3 sentences).`);}
-  const noAlt=(pTxt.match(/!\[\s*\]\([^)]+\)/g)||[]).length;
-  if(noAlt){score-=Math.min(12,noAlt*6);findings.push(ja?`代替テキスト（alt）が空の画像が ${noAlt} 件あります`:`${noAlt} image(s) missing alt text.`);}
-  const known=new Set();
-  for(let i=0;i<lines.length;i++){
-    if(/^:{3,}\s*glossary\b/i.test(lines[i].trim())){
-      i++;while(i<lines.length&&!/^:{3,}$/.test(lines[i].trim())){
-        const e=lines[i].trim().replace(/^[-*+]\s+/,''),sp=e.includes(':')?':':(e.includes('：')?'：':null);
-        if(sp)e.slice(0,e.indexOf(sp)).split('|').forEach(x=>known.add(x.trim().toLowerCase()));
+  if (longP) {
+    score -= Math.min(20, longP * 6);
+    findings.push(ja ? `長すぎる段落が ${longP} 箇所あります（1段落 1〜3 文が理想です）` : `${longP} long wall-of-text paragraph(s) found (aim for 1–3 sentences).`);
+  }
+  const noAlt = (pTxt.match(/!\[\s*\]\([^)]+\)/g) || []).length;
+  if (noAlt) {
+    score -= Math.min(12, noAlt * 6);
+    findings.push(ja ? `代替テキスト（alt）が空の画像が ${noAlt} 件あります` : `${noAlt} image(s) missing alt text.`);
+  }
+  const known = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    if (/^:{3,}\s*glossary\b/i.test(lines[i].trim())) {
+      i++;
+      while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
+        const e = lines[i].trim().replace(/^[-*+]\s+/, ''), sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
+        if (sp) e.slice(0, e.indexOf(sp)).split('|').forEach(x => known.add(x.trim().toLowerCase()));
         i++;
       }
     }
   }
-  const okSet=new Set(['HTML','CSS','URL','CLI','PDF','PNG','SVG','JPG','API','JSON','YAML','HTTP','HTTPS','UTF','FAQ','README','MIT']);
-  const acMap={};
-  (pTxt.replace(/`[^`]+`/g,' ').match(/\b[A-Z][A-Z0-9]{2,}\b/g)||[]).forEach(a=>{
-    const al=a.toLowerCase();
-    if(!okSet.has(a)&&![...known].some(k=>k.includes(al)))acMap[a]=(acMap[a]||0)+1;
+  const okSet = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
+  const acMap = {};
+  (pTxt.replace(/`[^`]+`/g, ' ').match(/\b[A-Z][A-Z0-9]{2,}\b/g) || []).forEach(a => {
+    const al = a.toLowerCase();
+    if (!okSet.has(a) && ![...known].some(k => k.includes(al))) acMap[a] = (acMap[a] || 0) + 1;
   });
-  const unexp=Object.entries(acMap).filter(([,v])=>v>=3).map(([k])=>k).slice(0,4);
-  if(unexp.length){score-=8;findings.push(ja?`未定義の頻出略語: ${unexp.join(', ')}（:::glossary に追加すると ? バルーンが付きます）`:`Frequent unexplained acronyms: ${unexp.join(', ')} (add to :::glossary).`);}
-  if(pLen>3600&&!/^:{3,}\s*deep\b/m.test(body)){score-=8;findings.push(ja?'文量が多いページです。詳細仕様を :::deep で囲むと「かんたん / くわしく」切替が有効になります。':'Long doc without :::deep blocks — wrap technical specs to enable Simple | Full.');}
-  score=Math.max(0,score);
-  const grade=score>=90?'A':(score>=75?'B':(score>=60?'C':'D'));
-  return{score,grade,findings,ja};
+  const unexp = Object.entries(acMap).filter(([, v]) => v >= 3).map(([k]) => k).slice(0, 4);
+  if (unexp.length) {
+    score -= 8;
+    findings.push(ja ? `未定義の頻出略語: ${unexp.join(', ')}（:::glossary に追加すると ? バルーンが付きます）` : `Frequent unexplained acronyms: ${unexp.join(', ')} (add to :::glossary).`);
+  }
+  if (pLen > 3600 && !/^:{3,}\s*deep\b/m.test(body)) {
+    score -= 8;
+    findings.push(ja ? '文量が多いページです。詳細仕様を :::deep で囲むと「かんたん / くわしく」切替が有効になります。' : 'Long doc without :::deep blocks — wrap technical specs to enable Simple | Full.');
+  }
+  score = Math.max(0, score);
+  const grade = score >= 90 ? 'A' : (score >= 75 ? 'B' : (score >= 60 ? 'C' : 'D'));
+  return { score, grade, findings, ja };
 }
 
-function compileMd(raw){
-  let meta={},body=raw.replace(/\r\n/g,'\n');
-  const fm=body.match(/^---\n([\s\S]*?)\n---\n?/);
-  if(fm){
-    fm[1].split('\n').forEach(l=>{const i=l.indexOf(':');if(i>0)meta[l.slice(0,i).trim().toLowerCase()]=l.slice(i+1).trim().replace(/^["']|["']$/g,'');});
-    body=body.slice(fm[0].length);
+function compileMd(raw) {
+  let meta = {}, body = raw.replace(/\r\n/g, '\n');
+  const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (fm) {
+    fm[1].split('\n').forEach(l => {
+      const i = l.indexOf(':');
+      if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+    });
+    body = body.slice(fm[0].length);
   }
-  const jp=(body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g)||[]).length;
-  const lat=(body.match(/[A-Za-z]/g)||[]).length;
-  const ja=jp*10>jp+lat;
-  const lines=body.split('\n');
+  const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
+  const lat = (body.match(/[A-Za-z]/g) || []).length;
+  const ja = jp * 10 > jp + lat;
+  const lines = body.split('\n');
 
-  const gloss=[],byWord=new Map(),terms={};
-  for(let i=0;i<lines.length;i++){
-    if(/^:{3,}\s*glossary\b/i.test(lines[i].trim())){
+  const gloss = [], byWord = new Map(), terms = {};
+  for (let i = 0; i < lines.length; i++) {
+    if (/^:{3,}\s*glossary\b/i.test(lines[i].trim())) {
       i++;
-      while(i<lines.length&&!/^:{3,}$/.test(lines[i].trim())){
-        const e=lines[i].trim().replace(/^[-*+]\s+/,'');
-        const sp=e.includes(':')?':':(e.includes('：')?'：':null);
-        if(sp){
-          const idx=e.indexOf(sp),names=e.slice(0,idx).split('|').map(x=>x.trim()).filter(Boolean),desc=e.slice(idx+1).trim();
-          if(names.length&&desc){
-            const gid='glossary-'+names[0].toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g,'-');
-            const item={id:gid,term:names[0],aliases:names.slice(1),desc};
-            gloss.push(item);terms[gid]={title:names[0],desc,href:'#'+gid};
-            names.forEach(w=>byWord.set(w,item));
+      while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
+        const e = lines[i].trim().replace(/^[-*+]\s+/, '');
+        const sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
+        if (sp) {
+          const idx = e.indexOf(sp), names = e.slice(0, idx).split('|').map(x => x.trim()).filter(Boolean), desc = e.slice(idx + 1).trim();
+          if (names.length && desc) {
+            const gid = 'glossary-' + names[0].toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g, '-');
+            const item = { id: gid, term: names[0], aliases: names.slice(1), desc };
+            gloss.push(item);
+            terms[gid] = { title: names[0], desc, href: '#' + gid };
+            names.forEach(w => byWord.set(w, item));
           }
         }
         i++;
       }
     }
   }
-  const glossRe=byWord.size?new RegExp([...byWord.keys()].sort((a,b)=>b.length-a.length).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g'):null;
-  const seenSec=new Set(),headings=[],search=[];
-  let h1='',hasDeep=false,secNum=0,chkSeq=0,tipSeq=0;
+  const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
+  const seenSec = new Set(), headings = [], search = [];
+  let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0;
+  gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 90), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
 
-  gloss.forEach(g=>search.push({title:g.term,sub:g.desc.slice(0,90),href:'#'+g.id,q:[g.term,...g.aliases,g.desc].join(' ').toLowerCase()}));
-
-  const inline=(txt,allowG=true)=>{
-    const ph=[];const hold=s=>{ph.push(s);return`\x00I${ph.length-1}\x00`;};
-    txt=txt.replace(/`([^`\n]+)`/g,(_,c)=>hold(`<code>${esc(c)}</code>`));
-    txt=esc(txt);
-    txt=txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g,(_,a,b)=>hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
-    txt=txt.replace(/\[\[([^\]]+)\]\]/g,(_,k)=>hold(`<kbd class="dk-kbd">${k}</kbd>`));
-    txt=txt.replace(/\[([^\]]+)\]\{tip=(?:&quot;([^&]+)&quot;|&#39;([^&]+)&#39;|"([^"]+)")\}/g,(_,l,a,b,c)=>{
-      const k='tip-'+(++tipSeq);terms[k]={title:l,desc:a||b||c||'',href:''};
+  const inline = (txt, allowG = true) => {
+    const ph = [];
+    const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
+    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+    txt = esc(txt);
+    txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
+    txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
+    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:&quot;([^&]+)&quot;|&#39;([^&]+)&#39;|"([^"]+)")\}/g, (_, l, a, b, c) => {
+      const k = 'tip-' + (++tipSeq);
+      terms[k] = { title: l, desc: a || b || c || '', href: '' };
       return hold(`<button type="button" class="dk-term" data-term="${k}" aria-expanded="false">${l}<span class="dk-help" aria-hidden="true">?</span></button>`);
     });
-    txt=txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g,(_,l,u,c)=>hold(`<a class="${c==='btn-primary'?'dk-btn dk-btn-primary':'dk-btn'}" href="${esc(u)}">${l}</a>`));
-    txt=txt.replace(/\[([^\]]+)\]\{\.badge\}/g,(_,l)=>hold(`<span class="dk-badge">${l}</span>`));
-    txt=txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g,(_,l,u)=>hold(`<a href="${esc(u)}">${l}</a>`));
-    if(allowG&&glossRe){
-      txt=txt.replace(glossRe,m=>{
-        const it=byWord.get(m);if(!it||seenSec.has(it.id))return m;
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${esc(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${esc(u)}">${l}</a>`));
+    if (allowG && glossRe) {
+      txt = txt.replace(glossRe, m => {
+        const it = byWord.get(m);
+        if (!it || seenSec.has(it.id)) return m;
         seenSec.add(it.id);
         return hold(`<button type="button" class="dk-term" data-term="${it.id}" aria-expanded="false">${m}<span class="dk-help" aria-hidden="true">?</span></button>`);
       });
     }
-    txt=txt.replace(/(?:^|\s)---(?:\s|$)/g,()=>hold('<span class="dk-dash" aria-hidden="true">—</span>'));
-    txt=txt.replace(/(?<=\d)--(?=\d)/g,'–');
-    txt=txt.replace(/==(.+?)==/g,'<mark class="dk-mark">$1</mark>');
-    txt=txt.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
-    txt=txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g,'<em>$1</em>');
-    for(let k=0;k<3&&txt.includes('\x00I');k++)txt=txt.replace(/\x00I(\d+)\x00/g,(_,i)=>ph[+i]);
+    txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
+    txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
+    txt = txt.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>');
+    txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+    for (let k = 0; k < 3 && txt.includes('\x00I'); k++) txt = txt.replace(/\x00I(\d+)\x00/g, (_, i) => ph[+i]);
     return txt;
   };
 
-  const renderFlow=(cap,inner)=>{
-    const rows=[];
-    for(const rl of inner){
-      const l=rl.trim();if(!l)continue;
-      const parts=l.split(/\s*(?:-\[([^\]]+)\]->|->|→)\s*/);
-      const nodes=[],edges=[];
-      parts.forEach((p,idx)=>{
-        if(idx%2===0){
-          let t=(p||'').trim(),hi=t.startsWith('*')&&t.endsWith('*')&&t.length>2;
-          if(hi)t=t.slice(1,-1).trim();
-          let sub='';const sm=t.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/);
-          if(sm){t=sm[1].trim();sub=sm[2].trim();}
-          nodes.push([t,sub,hi]);
-        }else edges.push((p||'').trim());
+  const renderFlow = (cap, inner) => {
+    const rows = [];
+    for (const rl of inner) {
+      const l = rl.trim();
+      if (!l) continue;
+      const parts = l.split(/\s*(?:-\[([^\]]+)\]->|->|→)\s*/);
+      const nodes = [], edges = [];
+      parts.forEach((p, idx) => {
+        if (idx % 2 === 0) {
+          let t = (p || '').trim(), hi = t.startsWith('*') && t.endsWith('*') && t.length > 2;
+          if (hi) t = t.slice(1, -1).trim();
+          let sub = '';
+          const sm = t.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/);
+          if (sm) { t = sm[1].trim(); sub = sm[2].trim(); }
+          nodes.push([t, sub, hi]);
+        } else edges.push((p || '').trim());
       });
-      if(nodes.length)rows.push([nodes,edges]);
+      if (nodes.length) rows.push([nodes, edges]);
     }
-    if(!rows.length)return'';
-    const els=[];let y=16,maxW=0,bh=54;
-    for(const[nodes,edges]of rows){
-      let x=16;
-      nodes.forEach(([t,sub,hi],ni)=>{
-        const bw=Math.max(116,Math.ceil(Math.max(visW(t)*8+32,sub?visW(sub)*6.5+28:0)));
-        els.push(`<rect class="${hi?'dk-flow-box-hi':'dk-flow-box'}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8"/>`);
-        const cx=x+bw/2;
-        if(sub){els.push(`<text class="dk-flow-label" x="${cx}" y="${y+23}" text-anchor="middle">${esc(t)}</text><text class="dk-flow-sub" x="${cx}" y="${y+41}" text-anchor="middle">${esc(sub)}</text>`);}
-        else els.push(`<text class="dk-flow-label" x="${cx}" y="${y+32}" text-anchor="middle">${esc(t)}</text>`);
-        if(ni<nodes.length-1){
-          const el=edges[ni]||'',eg=el?Math.max(48,visW(el)*7+26):48,x1=x+bw,x2=x+bw+eg,cy=y+bh/2;
-          els.push(`<line class="dk-flow-edge" x1="${x1}" y1="${cy}" x2="${x2-8}" y2="${cy}"/><polygon class="dk-flow-arrow" points="${x2-8},${cy-4.5} ${x2},${cy} ${x2-8},${cy+4.5}"/>`);
-          if(el)els.push(`<text class="dk-flow-edge-lbl" x="${(x1+x2-4)/2}" y="${cy-8}" text-anchor="middle">${esc(el)}</text>`);
-          x=x2;
-        }else x+=bw;
+    if (!rows.length) return '';
+    const els = [];
+    let y = 16, maxW = 0, bh = 54;
+    for (const [nodes, edges] of rows) {
+      let x = 16;
+      nodes.forEach(([t, sub, hi], ni) => {
+        const bw = Math.max(116, Math.ceil(Math.max(visW(t) * 8 + 32, sub ? visW(sub) * 6.5 + 28 : 0)));
+        els.push(`<rect class="${hi ? 'dk-flow-box-hi' : 'dk-flow-box'}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8"/>`);
+        const cx = x + bw / 2;
+        if (sub) {
+          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 23}" text-anchor="middle">${esc(t)}</text><text class="dk-flow-sub" x="${cx}" y="${y + 41}" text-anchor="middle">${esc(sub)}</text>`);
+        } else {
+          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 32}" text-anchor="middle">${esc(t)}</text>`);
+        }
+        if (ni < nodes.length - 1) {
+          const el = edges[ni] || '', eg = el ? Math.max(48, visW(el) * 7 + 26) : 48, x1 = x + bw, x2 = x + bw + eg, cy = y + bh / 2;
+          els.push(`<line class="dk-flow-edge" x1="${x1}" y1="${cy}" x2="${x2 - 8}" y2="${cy}"/><polygon class="dk-flow-arrow" points="${x2 - 8},${cy - 4.5} ${x2},${cy} ${x2 - 8},${cy + 4.5}"/>`);
+          if (el) els.push(`<text class="dk-flow-edge-lbl" x="${(x1 + x2 - 4) / 2}" y="${cy - 8}" text-anchor="middle">${esc(el)}</text>`);
+          x = x2;
+        } else x += bw;
       });
-      maxW=Math.max(maxW,x+16);y+=bh+24;
+      maxW = Math.max(maxW, x + 16);
+      y += bh + 24;
     }
-    const th=y-8;
-    return`<figure class="dk-flow"><svg viewBox="0 0 ${maxW} ${th}" width="${maxW}" height="${th}">${els.join('')}</svg>${cap?`<figcaption>${esc(cap)}</figcaption>`:''}</figure>`;
+    const th = y - 8;
+    return `<figure class="dk-flow"><svg viewBox="0 0 ${maxW} ${th}" width="${maxW}" height="${th}">${els.join('')}</svg>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`;
   };
 
-  const blocks=(ls,top=false)=>{
-    const out=[];
-    for(let i=0;i<ls.length;){
-      const st=ls[i].trim();if(!st){i++;continue;}
-      const dm=st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
-      if(dm){
-        const kind=dm[2].toLowerCase(),arg=(dm[3]||'').trim(),inner=[];let d=1;i++;
-        while(i<ls.length&&d>0){
-          const s=ls[i].trim();
-          if(/^:{3,}\s*[a-zA-Z]/.test(s)){d++;inner.push(ls[i]);}
-          else if(/^:{3,}$/.test(s)){d--;if(d>0)inner.push(ls[i]);}
+  const blocks = (ls, top = false) => {
+    const out = [];
+    for (let i = 0; i < ls.length;) {
+      const st = ls[i].trim();
+      if (!st) { i++; continue; }
+      const dm = st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
+      if (dm) {
+        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
+        let d = 1; i++;
+        while (i < ls.length && d > 0) {
+          const s = ls[i].trim();
+          if (/^:{3,}\s*[a-zA-Z]/.test(s)) { d++; inner.push(ls[i]); }
+          else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
           else inner.push(ls[i]);
           i++;
         }
-        if(['info','note','warn','warning','danger','ok','tip'].includes(kind)){
-          const v={note:'info',tip:'info',warning:'warn'}[kind]||kind;
-          out.push(`<div class="dk-callout dk-callout-${v}"><p class="dk-callout-title">${esc(arg||v.toUpperCase())}</p>${blocks(inner)}</div>`);
-        }else if(kind==='tldr'||kind==='summary'){
-          out.push(`<section class="dk-tldr"><p class="dk-tldr-title">${esc(arg||(ja?'このページでわかること':'Key takeaways'))}</p>${blocks(inner)}</section>`);
-        }else if(kind==='analogy'){
-          out.push(`<aside class="dk-analogy"><p class="dk-analogy-title">${esc(arg||(ja?'たとえ話':'Everyday analogy'))}</p>${blocks(inner)}</aside>`);
-        }else if(kind==='simple'){
-          hasDeep=true;out.push(`<div class="dk-simple"><p class="dk-simple-title">${esc(arg||(ja?'かんたん説明':'In plain words'))}</p>${blocks(inner)}</div>`);
-        }else if(kind==='deep'){
-          hasDeep=true;out.push(`<div class="dk-deep" data-deep><div class="dk-deep-bar"><span class="dk-deep-label">${esc(arg||(ja?'くわしい解説':'Technical detail'))}</span><button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">${ja?'開く':'Show'}</button></div><div class="dk-deep-body">${blocks(inner)}</div></div>`);
-        }else if(kind==='details'){
-          out.push(`<details><summary>${esc(arg||(ja?'詳細':'Details'))}</summary><div class="dk-details-body">${blocks(inner)}</div></details>`);
-        }else if(kind==='flow'){
-          out.push(renderFlow(arg,inner));
-        }else if(kind==='steps'){
-          const its=inner.map(l=>l.match(/^\s*(?:\d+[.)]|[-*+])\s+(.+)$/)).filter(Boolean).map(m=>`<li>${inline(m[1])}</li>`).join('');
+        if (['info', 'note', 'warn', 'warning', 'danger', 'ok', 'tip'].includes(kind)) {
+          const v = { note: 'info', tip: 'info', warning: 'warn' }[kind] || kind;
+          out.push(`<div class="dk-callout dk-callout-${v}"><p class="dk-callout-title">${esc(arg || v.toUpperCase())}</p>${blocks(inner)}</div>`);
+        } else if (kind === 'tldr' || kind === 'summary') {
+          out.push(`<section class="dk-tldr"><p class="dk-tldr-title">${esc(arg || (ja ? 'このページでわかること' : 'Key takeaways'))}</p>${blocks(inner)}</section>`);
+        } else if (kind === 'analogy') {
+          out.push(`<aside class="dk-analogy"><p class="dk-analogy-title">${esc(arg || (ja ? 'たとえ話' : 'Everyday analogy'))}</p>${blocks(inner)}</aside>`);
+        } else if (kind === 'simple') {
+          hasDeep = true;
+          out.push(`<div class="dk-simple"><p class="dk-simple-title">${esc(arg || (ja ? 'かんたん説明' : 'In plain words'))}</p>${blocks(inner)}</div>`);
+        } else if (kind === 'deep') {
+          hasDeep = true;
+          out.push(`<div class="dk-deep" data-deep><div class="dk-deep-bar"><span class="dk-deep-label">${esc(arg || (ja ? 'くわしい解説' : 'Technical detail'))}</span><button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">${ja ? '開く' : 'Show'}</button></div><div class="dk-deep-body">${blocks(inner)}</div></div>`);
+        } else if (kind === 'details') {
+          out.push(`<details><summary>${esc(arg || (ja ? '詳細' : 'Details'))}</summary><div class="dk-details-body">${blocks(inner)}</div></details>`);
+        } else if (kind === 'flow') {
+          out.push(renderFlow(arg, inner));
+        } else if (kind === 'steps') {
+          const its = inner.map(l => l.match(/^\s*(?:\d+[.)]|[-*+])\s+(.+)$/)).filter(Boolean).map(m => `<li>${inline(m[1])}</li>`).join('');
           out.push(`<ol class="dk-steps">${its}</ol>`);
-        }else if(kind==='glossary'){
-          const rows=gloss.map(g=>`<div class="dk-glossary-item" id="${g.id}"><dt>${esc(g.term)}</dt><dd>${inline(g.desc,false)}</dd></div>`).join('');
+        } else if (kind === 'glossary') {
+          const rows = gloss.map(g => `<div class="dk-glossary-item" id="${g.id}"><dt>${esc(g.term)}</dt><dd>${inline(g.desc, false)}</dd></div>`).join('');
           out.push(`<dl class="dk-glossary">${rows}</dl>`);
-        }else if(kind==='ba'){
-          const lbls=arg.includes('|')?arg.split('|').map(x=>x.trim()):(ja?['いま','こうなる']:['Before','After']);
-          const cut=inner.findIndex(l=>/^---+$/.test(l.trim()));
-          const L=cut>=0?inner.slice(0,cut):inner,R=cut>=0?inner.slice(cut+1):[];
-          out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${esc(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to">→</span><div class="dk-ba-side"><span class="dk-ba-label">${esc(lbls[1]||'')}</span>${blocks(R)}</div></div>`);
-        }else out.push(blocks(inner));
+        } else if (kind === 'ba') {
+          const lbls = arg.includes('|') ? arg.split('|').map(x => x.trim()) : (ja ? ['いま', 'こうなる'] : ['Before', 'After']);
+          const cut = inner.findIndex(l => /^---+$/.test(l.trim()));
+          const L = cut >= 0 ? inner.slice(0, cut) : inner, R = cut >= 0 ? inner.slice(cut + 1) : [];
+          out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${esc(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to">→</span><div class="dk-ba-side"><span class="dk-ba-label">${esc(lbls[1] || '')}</span>${blocks(R)}</div></div>`);
+        } else out.push(blocks(inner));
         continue;
       }
-      const fm=st.match(/^(`{3,})([^\s`]*)/);
-      if(fm){
-        const lang=fm[2]||'code',cl=[];i++;
-        while(i<ls.length&&!ls[i].trim().startsWith(fm[1])){cl.push(ls[i]);i++;}
-        if(i<ls.length)i++;
-        out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${esc(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja?'コピー':'Copy'}</button></div><pre><code>${esc(cl.join('\n'))}</code></pre></div>`);
+      const fm = st.match(/^(`{3,})([^\s`]*)/);
+      if (fm) {
+        const lang = fm[2] || 'code', cl = [];
+        i++;
+        while (i < ls.length && !ls[i].trim().startsWith(fm[1])) { cl.push(ls[i]); i++; }
+        if (i < ls.length) i++;
+        out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${esc(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja ? 'コピー' : 'Copy'}</button></div><pre><code>${esc(cl.join('\n'))}</code></pre></div>`);
         continue;
       }
-      const hm=st.match(/^(#{1,4})\s+(.+)$/);
-      if(hm){
-        const lv=hm[1].length,txt=hm[2].trim();
-        if(lv===2)seenSec.clear();
-        if(lv===1&&!h1){h1=txt;out.push(`<h1>${inline(txt,false)}</h1>`);}
-        else{
-          const sl=txt.toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g,'-')||'sec';
-          if(top&&(lv===2||lv===3)){headings.push([lv,sl,txt]);search.push({title:txt,sub:'',href:'#'+sl,q:txt.toLowerCase()});}
-          const num=lv===2&&top?`<span class="dk-sec-num" aria-hidden="true">${String(++secNum).padStart(2,'0')}</span>`:'';
-          out.push(`<h${lv} id="${sl}">${num}${inline(txt,false)}</h${lv}>`);
+      const hm = st.match(/^(#{1,4})\s+(.+)$/);
+      if (hm) {
+        const lv = hm[1].length, txt = hm[2].trim();
+        if (lv === 2) seenSec.clear();
+        if (lv === 1 && !h1) { h1 = txt; out.push(`<h1>${inline(txt, false)}</h1>`); }
+        else {
+          const sl = txt.toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g, '-') || 'sec';
+          if (top && (lv === 2 || lv === 3)) { headings.push([lv, sl, txt]); search.push({ title: txt, sub: '', href: '#' + sl, q: txt.toLowerCase() }); }
+          const num = lv === 2 && top ? `<span class="dk-sec-num" aria-hidden="true">${String(++secNum).padStart(2, '0')}</span>` : '';
+          out.push(`<h${lv} id="${sl}">${num}${inline(txt, false)}</h${lv}>`);
         }
-        i++;continue;
+        i++; continue;
       }
-      if(/^[-*+]\s+\[([ xX])\]\s+/.test(st)){
-        const cid='cl-'+(++chkSeq),its=[];let done=0;
-        while(i<ls.length&&/^[-*+]\s+\[([ xX])\]\s+/.test(ls[i].trim())){
-          const m=ls[i].trim().match(/^[-*+]\s+\[([ xX])\]\s+(.*)$/);
-          const ck=m[1].toLowerCase()==='x';if(ck)done++;
-          its.push(`<li><label class="dk-check-item"><input type="checkbox" data-chk="${cid}-${its.length}"${ck?' checked':''}><span>${inline(m[2])}</span></label></li>`);
+      if (/^[-*+]\s+\[([ xX])\]\s+/.test(st)) {
+        const cid = 'cl-' + (++chkSeq), its = [];
+        let done = 0;
+        while (i < ls.length && /^[-*+]\s+\[([ xX])\]\s+/.test(ls[i].trim())) {
+          const m = ls[i].trim().match(/^[-*+]\s+\[([ xX])\]\s+(.*)$/);
+          const ck = m[1].toLowerCase() === 'x';
+          if (ck) done++;
+          its.push(`<li><label class="dk-check-item"><input type="checkbox" data-chk="${cid}-${its.length}"${ck ? ' checked' : ''}><span>${inline(m[2])}</span></label></li>`);
           i++;
         }
-        out.push(`<div class="dk-check-wrap" data-checklist="${cid}"><div class="dk-check-head"><span data-chk-count>${done} / ${its.length} ${ja?'完了':'done'}</span><span class="dk-check-bar"><i></i></span></div><ul class="dk-checklist">${its.join('')}</ul></div>`);
+        out.push(`<div class="dk-check-wrap" data-checklist="${cid}"><div class="dk-check-head"><span data-chk-count>${done} / ${its.length} ${ja ? '完了' : 'done'}</span><span class="dk-check-bar"><i></i></span></div><ul class="dk-checklist">${its.join('')}</ul></div>`);
         continue;
       }
-      if(/^[-*+]\s+/.test(st)){
-        const its=[];while(i<ls.length&&/^[-*+]\s+/.test(ls[i].trim())){its.push(`<li>${inline(ls[i].trim().replace(/^[-*+]\s+/,''))}</li>`);i++;}
-        out.push(`<ul>${its.join('')}</ul>`);continue;
+      if (/^[-*+]\s+/.test(st)) {
+        const its = [];
+        while (i < ls.length && /^[-*+]\s+/.test(ls[i].trim())) { its.push(`<li>${inline(ls[i].trim().replace(/^[-*+]\s+/, ''))}</li>`); i++; }
+        out.push(`<ul>${its.join('')}</ul>`); continue;
       }
-      if(/^\d+[.)]\s+/.test(st)){
-        const its=[];while(i<ls.length&&/^\d+[.)]\s+/.test(ls[i].trim())){its.push(`<li>${inline(ls[i].trim().replace(/^\d+[.)]\s+/,''))}</li>`);i++;}
-        out.push(`<ol>${its.join('')}</ol>`);continue;
+      if (/^\d+[.)]\s+/.test(st)) {
+        const its = [];
+        while (i < ls.length && /^\d+[.)]\s+/.test(ls[i].trim())) { its.push(`<li>${inline(ls[i].trim().replace(/^\d+[.)]\s+/, ''))}</li>`); i++; }
+        out.push(`<ol>${its.join('')}</ol>`); continue;
       }
-      if(st.includes('|')&&i+1<ls.length&&/^\|?\s*:?-{2,}/.test(ls[i+1].trim())){
-        const sp=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
-        const hdr=sp(st);i+=2;const rows=[];
-        while(i<ls.length&&ls[i].trim().includes('|')){rows.push(sp(ls[i]));i++;}
-        out.push(`<div class="dk-table-wrap"><table><thead><tr>${hdr.map(c=>`<th>${inline(c,false)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map((c,ci)=>ci===0?`<th>${inline(c,false)}</th>`:`<td>${inline(c,false)}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`);
+      if (st.includes('|') && i + 1 < ls.length && /^\|?\s*:?-{2,}/.test(ls[i + 1].trim())) {
+        const sp = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const hdr = sp(st); i += 2;
+        const rows = [];
+        while (i < ls.length && ls[i].trim().includes('|')) { rows.push(sp(ls[i])); i++; }
+        out.push(`<div class="dk-table-wrap"><table><thead><tr>${hdr.map(c => `<th>${inline(c, false)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map((c, ci) => ci === 0 ? `<th>${inline(c, false)}</th>` : `<td>${inline(c, false)}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`);
         continue;
       }
-      const pl=[];
-      while(i<ls.length&&ls[i].trim()&&!/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())){pl.push(ls[i].trim());i++;}
+      const pl = [];
+      while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
       out.push(`<p>${inline(pl.join(' '))}</p>`);
     }
     return out.join('\n');
   };
 
-  let bodyHtml=blocks(lines,true);
-  const h1m=bodyHtml.match(/^\s*(<h1[^>]*>[\s\S]*?<\/h1>)\s*/);
-  const h1Html=h1m?h1m[1]:`<h1>${esc(meta.title||'Document')}</h1>`;
-  if(h1m)bodyHtml=bodyHtml.slice(h1m[0].length);
-  const lang=ja?'ja':'en';
-  const depthCtrl=hasDeep?`<div class="dk-seg"><button type="button" data-set-depth="simple" aria-pressed="false">${ja?'かんたん':'Simple'}</button><button type="button" data-set-depth="full" aria-pressed="true">${ja?'くわしく':'Full'}</button></div>`:'';
-  const glossCtrl=gloss.length?`<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false">${ja?'用語':'Terms'}<span class="dk-count">${gloss.length}</span></button></div>`:'';
-  const header=`<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow">${meta.badge?`<span class="dk-badge">${esc(meta.badge)}</span>`:''}</div><div class="dk-controls">${depthCtrl}${glossCtrl}<div class="dk-seg"><button type="button" data-set-scale="md" aria-pressed="true">A</button><button type="button" data-set-scale="lg" aria-pressed="false">A+</button><button type="button" data-set-scale="xl" aria-pressed="false">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false">${ja?'聴く':'Listen'}</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false">${ja?'明':'Light'}</button></div></div></div>${h1Html}${meta.lead?`<p class="dk-lead">${esc(meta.lead)}</p>`:''}</header>`;
-  const showToc=meta.toc!=='false'&&headings.filter(h=>h[0]===2).length>=2;
-  const searchBox=search.length?`<div class="dk-search-wrap"><svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg><input id="dk-search" class="dk-search" type="search" placeholder="${ja?'ページ内検索（/）':'Search page (/)'}"><div id="dk-search-res" class="dk-search-results"></div></div>`:'';
-  const tocHtml=showToc?`<aside class="dk-toc">${searchBox}<p class="dk-toc-title">${ja?'目次':'On this page'}</p><ol>${headings.map(([l,s,t])=>`<li><a${l===3?' class="dk-toc-sub"':''} href="#${s}">${esc(t)}</a></li>`).join('')}</ol>${gloss.length?`<button type="button" class="dk-toc-gloss" data-open-glossary><span>${ja?'用語一覧（g）':'Glossary (g)'}</span><span class="dk-count">${gloss.length}</span></button>`:''}</aside>`:'';
-  const balHtml=Object.keys(terms).length?`<div class="dk-balloon-pop" id="dk-balloon" role="tooltip"><span class="dk-balloon-term" id="dk-balloon-t"></span><div id="dk-balloon-b"></div><a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>${ja?'用語集で見る →':'See in glossary →'}</a></div>`:'';
-  const drwHtml=gloss.length?`<div class="dk-drawer-backdrop" id="dk-drawer-bg"></div><aside class="dk-drawer" id="dk-drawer" role="dialog"><div class="dk-drawer-head"><div><h2 class="dk-drawer-title">${ja?`用語集（${gloss.length} 語）`:`Glossary (${gloss.length})`}</h2><p class="dk-drawer-sub">${ja?'Esc で閉じる':'Esc to close'}</p></div><button type="button" class="dk-btn dk-btn-xs" data-close-glossary>✕</button></div><div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="${ja?'用語を絞り込む…':'Filter terms…'}"></div><dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>`:'';
-  const dataTag=`<script id="dk-data" type="application/json">${JSON.stringify({terms,search,glossary:gloss}).replace(/<\//g,'<\\/')}</`+`script>`;
-  const fullHtml=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(h1||'doc-kit')}</title><style data-doc-kit>${KIT_CSS}</style></head><body><div class="dk-progress"></div><div class="${tocHtml?'dk-shell dk-shell-toc':'dk-shell'}">${header}${tocHtml}<main class="dk-main" id="all">${bodyHtml}</main></div>${balHtml}${drwHtml}${dataTag}<script>${KIT_JS}</`+`script></body></html>`;
-  return{fullHtml,lang,title:h1||'doc-kit',shellClass:tocHtml?'dk-shell dk-shell-toc':'dk-shell',header,tocHtml,bodyHtml,sig:`${lang}:${hasDeep?1:0}:${Boolean(tocHtml)?1:0}:${Object.keys(terms).length}:${gloss.length}`};
+  let bodyHtml = blocks(lines, true);
+  const h1m = bodyHtml.match(/^\s*(<h1[^>]*>[\s\S]*?<\/h1>)\s*/);
+  const h1Html = h1m ? h1m[1] : `<h1>${esc(meta.title || 'Document')}</h1>`;
+  if (h1m) bodyHtml = bodyHtml.slice(h1m[0].length);
+  const lang = ja ? 'ja' : 'en';
+  const depthCtrl = hasDeep ? `<div class="dk-seg"><button type="button" data-set-depth="simple" aria-pressed="false">${ja ? 'かんたん' : 'Simple'}</button><button type="button" data-set-depth="full" aria-pressed="true">${ja ? 'くわしく' : 'Full'}</button></div>` : '';
+  const glossCtrl = gloss.length ? `<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false">${ja ? '用語' : 'Terms'}<span class="dk-count">${gloss.length}</span></button></div>` : '';
+  const header = `<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow">${meta.badge ? `<span class="dk-badge">${esc(meta.badge)}</span>` : ''}</div><div class="dk-controls">${depthCtrl}${glossCtrl}<div class="dk-seg"><button type="button" data-set-scale="md" aria-pressed="true">A</button><button type="button" data-set-scale="lg" aria-pressed="false">A+</button><button type="button" data-set-scale="xl" aria-pressed="false">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false">${ja ? '聴く' : 'Listen'}</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false">${ja ? '明' : 'Light'}</button></div></div></div>${h1Html}${meta.lead ? `<p class="dk-lead">${esc(meta.lead)}</p>` : ''}</header>`;
+  const showToc = meta.toc !== 'false' && headings.filter(h => h[0] === 2).length >= 2;
+  const searchBox = search.length ? `<div class="dk-search-wrap"><svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg><input id="dk-search" class="dk-search" type="search" placeholder="${ja ? 'ページ内検索（/）' : 'Search page (/)'}"><div id="dk-search-res" class="dk-search-results"></div></div>` : '';
+  const tocHtml = showToc ? `<aside class="dk-toc">${searchBox}<p class="dk-toc-title">${ja ? '目次' : 'On this page'}</p><ol>${headings.map(([l, s, t]) => `<li><a${l === 3 ? ' class="dk-toc-sub"' : ''} href="#${s}">${esc(t)}</a></li>`).join('')}</ol>${gloss.length ? `<button type="button" class="dk-toc-gloss" data-open-glossary><span>${ja ? '用語一覧（g）' : 'Glossary (g)'}</span><span class="dk-count">${gloss.length}</span></button>` : ''}</aside>` : '';
+  const balHtml = Object.keys(terms).length ? `<div class="dk-balloon-pop" id="dk-balloon" role="tooltip"><span class="dk-balloon-term" id="dk-balloon-t"></span><div id="dk-balloon-b"></div><a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>${ja ? '用語集で見る →' : 'See in glossary →'}</a></div>` : '';
+  const drwHtml = gloss.length ? `<div class="dk-drawer-backdrop" id="dk-drawer-bg"></div><aside class="dk-drawer" id="dk-drawer" role="dialog"><div class="dk-drawer-head"><div><h2 class="dk-drawer-title">${ja ? `用語集（${gloss.length} 語）` : `Glossary (${gloss.length})`}</h2><p class="dk-drawer-sub">${ja ? 'Esc で閉じる' : 'Esc to close'}</p></div><button type="button" class="dk-btn dk-btn-xs" data-close-glossary>✕</button></div><div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="${ja ? '用語を絞り込む…' : 'Filter terms…'}"></div><dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>` : '';
+  const dataTag = `<script id="dk-data" type="application/json">${JSON.stringify({ terms, search, glossary: gloss }).replace(/<\//g, '<\\/')}</` + `script>`;
+  const fullHtml = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(h1 || 'doc-kit')}</title><style data-doc-kit>${KIT_CSS}</style></head><body><div class="dk-progress"></div><div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">${header}${tocHtml}<main class="dk-main" id="all">${bodyHtml}</main></div>${balHtml}${drwHtml}${dataTag}<script>${KIT_JS}</` + `script></body></html>`;
+  return {
+    fullHtml, lang, title: h1 || 'doc-kit', header, tocHtml, bodyHtml,
+    sig: `${lang}:${hasDeep ? 1 : 0}:${tocHtml ? 1 : 0}:${Object.keys(terms).length}:${gloss.length}`,
+  };
 }
 
-function toConfluence(md){
-  const body=md.replace(/^---\n[\s\S]*?\n---\n?/,'');
+function toConfluence(md) {
+  const body = md.replace(/^---\n[\s\S]*?\n---\n?/, '');
   return body
-    .replace(/^:::info([^\n]*)\n([\s\S]*?)\n:::/gm,(_,t,b)=>`<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">${esc(t.trim()||'Note')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/^:::warn([^\n]*)\n([\s\S]*?)\n:::/gm,(_,t,b)=>`<ac:structured-macro ac:name="warning"><ac:parameter ac:name="title">${esc(t.trim()||'Warning')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/^:::(?:deep|details)([^\n]*)\n([\s\S]*?)\n:::/gm,(_,t,b)=>`<ac:structured-macro ac:name="expand"><ac:parameter ac:name="title">${esc(t.trim()||'Details')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/^:::(?:tldr|analogy)([^\n]*)\n([\s\S]*?)\n:::/gm,(_,t,b)=>`<ac:structured-macro ac:name="panel"><ac:parameter ac:name="title">${esc(t.trim()||'Summary')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/```(\w*)\n([\s\S]*?)\n```/g,(_,l,c)=>`<ac:structured-macro ac:name="code">${l?`<ac:parameter ac:name="language">${esc(l)}</ac:parameter>`:''}<ac:plain-text-body><![CDATA[${c}]]></ac:plain-text-body></ac:structured-macro>`)
-    .replace(/^### (.+)$/gm,'<h3>$1</h3>').replace(/^## (.+)$/gm,'<h2>$1</h2>').replace(/^# (.+)$/gm,'<h1>$1</h1>');
+    .replace(/^:::info([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">${esc(t.trim() || 'Note')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
+    .replace(/^:::warn([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="warning"><ac:parameter ac:name="title">${esc(t.trim() || 'Warning')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
+    .replace(/^:::(?:deep|details)([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="expand"><ac:parameter ac:name="title">${esc(t.trim() || 'Details')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
+    .replace(/^:::(?:tldr|analogy)([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="panel"><ac:parameter ac:name="title">${esc(t.trim() || 'Summary')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
+    .replace(/```(\w*)\n([\s\S]*?)\n```/g, (_, l, c) => `<ac:structured-macro ac:name="code">${l ? `<ac:parameter ac:name="language">${esc(l)}</ac:parameter>` : ''}<ac:plain-text-body><![CDATA[${c}]]></ac:plain-text-body></ac:structured-macro>`)
+    .replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
 }
 
-function fromConfluence(raw){
+function fromConfluence(raw) {
   return raw
-    .replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<!\[CDATA\[([\s\S]*?)\]\]>[\s\S]*?<\/ac:structured-macro>/gi,'\n```\n$1\n```\n')
-    .replace(/<ac:structured-macro[^>]*ac:name="(info|warning|tip|expand|panel)"[^>]*>[\s\S]*?<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body><\/ac:structured-macro>/gi,(_,k,b)=>{
-      const m={info:'info',warning:'warn',tip:'ok',expand:'details',panel:'info'}[k.toLowerCase()]||'info';
-      return`\n:::${m}\n${b.replace(/<[^>]+>/g,'').trim()}\n:::\n`;
+    .replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<!\[CDATA\[([\s\S]*?)\]\]>[\s\S]*?<\/ac:structured-macro>/gi, '\n```\n$1\n```\n')
+    .replace(/<ac:structured-macro[^>]*ac:name="(info|warning|tip|expand|panel)"[^>]*>[\s\S]*?<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body><\/ac:structured-macro>/gi, (_, k, b) => {
+      const m = { info: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' }[k.toLowerCase()] || 'info';
+      return `\n:::${m}\n${b.replace(/<[^>]+>/g, '').trim()}\n:::\n`;
     })
-    .replace(/<h1[^>]*>(.*?)<\/h1>/gi,'\n# $1\n').replace(/<h2[^>]*>(.*?)<\/h2>/gi,'\n## $1\n').replace(/<h3[^>]*>(.*?)<\/h3>/gi,'\n### $1\n')
-    .replace(/<li[^>]*>(.*?)<\/li>/gi,'\n- $1').replace(/<strong[^>]*>(.*?)<\/strong>/gi,'**$1**').replace(/<code[^>]*>(.*?)<\/code>/gi,'`$1`')
-    .replace(/<[^>]+>/g,'').replace(/\n{3,}/g,'\n\n').trim();
+    .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '\n# $1\n').replace(/<h2[^>]*>(.*?)<\/h2>/gi, '\n## $1\n').replace(/<h3[^>]*>(.*?)<\/h3>/gi, '\n### $1\n')
+    .replace(/<li[^>]*>(.*?)<\/li>/gi, '\n- $1').replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**').replace(/<code[^>]*>(.*?)<\/code>/gi, '`$1`')
+    .replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// ---------------------------------------------------------------------------
-// Snippets + Toolbar + Notion-style Slash Commands
-// ---------------------------------------------------------------------------
-const SNIPPETS={
-  h2:['\n## ','見出し','\n'],
-  bold:['**','重要な言葉','**'],
-  mark:['==','ハイライト','=='],
-  code:['`','code','`'],
-  ruby:['{','漢字','|ふりがな}'],
-  kbd:['[[','⌘',']]'],
-  tldr:['\n:::tldr 3行まとめ\n- **要点 1** --- ','結論を1文で書く','\n- **要点 2** --- 次のポイント\n:::\n'],
-  analogy:['\n:::analogy たとえるなら「身近な例」\n','抽象的な仕組みを日常の例にたとえて説明します。','\n:::\n'],
-  steps:['\n:::steps\n1. **手順 1** --- ','まず行う操作','\n2. **手順 2** --- 次の操作\n:::\n'],
-  flow:['\n:::flow 処理の流れ\n','入力 -> *doc-kit* -> 出力','\n:::\n'],
-  check:['\n- [ ] ','確認する項目 1','\n- [ ] 確認する項目 2\n'],
-  deep:['\n:::deep くわしい仕様\n','細かい仕様やコマンドをここに書きます。','\n:::\n'],
-  warn:['\n:::warn 注意\n','気をつけるポイントを書きます。','\n:::\n'],
-  info:['\n:::info 補足\n','知っておくと役立つ補足情報を書きます。','\n:::\n'],
-  ba:['\n:::ba いま | こうなる\n','変更前のやり方','\n\n---\n\n改善後のやり方\n:::\n'],
-  glossary:['\n:::glossary\n- ','用語名 | 別名: 専門知識がなくてもわかるやさしい説明。','\n:::\n']
-};
-const SLASH_ITEMS=[
-  {key:'tldr',name:'3行まとめ',sub:':::tldr',kw:'tldr summary 要約 まとめ'},
-  {key:'flow',name:'自動 SVG フロー図',sub:':::flow',kw:'flow diagram フロー 図'},
-  {key:'check',name:'永続チェックリスト',sub:'- [ ]',kw:'check todo task チェック タスク'},
-  {key:'steps',name:'番号付き手順',sub:':::steps',kw:'steps 手順 ステップ'},
-  {key:'analogy',name:'たとえ話ブロック',sub:':::analogy',kw:'analogy たとえ 例え'},
-  {key:'deep',name:'くわしい詳細（折りたたみ）',sub:':::deep',kw:'deep detail 詳細 仕様'},
-  {key:'warn',name:'注意コールアウト',sub:':::warn',kw:'warn warning 注意 警告'},
-  {key:'info',name:'補足コールアウト',sub:':::info',kw:'info note 補足 メモ'},
-  {key:'ba',name:'Before → After 比較',sub:':::ba',kw:'ba before after 比較'},
-  {key:'glossary',name:'用語集（自動 ? バルーン）',sub:':::glossary',kw:'glossary 用語 辞書'}
-];
+// --- history.js ---
+// Custom 200-step Undo / Redo history engine (survives toolbar, slash, preset, and Confluence actions)
+const HIST_MAX = 200;
+let hist = [];
+let histIdx = -1;
+let lastTypeAt = 0;
 
-function insertSnippet(key,replaceSlash=false){
-  const sn=SNIPPETS[key];if(!sn)return;
+function updateHistUI() {
+  undoBtn.disabled = histIdx <= 0;
+  redoBtn.disabled = histIdx < 0 || histIdx >= hist.length - 1;
+  statHist.textContent = `履歴 ${histIdx + 1}/${hist.length}`;
+}
+
+function resetHistory(val) {
+  hist = [{ v: val, s: 0, e: 0 }];
+  histIdx = 0;
+  lastTypeAt = 0;
+  updateHistUI();
+}
+
+function pushHistory(force = false) {
+  const v = ed.value, s = ed.selectionStart, e = ed.selectionEnd, now = Date.now();
+  const cur = hist[histIdx];
+  if (cur && cur.v === v) { cur.s = s; cur.e = e; return; }
+  if (!force && cur && (now - lastTypeAt) < 450 && Math.abs(v.length - cur.v.length) <= 2 && !v.endsWith('\n')) {
+    cur.v = v; cur.s = s; cur.e = e; lastTypeAt = now; return;
+  }
+  if (histIdx < hist.length - 1) hist = hist.slice(0, histIdx + 1);
+  hist.push({ v, s, e });
+  if (hist.length > HIST_MAX) hist.shift();
+  histIdx = hist.length - 1;
+  lastTypeAt = now;
+  updateHistUI();
+}
+
+function applyEditorValue(newVal, label = '', selStart = null, selEnd = null) {
   pushHistory(true);
-  let s=ed.selectionStart,e=ed.selectionEnd;
-  if(replaceSlash&&slashStart>=0){s=slashStart;e=ed.selectionEnd;}
-  const sel=(replaceSlash?'':ed.value.slice(s,e))||sn[1];
-  const rep=sn[0]+sel+sn[2];
-  ed.setRangeText(rep,s,e,'select');
-  ed.selectionStart=s+sn[0].length;ed.selectionEnd=s+sn[0].length+sel.length;
-  closeSlash();closeMenus();
+  ed.value = newVal;
+  const s = selStart == null ? 0 : selStart;
+  const e = selEnd == null ? s : selEnd;
+  ed.selectionStart = s;
+  ed.selectionEnd = e;
   pushHistory(true);
-  ed.focus();markDirty(true);render();
-}
-document.querySelectorAll('[data-ins]').forEach(b=>b.addEventListener('click',()=>insertSnippet(b.dataset.ins)));
-
-// Slash menu state
-let slashStart=-1,slashIdx=0,slashFiltered=[];
-function closeSlash(){slashStart=-1;slashMenu.classList.remove('open');}
-function renderSlash(q){
-  const ql=q.toLowerCase();
-  slashFiltered=SLASH_ITEMS.filter(it=>!ql||it.kw.toLowerCase().includes(ql)||it.name.includes(q)||it.key.includes(ql));
-  if(!slashFiltered.length){closeSlash();return;}
-  slashIdx=Math.min(slashIdx,slashFiltered.length-1);
-  slashMenu.innerHTML=slashFiltered.map((it,i)=>`<button type="button" class="st-menu-item${i===slashIdx?' active':''}" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
-  slashMenu.querySelectorAll('[data-slash-i]').forEach(b=>b.addEventListener('mousedown',ev=>{ev.preventDefault();insertSnippet(slashFiltered[+b.dataset.slashI].key,true);}));
-  // Position neatly near current line
-  const before=ed.value.slice(0,ed.selectionStart);
-  const lineNo=before.split('\n').length;
-  const topPx=Math.max(12,Math.min(ed.clientHeight-220,(lineNo*26)-ed.scrollTop+14));
-  slashMenu.style.top=topPx+'px';
-  slashMenu.classList.add('open');
-}
-function checkSlashTrigger(){
-  const pos=ed.selectionStart;
-  if(pos!==ed.selectionEnd){closeSlash();return;}
-  const lineStart=ed.value.lastIndexOf('\n',pos-1)+1;
-  const seg=ed.value.slice(lineStart,pos);
-  const m=seg.match(/^\/([a-zA-Z0-9\u3040-\u30ff\u4e00-\u9fff]*)$/);
-  if(m){slashStart=lineStart;slashIdx=0;renderSlash(m[1]);}
-  else closeSlash();
+  markDirty(true);
+  render();
+  if (label) showToast(label + '（⌘Z で元に戻せます）');
 }
 
-// ---------------------------------------------------------------------------
-// Render, Telemetry, Doctor & Scroll Sync
-// ---------------------------------------------------------------------------
-function updateCursorStats(){
-  const pos=ed.selectionStart,before=ed.value.slice(0,pos);
-  const ls=before.split('\n');
-  statPos.textContent=`Ln ${ls.length}, Col ${ls[ls.length-1].length+1}`;
-  const chars=ed.value.replace(/\s+/g,'').length;
-  const mins=Math.max(1,Math.round(chars/550));
-  statCount.textContent=`${chars.toLocaleString()} 文字 · 約 ${mins} 分`;
+function doUndo() {
+  if (histIdx <= 0) return;
+  histIdx--;
+  const st = hist[histIdx];
+  ed.value = st.v;
+  ed.selectionStart = st.s;
+  ed.selectionEnd = st.e;
+  ed.focus();
+  markDirty(true);
+  updateHistUI();
+  render();
+  showToast('元に戻しました ↶');
 }
-function updateDoctor(md){
-  const d=diagnoseMd(md);
-  docBtn.textContent=`Doctor ${d.score} · ${d.grade}`;
-  docBtn.classList.toggle('warn',d.score<90&&d.score>=75);
-  docBtn.classList.toggle('bad',d.score<75);
-  docTitle.textContent=`doc-kit Doctor — ${d.score}/100 (${d.grade})`;
-  docBody.innerHTML=d.findings.length?`<ul>${d.findings.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`:`<p class="st-pop-ok">✓ ${d.ja?'認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！':'No cognitive-load issues found. Crisp and scannable!'}</p>`;
+
+function doRedo() {
+  if (histIdx >= hist.length - 1) return;
+  histIdx++;
+  const st = hist[histIdx];
+  ed.value = st.v;
+  ed.selectionStart = st.s;
+  ed.selectionEnd = st.e;
+  ed.focus();
+  markDirty(true);
+  updateHistUI();
+  render();
+  showToast('やり直しました ↷');
 }
-function syncPreviewScroll(){
-  if(!syncScroll||!pv.contentDocument?.documentElement)return;
-  const maxEd=Math.max(1,ed.scrollHeight-ed.clientHeight);
-  const ratio=Math.max(0,Math.min(1,ed.scrollTop/maxEd));
-  const doc=pv.contentDocument.documentElement;
-  const maxPv=Math.max(0,doc.scrollHeight-pv.clientHeight);
-  doc.scrollTop=Math.round(ratio*maxPv);
+
+undoBtn.addEventListener('click', doUndo);
+redoBtn.addEventListener('click', doRedo);
+
+// --- preview.js ---
+// Zero-flicker in-place preview DOM patcher, telemetry, Doctor badge, and crisp instant scroll sync
+function updateCursorStats() {
+  const pos = ed.selectionStart;
+  const ls = ed.value.slice(0, pos).split('\n');
+  statPos.textContent = `Ln ${ls.length}, Col ${ls[ls.length - 1].length + 1}`;
+  const chars = ed.value.replace(/\s+/g, '').length;
+  const mins = Math.max(1, Math.round(chars / 550));
+  statCount.textContent = `${chars.toLocaleString()} 文字 · 約 ${mins} 分`;
 }
-function render(){
-  const t0=performance.now();
-  const c=compileMd(ed.value);
-  lastHtml=c.fullHtml;
-  const pdoc=pv.contentDocument;
-  // In-place DOM patch when structural shell hasn't changed -> ZERO iframe reload flicker & ZERO scroll jump!
-  if(pvLoaded&&pdoc&&c.sig===pvSig&&pdoc.querySelector('main.dk-main')){
-    const main=pdoc.querySelector('main.dk-main');
-    const hdr=pdoc.querySelector('header.dk-header');
-    const toc=pdoc.querySelector('aside.dk-toc');
-    if(main)main.innerHTML=c.bodyHtml;
-    if(hdr){
-      const tmp=pdoc.createElement('div');tmp.innerHTML=c.header;
-      const newH1=tmp.querySelector('h1'),oldH1=hdr.querySelector('h1');
-      if(newH1&&oldH1)oldH1.innerHTML=newH1.innerHTML;
-      const newLead=tmp.querySelector('.dk-lead'),oldLead=hdr.querySelector('.dk-lead');
-      if(newLead&&oldLead)oldLead.innerHTML=newLead.innerHTML;
-      else if(newLead&&!oldLead)hdr.appendChild(newLead);
-      else if(!newLead&&oldLead)oldLead.remove();
+
+function updateDoctor(md) {
+  const d = diagnoseMd(md);
+  docBtn.textContent = `Doctor ${d.score} · ${d.grade}`;
+  docBtn.classList.toggle('warn', d.score < 90 && d.score >= 75);
+  docBtn.classList.toggle('bad', d.score < 75);
+  docTitle.textContent = `doc-kit Doctor — ${d.score}/100 (${d.grade})`;
+  docBody.innerHTML = d.findings.length
+    ? `<ul>${d.findings.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
+    : `<p class="st-pop-ok">✓ ${d.ja ? '認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！' : 'No cognitive-load issues found. Crisp and scannable!'}</p>`;
+}
+
+function syncPreviewScroll() {
+  if (!appState.syncScroll || !pv.contentDocument?.documentElement) return;
+  const maxEd = Math.max(1, ed.scrollHeight - ed.clientHeight);
+  const ratio = Math.max(0, Math.min(1, ed.scrollTop / maxEd));
+  const doc = pv.contentDocument.documentElement;
+  const maxPv = Math.max(0, doc.scrollHeight - pv.clientHeight);
+  doc.scrollTop = Math.round(ratio * maxPv);
+}
+
+function render() {
+  const t0 = performance.now();
+  const c = compileMd(ed.value);
+  appState.lastHtml = c.fullHtml;
+  const pdoc = pv.contentDocument;
+
+  if (appState.pvLoaded && pdoc && c.sig === appState.pvSig && pdoc.querySelector('main.dk-main')) {
+    const main = pdoc.querySelector('main.dk-main');
+    const hdr = pdoc.querySelector('header.dk-header');
+    const toc = pdoc.querySelector('aside.dk-toc');
+    if (main) main.innerHTML = c.bodyHtml;
+    if (hdr) {
+      const tmp = pdoc.createElement('div');
+      tmp.innerHTML = c.header;
+      const newH1 = tmp.querySelector('h1'), oldH1 = hdr.querySelector('h1');
+      if (newH1 && oldH1) oldH1.innerHTML = newH1.innerHTML;
+      const newLead = tmp.querySelector('.dk-lead'), oldLead = hdr.querySelector('.dk-lead');
+      if (newLead && oldLead) oldLead.innerHTML = newLead.innerHTML;
+      else if (newLead && !oldLead) hdr.appendChild(newLead);
+      else if (!newLead && oldLead) oldLead.remove();
     }
-    if(toc&&c.tocHtml){
-      const tmp=pdoc.createElement('div');tmp.innerHTML=c.tocHtml;
-      const newOl=tmp.querySelector('ol'),oldOl=toc.querySelector('ol');
-      if(newOl&&oldOl)oldOl.innerHTML=newOl.innerHTML;
+    if (toc && c.tocHtml) {
+      const tmp = pdoc.createElement('div');
+      tmp.innerHTML = c.tocHtml;
+      const newOl = tmp.querySelector('ol'), oldOl = toc.querySelector('ol');
+      if (newOl && oldOl) oldOl.innerHTML = newOl.innerHTML;
     }
-  }else{
-    // Preserve current preview theme/scale/depth/scroll cleanly across structural reload
-    const prevTheme=pdoc?.documentElement?.getAttribute('data-theme')||'';
-    const prevScale=pdoc?.documentElement?.getAttribute('data-scale')||'';
-    const prevDepth=pdoc?.documentElement?.getAttribute('data-depth')||'';
-    const prevY=pdoc?.documentElement?.scrollTop||0;
-    const previewHtml=c.fullHtml.replace('</head>','<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
-    pvLoaded=false;pvSig=c.sig;
-    pv.onload=()=>{
-      pvLoaded=true;
-      const d=pv.contentDocument?.documentElement;
-      if(d){
-        if(prevTheme)d.setAttribute('data-theme',prevTheme);
-        if(prevScale)d.setAttribute('data-scale',prevScale);
-        if(prevDepth)d.setAttribute('data-depth',prevDepth);
-        if(syncScroll)syncPreviewScroll();
-        else if(prevY>0)d.scrollTop=prevY;
+  } else {
+    const prevTheme = pdoc?.documentElement?.getAttribute('data-theme') || '';
+    const prevScale = pdoc?.documentElement?.getAttribute('data-scale') || '';
+    const prevDepth = pdoc?.documentElement?.getAttribute('data-depth') || '';
+    const prevY = pdoc?.documentElement?.scrollTop || 0;
+    const previewHtml = c.fullHtml.replace('</head>', '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
+    appState.pvLoaded = false;
+    appState.pvSig = c.sig;
+    pv.onload = () => {
+      appState.pvLoaded = true;
+      const d = pv.contentDocument?.documentElement;
+      if (d) {
+        if (prevTheme) d.setAttribute('data-theme', prevTheme);
+        if (prevScale) d.setAttribute('data-scale', prevScale);
+        if (prevDepth) d.setAttribute('data-depth', prevDepth);
+        if (appState.syncScroll) syncPreviewScroll();
+        else if (prevY > 0) d.scrollTop = prevY;
       }
     };
-    pv.srcdoc=previewHtml;
+    pv.srcdoc = previewHtml;
   }
+
   updateDoctor(ed.value);
   updateCursorStats();
-  if(findBar.classList.contains('open'))refreshFindMatches(false);
-  stat.textContent=`${(performance.now()-t0).toFixed(1)}ms · ${(new Blob([lastHtml]).size/1024).toFixed(1)} KB`;
-  try{localStorage.setItem('dk-studio-draft',ed.value);}catch(_){}
+  if (findBar.classList.contains('open')) refreshFindMatches(false);
+  stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;
+  try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
 }
-ed.addEventListener('scroll',()=>{
-  if(!syncScroll)return;
-  if(scrollRaf)cancelAnimationFrame(scrollRaf);
-  scrollRaf=requestAnimationFrame(()=>{scrollRaf=0;syncPreviewScroll();});
+
+ed.addEventListener('scroll', () => {
+  if (!appState.syncScroll) return;
+  if (appState.scrollRaf) cancelAnimationFrame(appState.scrollRaf);
+  appState.scrollRaf = requestAnimationFrame(() => { appState.scrollRaf = 0; syncPreviewScroll(); });
 });
-function toggleSyncScroll(){
-  syncScroll=!syncScroll;
-  syncBtn.setAttribute('aria-pressed',syncScroll?'true':'false');
-  syncBtn.textContent=syncScroll?'連動スクロール ON':'連動スクロール OFF';
-  showToast(syncScroll?'連動スクロール ON':'連動スクロール OFF');
-}
-syncBtn.addEventListener('click',toggleSyncScroll);
 
-// ---------------------------------------------------------------------------
-// Zed / VSCode In-File Find & Replace (⌘F / ⌥⌘F)
-// ---------------------------------------------------------------------------
-const findBar=document.getElementById('find-bar'),findIn=document.getElementById('find-in'),repIn=document.getElementById('rep-in');
-const findCnt=document.getElementById('find-cnt'),findCaseBtn=document.getElementById('find-case'),findTogRep=document.getElementById('find-toggle-rep');
-let findMatches=[],findCur=-1,findCase=false;
+function toggleSyncScroll() {
+  appState.syncScroll = !appState.syncScroll;
+  syncBtn.setAttribute('aria-pressed', appState.syncScroll ? 'true' : 'false');
+  syncBtn.textContent = appState.syncScroll ? '連動スクロール ON' : '連動スクロール OFF';
+  showToast(appState.syncScroll ? '連動スクロール ON' : '連動スクロール OFF');
+}
+syncBtn.addEventListener('click', toggleSyncScroll);
 
-function scrollTextareaToOffset(pos){
-  const before=ed.value.slice(0,pos);
-  const lineIdx=before.split('\n').length-1;
-  const lh=edFontSize*1.8;
-  const target=Math.max(0,lineIdx*lh-(ed.clientHeight*0.35));
-  ed.scrollTop=target;
+// --- find.js ---
+// Zed / VS Code style in-file Find & Replace (⌘F / ⌥⌘F) and line jump
+const findBar = document.getElementById('find-bar');
+const findIn = document.getElementById('find-in');
+const repIn = document.getElementById('rep-in');
+const findCnt = document.getElementById('find-cnt');
+const findCaseBtn = document.getElementById('find-case');
+const findTogRep = document.getElementById('find-toggle-rep');
+
+let findMatches = [];
+let findCur = -1;
+let findCase = false;
+
+function scrollTextareaToOffset(pos) {
+  const lineIdx = ed.value.slice(0, pos).split('\n').length - 1;
+  const lh = appState.edFontSize * 1.8;
+  ed.scrollTop = Math.max(0, lineIdx * lh - ed.clientHeight * 0.35);
 }
-function jumpToLine(lineNo){
-  const lines=ed.value.split('\n');
-  const clamped=Math.max(1,Math.min(lineNo,lines.length));
-  let offset=0;
-  for(let i=0;i<clamped-1;i++)offset+=lines[i].length+1;
-  ed.focus();ed.setSelectionRange(offset,offset+lines[clamped-1].length);
-  scrollTextareaToOffset(offset);updateCursorStats();
+
+function jumpToLine(lineNo) {
+  const lines = ed.value.split('\n');
+  const clamped = Math.max(1, Math.min(lineNo, lines.length));
+  let offset = 0;
+  for (let i = 0; i < clamped - 1; i++) offset += lines[i].length + 1;
+  ed.focus();
+  ed.setSelectionRange(offset, offset + lines[clamped - 1].length);
+  scrollTextareaToOffset(offset);
+  updateCursorStats();
 }
-function refreshFindMatches(jump=true){
-  const q=findIn.value;
-  findMatches=[];
-  if(q){
-    const hay=findCase?ed.value:ed.value.toLowerCase();
-    const ndl=findCase?q:q.toLowerCase();
-    let idx=0;
-    while((idx=hay.indexOf(ndl,idx))!==-1){
-      findMatches.push([idx,idx+q.length]);
-      idx+=Math.max(1,q.length);
-      if(findMatches.length>=2000)break;
+
+function refreshFindMatches(jump = true) {
+  const q = findIn.value;
+  findMatches = [];
+  if (q) {
+    const hay = findCase ? ed.value : ed.value.toLowerCase();
+    const ndl = findCase ? q : q.toLowerCase();
+    let idx = 0;
+    while ((idx = hay.indexOf(ndl, idx)) !== -1) {
+      findMatches.push([idx, idx + q.length]);
+      idx += Math.max(1, q.length);
+      if (findMatches.length >= 2000) break;
     }
   }
-  if(!findMatches.length){findCur=-1;findCnt.textContent=q?'0/0':'';return;}
-  if(findCur<0||findCur>=findMatches.length)findCur=0;
-  findCnt.textContent=`${findCur+1}/${findMatches.length}`;
-  if(jump)selectFindMatch(findCur,false);
+  if (!findMatches.length) {
+    findCur = -1;
+    findCnt.textContent = q ? '0/0' : '';
+    return;
+  }
+  if (findCur < 0 || findCur >= findMatches.length) findCur = 0;
+  findCnt.textContent = `${findCur + 1}/${findMatches.length}`;
+  if (jump) selectFindMatch(findCur, false);
 }
-function selectFindMatch(i,focusEd=true){
-  if(!findMatches.length)return;
-  findCur=(i+findMatches.length)%findMatches.length;
-  const[s,e]=findMatches[findCur];
-  findCnt.textContent=`${findCur+1}/${findMatches.length}`;
-  ed.setSelectionRange(s,e);scrollTextareaToOffset(s);updateCursorStats();
-  if(focusEd)ed.focus();
+
+function selectFindMatch(i, focusEd = true) {
+  if (!findMatches.length) return;
+  findCur = (i + findMatches.length) % findMatches.length;
+  const [s, e] = findMatches[findCur];
+  findCnt.textContent = `${findCur + 1}/${findMatches.length}`;
+  ed.setSelectionRange(s, e);
+  scrollTextareaToOffset(s);
+  updateCursorStats();
+  if (focusEd) ed.focus();
 }
-function openFind(withReplace=false){
-  closeMenus();closeSlash();
+
+function openFind(withReplace = false) {
+  closeMenus();
+  closeSlash();
   findBar.classList.add('open');
-  findBar.classList.toggle('with-rep',withReplace);
-  findTogRep.textContent=withReplace?'▾':'▸';
-  const sel=ed.value.slice(ed.selectionStart,ed.selectionEnd);
-  if(sel&&!sel.includes('\n')&&sel.length<80)findIn.value=sel;
-  findIn.focus();findIn.select();refreshFindMatches(true);
+  findBar.classList.toggle('with-rep', withReplace);
+  findTogRep.textContent = withReplace ? '▾' : '▸';
+  const sel = ed.value.slice(ed.selectionStart, ed.selectionEnd);
+  if (sel && !sel.includes('\n') && sel.length < 80) findIn.value = sel;
+  findIn.focus();
+  findIn.select();
+  refreshFindMatches(true);
 }
-function closeFind(){findBar.classList.remove('open');ed.focus();}
-findTogRep.addEventListener('click',()=>{
-  const w=findBar.classList.toggle('with-rep');findTogRep.textContent=w?'▾':'▸';
-  if(w)repIn.focus();
+
+function closeFind() {
+  findBar.classList.remove('open');
+  ed.focus();
+}
+
+findTogRep.addEventListener('click', () => {
+  const w = findBar.classList.toggle('with-rep');
+  findTogRep.textContent = w ? '▾' : '▸';
+  if (w) repIn.focus();
 });
-findCaseBtn.addEventListener('click',()=>{
-  findCase=!findCase;findCaseBtn.setAttribute('aria-pressed',findCase?'true':'false');
-  findCaseBtn.classList.toggle('st-tool-accent',findCase);refreshFindMatches(true);
+findCaseBtn.addEventListener('click', () => {
+  findCase = !findCase;
+  findCaseBtn.setAttribute('aria-pressed', findCase ? 'true' : 'false');
+  findCaseBtn.classList.toggle('st-tool-accent', findCase);
+  refreshFindMatches(true);
 });
-findIn.addEventListener('input',()=>{findCur=0;refreshFindMatches(true);});
-findIn.addEventListener('keydown',e=>{
-  if(e.key==='Enter'){e.preventDefault();selectFindMatch(e.shiftKey?findCur-1:findCur+1,false);}
-  else if(e.key==='Escape'){e.preventDefault();closeFind();}
+findIn.addEventListener('input', () => { findCur = 0; refreshFindMatches(true); });
+findIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); selectFindMatch(e.shiftKey ? findCur - 1 : findCur + 1, false); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
 });
-repIn.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeFind();}});
-document.getElementById('find-prev').addEventListener('click',()=>selectFindMatch(findCur-1,false));
-document.getElementById('find-next').addEventListener('click',()=>selectFindMatch(findCur+1,false));
-document.getElementById('find-close').addEventListener('click',closeFind);
-document.getElementById('rep-one').addEventListener('click',()=>{
-  if(!findMatches.length||findCur<0)return;
-  const[s,e]=findMatches[findCur],rep=repIn.value;
-  pushHistory(true);ed.setRangeText(rep,s,e,'select');pushHistory(true);
-  markDirty(true);render();refreshFindMatches(true);
+repIn.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeFind(); } });
+document.getElementById('find-prev').addEventListener('click', () => selectFindMatch(findCur - 1, false));
+document.getElementById('find-next').addEventListener('click', () => selectFindMatch(findCur + 1, false));
+document.getElementById('find-close').addEventListener('click', closeFind);
+document.getElementById('rep-one').addEventListener('click', () => {
+  if (!findMatches.length || findCur < 0) return;
+  const [s, e] = findMatches[findCur], rep = repIn.value;
+  pushHistory(true);
+  ed.setRangeText(rep, s, e, 'select');
+  pushHistory(true);
+  markDirty(true);
+  render();
+  refreshFindMatches(true);
 });
-document.getElementById('rep-all').addEventListener('click',()=>{
-  const q=findIn.value;if(!q||!findMatches.length)return;
-  const rep=repIn.value,cnt=findMatches.length;
-  const re=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),findCase?'g':'gi');
-  applyEditorValue(ed.value.replace(re,()=>rep),`${cnt} 件を置換しました`);
+document.getElementById('rep-all').addEventListener('click', () => {
+  const q = findIn.value;
+  if (!q || !findMatches.length) return;
+  const rep = repIn.value, cnt = findMatches.length;
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), findCase ? 'g' : 'gi');
+  applyEditorValue(ed.value.replace(re, () => rep), `${cnt} 件を置換しました`);
   refreshFindMatches(false);
 });
 
-// ---------------------------------------------------------------------------
-// Draggable Split Resizer
-// ---------------------------------------------------------------------------
-(()=>{
-  try{const saved=localStorage.getItem('dk-split-ratio');if(saved)splitEl.style.setProperty('--split-ratio',saved);}catch(_){}
-  let active=false;
-  resizer.addEventListener('mousedown',e=>{active=true;resizer.classList.add('dragging');splitEl.classList.add('dragging');e.preventDefault();});
-  window.addEventListener('mousemove',e=>{
-    if(!active)return;
-    const rect=splitEl.getBoundingClientRect();
-    const pct=Math.max(24,Math.min(76,((e.clientX-rect.left)/rect.width)*100));
-    const val=pct.toFixed(1)+'%';
-    splitEl.style.setProperty('--split-ratio',val);
-    try{localStorage.setItem('dk-split-ratio',val);}catch(_){}
-  });
-  window.addEventListener('mouseup',()=>{if(active){active=false;resizer.classList.remove('dragging');splitEl.classList.remove('dragging');}});
-  resizer.addEventListener('dblclick',()=>{splitEl.style.setProperty('--split-ratio','47%');try{localStorage.removeItem('dk-split-ratio');}catch(_){}});
-})();
+// --- palette.js ---
+// Snippets, Notion-style Slash Commands (/), Popover Menus, and Command Palette (⌘K)
+const SNIPPETS = {
+  h2: ['\n## ', '見出し', '\n'],
+  bold: ['**', '重要な言葉', '**'],
+  mark: ['==', 'ハイライト', '=='],
+  code: ['`', 'code', '`'],
+  ruby: ['{', '漢字', '|ふりがな}'],
+  kbd: ['[[', '⌘', ']]'],
+  tldr: ['\n:::tldr 3行まとめ\n- **要点 1** --- ', '結論を1文で書く', '\n- **要点 2** --- 次のポイント\n:::\n'],
+  analogy: ['\n:::analogy たとえるなら「身近な例」\n', '抽象的な仕組みを日常の例にたとえて説明します。', '\n:::\n'],
+  steps: ['\n:::steps\n1. **手順 1** --- ', 'まず行う操作', '\n2. **手順 2** --- 次の操作\n:::\n'],
+  flow: ['\n:::flow 処理の流れ\n', '入力 -> *doc-kit* -> 出力', '\n:::\n'],
+  check: ['\n- [ ] ', '確認する項目 1', '\n- [ ] 確認する項目 2\n'],
+  deep: ['\n:::deep くわしい仕様\n', '細かい仕様やコマンドをここに書きます。', '\n:::\n'],
+  warn: ['\n:::warn 注意\n', '気をつけるポイントを書きます。', '\n:::\n'],
+  info: ['\n:::info 補足\n', '知っておくと役立つ補足情報を書きます。', '\n:::\n'],
+  ba: ['\n:::ba いま | こうなる\n', '変更前のやり方', '\n\n---\n\n改善後のやり方\n:::\n'],
+  glossary: ['\n:::glossary\n- ', '用語名 | 別名: 専門知識がなくてもわかるやさしい説明。', '\n:::\n'],
+};
 
-// ---------------------------------------------------------------------------
-// Grouped Workspace Sidebar & Project Search (⇧⌘F)
-const tabFiles=document.getElementById('tab-files'),tabSearch=document.getElementById('tab-search');
-const sideFilterWrap=document.getElementById('side-filter-wrap'),projSearchWrap=document.getElementById('proj-search-wrap'),projSearchIn=document.getElementById('proj-search-in');
+const SLASH_ITEMS = [
+  { key: 'tldr', name: '3行まとめ', sub: ':::tldr', kw: 'tldr summary 要約 まとめ' },
+  { key: 'flow', name: '自動 SVG フロー図', sub: ':::flow', kw: 'flow diagram フロー 図' },
+  { key: 'check', name: '永続チェックリスト', sub: '- [ ]', kw: 'check todo task チェック タスク' },
+  { key: 'steps', name: '番号付き手順', sub: ':::steps', kw: 'steps 手順 ステップ' },
+  { key: 'analogy', name: 'たとえ話ブロック', sub: ':::analogy', kw: 'analogy たとえ 例え' },
+  { key: 'deep', name: 'くわしい詳細（折りたたみ）', sub: ':::deep', kw: 'deep detail 詳細 仕様' },
+  { key: 'warn', name: '注意コールアウト', sub: ':::warn', kw: 'warn warning 注意 警告' },
+  { key: 'info', name: '補足コールアウト', sub: ':::info', kw: 'info note 補足 メモ' },
+  { key: 'ba', name: 'Before → After 比較', sub: ':::ba', kw: 'ba before after 比較' },
+  { key: 'glossary', name: '用語集（自動 ? バルーン）', sub: ':::glossary', kw: 'glossary 用語 辞書' },
+];
 
-function setSideTab(tab){
-  sideTab=tab;
-  tabFiles.setAttribute('aria-selected',tab==='files'?'true':'false');
-  tabSearch.setAttribute('aria-selected',tab==='search'?'true':'false');
-  sideFilterWrap.hidden=tab!=='files';
-  projSearchWrap.hidden=tab!=='search';
-  if(tab==='files')renderSidebar();
-  else{projSearchIn.focus();runProjectSearch();}
+let slashStart = -1, slashIdx = 0, slashFiltered = [];
+
+function closeMenus() {
+  exportMenu.classList.remove('open'); exportBtn.setAttribute('aria-expanded', 'false');
+  moreMenu.classList.remove('open'); moreBtn.setAttribute('aria-expanded', 'false');
 }
-tabFiles.addEventListener('click',()=>setSideTab('files'));
-tabSearch.addEventListener('click',()=>setSideTab('search'));
 
-let projTm=0;
-async function runProjectSearch(){
-  if(sideTab!=='search')return;
-  const q=(projSearchIn.value||'').trim();
-  if(!workspaceRoot){sideList.innerHTML='<div class="st-side-empty">フォルダを開くとプロジェクト全体を横断検索できます。</div>';return;}
-  if(!q){sideList.innerHTML='<div class="st-side-empty">キーワードを入力するとプロジェクト内の全 .md を検索します。</div>';return;}
-  if(!IS_TAURI){sideList.innerHTML='<div class="st-side-empty">プロジェクト横断検索はデスクトップ版で利用できます。</div>';return;}
-  const hits=await tauriInvoke('search_in_folder',{root:workspaceRoot,query:q});
-  if(!hits.length){sideList.innerHTML='<div class="st-side-empty">一致する箇所がありません</div>';return;}
-  sideList.innerHTML='';
-  hits.forEach(h=>{
-    const b=document.createElement('button');b.type='button';b.className='st-hit';
-    b.innerHTML=`<span class="st-hit-file">${esc(h.name)}:${h.line}</span><span class="st-hit-txt">${esc(h.preview)}</span>`;
-    b.addEventListener('click',async()=>{await openByPath(h.path,h.name);jumpToLine(h.line);});
+function closeSlash() {
+  slashStart = -1;
+  slashMenu.classList.remove('open');
+}
+
+function insertSnippet(key, replaceSlash = false) {
+  const sn = SNIPPETS[key];
+  if (!sn) return;
+  pushHistory(true);
+  let s = ed.selectionStart, e = ed.selectionEnd;
+  if (replaceSlash && slashStart >= 0) { s = slashStart; e = ed.selectionEnd; }
+  const sel = (replaceSlash ? '' : ed.value.slice(s, e)) || sn[1];
+  const rep = sn[0] + sel + sn[2];
+  ed.setRangeText(rep, s, e, 'select');
+  ed.selectionStart = s + sn[0].length;
+  ed.selectionEnd = s + sn[0].length + sel.length;
+  closeSlash();
+  closeMenus();
+  pushHistory(true);
+  ed.focus();
+  markDirty(true);
+  render();
+}
+document.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click', () => insertSnippet(b.dataset.ins)));
+
+function renderSlash(q) {
+  const ql = q.toLowerCase();
+  slashFiltered = SLASH_ITEMS.filter(it => !ql || it.kw.toLowerCase().includes(ql) || it.name.includes(q) || it.key.includes(ql));
+  if (!slashFiltered.length) { closeSlash(); return; }
+  slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
+  slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
+  slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
+  const lineNo = ed.value.slice(0, ed.selectionStart).split('\n').length;
+  slashMenu.style.top = Math.max(12, Math.min(ed.clientHeight - 220, lineNo * (appState.edFontSize * 1.8) - ed.scrollTop + 14)) + 'px';
+  slashMenu.classList.add('open');
+}
+
+function checkSlashTrigger() {
+  const pos = ed.selectionStart;
+  if (pos !== ed.selectionEnd) { closeSlash(); return; }
+  const lineStart = ed.value.lastIndexOf('\n', pos - 1) + 1;
+  const m = ed.value.slice(lineStart, pos).match(/^\/([a-zA-Z0-9\u3040-\u30ff\u4e00-\u9fff]*)$/);
+  if (m) { slashStart = lineStart; slashIdx = 0; renderSlash(m[1]); }
+  else closeSlash();
+}
+
+exportBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  const o = !exportMenu.classList.contains('open');
+  closeMenus();
+  if (o) { exportMenu.classList.add('open'); exportBtn.setAttribute('aria-expanded', 'true'); }
+});
+moreBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  const o = !moreMenu.classList.contains('open');
+  closeMenus();
+  if (o) { moreMenu.classList.add('open'); moreBtn.setAttribute('aria-expanded', 'true'); }
+});
+document.addEventListener('click', e => {
+  if (!exportMenu.contains(e.target) && e.target !== exportBtn && !moreMenu.contains(e.target) && e.target !== moreBtn) closeMenus();
+  if (!docPop.contains(e.target) && e.target !== docBtn) { docPop.classList.remove('open'); docBtn.setAttribute('aria-expanded', 'false'); }
+});
+
+// Command Palette (⌘K)
+let cmdItems = [], cmdIdx = 0;
+function buildCmdItems() {
+  return [
+    { label: 'ファイル内を検索…', group: '検索', kbd: '⌘F', run: () => openFind(false) },
+    { label: 'ファイル内を検索して置換…', group: '検索', kbd: '⌥⌘F', run: () => openFind(true) },
+    { label: 'プロジェクト内を横断検索…', group: '検索', kbd: '⇧⌘F', run: openProjectSearch },
+    { label: '元に戻す (Undo)', group: '編集', kbd: '⌘Z', run: doUndo },
+    { label: 'やり直す (Redo)', group: '編集', kbd: '⌘⇧Z', run: doRedo },
+    { label: 'Markdown を保存', group: 'ファイル', kbd: '⌘S', run: saveFile },
+    { label: '名前を付けて保存…', group: 'ファイル', kbd: '⇧⌘S', run: saveFileAs },
+    { label: 'ローカルファイルを開く…', group: 'ファイル', kbd: '⌘O', run: openFile },
+    { label: 'プロジェクトフォルダを開く…', group: 'ファイル', kbd: '⇧⌘O', run: openFolder },
+    { label: '白紙ドキュメントを新規作成', group: 'ファイル', kbd: '⌘N', run: () => { appState.fileHandle = null; setFileMeta('untitled.md', null, true); applyEditorValue(PRESETS.blank, '新規ドキュメントを作成しました'); } },
+    { label: '単一 HTML として書き出す', group: '書き出し', kbd: '⇧⌘E', run: exportHtml },
+    { label: 'PDF として印刷・保存', group: '書き出し', kbd: '⌘P', run: () => { pv.contentWindow?.focus(); pv.contentWindow?.print(); } },
+    { label: 'Confluence Storage Format をコピー', group: '書き出し', kbd: '', run: async () => { await navigator.clipboard.writeText(toConfluence(ed.value)); showToast('Confluence 形式をコピーしました ✓'); } },
+    { label: 'Confluence HTML / XML を取り込む…', group: 'インポート', kbd: '', run: () => { cfMod.classList.add('open'); cfIn.focus(); } },
+    { label: '文字サイズを拡大', group: '表示', kbd: '⌘=', run: () => setEditorZoom(1.5) },
+    { label: '文字サイズを縮小', group: '表示', kbd: '⌘-', run: () => setEditorZoom(-1.5) },
+    { label: '文字サイズをリセット', group: '表示', kbd: '⌘0', run: () => setEditorZoom(0) },
+    { label: '連動スクロールを切替', group: '表示', kbd: '', run: toggleSyncScroll },
+    { label: '表示：分割モード', group: '表示', kbd: '⌘1', run: () => setViewMode('split') },
+    { label: '表示：編集に集中', group: '表示', kbd: '⌘2', run: () => setViewMode('edit') },
+    { label: '表示：プレビュー全画面', group: '表示', kbd: '⌘3', run: () => setViewMode('preview') },
+    { label: 'サイドバーを開閉', group: '表示', kbd: '⌘\\', run: () => bodyEl.classList.toggle('no-side') },
+    ...SLASH_ITEMS.map(it => ({ label: `ブロック挿入：${it.name}`, group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
+    { label: '雛形：日本語ガイドを読み込む', group: 'テンプレート', kbd: '', run: () => applyEditorValue(PRESETS.ja, '日本語ガイド雛形を読み込みました') },
+    { label: '雛形：English Guide を読み込む', group: 'テンプレート', kbd: '', run: () => applyEditorValue(PRESETS.en, 'English template loaded') },
+    { label: '雛形：障害対応 Runbook を読み込む', group: 'テンプレート', kbd: '', run: () => applyEditorValue(PRESETS.runbook, 'Runbook 雛形を読み込みました') },
+    ...appState.workspaceFiles.map(f => ({ label: `ファイルを開く：${f.name}`, group: 'ワークスペース', kbd: '', run: () => openByPath(f.path, f.name) })),
+  ];
+}
+
+function renderCmdList() {
+  const q = (cmdIn.value || '').trim().toLowerCase();
+  const all = buildCmdItems();
+  cmdItems = q ? all.filter(x => (x.label + ' ' + x.group + ' ' + (x.kw || '')).toLowerCase().includes(q)) : all.slice(0, 18);
+  cmdIdx = Math.max(0, Math.min(cmdIdx, cmdItems.length - 1));
+  if (!cmdItems.length) { cmdList.innerHTML = '<div class="st-side-empty">一致するコマンドがありません</div>'; return; }
+  cmdList.innerHTML = cmdItems.map((it, i) => `<button type="button" class="st-cmd-item${i === cmdIdx ? ' active' : ''}" data-cmd-i="${i}"><span>${esc(it.label)}</span><span class="st-cmd-meta"><span>${esc(it.group)}</span>${it.kbd ? `<span class="st-kbd">${esc(it.kbd)}</span>` : ''}</span></button>`).join('');
+  cmdList.querySelectorAll('[data-cmd-i]').forEach(b => b.addEventListener('click', () => { const it = cmdItems[+b.dataset.cmdI]; closeCmd(); it?.run(); }));
+}
+
+function openCmd() { closeMenus(); closeSlash(); cmdBg.classList.add('open'); cmdIn.value = ''; cmdIdx = 0; renderCmdList(); cmdIn.focus(); }
+function closeCmd() { cmdBg.classList.remove('open'); ed.focus(); }
+
+document.getElementById('btn-cmd').addEventListener('click', openCmd);
+cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });
+cmdIn.addEventListener('input', () => { cmdIdx = 0; renderCmdList(); });
+cmdIn.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = (cmdIdx + 1) % Math.max(1, cmdItems.length); renderCmdList(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); cmdIdx = (cmdIdx - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length); renderCmdList(); }
+  else if (e.key === 'Enter') { e.preventDefault(); const it = cmdItems[cmdIdx]; closeCmd(); it?.run(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeCmd(); }
+});
+
+// --- workspace.js ---
+// Grouped Workspace Sidebar, Project Search (⇧⌘F), and File/Folder I/O
+const tabFiles = document.getElementById('tab-files');
+const tabSearch = document.getElementById('tab-search');
+const sideFilterWrap = document.getElementById('side-filter-wrap');
+const projSearchWrap = document.getElementById('proj-search-wrap');
+const projSearchIn = document.getElementById('proj-search-in');
+
+function setSideTab(tab) {
+  appState.sideTab = tab;
+  tabFiles.setAttribute('aria-selected', tab === 'files' ? 'true' : 'false');
+  tabSearch.setAttribute('aria-selected', tab === 'search' ? 'true' : 'false');
+  sideFilterWrap.hidden = tab !== 'files';
+  projSearchWrap.hidden = tab !== 'search';
+  if (tab === 'files') renderSidebar();
+  else { projSearchIn.focus(); runProjectSearch(); }
+}
+tabFiles.addEventListener('click', () => setSideTab('files'));
+tabSearch.addEventListener('click', () => setSideTab('search'));
+
+let projTm = 0;
+async function runProjectSearch() {
+  if (appState.sideTab !== 'search') return;
+  const q = (projSearchIn.value || '').trim();
+  if (!appState.workspaceRoot) {
+    sideList.innerHTML = '<div class="st-side-empty">フォルダを開くとプロジェクト全体を横断検索できます。</div>';
+    return;
+  }
+  if (!q) {
+    sideList.innerHTML = '<div class="st-side-empty">キーワードを入力するとプロジェクト内の全 .md を検索します。</div>';
+    return;
+  }
+  if (!IS_TAURI) {
+    sideList.innerHTML = '<div class="st-side-empty">プロジェクト横断検索はデスクトップ版で利用できます。</div>';
+    return;
+  }
+  const hits = await tauriInvoke('search_in_folder', { root: appState.workspaceRoot, query: q });
+  if (!hits.length) { sideList.innerHTML = '<div class="st-side-empty">一致する箇所がありません</div>'; return; }
+  sideList.innerHTML = '';
+  hits.forEach(h => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'st-hit';
+    b.innerHTML = `<span class="st-hit-file">${esc(h.name)}:${h.line}</span><span class="st-hit-txt">${esc(h.preview)}</span>`;
+    b.addEventListener('click', async () => { await openByPath(h.path, h.name); jumpToLine(h.line); });
     sideList.appendChild(b);
   });
 }
-projSearchIn.addEventListener('input',()=>{clearTimeout(projTm);projTm=setTimeout(runProjectSearch,120);});
-function openProjectSearch(){
-  bodyEl.classList.remove('no-side');setSideTab('search');projSearchIn.select();
+projSearchIn.addEventListener('input', () => { clearTimeout(projTm); projTm = setTimeout(runProjectSearch, 120); });
+
+function openProjectSearch() {
+  bodyEl.classList.remove('no-side');
+  setSideTab('search');
+  projSearchIn.select();
 }
 
-function renderSidebar(files,folderName){
-  if(Array.isArray(files))workspaceFiles=files;
-  if(folderName)sideTitle.textContent=folderName;
-  if(sideTab!=='files')return;
-  const q=(sideFilter.value||'').trim().toLowerCase();
-  const list=q?workspaceFiles.filter(f=>f.name.toLowerCase().includes(q)):workspaceFiles;
-  if(!list.length){sideList.innerHTML=`<div class="st-side-empty">${workspaceFiles.length?'一致するファイルがありません':'.md ファイルが見つかりませんでした'}</div>`;return;}
-  const groups=new Map();
-  list.forEach(f=>{
-    const idx=f.name.lastIndexOf('/');
-    const dir=idx>=0?f.name.slice(0,idx):'';
-    const base=idx>=0?f.name.slice(idx+1):f.name;
-    if(!groups.has(dir))groups.set(dir,[]);
-    groups.get(dir).push({...f,base});
+function renderSidebar(files, folderName) {
+  if (Array.isArray(files)) appState.workspaceFiles = files;
+  if (folderName) sideTitle.textContent = folderName;
+  if (appState.sideTab !== 'files') return;
+  const q = (sideFilter.value || '').trim().toLowerCase();
+  const list = q ? appState.workspaceFiles.filter(f => f.name.toLowerCase().includes(q)) : appState.workspaceFiles;
+  if (!list.length) {
+    sideList.innerHTML = `<div class="st-side-empty">${appState.workspaceFiles.length ? '一致するファイルがありません' : '.md ファイルが見つかりませんでした'}</div>`;
+    return;
+  }
+  const groups = new Map();
+  list.forEach(f => {
+    const idx = f.name.lastIndexOf('/');
+    const dir = idx >= 0 ? f.name.slice(0, idx) : '';
+    const base = idx >= 0 ? f.name.slice(idx + 1) : f.name;
+    if (!groups.has(dir)) groups.set(dir, []);
+    groups.get(dir).push({ ...f, base });
   });
-  sideList.innerHTML='';
-  const showGroups=groups.size>1||(groups.size===1&&!groups.has(''));
-  for(const[dir,items]of groups){
-    if(showGroups){
-      const g=document.createElement('div');g.className='st-side-group';g.textContent=dir||'ROOT';
+  sideList.innerHTML = '';
+  const showGroups = groups.size > 1 || (groups.size === 1 && !groups.has(''));
+  for (const [dir, items] of groups) {
+    if (showGroups) {
+      const g = document.createElement('div');
+      g.className = 'st-side-group';
+      g.textContent = dir || 'ROOT';
       sideList.appendChild(g);
     }
-    items.forEach(f=>{
-      const b=document.createElement('button');
-      b.type='button';b.className='st-side-item'+(f.path===currentPath?' active':'');
-      b.title=f.path;
-      b.innerHTML=`<span class="st-side-name">${esc(showGroups?f.base:f.name)}</span>`;
-      b.addEventListener('click',()=>openByPath(f.path,f.name));
+    items.forEach(f => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'st-side-item' + (f.path === appState.currentPath ? ' active' : '');
+      b.title = f.path;
+      b.innerHTML = `<span class="st-side-name">${esc(showGroups ? f.base : f.name)}</span>`;
+      b.addEventListener('click', () => openByPath(f.path, f.name));
       sideList.appendChild(b);
     });
   }
 }
-sideFilter.addEventListener('input',()=>renderSidebar());
+sideFilter.addEventListener('input', () => renderSidebar());
 
-async function applyOpenedFolder(res){
-  if(!res)return;
-  if(res.root){workspaceRoot=res.root;try{localStorage.setItem('dk-last-folder',res.root);}catch(_){}}
+async function applyOpenedFolder(res) {
+  if (!res) return;
+  if (res.root) {
+    appState.workspaceRoot = res.root;
+    try { localStorage.setItem('dk-last-folder', res.root); } catch (_) {}
+  }
   bodyEl.classList.remove('no-side');
-  sideFilter.value='';
+  sideFilter.value = '';
   setSideTab('files');
-  renderSidebar(res.files,res.name);
+  renderSidebar(res.files, res.name);
   showToast(`📁 ${res.name}（${res.files.length} 件の .md）を開きました`);
-  if(res.files.length){
-    const pick=res.files.find(f=>/^readme\.md$/i.test(f.name))||res.files[0];
-    await openByPath(pick.path,pick.name);
+  if (res.files.length) {
+    const pick = res.files.find(f => /^readme\.md$/i.test(f.name)) || res.files[0];
+    await openByPath(pick.path, pick.name);
   }
 }
 
-async function openByPath(path,name){
-  try{
-    let text='';
-    if(IS_TAURI){text=await tauriInvoke('read_text_file',{path});}
-    else if(IS_STUDIO_SERVER){const r=await fetch('/__api/file?path='+encodeURIComponent(path));text=await r.text();}
-    ed.value=text;setFileMeta(name||path.split(/[\\/]/).pop(),path,false);resetHistory(text);render();
-    sideList.querySelectorAll('.st-side-item').forEach(x=>x.classList.toggle('active',x.title===path));
-  }catch(e){showToast('読み込みに失敗しました: '+e);}
+async function openByPath(path, name) {
+  try {
+    let text = '';
+    if (IS_TAURI) text = await tauriInvoke('read_text_file', { path });
+    else if (appState.isStudioServer) text = await (await fetch('/__api/file?path=' + encodeURIComponent(path))).text();
+    ed.value = text;
+    setFileMeta(name || path.split(/[\\/]/).pop(), path, false);
+    resetHistory(text);
+    render();
+    sideList.querySelectorAll('.st-side-item').forEach(x => x.classList.toggle('active', x.title === path));
+  } catch (e) {
+    showToast('読み込みに失敗しました: ' + e);
+  }
 }
 
-async function openFile(){
+async function openFile() {
   closeMenus();
-  if(IS_TAURI){
-    const res=await tauriInvoke('pick_open_file');
-    if(res)window.__dkNative.openFile(res);
+  if (IS_TAURI) {
+    const res = await tauriInvoke('pick_open_file');
+    if (res) window.__dkNative.openFile(res);
     return;
   }
-  if(window.showOpenFilePicker){
-    try{
-      const[h]=await window.showOpenFilePicker({types:[{description:'Markdown / Confluence',accept:{'text/markdown':['.md','.markdown'],'text/plain':['.txt'],'text/html':['.html','.htm','.xml']}}]});
-      fileHandle=h;const f=await h.getFile(),txt=await f.text();
-      loadIncomingText(f.name,txt);return;
-    }catch(_){return;}
+  if (window.showOpenFilePicker) {
+    try {
+      const [h] = await window.showOpenFilePicker({ types: [{ description: 'Markdown / Confluence', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'], 'text/html': ['.html', '.htm', '.xml'] } }] });
+      appState.fileHandle = h;
+      const f = await h.getFile();
+      loadIncomingText(f.name, await f.text());
+      return;
+    } catch (_) { return; }
   }
   document.getElementById('file-in').click();
 }
 
-async function openFolder(){
+async function openFolder() {
   closeMenus();
-  if(IS_TAURI){
-    const res=await tauriInvoke('pick_open_folder');
-    if(res)await applyOpenedFolder(res);
+  if (IS_TAURI) {
+    const res = await tauriInvoke('pick_open_folder');
+    if (res) await applyOpenedFolder(res);
     return;
   }
-  if(IS_STUDIO_SERVER){
-    const r=await fetch('/__api/files');const d=await r.json();
-    bodyEl.classList.remove('no-side');renderSidebar(d.files,d.root);return;
+  if (appState.isStudioServer) {
+    const d = await (await fetch('/__api/files')).json();
+    bodyEl.classList.remove('no-side');
+    renderSidebar(d.files, d.root);
+    return;
   }
   showToast('フォルダ一覧は Tauri デスクトップ版または dockit studio で利用できます');
 }
 
-async function saveFileAs(){
+async function saveFileAs() {
   closeMenus();
-  const content=ed.value;
-  if(IS_TAURI){
-    const saved=await tauriInvoke('pick_save_file',{defaultName:currentName,content});
-    if(saved){setFileMeta(saved.name,saved.path,false);showToast(saved.name+' に保存しました ✓');}
+  const content = ed.value;
+  if (IS_TAURI) {
+    const saved = await tauriInvoke('pick_save_file', { defaultName: appState.currentName, content });
+    if (saved) { setFileMeta(saved.name, saved.path, false); showToast(saved.name + ' に保存しました ✓'); }
     return;
   }
-  fileHandle=null;await saveFile();
+  appState.fileHandle = null;
+  await saveFile();
 }
 
-async function saveFile(){
+async function saveFile() {
   closeMenus();
-  const content=ed.value;
-  if(IS_TAURI){
-    if(currentPath){
-      await tauriInvoke('write_text_file',{path:currentPath,content});
-      markDirty(false);showToast('保存しました ✓');
-    }else{
-      const saved=await tauriInvoke('pick_save_file',{defaultName:currentName,content});
-      if(saved){setFileMeta(saved.name,saved.path,false);showToast(saved.name+' に保存しました ✓');}
+  const content = ed.value;
+  if (IS_TAURI) {
+    if (appState.currentPath) {
+      await tauriInvoke('write_text_file', { path: appState.currentPath, content });
+      markDirty(false);
+      showToast('保存しました ✓');
+    } else {
+      const saved = await tauriInvoke('pick_save_file', { defaultName: appState.currentName, content });
+      if (saved) { setFileMeta(saved.name, saved.path, false); showToast(saved.name + ' に保存しました ✓'); }
     }
     return;
   }
-  if(IS_STUDIO_SERVER&&currentPath){
-    const r=await fetch('/__api/file',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:currentPath,content})});
-    if(r.ok){markDirty(false);showToast('保存しました ✓');}
+  if (appState.isStudioServer && appState.currentPath) {
+    const r = await fetch('/__api/file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: appState.currentPath, content }) });
+    if (r.ok) { markDirty(false); showToast('保存しました ✓'); }
     return;
   }
-  if(fileHandle&&fileHandle.createWritable){
-    const w=await fileHandle.createWritable();await w.write(content);await w.close();
-    markDirty(false);showToast('保存しました ✓');return;
+  if (appState.fileHandle && appState.fileHandle.createWritable) {
+    const w = await appState.fileHandle.createWritable();
+    await w.write(content); await w.close();
+    markDirty(false); showToast('保存しました ✓'); return;
   }
-  if(window.showSaveFilePicker){
-    try{
-      const h=await window.showSaveFilePicker({suggestedName:currentName,types:[{description:'Markdown',accept:{'text/markdown':['.md']}}]});
-      fileHandle=h;const w=await h.createWritable();await w.write(content);await w.close();
-      setFileMeta(h.name,null,false);showToast(h.name+' に保存しました ✓');return;
-    }catch(_){return;}
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: appState.currentName, types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }] });
+      appState.fileHandle = h;
+      const w = await h.createWritable();
+      await w.write(content); await w.close();
+      setFileMeta(h.name, null, false); showToast(h.name + ' に保存しました ✓'); return;
+    } catch (_) { return; }
   }
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([content],{type:'text/markdown;charset=utf-8'}));
-  a.download=currentName;a.click();markDirty(false);showToast(currentName+' をダウンロードしました');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }));
+  a.download = appState.currentName;
+  a.click();
+  markDirty(false);
+  showToast(appState.currentName + ' をダウンロードしました');
 }
 
-async function exportHtml(){
+async function exportHtml() {
   closeMenus();
-  const htmlName=currentName.replace(/\.(md|markdown|txt)$/i,'')+'.html';
-  if(IS_TAURI){
-    const saved=await tauriInvoke('pick_save_html',{defaultName:htmlName,content:lastHtml});
-    if(saved)showToast(saved.name+' を出力しました ✓');
+  const htmlName = appState.currentName.replace(/\.(md|markdown|txt)$/i, '') + '.html';
+  if (IS_TAURI) {
+    const saved = await tauriInvoke('pick_save_html', { defaultName: htmlName, content: appState.lastHtml });
+    if (saved) showToast(saved.name + ' を出力しました ✓');
     return;
   }
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([lastHtml],{type:'text/html;charset=utf-8'}));
-  a.download=htmlName;a.click();showToast(htmlName+' を出力しました ✓');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([appState.lastHtml], { type: 'text/html;charset=utf-8' }));
+  a.download = htmlName;
+  a.click();
+  showToast(htmlName + ' を出力しました ✓');
 }
 
-function loadIncomingText(name,txt){
-  if(/\.(html|htm|xml)$/i.test(name)||txt.includes('<ac:structured-macro')){
-    applyEditorValue(fromConfluence(txt),'Confluence を Markdown に変換しました');
-    setFileMeta(name.replace(/\.(html|htm|xml)$/i,'.md'),null,true);
-  }else{
-    ed.value=txt;setFileMeta(name,null,false);resetHistory(txt);render();showToast(name+' を開きました');
+function loadIncomingText(name, txt) {
+  if (/\.(html|htm|xml)$/i.test(name) || txt.includes('<ac:structured-macro')) {
+    applyEditorValue(fromConfluence(txt), 'Confluence を Markdown に変換しました');
+    setFileMeta(name.replace(/\.(html|htm|xml)$/i, '.md'), null, true);
+  } else {
+    ed.value = txt;
+    setFileMeta(name, null, false);
+    resetHistory(txt);
+    render();
+    showToast(name + ' を開きました');
   }
 }
 
-function setViewMode(mode){
-  splitEl.dataset.mode=mode;
-  document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===mode?'true':'false'));
-}
+// --- resizer.js ---
+// Draggable Workspace Sidebar resizer (#side-handle) and Split Pane resizer (#split-handle)
+function initResizers() {
+  try {
+    const savedSide = localStorage.getItem('dk-side-w');
+    if (savedSide) bodyEl.style.setProperty('--side-w', savedSide);
+    const savedSplit = localStorage.getItem('dk-split-ratio');
+    if (savedSplit) splitEl.style.setProperty('--split-ratio', savedSplit);
+  } catch (_) {}
 
-// ---------------------------------------------------------------------------
-// Menus & Command Palette (⌘K)
-// ---------------------------------------------------------------------------
-function closeMenus(){
-  exportMenu.classList.remove('open');exportBtn.setAttribute('aria-expanded','false');
-  moreMenu.classList.remove('open');moreBtn.setAttribute('aria-expanded','false');
-}
-exportBtn.addEventListener('click',e=>{
-  e.stopPropagation();const o=!exportMenu.classList.contains('open');closeMenus();
-  if(o){exportMenu.classList.add('open');exportBtn.setAttribute('aria-expanded','true');}
-});
-moreBtn.addEventListener('click',e=>{
-  e.stopPropagation();const o=!moreMenu.classList.contains('open');closeMenus();
-  if(o){moreMenu.classList.add('open');moreBtn.setAttribute('aria-expanded','true');}
-});
-document.addEventListener('click',e=>{
-  if(!exportMenu.contains(e.target)&&e.target!==exportBtn&&!moreMenu.contains(e.target)&&e.target!==moreBtn)closeMenus();
-  if(!docPop.contains(e.target)&&e.target!==docBtn){docPop.classList.remove('open');docBtn.setAttribute('aria-expanded','false');}
-});
+  let mode = null; // 'side' | 'split' | null
 
-let cmdItems=[],cmdIdx=0;
-function buildCmdItems(){
-  const base=[
-    {label:'ファイル内を検索…',group:'検索',kbd:'⌘F',run:()=>openFind(false)},
-    {label:'ファイル内を検索して置換…',group:'検索',kbd:'⌥⌘F',run:()=>openFind(true)},
-    {label:'プロジェクト内を横断検索…',group:'検索',kbd:'⇧⌘F',run:openProjectSearch},
-    {label:'元に戻す (Undo)',group:'編集',kbd:'⌘Z',run:doUndo},
-    {label:'やり直す (Redo)',group:'編集',kbd:'⌘⇧Z',run:doRedo},
-    {label:'Markdown を保存',group:'ファイル',kbd:'⌘S',run:saveFile},
-    {label:'名前を付けて保存…',group:'ファイル',kbd:'⇧⌘S',run:saveFileAs},
-    {label:'文字サイズを拡大',group:'表示',kbd:'⌘=',run:()=>setEditorZoom(1.5)},
-    {label:'文字サイズを縮小',group:'表示',kbd:'⌘-',run:()=>setEditorZoom(-1.5)},
-    {label:'文字サイズをリセット',group:'表示',kbd:'⌘0',run:()=>setEditorZoom(0)},
-    {label:'連動スクロールを切替',group:'表示',kbd:'',run:toggleSyncScroll},
-    {label:'ローカルファイルを開く…',group:'ファイル',kbd:'⌘O',run:openFile},
-    {label:'プロジェクトフォルダを開く…',group:'ファイル',kbd:'',run:openFolder},
-    {label:'白紙ドキュメントを新規作成',group:'ファイル',kbd:'⌘N',run:()=>{fileHandle=null;setFileMeta('untitled.md',null,true);applyEditorValue(PRESETS.blank,'新規ドキュメントを作成しました');}},
-    {label:'単一 HTML として書き出す',group:'書き出し',kbd:'',run:exportHtml},
-    {label:'PDF として印刷・保存',group:'書き出し',kbd:'⌘P',run:()=>{pv.contentWindow?.focus();pv.contentWindow?.print();}},
-    {label:'Confluence Storage Format をコピー',group:'書き出し',kbd:'',run:async()=>{await navigator.clipboard.writeText(toConfluence(ed.value));showToast('Confluence 形式をコピーしました ✓');}},
-    {label:'Confluence HTML / XML を取り込む…',group:'インポート',kbd:'',run:()=>{cfMod.classList.add('open');cfIn.focus();}},
-    {label:'表示：分割モード',group:'表示',kbd:'',run:()=>setViewMode('split')},
-    {label:'表示：編集に集中',group:'表示',kbd:'',run:()=>setViewMode('edit')},
-    {label:'表示：プレビュー全画面',group:'表示',kbd:'',run:()=>setViewMode('preview')},
-    {label:'サイドバーを開閉',group:'表示',kbd:'⌘\\',run:()=>bodyEl.classList.toggle('no-side')},
-    ...SLASH_ITEMS.map(it=>({label:`ブロック挿入：${it.name}`,group:it.sub,kbd:'',kw:it.kw,run:()=>insertSnippet(it.key)})),
-    {label:'雛形：日本語ガイドを読み込む',group:'テンプレート',kbd:'',run:()=>applyEditorValue(PRESETS.ja,'日本語ガイド雛形を読み込みました')},
-    {label:'雛形：English Guide を読み込む',group:'テンプレート',kbd:'',run:()=>applyEditorValue(PRESETS.en,'English template loaded')},
-    {label:'雛形：障害対応 Runbook を読み込む',group:'テンプレート',kbd:'',run:()=>applyEditorValue(PRESETS.runbook,'Runbook 雛形を読み込みました')},
-    ...workspaceFiles.map(f=>({label:`ファイルを開く：${f.name}`,group:'ワークスペース',kbd:'',run:()=>openByPath(f.path,f.name)}))
-  ];
-  return base;
-}
-function renderCmdList(){
-  const q=(cmdIn.value||'').trim().toLowerCase();
-  const all=buildCmdItems();
-  cmdItems=q?all.filter(x=>(x.label+' '+x.group+' '+(x.kw||'')).toLowerCase().includes(q)):all.slice(0,18);
-  cmdIdx=Math.max(0,Math.min(cmdIdx,cmdItems.length-1));
-  if(!cmdItems.length){cmdList.innerHTML='<div class="st-side-empty">一致するコマンドがありません</div>';return;}
-  cmdList.innerHTML=cmdItems.map((it,i)=>`<button type="button" class="st-cmd-item${i===cmdIdx?' active':''}" data-cmd-i="${i}"><span>${esc(it.label)}</span><span class="st-cmd-meta"><span>${esc(it.group)}</span>${it.kbd?`<span class="st-kbd">${esc(it.kbd)}</span>`:''}</span></button>`).join('');
-  cmdList.querySelectorAll('[data-cmd-i]').forEach(b=>b.addEventListener('click',()=>{const it=cmdItems[+b.dataset.cmdI];closeCmd();it?.run();}));
-}
-function openCmd(){closeMenus();closeSlash();cmdBg.classList.add('open');cmdIn.value='';cmdIdx=0;renderCmdList();cmdIn.focus();}
-function closeCmd(){cmdBg.classList.remove('open');ed.focus();}
-document.getElementById('btn-cmd').addEventListener('click',openCmd);
-cmdBg.addEventListener('click',e=>{if(e.target===cmdBg)closeCmd();});
-cmdIn.addEventListener('input',()=>{cmdIdx=0;renderCmdList();});
-cmdIn.addEventListener('keydown',e=>{
-  if(e.key==='ArrowDown'){e.preventDefault();cmdIdx=(cmdIdx+1)%Math.max(1,cmdItems.length);renderCmdList();}
-  else if(e.key==='ArrowUp'){e.preventDefault();cmdIdx=(cmdIdx-1+Math.max(1,cmdItems.length))%Math.max(1,cmdItems.length);renderCmdList();}
-  else if(e.key==='Enter'){e.preventDefault();const it=cmdItems[cmdIdx];closeCmd();it?.run();}
-  else if(e.key==='Escape'){e.preventDefault();closeCmd();}
-});
-
-// ---------------------------------------------------------------------------
-// Events & Shortcuts
-// ---------------------------------------------------------------------------
-let tm=0;
-ed.addEventListener('input',()=>{
-  pushHistory(false);markDirty(true);checkSlashTrigger();updateCursorStats();
-  clearTimeout(tm);tm=setTimeout(render,55);
-});
-ed.addEventListener('keyup',updateCursorStats);
-ed.addEventListener('click',()=>{updateCursorStats();checkSlashTrigger();});
-ed.addEventListener('keydown',e=>{
-  if(slashMenu.classList.contains('open')){
-    if(e.key==='ArrowDown'){e.preventDefault();slashIdx=(slashIdx+1)%slashFiltered.length;renderSlash(ed.value.slice(slashStart+1,ed.selectionStart));return;}
-    if(e.key==='ArrowUp'){e.preventDefault();slashIdx=(slashIdx-1+slashFiltered.length)%slashFiltered.length;renderSlash(ed.value.slice(slashStart+1,ed.selectionStart));return;}
-    if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();insertSnippet(slashFiltered[slashIdx].key,true);return;}
-    if(e.key==='Escape'){e.preventDefault();closeSlash();return;}
+  function startDrag(which, handle, ev) {
+    mode = which;
+    handle.classList.add('dragging');
+    bodyEl.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    ev.preventDefault();
   }
-  if(e.key==='Tab'){
-    e.preventDefault();pushHistory(true);
-    const s=ed.selectionStart,end=ed.selectionEnd;
-    if(e.shiftKey){
-      const ls=ed.value.lastIndexOf('\n',s-1)+1;
-      const block=ed.value.slice(ls,end);
-      const outdented=block.replace(/^  /gm,'');
-      ed.setRangeText(outdented,ls,end,'select');
-    }else if(s!==end&&ed.value.slice(s,end).includes('\n')){
-      const ls=ed.value.lastIndexOf('\n',s-1)+1;
-      const indented=ed.value.slice(ls,end).replace(/^/gm,'  ');
-      ed.setRangeText(indented,ls,end,'select');
-    }else{
-      ed.setRangeText('  ',s,end,'end');
+
+  sideHandle.addEventListener('mousedown', e => startDrag('side', sideHandle, e));
+  splitHandle.addEventListener('mousedown', e => startDrag('split', splitHandle, e));
+
+  window.addEventListener('mousemove', e => {
+    if (!mode) return;
+    if (mode === 'side') {
+      const rect = bodyEl.getBoundingClientRect();
+      const maxW = Math.min(460, Math.max(240, rect.width * 0.45));
+      const px = Math.max(160, Math.min(maxW, Math.round(e.clientX - rect.left)));
+      const val = px + 'px';
+      bodyEl.style.setProperty('--side-w', val);
+      try { localStorage.setItem('dk-side-w', val); } catch (_) {}
+    } else if (mode === 'split') {
+      const rect = splitEl.getBoundingClientRect();
+      const pct = Math.max(22, Math.min(78, ((e.clientX - rect.left) / rect.width) * 100));
+      const val = pct.toFixed(1) + '%';
+      splitEl.style.setProperty('--split-ratio', val);
+      try { localStorage.setItem('dk-split-ratio', val); } catch (_) {}
     }
-    pushHistory(true);markDirty(true);render();return;
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!mode) return;
+    mode = null;
+    sideHandle.classList.remove('dragging');
+    splitHandle.classList.remove('dragging');
+    bodyEl.classList.remove('dragging');
+    document.body.style.cursor = '';
+  });
+
+  sideHandle.addEventListener('dblclick', () => {
+    bodyEl.style.setProperty('--side-w', '244px');
+    try { localStorage.removeItem('dk-side-w'); } catch (_) {}
+  });
+  splitHandle.addEventListener('dblclick', () => {
+    splitEl.style.setProperty('--split-ratio', '47%');
+    try { localStorage.removeItem('dk-split-ratio'); } catch (_) {}
+  });
+}
+initResizers();
+
+// --- app.js ---
+// Main Studio event wiring, smart Markdown editing, native Tauri bridge, and startup
+let renderTimer = 0;
+ed.addEventListener('input', () => {
+  pushHistory(false);
+  markDirty(true);
+  checkSlashTrigger();
+  updateCursorStats();
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, 55);
+});
+ed.addEventListener('keyup', updateCursorStats);
+ed.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
+
+ed.addEventListener('keydown', e => {
+  if (slashMenu.classList.contains('open')) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); slashIdx = (slashIdx + 1) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); slashIdx = (slashIdx - 1 + slashFiltered.length) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); insertSnippet(slashFiltered[slashIdx].key, true); return; }
+    if (e.key === 'Escape') { e.preventDefault(); closeSlash(); return; }
   }
-  if(e.key==='Enter'&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&ed.selectionStart===ed.selectionEnd){
-    const pos=ed.selectionStart,ls=ed.value.lastIndexOf('\n',pos-1)+1,line=ed.value.slice(ls,pos);
-    const emptyList=line.match(/^(\s*)(?:[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s*$/);
-    if(emptyList){
-      e.preventDefault();pushHistory(true);ed.setRangeText('',ls,pos,'end');pushHistory(true);markDirty(true);render();return;
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    pushHistory(true);
+    const s = ed.selectionStart, end = ed.selectionEnd;
+    if (e.shiftKey) {
+      const ls = ed.value.lastIndexOf('\n', s - 1) + 1;
+      ed.setRangeText(ed.value.slice(ls, end).replace(/^  /gm, ''), ls, end, 'select');
+    } else if (s !== end && ed.value.slice(s, end).includes('\n')) {
+      const ls = ed.value.lastIndexOf('\n', s - 1) + 1;
+      ed.setRangeText(ed.value.slice(ls, end).replace(/^/gm, '  '), ls, end, 'select');
+    } else {
+      ed.setRangeText('  ', s, end, 'end');
     }
-    const chk=line.match(/^(\s*[-*+]\s+)\[[ xX]\]\s+/);
-    if(chk){
-      e.preventDefault();pushHistory(true);ed.setRangeText('\n'+chk[1]+'[ ] ',pos,pos,'end');pushHistory(true);markDirty(true);render();return;
+    pushHistory(true);
+    markDirty(true);
+    render();
+    return;
+  }
+  if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && ed.selectionStart === ed.selectionEnd) {
+    const pos = ed.selectionStart, ls = ed.value.lastIndexOf('\n', pos - 1) + 1, line = ed.value.slice(ls, pos);
+    if (/^(\s*)(?:[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s*$/.test(line)) {
+      e.preventDefault(); pushHistory(true); ed.setRangeText('', ls, pos, 'end'); pushHistory(true); markDirty(true); render(); return;
     }
-    const ul=line.match(/^(\s*[-*+]\s+)/);
-    if(ul){
-      e.preventDefault();pushHistory(true);ed.setRangeText('\n'+ul[1],pos,pos,'end');pushHistory(true);markDirty(true);render();return;
-    }
-    const ol=line.match(/^(\s*)(\d+)([.)]\s+)/);
-    if(ol){
-      e.preventDefault();pushHistory(true);ed.setRangeText(`\n${ol[1]}${Number(ol[2])+1}${ol[3]}`,pos,pos,'end');pushHistory(true);markDirty(true);render();return;
-    }
+    const chk = line.match(/^(\s*[-*+]\s+)\[[ xX]\]\s+/);
+    if (chk) { e.preventDefault(); pushHistory(true); ed.setRangeText('\n' + chk[1] + '[ ] ', pos, pos, 'end'); pushHistory(true); markDirty(true); render(); return; }
+    const ul = line.match(/^(\s*[-*+]\s+)/);
+    if (ul) { e.preventDefault(); pushHistory(true); ed.setRangeText('\n' + ul[1], pos, pos, 'end'); pushHistory(true); markDirty(true); render(); return; }
+    const ol = line.match(/^(\s*)(\d+)([.)]\s+)/);
+    if (ol) { e.preventDefault(); pushHistory(true); ed.setRangeText(`\n${ol[1]}${Number(ol[2]) + 1}${ol[3]}`, pos, pos, 'end'); pushHistory(true); markDirty(true); render(); return; }
   }
 });
 
-document.getElementById('btn-side').addEventListener('click',()=>bodyEl.classList.toggle('no-side'));
-fileLabel.addEventListener('click',openFile);
-document.getElementById('btn-new').addEventListener('click',()=>{closeMenus();fileHandle=null;setFileMeta('untitled.md',null,true);applyEditorValue(PRESETS.blank,'新規ドキュメントを作成しました');ed.focus();});
-document.getElementById('btn-open').addEventListener('click',openFile);
-document.getElementById('btn-open-folder-menu').addEventListener('click',openFolder);
-document.getElementById('btn-save').addEventListener('click',saveFile);
-document.getElementById('btn-save-as').addEventListener('click',saveFileAs);
-document.getElementById('btn-folder').addEventListener('click',openFolder);
-document.getElementById('btn-dl').addEventListener('click',exportHtml);
-document.getElementById('btn-pdf').addEventListener('click',()=>{closeMenus();pv.contentWindow?.focus();pv.contentWindow?.print();});
-document.getElementById('btn-copy-cf').addEventListener('click',async()=>{
-  closeMenus();await navigator.clipboard.writeText(toConfluence(ed.value));
-  showToast('Confluence Storage Format をコピーしました ✓');
-});
-document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{
-  closeMenus();fileHandle=null;applyEditorValue(PRESETS[b.dataset.preset],'テンプレートを読み込みました');
-}));
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setViewMode(b.dataset.view)));
-docBtn.addEventListener('click',e=>{e.stopPropagation();const o=docPop.classList.toggle('open');docBtn.setAttribute('aria-expanded',o?'true':'false');});
+// Button bindings
+document.getElementById('btn-side').addEventListener('click', () => bodyEl.classList.toggle('no-side'));
+fileLabel.addEventListener('click', openFile);
+document.getElementById('btn-new').addEventListener('click', () => { closeMenus(); appState.fileHandle = null; setFileMeta('untitled.md', null, true); applyEditorValue(PRESETS.blank, '新規ドキュメントを作成しました'); ed.focus(); });
+document.getElementById('btn-open').addEventListener('click', openFile);
+document.getElementById('btn-open-folder-menu').addEventListener('click', openFolder);
+document.getElementById('btn-save').addEventListener('click', saveFile);
+document.getElementById('btn-save-as').addEventListener('click', saveFileAs);
+document.getElementById('btn-folder').addEventListener('click', openFolder);
+document.getElementById('btn-dl').addEventListener('click', exportHtml);
+document.getElementById('btn-pdf').addEventListener('click', () => { closeMenus(); pv.contentWindow?.focus(); pv.contentWindow?.print(); });
+document.getElementById('btn-copy-cf').addEventListener('click', async () => { closeMenus(); await navigator.clipboard.writeText(toConfluence(ed.value)); showToast('Confluence Storage Format をコピーしました ✓'); });
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { closeMenus(); appState.fileHandle = null; applyEditorValue(PRESETS[b.dataset.preset], 'テンプレートを読み込みました'); }));
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.view)));
+docBtn.addEventListener('click', e => { e.stopPropagation(); const o = docPop.classList.toggle('open'); docBtn.setAttribute('aria-expanded', o ? 'true' : 'false'); });
+document.getElementById('btn-import-cf').addEventListener('click', () => { closeMenus(); cfMod.classList.add('open'); cfIn.focus(); });
+document.getElementById('cf-cancel').addEventListener('click', () => cfMod.classList.remove('open'));
+document.getElementById('cf-apply').addEventListener('click', () => { cfMod.classList.remove('open'); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
+document.getElementById('file-in').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; loadIncomingText(f.name, await f.text()); e.target.value = ''; });
 
-const cfMod=document.getElementById('cf-modal'),cfIn=document.getElementById('cf-in');
-document.getElementById('btn-import-cf').addEventListener('click',()=>{closeMenus();cfMod.classList.add('open');cfIn.focus();});
-document.getElementById('cf-cancel').addEventListener('click',()=>cfMod.classList.remove('open'));
-document.getElementById('cf-apply').addEventListener('click',()=>{cfMod.classList.remove('open');applyEditorValue(fromConfluence(cfIn.value),'Confluence から取り込みました');});
-
-document.getElementById('file-in').addEventListener('change',async e=>{
-  const f=e.target.files?.[0];if(!f)return;
-  loadIncomingText(f.name,await f.text());e.target.value='';
-});
-
-// Native OS Bridge (DragDrop + Full macOS/Windows/Linux Menu Bar)
-window.__dkNative={
-  drag(on){dropEl.classList.toggle('open',Boolean(on));},
-  openFolder(payload){applyOpenedFolder(payload);},
-  openFile(payload){
-    if(!payload)return;
-    if(/\.(html|htm|xml)$/i.test(payload.name)||(payload.content||'').includes('<ac:structured-macro')){
-      loadIncomingText(payload.name,payload.content);
-    }else{
-      ed.value=payload.content;setFileMeta(payload.name,payload.path,false);resetHistory(payload.content);render();showToast(payload.name+' を開きました');
+// Native OS Bridge (Tauri DragDrop + OS Menu Bar)
+window.__dkNative = {
+  drag(on) { dropEl.classList.toggle('open', Boolean(on)); },
+  openFolder(payload) { applyOpenedFolder(payload); },
+  openFile(payload) {
+    if (!payload) return;
+    if (/\.(html|htm|xml)$/i.test(payload.name) || (payload.content || '').includes('<ac:structured-macro')) {
+      loadIncomingText(payload.name, payload.content);
+    } else {
+      ed.value = payload.content;
+      setFileMeta(payload.name, payload.path, false);
+      resetHistory(payload.content);
+      render();
+      showToast(payload.name + ' を開きました');
     }
   },
-  action(id){
-    const inField=document.activeElement&&(document.activeElement.tagName==='INPUT'||document.activeElement===cfIn);
-    switch(id){
-      case'file-new':document.getElementById('btn-new').click();break;
-      case'file-open':openFile();break;
-      case'file-open-folder':openFolder();break;
-      case'file-save':saveFile();break;
-      case'file-save-as':saveFileAs();break;
-      case'file-export-html':exportHtml();break;
-      case'file-export-pdf':pv.contentWindow?.focus();pv.contentWindow?.print();break;
-      case'file-copy-confluence':document.getElementById('btn-copy-cf').click();break;
-      case'file-import-confluence':document.getElementById('btn-import-cf').click();break;
-      case'edit-undo':if(inField)document.execCommand('undo');else doUndo();break;
-      case'edit-redo':if(inField)document.execCommand('redo');else doRedo();break;
-      case'edit-find':openFind(false);break;
-      case'edit-replace':openFind(true);break;
-      case'edit-find-project':openProjectSearch();break;
-      case'view-cmd':cmdBg.classList.contains('open')?closeCmd():openCmd();break;
-      case'view-zoom-in':setEditorZoom(1.5);break;
-      case'view-zoom-out':setEditorZoom(-1.5);break;
-      case'view-zoom-reset':setEditorZoom(0);break;
-      case'view-sidebar':bodyEl.classList.toggle('no-side');break;
-      case'view-mode-split':setViewMode('split');break;
-      case'view-mode-edit':setViewMode('edit');break;
-      case'view-mode-preview':setViewMode('preview');break;
-      case'view-sync-scroll':toggleSyncScroll();break;
-      case'view-doctor':docPop.classList.toggle('open');break;
-      case'help-welcome':applyEditorValue(PRESETS.ja,'ウェルカムガイドを開きました');break;
-      case'help-runbook':applyEditorValue(PRESETS.runbook,'Runbook 雛形を開きました');break;
+  action(id) {
+    const inField = document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement === cfIn);
+    switch (id) {
+      case 'file-new': document.getElementById('btn-new').click(); break;
+      case 'file-open': openFile(); break;
+      case 'file-open-folder': openFolder(); break;
+      case 'file-save': saveFile(); break;
+      case 'file-save-as': saveFileAs(); break;
+      case 'file-export-html': exportHtml(); break;
+      case 'file-export-pdf': pv.contentWindow?.focus(); pv.contentWindow?.print(); break;
+      case 'file-copy-confluence': document.getElementById('btn-copy-cf').click(); break;
+      case 'file-import-confluence': document.getElementById('btn-import-cf').click(); break;
+      case 'edit-undo': if (inField) document.execCommand('undo'); else doUndo(); break;
+      case 'edit-redo': if (inField) document.execCommand('redo'); else doRedo(); break;
+      case 'edit-find': openFind(false); break;
+      case 'edit-replace': openFind(true); break;
+      case 'edit-find-project': openProjectSearch(); break;
+      case 'view-cmd': cmdBg.classList.contains('open') ? closeCmd() : openCmd(); break;
+      case 'view-zoom-in': setEditorZoom(1.5); break;
+      case 'view-zoom-out': setEditorZoom(-1.5); break;
+      case 'view-zoom-reset': setEditorZoom(0); break;
+      case 'view-sidebar': bodyEl.classList.toggle('no-side'); break;
+      case 'view-mode-split': setViewMode('split'); break;
+      case 'view-mode-edit': setViewMode('edit'); break;
+      case 'view-mode-preview': setViewMode('preview'); break;
+      case 'view-sync-scroll': toggleSyncScroll(); break;
+      case 'view-doctor': docPop.classList.toggle('open'); break;
+      case 'help-welcome': applyEditorValue(PRESETS.ja, 'ウェルカムガイドを開きました'); break;
+      case 'help-runbook': applyEditorValue(PRESETS.runbook, 'Runbook 雛形を開きました'); break;
     }
-  }
+  },
 };
-if(!IS_TAURI){
-  let dragN=0;
-  window.addEventListener('dragenter',e=>{e.preventDefault();dragN++;dropEl.classList.add('open');});
-  window.addEventListener('dragover',e=>e.preventDefault());
-  window.addEventListener('dragleave',()=>{dragN=Math.max(0,dragN-1);if(!dragN)dropEl.classList.remove('open');});
-  window.addEventListener('drop',async e=>{
-    e.preventDefault();dragN=0;dropEl.classList.remove('open');
-    const f=e.dataTransfer?.files?.[0];if(!f)return;
-    loadIncomingText(f.name,await f.text());
+
+if (!IS_TAURI) {
+  let dragN = 0;
+  window.addEventListener('dragenter', e => { e.preventDefault(); dragN++; dropEl.classList.add('open'); });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('dragleave', () => { dragN = Math.max(0, dragN - 1); if (!dragN) dropEl.classList.remove('open'); });
+  window.addEventListener('drop', async e => {
+    e.preventDefault(); dragN = 0; dropEl.classList.remove('open');
+    const f = e.dataTransfer?.files?.[0];
+    if (f) loadIncomingText(f.name, await f.text());
   });
 }
 
-// Global keyboard shortcuts (in Tauri, menu-bound accelerators fire via __dkNative.action to prevent double-trigger)
-document.addEventListener('keydown',e=>{
-  const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
-  if(mod&&k==='b'&&document.activeElement===ed){e.preventDefault();insertSnippet('bold');return;}
-  if(mod&&e.shiftKey&&k==='h'&&document.activeElement===ed){e.preventDefault();insertSnippet('mark');return;}
-  if(e.key==='Escape'){closeMenus();closeSlash();if(findBar.classList.contains('open'))closeFind();docPop.classList.remove('open');cfMod.classList.remove('open');if(cmdBg.classList.contains('open'))closeCmd();return;}
-  if(IS_TAURI)return;
-  if(mod&&k==='k'){e.preventDefault();cmdBg.classList.contains('open')?closeCmd():openCmd();}
-  else if(mod&&k==='f'&&e.shiftKey){e.preventDefault();openProjectSearch();}
-  else if(mod&&k==='f'&&e.altKey){e.preventDefault();openFind(true);}
-  else if(mod&&k==='f'){e.preventDefault();openFind(false);}
-  else if(mod&&k==='z'&&!cmdBg.classList.contains('open')&&!cfMod.classList.contains('open')){
-    if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
-    e.preventDefault();e.shiftKey?doRedo():doUndo();
+// Global keyboard shortcuts (non-Tauri fallback for menu-bound accelerators)
+document.addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && k === 'b' && document.activeElement === ed) { e.preventDefault(); insertSnippet('bold'); return; }
+  if (mod && e.shiftKey && k === 'h' && document.activeElement === ed) { e.preventDefault(); insertSnippet('mark'); return; }
+  if (e.key === 'Escape') {
+    closeMenus(); closeSlash();
+    if (findBar.classList.contains('open')) closeFind();
+    docPop.classList.remove('open'); cfMod.classList.remove('open');
+    if (cmdBg.classList.contains('open')) closeCmd();
+    return;
   }
-  else if(mod&&k==='y'&&!cmdBg.classList.contains('open')&&!cfMod.classList.contains('open')){
-    if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
-    e.preventDefault();doRedo();
+  if (IS_TAURI) return;
+  if (mod && k === 'k') { e.preventDefault(); cmdBg.classList.contains('open') ? closeCmd() : openCmd(); }
+  else if (mod && k === 'f' && e.shiftKey) { e.preventDefault(); openProjectSearch(); }
+  else if (mod && k === 'f' && e.altKey) { e.preventDefault(); openFind(true); }
+  else if (mod && k === 'f') { e.preventDefault(); openFind(false); }
+  else if (mod && k === 'z' && !cmdBg.classList.contains('open') && !cfMod.classList.contains('open')) {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    e.preventDefault(); e.shiftKey ? doRedo() : doUndo();
   }
-  else if(mod&&k==='s'&&e.shiftKey){e.preventDefault();saveFileAs();}
-  else if(mod&&k==='s'){e.preventDefault();saveFile();}
-  else if(mod&&k==='o'&&e.shiftKey){e.preventDefault();openFolder();}
-  else if(mod&&k==='o'){e.preventDefault();openFile();}
-  else if(mod&&k==='n'){e.preventDefault();document.getElementById('btn-new').click();}
-  else if(mod&&k==='p'){e.preventDefault();pv.contentWindow?.focus();pv.contentWindow?.print();}
-  else if(mod&&e.key==='\\'){e.preventDefault();bodyEl.classList.toggle('no-side');}
-  else if(mod&&(e.key==='='||e.key==='+')){e.preventDefault();setEditorZoom(1.5);}
-  else if(mod&&e.key==='-'){e.preventDefault();setEditorZoom(-1.5);}
-  else if(mod&&e.key==='0'){e.preventDefault();setEditorZoom(0);}
-  else if(mod&&e.key==='1'){e.preventDefault();setViewMode('split');}
-  else if(mod&&e.key==='2'){e.preventDefault();setViewMode('edit');}
-  else if(mod&&e.key==='3'){e.preventDefault();setViewMode('preview');}
+  else if (mod && k === 'y' && !cmdBg.classList.contains('open') && !cfMod.classList.contains('open')) {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    e.preventDefault(); doRedo();
+  }
+  else if (mod && k === 's' && e.shiftKey) { e.preventDefault(); saveFileAs(); }
+  else if (mod && k === 's') { e.preventDefault(); saveFile(); }
+  else if (mod && k === 'o' && e.shiftKey) { e.preventDefault(); openFolder(); }
+  else if (mod && k === 'o') { e.preventDefault(); openFile(); }
+  else if (mod && k === 'n') { e.preventDefault(); document.getElementById('btn-new').click(); }
+  else if (mod && k === 'p') { e.preventDefault(); pv.contentWindow?.focus(); pv.contentWindow?.print(); }
+  else if (mod && e.key === '\\') { e.preventDefault(); bodyEl.classList.toggle('no-side'); }
+  else if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); setEditorZoom(1.5); }
+  else if (mod && e.key === '-') { e.preventDefault(); setEditorZoom(-1.5); }
+  else if (mod && e.key === '0') { e.preventDefault(); setEditorZoom(0); }
+  else if (mod && e.key === '1') { e.preventDefault(); setViewMode('split'); }
+  else if (mod && e.key === '2') { e.preventDefault(); setViewMode('edit'); }
+  else if (mod && e.key === '3') { e.preventDefault(); setViewMode('preview'); }
 });
 
-// Startup runtime detection
-(async()=>{
-  if(IS_TAURI){
-    envBadge.textContent='Desktop';
-    try{
-      const init=await tauriInvoke('get_initial_target');
-      if(init&&init.kind==='folder'){await applyOpenedFolder(init);return;}
-      if(init&&init.kind==='file'){window.__dkNative.openFile(init);return;}
-      const lastFolder=localStorage.getItem('dk-last-folder');
-      if(lastFolder){
-        const folder=await tauriInvoke('open_folder_path',{path:lastFolder});
-        if(folder&&folder.files&&folder.files.length){await applyOpenedFolder(folder);return;}
+// Startup runtime bootstrap
+(async () => {
+  if (IS_TAURI) {
+    envBadge.textContent = 'Desktop';
+    try {
+      const init = await tauriInvoke('get_initial_target');
+      if (init && init.kind === 'folder') { await applyOpenedFolder(init); return; }
+      if (init && init.kind === 'file') { window.__dkNative.openFile(init); return; }
+      const lastFolder = localStorage.getItem('dk-last-folder');
+      if (lastFolder) {
+        const folder = await tauriInvoke('open_folder_path', { path: lastFolder });
+        if (folder && folder.files && folder.files.length) { await applyOpenedFolder(folder); return; }
       }
-    }catch(_){}
-  }else if(location.protocol.startsWith('http')){
-    try{
-      const r=await fetch('/__api/files');
-      if(r.ok){
-        const d=await r.json();IS_STUDIO_SERVER=true;envBadge.textContent='Local';
-        bodyEl.classList.remove('no-side');renderSidebar(d.files,d.root);
-        if(d.active){await openByPath(d.active.path,d.active.name);return;}
+    } catch (_) {}
+  } else if (location.protocol.startsWith('http')) {
+    try {
+      const r = await fetch('/__api/files');
+      if (r.ok) {
+        const d = await r.json();
+        appState.isStudioServer = true;
+        envBadge.textContent = 'Local';
+        bodyEl.classList.remove('no-side');
+        renderSidebar(d.files, d.root);
+        if (d.active) { await openByPath(d.active.path, d.active.name); return; }
       }
-    }catch(_){}
+    } catch (_) {}
   }
-  let saved='';try{saved=localStorage.getItem('dk-studio-draft')||'';}catch(_){}
-  const initial=saved||PRESETS.ja;
-  ed.value=initial;setFileMeta('untitled.md',null,false);resetHistory(initial);render();
+  let saved = '';
+  try { saved = localStorage.getItem('dk-studio-draft') || ''; } catch (_) {}
+  const initial = saved || PRESETS.ja;
+  ed.value = initial;
+  setFileMeta('untitled.md', null, false);
+  resetHistory(initial);
+  render();
 })();
-})();
-</script>
+
+})();</script>
 </body>
 </html>

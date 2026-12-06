@@ -1,0 +1,108 @@
+// Shared Studio state, DOM references, runtime detection, and tiny helpers
+const KIT_CSS = document.getElementById('kit-css').textContent;
+const KIT_JS = document.getElementById('kit-js').textContent;
+
+const ed = document.getElementById('ed');
+const pv = document.getElementById('pv');
+const stat = document.getElementById('stat');
+const statPos = document.getElementById('stat-pos');
+const statCount = document.getElementById('stat-count');
+const statHist = document.getElementById('stat-hist');
+const bodyEl = document.getElementById('st-body');
+const splitEl = document.getElementById('st-split');
+const sideHandle = document.getElementById('side-handle');
+const splitHandle = document.getElementById('split-handle');
+const fileLabel = document.getElementById('file-label');
+const fileNameEl = document.getElementById('file-name');
+const sideList = document.getElementById('side-list');
+const sideTitle = document.getElementById('side-title');
+const sideFilter = document.getElementById('side-filter');
+const docBtn = document.getElementById('btn-doctor');
+const docPop = document.getElementById('doc-pop');
+const docTitle = document.getElementById('doc-pop-title');
+const docBody = document.getElementById('doc-pop-body');
+const undoBtn = document.getElementById('btn-undo');
+const redoBtn = document.getElementById('btn-redo');
+const exportBtn = document.getElementById('btn-export-menu');
+const exportMenu = document.getElementById('export-menu');
+const moreBtn = document.getElementById('btn-more-blocks');
+const moreMenu = document.getElementById('more-blocks-menu');
+const cmdBg = document.getElementById('cmd-palette');
+const cmdIn = document.getElementById('cmd-in');
+const cmdList = document.getElementById('cmd-list');
+const slashMenu = document.getElementById('slash-menu');
+const syncBtn = document.getElementById('btn-sync');
+const toastEl = document.getElementById('toast');
+const envBadge = document.getElementById('env-badge');
+const dropEl = document.getElementById('drop-overlay');
+const cfMod = document.getElementById('cf-modal');
+const cfIn = document.getElementById('cf-in');
+
+const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+const tauriInvoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+
+const appState = {
+  isStudioServer: false,
+  syncScroll: true,
+  currentPath: null,
+  currentName: 'untitled.md',
+  fileHandle: null,
+  isDirty: false,
+  lastHtml: '',
+  toastTimer: 0,
+  workspaceFiles: [],
+  workspaceRoot: null,
+  sideTab: 'files',
+  pvLoaded: false,
+  pvSig: '',
+  scrollRaf: 0,
+  edFontSize: 14.4,
+};
+
+try {
+  const sf = parseFloat(localStorage.getItem('dk-ed-size'));
+  if (sf >= 11 && sf <= 24) {
+    appState.edFontSize = sf;
+    document.documentElement.style.setProperty('--ed-size', sf + 'px');
+  }
+} catch (_) {}
+
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(appState.toastTimer);
+  appState.toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+
+function setFileMeta(name, path = null, dirty = false) {
+  appState.currentName = name || 'untitled.md';
+  appState.currentPath = path;
+  appState.isDirty = dirty;
+  fileNameEl.textContent = appState.currentName;
+  fileLabel.title = path || appState.currentName;
+  fileLabel.classList.toggle('dirty', dirty);
+  document.title = (dirty ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
+}
+
+function markDirty(v = true) {
+  if (appState.isDirty !== v) {
+    appState.isDirty = v;
+    fileLabel.classList.toggle('dirty', v);
+    document.title = (v ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
+  }
+}
+
+function setEditorZoom(delta) {
+  appState.edFontSize = delta === 0 ? 14.4 : Math.max(11, Math.min(24, Math.round((appState.edFontSize + delta) * 10) / 10));
+  document.documentElement.style.setProperty('--ed-size', appState.edFontSize + 'px');
+  try { localStorage.setItem('dk-ed-size', String(appState.edFontSize)); } catch (_) {}
+  showToast(`エディタ文字サイズ ${Math.round(appState.edFontSize)}px`);
+}
+
+function setViewMode(mode) {
+  splitEl.dataset.mode = mode;
+  document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x.dataset.view === mode ? 'true' : 'false'));
+}

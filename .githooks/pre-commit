@@ -13,7 +13,7 @@ for f in $STAGED; do
   case "$f" in
     *.py|skills/doc-kit/scripts/dockit) HAS_PY=1; HAS_CORE=1 ;;
     desktop/src-tauri/*.rs|desktop/src-tauri/src/*.rs|desktop/src-tauri/Cargo.toml) HAS_RS=1 ;;
-    src/kit.css|src/sample.md|src/playground.html) HAS_CORE=1 ;;
+    src/kit.css|src/sample.md|studio/*) HAS_CORE=1 ;;
   esac
 done
 

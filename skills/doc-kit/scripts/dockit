@@ -2537,12 +2537,34 @@ def cmd_check(args) -> int:
     return 1 if bad else 0
 
 
+_STUDIO_JS_MODULES = (
+    "state.js",
+    "presets.js",
+    "compiler.js",
+    "history.js",
+    "preview.js",
+    "find.js",
+    "palette.js",
+    "workspace.js",
+    "resizer.js",
+    "app.js",
+)
+
+
 def _build_playground_html(template_path: Optional[pathlib.Path] = None) -> str:
-    tpl_path = template_path or (REPO_ROOT / "src" / "playground.html")
+    studio_dir = REPO_ROOT / "studio"
+    tpl_path = template_path or (studio_dir / "index.html")
     if not tpl_path.exists():
         sys.exit(f"dockit playground: template not found: {tpl_path}")
     kit_css = load_kit_css()
     raw = tpl_path.read_text(encoding="utf-8")
+    if "__STUDIO_CSS__" in raw:
+        studio_css = minify_css((studio_dir / "styles" / "studio.css").read_text(encoding="utf-8"))
+        raw = raw.replace("__STUDIO_CSS__", re.sub(r"(?i)</style", r"<\/style", studio_css))
+    if "__STUDIO_JS__" in raw:
+        chunks = [f"// --- {name} ---\n" + (studio_dir / "js" / name).read_text(encoding="utf-8") for name in _STUDIO_JS_MODULES]
+        bundled_js = "(() => {\n" + "\n".join(chunks) + "\n})();"
+        raw = raw.replace("__STUDIO_JS__", re.sub(r"(?i)</script", r"<\/script", bundled_js))
     safe_css = re.sub(r"(?i)</script", r"<\/script", kit_css)
     safe_js = re.sub(r"(?i)</script", r"<\/script", _ENHANCE_JS)
     return raw.replace("__KIT_CSS__", safe_css).replace("__KIT_JS__", safe_js)
