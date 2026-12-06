@@ -2090,7 +2090,7 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     sec_chars = 0
     sec_title = ""
     sec_has_struct = False
-    for idx, l in enumerate(prose_lines, 1):
+    for l in prose_lines:
         hm = _HEADING_RE.match(l.strip())
         if hm:
             lvl = len(hm.group(1))
@@ -2479,7 +2479,7 @@ def confluence_to_markdown(raw: str) -> str:
     s = re.sub(r"(?is)<(strong|b)\b[^>]*>([\s\S]*?)</\1>", r"**\2**", s)
     s = re.sub(r"(?is)<(em|i)\b[^>]*>([\s\S]*?)</\1>", r"*\2*", s)
     s = re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: f"`{html.unescape(m.group(1))}`", s)
-    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: f"\n- {re.sub(r'\\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', m.group(1)))).strip()}", s)
+    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + " ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).split()), s)
     s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
     s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
     s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)
