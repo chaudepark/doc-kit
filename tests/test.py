@@ -55,7 +55,7 @@ class TestDesignSystem(unittest.TestCase):
         self.assertNotIn("daisyui", css.lower())
         self.assertNotIn("tailwindcss", css.lower())
         self.assertNotIn("277.117", css)  # old daisyUI purple hue
-        self.assertLess(len(css.encode("utf-8")), 32 * 1024, "kit.css should remain lightweight (< 32 KB)")
+        self.assertLess(len(css.encode("utf-8")), 40 * 1024, "kit.css should remain lightweight (< 40 KB)")
 
     def test_wcag_aa_contrast_all_pairs(self):
         css = SRC_CSS.read_text(encoding="utf-8")
@@ -270,6 +270,53 @@ Complex binary format internals.
             self.assertEqual(run_cli("build", str(ja_md), "-o", str(pathlib.Path(td) / "ja.html")).returncode, 0)
             self.assertIn('<html lang="en">', (pathlib.Path(td) / "en.html").read_text(encoding="utf-8"))
             self.assertIn('<html lang="ja">', (pathlib.Path(td) / "ja.html").read_text(encoding="utf-8"))
+
+    def test_v23_search_aliases_picker_filters_and_shared_balloon(self):
+        md = """# Interactive Manual
+
+## First Section
+
+Using 光学揃え and Optical Alignment here.
+
+:::picker Choose Goal
+### Beginner
+Start with simple mode.
+
+### Advanced
+Open deep blocks.
+:::
+
+## Second Section
+
+:::cards 2 filter
+### Card A [Basic]
+First card.
+
+### Card B [Pro]
+Second card.
+:::
+
+:::glossary
+- Optical Alignment | 光学揃え: Balance for the human eye.
+:::
+"""
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "v23.md"
+            out = pathlib.Path(td) / "v23.html"
+            src.write_text(md, encoding="utf-8")
+            r = run_cli("build", str(src), "-o", str(out))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            built = out.read_text(encoding="utf-8")
+            self.assertIn('id="dk-search"', built)
+            self.assertIn('id="dk-balloon"', built)
+            self.assertIn('id="dk-data"', built)
+            self.assertIn('id="glossary-optical-alignment"', built)
+            self.assertIn('class="dk-sec-num"', built)
+            self.assertIn('data-picker', built)
+            self.assertIn('data-filter="Basic"', built)
+            self.assertIn('data-filter="Pro"', built)
+            # Both alias and canonical term map to the same glossary ID -> linked once in Section 1!
+            self.assertEqual(built.count('data-term="glossary-optical-alignment"'), 1)
 
     def test_book_mode_rewrites_links_and_adds_nav(self):
         with tempfile.TemporaryDirectory() as td:

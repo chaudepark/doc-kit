@@ -3,7 +3,7 @@ name: doc-kit
 description: Ultra-fast, zero-dependency generator for clean, universally readable, low-cognitive-load standalone HTML documents. Compiles Markdown + lightweight :::directives into a single offline HTML file in milliseconds with auto-ballooned jargon glossary (? icons), furigana ruby, reader font-size scaling & dark/light toggle, neutral dark-gray design system, 4/8px relative rhythm, mathematical dark+light WCAG AA (>= 4.5:1) audit, optical alignment, and 150ms ease-out micro-interactions.
 ---
 
-# doc-kit v2.2
+# doc-kit v2.3
 
 Write clean Markdown for any reader (regardless of expertise or age). Build a single, ultra-fast, low-cognitive-load HTML page in milliseconds.
 
@@ -61,11 +61,12 @@ depth: full    # full (default) | simple (collapses :::deep blocks by default)
 - **3-Point Summary**: `:::tldr Title` (bulleted key takeaways at top)
 - **Everyday Analogy**: `:::analogy Title` (grounds abstract concepts in an everyday physical metaphor)
 - **Progressive Technical Detail**: `:::deep Title` (auto-enables the `Simple | Full` depth toggle + live reading-time recalculation; collapses to a 1-line peek bar in Simple mode)
-- **Auto-Balloon Glossary**: `:::glossary` with `- Term: Plain explanation` (renders definition list + auto-attaches `?` balloons to each section's first occurrence)
+- **Auto-Balloon Glossary**: `:::glossary` with `- Term | Alias: Plain explanation` (renders definition list, auto-attaches `?` floating balloons with glossary jump links, and indexes into `/` search)
 - **Visual Timeline Steps**: `:::steps` with numbered items `1. **Step** --- detail`
 - **Callouts**: `:::info Title`, `:::warn Title`, `:::danger Title`, `:::ok Title`
 - **Collapsible**: `:::details Summary label`
-- **Card Grid**: `:::cards` or `:::cards 2` (`### 1. Step` or `### [Clickable title](#target)`)
+- **Interactive Picker**: `:::picker Title` with `### Option` headings (instant clickable Q&A selector)
+- **Filterable Card Grid**: `:::cards [2] [filter]` (`### 1. Step`, `### [Title](#id) [Tag]` auto-generates category filter chips)
 - **Before → After**: `:::ba Before | After` with `---` separating left and right
 - **Single-screen views**: `:::home ... :::` + `:::view slug ... :::`
 

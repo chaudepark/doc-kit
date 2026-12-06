@@ -26,6 +26,7 @@ import base64
 import html
 import html.parser
 import http.server
+import json
 import math
 import mimetypes
 import pathlib
@@ -158,30 +159,32 @@ _TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
 _RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b", re.I)
 
 
-def _extract_glossary(lines: List[str]) -> Dict[str, str]:
-    """Pre-scan :::glossary blocks so terms can auto-attach ? balloons anywhere in prose."""
-    terms: Dict[str, str] = {}
+def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[str, Dict[str, object]]]:
+    """Pre-scan :::glossary blocks (supports aliases: '- Term | Alias1 | Alias2: Desc')."""
+    entries: List[Dict[str, object]] = []
+    by_word: Dict[str, Dict[str, object]] = {}
+    slugger = Slugger()
     i, n = 0, len(lines)
     while i < n:
         dm = _DIRECTIVE_OPEN.match(lines[i].strip())
         if dm and dm.group(2).lower() == "glossary":
             i += 1
             while i < n and not re.fullmatch(r":{3,}", lines[i].strip()):
-                entry = lines[i].strip()
-                entry = re.sub(r"^[-*+]\s+", "", entry)
-                if ":" in entry:
-                    term, desc = entry.split(":", 1)
-                    term, desc = term.strip(), desc.strip()
-                    if term and desc:
-                        terms[term] = desc
-                elif "：" in entry:
-                    term, desc = entry.split("：", 1)
-                    term, desc = term.strip(), desc.strip()
-                    if term and desc:
-                        terms[term] = desc
+                entry = re.sub(r"^[-*+]\s+", "", lines[i].strip())
+                sep = ":" if ":" in entry else ("：" if "：" in entry else None)
+                if sep:
+                    left, desc = entry.split(sep, 1)
+                    names = [x.strip() for x in left.split("|") if x.strip()]
+                    desc = desc.strip()
+                    if names and desc:
+                        gid = "glossary-" + slugger.slug(names[0])
+                        item = {"id": gid, "term": names[0], "aliases": names[1:], "desc": desc}
+                        entries.append(item)
+                        for w in names:
+                            by_word[w] = item
                 i += 1
         i += 1
-    return terms
+    return entries, by_word
 
 
 class MarkdownCompiler:
@@ -195,23 +198,34 @@ class MarkdownCompiler:
         self.has_home = False
         self.has_deep = False
         self.ja = False
-        self.glossary: Dict[str, str] = {}
+        self.glossary_entries: List[Dict[str, object]] = []
+        self.glossary_by_word: Dict[str, Dict[str, object]] = {}
+        self.terms_payload: Dict[str, Dict[str, str]] = {}
+        self.search_items: List[Dict[str, str]] = []
         self._glossary_re: Optional[re.Pattern] = None
         self._seen_in_section: Set[str] = set()
         self._balloon_seq = 0
+        self._sec_num = 0
+        self._pending_search_idx: Optional[int] = None
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
         meta, body = parse_frontmatter(src)
         self.ja = is_japanese(body)
         lines = body.replace("\r\n", "\n").split("\n")
-        self.glossary = _extract_glossary(lines)
-        if self.glossary:
-            # Longest terms first to avoid partial matches
-            ordered = sorted(self.glossary.keys(), key=len, reverse=True)
+        self.glossary_entries, self.glossary_by_word = _extract_glossary(lines)
+        for item in self.glossary_entries:
+            gid = str(item["id"])
+            term = str(item["term"])
+            aliases = list(item["aliases"])
+            desc = str(item["desc"])
+            self.terms_payload[gid] = {"title": term, "desc": desc, "href": f"#{gid}"}
+            kw = " ".join([term, *aliases, desc]).lower()
+            self.search_items.append({"title": term, "sub": desc[:100], "href": f"#{gid}", "q": kw})
+        if self.glossary_by_word:
+            ordered = sorted(self.glossary_by_word.keys(), key=len, reverse=True)
             alts = []
             for t in ordered:
                 esc = re.escape(t)
-                # Use word boundaries around ASCII-only terms so "UI" doesn't match "build"
                 if re.fullmatch(r"[A-Za-z0-9 _-]+", t):
                     alts.append(rf"(?<![A-Za-z0-9_]){esc}(?![A-Za-z0-9_])")
                 else:
@@ -220,17 +234,18 @@ class MarkdownCompiler:
         rendered = self._render_blocks(lines, top_level=True)
         return meta, rendered
 
-    def _make_balloon(self, label: str, tip_text: str) -> str:
-        self._balloon_seq += 1
-        bid = f"dk-b-{self._balloon_seq}"
+    def _make_balloon(self, label: str, tip_text: str, key: Optional[str] = None, href: str = "") -> str:
+        if key is None:
+            self._balloon_seq += 1
+            key = f"tip-{self._balloon_seq}"
+        if key not in self.terms_payload:
+            self.terms_payload[key] = {"title": label, "desc": tip_text, "href": href}
+        safe_key = html.escape(key, quote=True)
         safe_label = html.escape(label, quote=True)
-        aria = f"{safe_label}の説明" if self.ja else f"Explain {safe_label}"
-        safe_tip = html.escape(tip_text)
+        aria = f"{safe_label}の説明を見る" if self.ja else f"Explain {safe_label}"
         return (
-            f'<span class="dk-term">{label}'
-            f'<button type="button" class="dk-help" aria-label="{aria}" aria-describedby="{bid}" aria-expanded="false">?</button>'
-            f'<span class="dk-balloon" id="{bid}" role="tooltip">'
-            f'<span class="dk-balloon-term">{label}</span>{safe_tip}</span></span>'
+            f'<button type="button" class="dk-term" data-term="{safe_key}" aria-label="{aria}" aria-expanded="false">'
+            f'{label}<span class="dk-help" aria-hidden="true">?</span></button>'
         )
 
     # ---- Inline Markdown ----
@@ -310,14 +325,16 @@ class MarkdownCompiler:
 
         text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, text)
 
-        # 11. Auto-attach ? balloons for :::glossary terms (once per section so prose stays clean)
+        # 11. Auto-attach ? balloons for :::glossary terms (including aliases; once per section)
         if allow_glossary and self._glossary_re is not None:
             def repl_gloss(m: re.Match) -> str:
-                term = m.group(0)
-                if term in self._seen_in_section:
-                    return term
-                self._seen_in_section.add(term)
-                return hold(self._make_balloon(term, self.glossary[term]))
+                word = m.group(0)
+                item = self.glossary_by_word[word]
+                gid = str(item["id"])
+                if gid in self._seen_in_section:
+                    return word
+                self._seen_in_section.add(gid)
+                return hold(self._make_balloon(word, str(item["desc"]), key=gid, href=f"#{gid}"))
 
             text = self._glossary_re.sub(repl_gloss, text)
 
@@ -466,6 +483,17 @@ class MarkdownCompiler:
                     slug = self.slugger.slug(plain_title)
                     if top_level and level in (2, 3):
                         self.headings.append((level, slug, plain_title))
+                        self.search_items.append({
+                            "title": plain_title,
+                            "sub": "",
+                            "href": f"#{slug}",
+                            "q": plain_title.lower(),
+                        })
+                        self._pending_search_idx = len(self.search_items) - 1
+                    num_html = ""
+                    if level == 2 and top_level and not re.match(r"^\d+[.)\s]", plain_title):
+                        self._sec_num += 1
+                        num_html = f'<span class="dk-sec-num" aria-hidden="true">{self._sec_num:02d}</span>'
                     anchor = (
                         f'<a class="dk-anchor" href="#{slug}" aria-label="Link to {html.escape(plain_title, quote=True)}">#</a>'
                         if level in (2, 3)
@@ -476,7 +504,7 @@ class MarkdownCompiler:
                         sp_lbl = "聴く" if self.ja else "Listen"
                         sp_aria = f"{html.escape(plain_title, quote=True)}を読み上げる" if self.ja else f"Read {html.escape(plain_title, quote=True)} aloud"
                         speak_btn = f'<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="{sp_aria}">{sp_lbl}</button>'
-                    out.append(f'<h{level} id="{slug}">{rendered_title}{anchor}{speak_btn}</h{level}>')
+                    out.append(f'<h{level} id="{slug}">{num_html}{rendered_title}{anchor}{speak_btn}</h{level}>')
                 i += 1
                 continue
 
@@ -546,7 +574,14 @@ class MarkdownCompiler:
                     break
                 p_lines.append(cs)
                 i += 1
-            out.append(f"<p>{self._inline(' '.join(p_lines), allow_glossary=allow_glossary)}</p>")
+            para_raw = " ".join(p_lines)
+            if self._pending_search_idx is not None:
+                snip = re.sub(r"[`*~\[\]{}|]+", "", para_raw).strip()
+                item = self.search_items[self._pending_search_idx]
+                item["sub"] = snip[:96]
+                item["q"] = f"{item['q']} {snip.lower()}"
+                self._pending_search_idx = None
+            out.append(f"<p>{self._inline(para_raw, allow_glossary=allow_glossary)}</p>")
 
         return "\n".join(out)
 
@@ -701,7 +736,7 @@ class MarkdownCompiler:
                     items.append(f"<li>{self._inline(m.group(1).strip())}</li>")
             return f'<ol class="dk-steps">{"".join(items)}</ol>'
 
-        # Glossary Definition List (:::glossary)
+        # Glossary Definition List (:::glossary — supports aliases: Term | Alias: Desc)
         if kind == "glossary":
             rows = []
             for l in inner:
@@ -711,14 +746,59 @@ class MarkdownCompiler:
                 sep = ":" if ":" in entry else ("：" if "：" in entry else None)
                 if not sep:
                     continue
-                term, desc = entry.split(sep, 1)
-                term, desc = term.strip(), desc.strip()
-                if term and desc:
+                left, desc = entry.split(sep, 1)
+                names = [x.strip() for x in left.split("|") if x.strip()]
+                desc = desc.strip()
+                if names and desc:
+                    item = self.glossary_by_word.get(names[0])
+                    gid = str(item["id"]) if item else ("glossary-" + self.slugger.slug(names[0]))
+                    alias_html = (
+                        ' <span class="dk-note">(' + html.escape(" / ".join(names[1:])) + ")</span>"
+                        if len(names) > 1
+                        else ""
+                    )
                     rows.append(
-                        f'<div class="dk-glossary-item"><dt>{html.escape(term)}</dt>'
+                        f'<div class="dk-glossary-item" id="{html.escape(gid, quote=True)}">'
+                        f'<dt>{html.escape(names[0])}{alias_html}</dt>'
                         f'<dd>{self._inline(desc, allow_glossary=False)}</dd></div>'
                     )
             return f'<dl class="dk-glossary">{"".join(rows)}</dl>'
+
+        # Interactive Decision Picker (:::picker [title] — each ### Heading is a selectable option)
+        if kind == "picker":
+            title = arg or ("やりたいことから選ぶ" if self.ja else "Quick picker")
+            opts: List[Tuple[str, List[str]]] = []
+            cur_opt: Optional[str] = None
+            cur_body: List[str] = []
+            for l in inner:
+                m = re.match(r"^###\s+(.+)$", l.strip())
+                if m:
+                    if cur_opt is not None:
+                        opts.append((cur_opt, cur_body))
+                    cur_opt = m.group(1).strip()
+                    cur_body = []
+                elif cur_opt is not None:
+                    cur_body.append(l)
+            if cur_opt is not None:
+                opts.append((cur_opt, cur_body))
+            btns, panels = [], []
+            for idx, (label, body_lines) in enumerate(opts):
+                sel = "true" if idx == 0 else "false"
+                hid = "" if idx == 0 else " hidden"
+                btns.append(
+                    f'<button type="button" class="dk-picker-btn" role="tab" data-pick="{idx}" aria-selected="{sel}">'
+                    f'{self._inline(label, allow_glossary=False)}</button>'
+                )
+                panels.append(
+                    f'<div class="dk-picker-panel" role="tabpanel" data-panel="{idx}"{hid}>'
+                    f'{self._render_blocks(body_lines)}</div>'
+                )
+            return (
+                f'<section class="dk-picker" data-picker aria-label="{html.escape(title, quote=True)}">'
+                f'<p class="dk-picker-title">{self._inline(title, allow_glossary=False)}</p>'
+                f'<div class="dk-picker-tabs" role="tablist">{"".join(btns)}</div>'
+                f'{"".join(panels)}</section>'
+            )
 
         # Collapsible disclosure
         if kind == "details":
@@ -755,34 +835,50 @@ class MarkdownCompiler:
                 f'</div>'
             )
 
-        # Card Grid
+        # Card Grid (supports :::cards [2] [filter] and trailing [Tag] on ### headings)
         if kind == "cards":
-            cls = "dk-cards dk-cards-2" if arg.strip() == "2" else "dk-cards"
-            cards: List[Tuple[str, List[str]]] = []
+            tokens = arg.lower().split()
+            cls = "dk-cards dk-cards-2" if "2" in tokens else "dk-cards"
+            want_filter = "filter" in tokens
+            cards: List[Tuple[str, str, List[str]]] = []
             cur_head: Optional[str] = None
+            cur_tag = ""
             cur_body: List[str] = []
             for l in inner:
                 m = re.match(r"^###\s+(.+)$", l.strip())
                 if m:
                     if cur_head is not None:
-                        cards.append((cur_head, cur_body))
-                    cur_head = m.group(1).strip()
+                        cards.append((cur_head, cur_tag, cur_body))
+                    raw_h = m.group(1).strip()
+                    tm = re.search(r"\s+\[([^\]]+)\]$", raw_h)
+                    if tm and not raw_h.startswith("[") or (tm and "](" in raw_h and tm.start() > raw_h.find(")")):
+                        cur_tag = tm.group(1).strip()
+                        cur_head = raw_h[: tm.start()].strip()
+                    else:
+                        cur_tag = ""
+                        cur_head = raw_h
                     cur_body = []
                 elif cur_head is not None:
                     cur_body.append(l)
             if cur_head is not None:
-                cards.append((cur_head, cur_body))
+                cards.append((cur_head, cur_tag, cur_body))
+            groups = []
+            for _, tag, _ in cards:
+                if tag and tag not in groups:
+                    groups.append(tag)
             card_html = []
-            for head, body_lines in cards:
+            for head, tag, body_lines in cards:
                 link_m = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", head)
                 body_rendered = self._render_blocks(body_lines)
+                grp_attr = f' data-group="{html.escape(tag, quote=True)}"' if tag else ""
+                tag_pill = f'<span class="dk-badge">{html.escape(tag)}</span>' if tag else ""
                 if link_m:
                     title_str, href = link_m.group(1), self._rewrite_link(link_m.group(2).strip())
                     card_html.append(
-                        f'<a class="dk-card" href="{html.escape(href, quote=True)}">'
+                        f'<a class="dk-card"{grp_attr} href="{html.escape(href, quote=True)}">'
                         f'<h3 class="dk-card-title"><span>{self._inline(title_str, allow_glossary=False)}</span>'
                         f'<span class="dk-card-arrow" aria-hidden="true">→</span></h3>'
-                        f'{body_rendered}</a>'
+                        f'{tag_pill}{body_rendered}</a>'
                     )
                 else:
                     step_m = re.match(r"^(\d+)\.\s+(.+)$", head)
@@ -791,8 +887,17 @@ class MarkdownCompiler:
                     else:
                         head_inner = self._inline(head, allow_glossary=False)
                     card_html.append(
-                        f'<div class="dk-card"><h3 class="dk-card-title">{head_inner}</h3>{body_rendered}</div>'
+                        f'<div class="dk-card"{grp_attr}><h3 class="dk-card-title">{head_inner}</h3>{tag_pill}{body_rendered}</div>'
                     )
+            filter_html = ""
+            if (want_filter or groups) and len(groups) >= 2:
+                all_lbl = "すべて" if self.ja else "All"
+                f_btns = [f'<button type="button" class="dk-filter-btn" data-filter="all" aria-pressed="true">{all_lbl}</button>']
+                for g in groups:
+                    f_btns.append(f'<button type="button" class="dk-filter-btn" data-filter="{html.escape(g, quote=True)}" aria-pressed="false">{html.escape(g)}</button>')
+                filter_html = f'<div class="dk-filters" role="group" aria-label="{"絞り込み" if self.ja else "Filter"}">{"".join(f_btns)}</div>'
+            if filter_html:
+                return f'<div data-filter-scope>{filter_html}<div class="{cls}">{"".join(card_html)}</div></div>'
             return f'<div class="{cls}">{"".join(card_html)}</div>'
 
         # Value Gallery
@@ -827,25 +932,58 @@ class MarkdownCompiler:
 
 
 # ---------------------------------------------------------------------------
-# Progressive Enhancement JS (~2.4 KB, 0 external deps, 100% graceful)
-#   - Speech-balloon click/tap toggle, Esc close, viewport-edge clamping
-#   - Progressive depth toggle (Simple / Full) + per-block peek + live reading time
+# Progressive Enhancement JS (~3.4 KB, 0 external deps, 100% graceful)
+#   - Shared viewport-clamped floating speech balloon (hover, Tab, tap-pin, jump-to-glossary)
+#   - Instant in-page search (/ shortcut, auto-expands :::deep, target .dk-flash)
+#   - Interactive :::picker tabs & :::cards filter chips
+#   - Progressive depth toggle (Simple / Full) + per-block peek + live reading time + toast
 #   - Web Speech API read-aloud (full page or per-section) with .is-reading focus highlight
-#   - Reader font-size scale (100% / 112.5% / 125%) & dark/light theme toggle
-#   - Code copy button feedback, sticky TOC scroll spy, 2px scroll progress bar
+#   - Reader font-size scale (A / A+ / A++) & dark/light theme toggle + 2px progress bar
 # ---------------------------------------------------------------------------
 _ENHANCE_JS = """(()=>{
 const R=document.documentElement,JA=R.lang==='ja';
-const clampBalloon=term=>{
-const b=term.querySelector('.dk-balloon');if(!b)return;
-b.style.setProperty('--shift-x','0px');
-const r=b.getBoundingClientRect(),pad=12;
-if(r.left<pad)b.style.setProperty('--shift-x',Math.round(pad-r.left)+'px');
-else if(r.right>innerWidth-pad)b.style.setProperty('--shift-x',Math.round(innerWidth-pad-r.right)+'px');
+const dataEl=document.getElementById('dk-data');
+const D=dataEl?JSON.parse(dataEl.textContent||'{}'):{terms:{},search:[]};
+const bal=document.getElementById('dk-balloon');
+const balT=document.getElementById('dk-balloon-t');
+const balB=document.getElementById('dk-balloon-b');
+const balM=document.getElementById('dk-balloon-m');
+let pinTerm=null,actTerm=null,balAt=0,hideTm=0;
+const posBal=el=>{
+if(!bal)return;
+const r=el.getBoundingClientRect(),bw=bal.offsetWidth||300,bh=bal.offsetHeight||100;
+const left=Math.max(12,Math.min(innerWidth-bw-12,r.left+r.width/2-bw/2));
+const top=r.top-bh-10>8?r.top-bh-10:r.bottom+10;
+bal.style.left=Math.round(left)+'px';bal.style.top=Math.round(top)+'px';
 };
-const closeAll=()=>{
-document.querySelectorAll('.dk-help[aria-expanded="true"]').forEach(h=>{
-h.setAttribute('aria-expanded','false');h.closest('.dk-term')?.classList.remove('is-open');});
+const hideBal=()=>{
+if(actTerm)actTerm.setAttribute('aria-expanded','false');
+pinTerm=null;actTerm=null;bal?.classList.remove('is-open');
+};
+const showBal=(el,pin)=>{
+if(!bal||!balT||!balB||!balM)return;
+const info=D.terms?.[el.dataset.term];if(!info)return;
+clearTimeout(hideTm);
+if(actTerm&&actTerm!==el)actTerm.setAttribute('aria-expanded','false');
+actTerm=el;balAt=performance.now();
+if(pin)pinTerm=el;
+el.setAttribute('aria-expanded','true');
+balT.textContent=info.title||'';balB.textContent=info.desc||'';
+if(info.href){balM.href=info.href;balM.hidden=false;}else{balM.hidden=true;}
+bal.classList.add('is-open');posBal(el);
+};
+const jumpTo=href=>{
+const id=(href||'').replace(/^#/,'');if(!id)return;
+const el=document.getElementById(id);if(!el)return;
+const deep=el.closest('.dk-deep');
+if(deep&&R.getAttribute('data-depth')==='simple'){
+deep.classList.add('is-expanded');
+const pb=deep.querySelector('[data-deep-peek]');
+if(pb){pb.setAttribute('aria-expanded','true');pb.textContent=JA?'閉じる':'Hide';}
+}
+el.scrollIntoView({behavior:'smooth',block:'center'});
+el.classList.remove('dk-flash');void el.offsetWidth;el.classList.add('dk-flash');
+setTimeout(()=>el.classList.remove('dk-flash'),1500);
 };
 const syncReadTime=()=>{
 const rt=document.querySelector('.dk-readtime');if(!rt)return;
@@ -885,7 +1023,7 @@ speakBtn.textContent=JA?'聴く':'Listen';speakBtn=null;}
 };
 const cleanText=el=>{
 const c=el.cloneNode(true);
-c.querySelectorAll('.dk-help,.dk-balloon,.dk-anchor,.dk-speak-sec,.dk-code,pre,svg,rt,rp,button').forEach(n=>n.remove());
+c.querySelectorAll('.dk-help,.dk-sec-num,.dk-anchor,.dk-speak-sec,.dk-code,pre,svg,rt,rp,button:not(.dk-term)').forEach(n=>n.remove());
 return(c.textContent||'').replace(/\\s+/g,' ').trim();
 };
 const collectBlocks=startH2=>{
@@ -920,18 +1058,63 @@ speakQueue=collectBlocks(startH2);if(!speakQueue.length)return;
 speakBtn=btn;btn.setAttribute('aria-pressed','true');btn.textContent=JA?'停止':'Stop';
 speakNext();
 };
-document.addEventListener('pointerenter',e=>{
-const h=e.target.closest?.('.dk-help');if(h)clampBalloon(h.closest('.dk-term'));
-},true);
-document.addEventListener('focusin',e=>{
-const h=e.target.closest?.('.dk-help');if(h)clampBalloon(h.closest('.dk-term'));
+const sIn=document.getElementById('dk-search');
+const sRes=document.getElementById('dk-search-res');
+const runSearch=()=>{
+if(!sIn||!sRes)return;
+const q=sIn.value.trim().toLowerCase();
+if(!q){sRes.classList.remove('is-open');sRes.innerHTML='';return;}
+const hits=(D.search||[]).filter(it=>it.q.includes(q)).slice(0,12);
+if(!hits.length){
+sRes.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${JA?'見つかりませんでした':'No matches'}</div></div>`;
+sRes.classList.add('is-open');return;
+}
+sRes.innerHTML=hits.map(it=>`<button type="button" class="dk-search-item" data-jump="${it.href}"><div class="dk-search-item-title"></div><div class="dk-search-item-sub"></div></button>`).join('');
+[...sRes.children].forEach((node,i)=>{
+node.querySelector('.dk-search-item-title').textContent=hits[i].title;
+node.querySelector('.dk-search-item-sub').textContent=hits[i].sub;
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeAll();stopSpeak();}});
+sRes.classList.add('is-open');
+};
+sIn?.addEventListener('input',runSearch);
+sIn?.addEventListener('focus',runSearch);
+sIn?.addEventListener('keydown',e=>{if(e.key==='Enter')sRes?.querySelector('[data-jump]')?.click();});
+document.addEventListener('mouseover',e=>{
+const t=e.target.closest?.('.dk-term');if(t)showBal(t,false);
+else if(e.target.closest?.('#dk-balloon'))clearTimeout(hideTm);
+});
+document.addEventListener('mouseout',e=>{
+if(pinTerm)return;
+if(e.target.closest?.('.dk-term')||e.target.closest?.('#dk-balloon'))hideTm=setTimeout(()=>{if(!pinTerm)hideBal();},180);
+});
+document.addEventListener('focusin',e=>{
+const t=e.target.closest?.('.dk-term');if(t)showBal(t,false);
+});
+document.addEventListener('focusout',e=>{
+if(pinTerm)return;
+if(e.target.closest?.('.dk-term'))hideTm=setTimeout(()=>{if(!pinTerm)hideBal();},120);
+});
+document.addEventListener('keydown',e=>{
+if(e.key==='Escape'){hideBal();stopSpeak();sRes?.classList.remove('is-open');}
+if(e.key==='/'&&sIn&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){e.preventDefault();sIn.focus();}
+});
 document.addEventListener('click',async e=>{
-const h=e.target.closest('.dk-help');
-if(h){e.stopPropagation();const open=h.getAttribute('aria-expanded')==='true';closeAll();
-if(!open){h.setAttribute('aria-expanded','true');const t=h.closest('.dk-term');t?.classList.add('is-open');clampBalloon(t);}return;}
-if(!e.target.closest('.dk-balloon'))closeAll();
+const tm=e.target.closest('.dk-term');
+if(tm){e.stopPropagation();if(pinTerm===tm){hideBal();}else{showBal(tm,true);}return;}
+const bm=e.target.closest('#dk-balloon-m');
+if(bm){e.preventDefault();const h=bm.getAttribute('href');hideBal();jumpTo(h);return;}
+if(!e.target.closest('#dk-balloon'))hideBal();
+const jmp=e.target.closest('[data-jump]');
+if(jmp){jumpTo(jmp.dataset.jump);sRes?.classList.remove('is-open');if(sIn)sIn.value='';return;}
+if(!e.target.closest('.dk-search-wrap'))sRes?.classList.remove('is-open');
+const pk=e.target.closest('[data-pick]');
+if(pk){const box=pk.closest('[data-picker]');const idx=pk.dataset.pick;
+box.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pick===idx)));
+box.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==idx);return;}
+const fl=e.target.closest('[data-filter]');
+if(fl){const sc=fl.closest('[data-filter-scope]');const g=fl.dataset.filter;
+sc.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===g)));
+sc.querySelectorAll('.dk-card').forEach(c=>{c.hidden=g!=='all'&&c.dataset.group!==g;});return;}
 const dp=e.target.closest('[data-deep-peek]');
 if(dp){const box=dp.closest('.dk-deep');const exp=box.classList.toggle('is-expanded');
 dp.setAttribute('aria-expanded',String(exp));dp.textContent=JA?(exp?'閉じる':'開く'):(exp?'Hide':'Show');return;}
@@ -982,7 +1165,10 @@ addEventListener('hashchange',sync);sync();}
 let ticking=false;const prog=()=>{ticking=false;
 const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
 R.style.setProperty('--dk-progress',Math.min(1,Math.max(0,scrollY/max)).toFixed(4));};
-addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(prog);}},{passive:true});prog();
+addEventListener('scroll',()=>{
+if(bal?.classList.contains('is-open')){if(performance.now()-balAt<140&&actTerm)posBal(actTerm);else hideBal();}
+if(!ticking){ticking=true;requestAnimationFrame(prog);}
+},{passive:true});prog();
 addEventListener('beforeunload',stopSpeak);
 })();"""
 
@@ -1019,6 +1205,8 @@ def assemble_document(
     views: Optional[List[Tuple[str, str]]] = None,
     has_home: bool = False,
     has_deep: bool = False,
+    terms_payload: Optional[Dict[str, Dict[str, str]]] = None,
+    search_items: Optional[List[Dict[str, str]]] = None,
     book_nav: str = "",
     enable_toc: bool = True,
     dev_reload: bool = False,
@@ -1026,6 +1214,8 @@ def assemble_document(
     meta = meta or {}
     headings = headings or []
     views = views or []
+    terms_payload = terms_payload or {}
+    search_items = search_items or []
 
     # Reading time (full vs simple without :::deep blocks)
     mins_full = estimate_reading_minutes(body_html)
@@ -1109,6 +1299,17 @@ def assemble_document(
     show_toc = enable_toc and not views and (
         toc_setting == "true" or (toc_setting == "auto" and h2_count >= 2)
     )
+    search_placeholder = "ページ内検索（/）" if lang == "ja" else "Search page (/)"
+    search_html = (
+        f'<div class="dk-search-wrap">'
+        f'<svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">'
+        f'<circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg>'
+        f'<input id="dk-search" class="dk-search" type="search" placeholder="{search_placeholder}" autocomplete="off" aria-label="{search_placeholder}">'
+        f'<div id="dk-search-res" class="dk-search-results" role="region" aria-label="{"検索結果" if lang == "ja" else "Search results"}"></div>'
+        f'</div>'
+        if search_items
+        else ""
+    )
     toc_html = ""
     if show_toc and headings:
         toc_title = "目次" if lang == "ja" else "On this page"
@@ -1116,9 +1317,21 @@ def assemble_document(
         for lvl, slug, text in headings:
             sub_cls = ' class="dk-toc-sub"' if lvl == 3 else ""
             items.append(f'<li><a{sub_cls} href="#{html.escape(slug, quote=True)}">{html.escape(text)}</a></li>')
-        toc_html = f'<aside class="dk-toc" aria-label="{toc_title}"><p class="dk-toc-title">{toc_title}</p><ol>{"".join(items)}</ol></aside>'
+        toc_html = f'<aside class="dk-toc" aria-label="{toc_title}">{search_html}<p class="dk-toc-title">{toc_title}</p><ol>{"".join(items)}</ol></aside>'
 
     shell_cls = "dk-shell dk-shell-toc" if toc_html else "dk-shell"
+    more_lbl = "用語集で見る →" if lang == "ja" else "See in glossary →"
+    balloon_html = (
+        f'<div class="dk-balloon-pop" id="dk-balloon" role="tooltip">'
+        f'<span class="dk-balloon-term" id="dk-balloon-t"></span>'
+        f'<div id="dk-balloon-b"></div>'
+        f'<a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>{more_lbl}</a>'
+        f'</div>'
+        if terms_payload
+        else ""
+    )
+    payload_json = json.dumps({"terms": terms_payload, "search": search_items}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    data_tag = f'<script id="dk-data" type="application/json">{payload_json}</script>\n' if (terms_payload or search_items) else ""
     dev_js = (
         "\n<script>new EventSource('/__events').onmessage=()=>location.reload();</script>"
         if dev_reload
@@ -1148,7 +1361,8 @@ def assemble_document(
         f'</main>\n'
         f'{book_bottom}\n'
         f'</div>\n'
-        f'<script>{_ENHANCE_JS}</script>{dev_js}\n'
+        f'{balloon_html}\n'
+        f'{data_tag}<script>{_ENHANCE_JS}</script>{dev_js}\n'
         f'</body>\n'
         f'</html>\n'
     )
@@ -1403,6 +1617,8 @@ def build_markdown_file(
         views=compiler.views,
         has_home=compiler.has_home,
         has_deep=compiler.has_deep,
+        terms_payload=compiler.terms_payload,
+        search_items=compiler.search_items,
         book_nav=book_nav,
         enable_toc=enable_toc,
         dev_reload=dev_reload,
@@ -1737,6 +1953,8 @@ def cmd_bench(args) -> int:
             views=comp.views,
             has_home=comp.has_home,
             has_deep=comp.has_deep,
+            terms_payload=comp.terms_payload,
+            search_items=comp.search_items,
         )
         probs = check_page_html(last_page, expected_kit=kit_css)
         times.append((time.perf_counter() - t0) * 1000.0)

@@ -67,9 +67,11 @@ Define domain terms once in a `:::glossary` block — `dockit` renders the defin
 ```markdown
 :::glossary
 - WCAG AA: International accessibility standard requiring at least 4.5:1 contrast for body text.
-- Optical Alignment: Adjusting alignment to match human visual perception rather than mathematical coordinates.
+- Optical Alignment | Visual Alignment: Adjusting alignment to match human visual perception rather than raw pixel math (use `|` for aliases).
 :::
 ```
+
+Every balloon includes a **See in glossary →** link that jumps and flashes the definition. Instant in-page search (press [[/]] anywhere) is also embedded automatically in the TOC rail.
 
 ## 3. Analogies & Callouts (`:::analogy`, `:::info`, `:::warn`, `:::danger`, `:::ok`)
 
@@ -162,7 +164,9 @@ dockit build README.md 01-intro.md 02-guide.md -o dist/
 | `:::steps` | Numbered visual timeline | Guides eyes step by step |
 | `:::simple Title` | Simple-mode-only copy | Shown when reader picks `Simple` |
 | `:::deep Title` | Folded technical detail | Auto-enables `Simple \| Full` toggle |
-| `:::glossary` | Glossary + auto `?` balloons | `- Term: Definition` format |
+| `:::glossary` | Glossary + auto `?` balloons | `- Term \| Alias: Definition` format with jump links |
+| `:::picker Title` | Interactive decision helper | `### Choice` tabs swap answer panels instantly |
+| `:::cards 2 filter` | Filterable card grid | Trailing `[Tag]` auto-generates filter chips |
 | `:::info` / `warn` / `danger` / `ok` | Semantic callouts | High-contrast neutral body + status bar |
 | `:::cards` / `:::cards 2` | Responsive card grid | `### [Title](#id)` makes clickable cards |
 | `:::ba Left \| Right` | Before → After grid | Split sides with `---` |
