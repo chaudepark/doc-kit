@@ -12,7 +12,7 @@ Ultra-fast (~3ms/page), zero-dependency Markdown, PDF & Confluence documentation
 | `src/` | Core design system CSS (`kit.css`) & canonical sample (`sample.md`) |
 | `docs/` & `showcase/` | Bilingual illustrated guides (`syntax.md` / `syntax.en.md`), Playground, showcase demos |
 | `tests/` | Python WCAG AA, compiler, security, and multi-format rendering test suites |
-| `tools/dev/` | 2-pane tmux workflow (`dockit-dev`, `msg`, pane prompts, context helpers) |
+| `tools/dev/` | 2-pane tmux workflow (`dockit-dev`, `kill-dockit`, `msg`, pane prompts, context helpers) |
 
 ## Invariants & Guardrails
 Details live in [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) (single source of truth). Never regress:
@@ -42,6 +42,7 @@ Development runs in a 2-pane tmux session (`doc-kit`) with clear role separation
 ```sh
 make setup    # Enable local pre-commit and commit-msg hooks
 make panes    # Start or attach to the 2-pane tmux workflow (tools/dev/dockit-dev)
+tools/dev/kill-dockit  # Stop the 2-pane tmux session and clean up /tmp/dockit-msg
 make fmt      # Format Rust (rustfmt) & Python (ruff format, if installed)
 make lint     # rustfmt --check, cargo clippy -D warnings, ruff check, commit-lint
 make test     # cargo test -p dockit-core + Python test suites + tools/dev/msg_test.py
