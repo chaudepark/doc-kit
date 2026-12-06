@@ -92,10 +92,14 @@ findCaseBtn.addEventListener('click', () => {
 });
 findIn.addEventListener('input', () => { findCur = 0; refreshFindMatches(true); });
 findIn.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   if (e.key === 'Enter') { e.preventDefault(); selectFindMatch(e.shiftKey ? findCur - 1 : findCur + 1, false); }
   else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
 });
-repIn.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeFind(); } });
+repIn.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+});
 document.getElementById('find-prev').addEventListener('click', () => selectFindMatch(findCur - 1, false));
 document.getElementById('find-next').addEventListener('click', () => selectFindMatch(findCur + 1, false));
 document.getElementById('find-close').addEventListener('click', closeFind);

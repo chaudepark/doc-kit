@@ -152,6 +152,7 @@ document.getElementById('btn-cmd').addEventListener('click', openCmd);
 cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });
 cmdIn.addEventListener('input', () => { cmdIdx = 0; renderCmdList(); });
 cmdIn.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = (cmdIdx + 1) % Math.max(1, cmdItems.length); renderCmdList(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cmdIdx = (cmdIdx - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length); renderCmdList(); }
   else if (e.key === 'Enter') { e.preventDefault(); const it = cmdItems[cmdIdx]; closeCmd(); it?.run(); }

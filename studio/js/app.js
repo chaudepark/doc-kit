@@ -12,6 +12,7 @@ ed.addEventListener('keyup', updateCursorStats);
 ed.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
 
 ed.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   if (slashMenu.classList.contains('open')) {
     if (e.key === 'ArrowDown') { e.preventDefault(); slashIdx = (slashIdx + 1) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); slashIdx = (slashIdx - 1 + slashFiltered.length) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
@@ -143,6 +144,7 @@ if (!IS_TAURI) {
 
 // Global keyboard shortcuts (non-Tauri fallback for menu-bound accelerators)
 document.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
   if (mod && k === 'b' && document.activeElement === ed) { e.preventDefault(); insertSnippet('bold'); return; }
   if (mod && e.shiftKey && k === 'h' && document.activeElement === ed) { e.preventDefault(); insertSnippet('mark'); return; }

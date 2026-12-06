@@ -72,6 +72,7 @@ try {
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+const isImeComposing = e => Boolean(e && (e.isComposing || e.keyCode === 229 || e.key === 'Process'));
 
 function showToast(msg) {
   toastEl.textContent = msg;

@@ -592,6 +592,7 @@ try {
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+const isImeComposing = e => Boolean(e && (e.isComposing || e.keyCode === 229 || e.key === 'Process'));
 
 function showToast(msg) {
   toastEl.textContent = msg;
@@ -1628,10 +1629,14 @@ findCaseBtn.addEventListener('click', () => {
 });
 findIn.addEventListener('input', () => { findCur = 0; refreshFindMatches(true); });
 findIn.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   if (e.key === 'Enter') { e.preventDefault(); selectFindMatch(e.shiftKey ? findCur - 1 : findCur + 1, false); }
   else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
 });
-repIn.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeFind(); } });
+repIn.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+});
 document.getElementById('find-prev').addEventListener('click', () => selectFindMatch(findCur - 1, false));
 document.getElementById('find-next').addEventListener('click', () => selectFindMatch(findCur + 1, false));
 document.getElementById('find-close').addEventListener('click', closeFind);
@@ -1809,6 +1814,7 @@ document.getElementById('btn-cmd').addEventListener('click', openCmd);
 cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });
 cmdIn.addEventListener('input', () => { cmdIdx = 0; renderCmdList(); });
 cmdIn.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = (cmdIdx + 1) % Math.max(1, cmdItems.length); renderCmdList(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cmdIdx = (cmdIdx - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length); renderCmdList(); }
   else if (e.key === 'Enter') { e.preventDefault(); const it = cmdItems[cmdIdx]; closeCmd(); it?.run(); }
@@ -2237,6 +2243,7 @@ ed.addEventListener('keyup', updateCursorStats);
 ed.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
 
 ed.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   if (slashMenu.classList.contains('open')) {
     if (e.key === 'ArrowDown') { e.preventDefault(); slashIdx = (slashIdx + 1) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); slashIdx = (slashIdx - 1 + slashFiltered.length) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
@@ -2368,6 +2375,7 @@ if (!IS_TAURI) {
 
 // Global keyboard shortcuts (non-Tauri fallback for menu-bound accelerators)
 document.addEventListener('keydown', e => {
+  if (isImeComposing(e)) return;
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
   if (mod && k === 'b' && document.activeElement === ed) { e.preventDefault(); insertSnippet('bold'); return; }
   if (mod && e.shiftKey && k === 'h' && document.activeElement === ed) { e.preventDefault(); insertSnippet('mark'); return; }

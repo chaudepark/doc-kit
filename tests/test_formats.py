@@ -603,6 +603,147 @@ async function runTauriSuite() {
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "SAVE_TARGET_OK")
 
+    def test_studio_js_ime_composition_guards(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available for Studio IME runtime test")
+
+        studio_js = REPO / "studio" / "js"
+        modules_src = "\n".join(
+            (studio_js / name).read_text(encoding="utf-8")
+            for name in ("state.js", "presets.js", "compiler.js", "history.js", "find.js", "palette.js", "workspace.js", "app.js")
+        )
+        harness = r"""
+const assert = require('assert');
+function makeEl(id = '') {
+  const classes = new Set();
+  const attrs = {};
+  const listeners = new Map();
+  return {
+    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
+    selectionStart: 0, selectionEnd: 0, dataset: {},
+    style: { setProperty() {} },
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return attrs[k] ?? null; },
+    addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
+    dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
+    setRangeText(rep, s, e) {
+      this.value = this.value.slice(0, s) + rep + this.value.slice(e);
+      this.selectionStart = this.selectionEnd = s + rep.length;
+    },
+    querySelectorAll() { return []; },
+    appendChild() {},
+    focus() {},
+    select() {},
+    click() {},
+  };
+}
+const els = new Map();
+const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
+const docListeners = new Map();
+global.window = {
+  addEventListener() {},
+  confirm: () => true,
+};
+global.location = { protocol: 'file:' };
+global.document = {
+  title: '',
+  activeElement: null,
+  documentElement: makeEl('html'),
+  getElementById: getEl,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  createElement: tag => makeEl(tag),
+  addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
+  dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
+};
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+function render() {}
+function updateCursorStats() {}
+function toggleSyncScroll() {}
+
+__MODULES__
+
+function makeKeyEvent(props) {
+  return Object.assign({
+    key: '', keyCode: 0, isComposing: false, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  }, props);
+}
+
+// 1. Editor list continuation & Tab must be ignored during IME composition
+ed.value = '- item';
+ed.selectionStart = ed.selectionEnd = ed.value.length;
+for (const props of [
+  { key: 'Enter', isComposing: true },
+  { key: 'Enter', keyCode: 229 },
+  { key: 'Process', keyCode: 229 },
+  { key: 'Tab', isComposing: true },
+  { key: 'Tab', keyCode: 229 },
+]) {
+  const ev = makeKeyEvent(props);
+  ed.dispatch('keydown', ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'IME event must not be prevented in editor: ' + JSON.stringify(props));
+  assert.strictEqual(ed.value, '- item', 'IME event must not mutate editor text');
+}
+
+// Non-composing Enter continues list normally
+const enterOk = makeKeyEvent({ key: 'Enter', keyCode: 13, isComposing: false });
+ed.dispatch('keydown', enterOk);
+assert.strictEqual(enterOk.defaultPrevented, true);
+assert.strictEqual(ed.value, '- item\n- ');
+
+// 2. Command palette must ignore IME Enter / Arrow / Escape
+ed.value = '# Keep my document';
+openCmd();
+cmdIn.value = '白紙';
+renderCmdList();
+for (const props of [
+  { key: 'Enter', isComposing: true },
+  { key: 'Enter', keyCode: 229 },
+  { key: 'Escape', isComposing: true },
+]) {
+  const ev = makeKeyEvent(props);
+  cmdIn.dispatch('keydown', ev);
+  document.dispatch('keydown', ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'IME event must not trigger palette: ' + JSON.stringify(props));
+  assert.strictEqual(cmdBg.classList.contains('open'), true, 'palette must stay open during IME');
+  assert.strictEqual(ed.value, '# Keep my document', 'IME Enter in palette must not run command');
+}
+
+// 3. Find / Replace inputs must ignore IME Enter & Escape
+openFind(true);
+findIn.value = 'Keep';
+for (const props of [
+  { key: 'Enter', isComposing: true },
+  { key: 'Enter', keyCode: 229 },
+  { key: 'Escape', isComposing: true },
+]) {
+  const ev = makeKeyEvent(props);
+  findIn.dispatch('keydown', ev);
+  repIn.dispatch('keydown', ev);
+  document.dispatch('keydown', ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'IME event must not trigger find bar: ' + JSON.stringify(props));
+  assert.strictEqual(findBar.classList.contains('open'), true, 'find bar must stay open during IME');
+}
+
+process.stdout.write('IME_GUARD_OK');
+"""
+        script = harness.replace("__MODULES__", modules_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_ime.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "IME_GUARD_OK")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
