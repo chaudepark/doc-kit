@@ -31,9 +31,11 @@
 
 ### 3. Least-Privilege Filesystem Sandbox (`AuthorizedScope`)
 - Implemented and unit-tested in pure Rust ([crates/dockit-core/src/scope.rs](crates/dockit-core/src/scope.rs)) and enforced on every file command in [desktop/src-tauri/src/commands.rs](desktop/src-tauri/src/commands.rs):
-  - `read_text_file`, `write_text_file`, and `search_in_folder` canonicalize every path and **reject any file or directory outside paths explicitly granted by the user** via OS-native dialogs, OS drag-and-drop, macOS Dock drops, or CLI arguments.
+  - `read_text_file`, `write_text_file`, and `search_in_folder` authorize into a canonicalized `AuthorizedPath` token and perform I/O exclusively on that canonical path via `read_verified` / `write_verified`, **rejecting any file or directory outside paths explicitly granted by the user** via OS-native dialogs, OS drag-and-drop, macOS Dock drops, or CLI arguments.
+  - **Symlink defense**: Write targets reject final-component symlinks (including dangling symlinks) via `symlink_metadata`, create new files with `create_new(true)` (`O_CREAT | O_EXCL`), verify `(dev, ino)` on Unix plus post-open `canonicalize` before truncating/writing or reading, and workspace scanning/search (`collect_md` / `search_folder`) skips all symlinked files and directories via `DirEntry::file_type()`.
   - **Hidden dotfiles and dot-directories** (`.env`, `.ssh`, `.aws`, `.git`, `.npmrc`, etc.) are unconditionally denied even inside an opened workspace folder.
   - Arbitrary paths such as `~/.ssh/id_rsa`, `~/.aws/credentials`, or browser profiles cannot be read or written from the WebView.
+  - **Residual risk**: Without `unsafe` OS-specific directory-descriptor APIs or external dependencies, a concurrent local attacker who swaps an intermediate parent directory to a symlink between path authorization and file open remains a residual local race condition.
 
 ### 4. Zero Hidden Plaintext Copies on Desktop
 - In Desktop mode (`doc-kit Studio`), **opened document contents and workspace folder paths are never written to `localStorage`** (and any legacy keys are purged on launch).

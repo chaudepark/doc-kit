@@ -2,29 +2,32 @@ mod commands;
 mod menu;
 
 use commands::{PendingOpen, ScopeState};
-use dockit_core::{build_folder_payload, file_name_of, js_json, FilePayload};
-use std::fs;
+use dockit_core::{build_folder_payload, file_name_of, js_json, read_verified, FilePayload};
 use std::path::Path;
 use tauri::Manager;
 
 fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
-    if let Some(scope) = window.app_handle().try_state::<ScopeState>() {
-        scope.authorize_path(path);
-    }
+    let Some(scope) = window.app_handle().try_state::<ScopeState>() else {
+        return;
+    };
+    let Some(canon) = scope.authorize_path(path) else {
+        return;
+    };
     let _ = window.unminimize();
     let _ = window.set_focus();
-    if path.is_dir() {
-        let payload = build_folder_payload(path);
+    if canon.is_dir() {
+        let payload = build_folder_payload(&canon);
         if let Some(json) = js_json(&payload) {
             let _ = window.eval(format!(
                 "window.__dkNative && window.__dkNative.openFolder({json});"
             ));
         }
-    } else if path.is_file() {
-        if let Ok(content) = fs::read_to_string(path) {
+    } else if canon.is_file() {
+        let auth = scope.0.lock().ok().and_then(|g| g.authorize_read(&canon));
+        if let Some(Ok(content)) = auth.as_ref().map(read_verified) {
             let payload = FilePayload {
                 name: file_name_of(path),
-                path: path.to_string_lossy().into_owned(),
+                path: canon.to_string_lossy().into_owned(),
                 content,
             };
             if let Some(json) = js_json(&payload) {

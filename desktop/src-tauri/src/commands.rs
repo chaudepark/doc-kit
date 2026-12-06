@@ -1,6 +1,6 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, search_folder, AuthorizedScope, FilePayload, FolderPayload,
-    InitialTarget, SavedFile, SearchHit,
+    build_folder_payload, file_name_of, read_verified, search_folder, write_verified,
+    AuthorizedScope, FilePayload, FolderPayload, InitialTarget, SavedFile, SearchHit,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,28 +19,28 @@ pub struct PendingOpen(pub Mutex<Option<PathBuf>>);
 pub struct ScopeState(pub Mutex<AuthorizedScope>);
 
 impl ScopeState {
-    pub fn authorize_path(&self, path: &Path) {
-        if let Ok(mut guard) = self.0.lock() {
-            if path.is_dir() {
-                guard.allow_dir(path);
-            } else {
-                guard.allow_file(path);
-            }
+    pub fn authorize_path(&self, path: &Path) -> Option<PathBuf> {
+        let mut guard = self.0.lock().ok()?;
+        if path.is_dir() {
+            guard.allow_dir(path)
+        } else {
+            guard.allow_file(path)
         }
     }
 }
 
 fn target_from_path(p: &Path, scope: &ScopeState) -> Option<InitialTarget> {
     if p.is_dir() {
-        scope.authorize_path(p);
-        return Some(InitialTarget::Folder(build_folder_payload(p)));
+        let canon = scope.authorize_path(p)?;
+        return Some(InitialTarget::Folder(build_folder_payload(&canon)));
     }
     if p.is_file() {
-        let content = fs::read_to_string(p).ok()?;
-        scope.authorize_path(p);
+        let canon = scope.authorize_path(p)?;
+        let auth = scope.0.lock().ok()?.authorize_read(&canon)?;
+        let content = read_verified(&auth).ok()?;
         return Some(InitialTarget::File(FilePayload {
             name: file_name_of(p),
-            path: p.to_string_lossy().into_owned(),
+            path: canon.to_string_lossy().into_owned(),
             content,
         }));
     }
@@ -66,14 +66,13 @@ pub fn get_initial_target(
 #[tauri::command]
 pub fn read_text_file(path: String, scope: tauri::State<'_, ScopeState>) -> Result<String, String> {
     let p = PathBuf::from(&path);
-    let allowed = scope
+    let auth = scope
         .0
         .lock()
-        .is_ok_and(|guard| guard.is_file_allowed_read(&p));
-    if !allowed {
-        return Err("Access denied: file is outside authorized workspace".to_string());
-    }
-    fs::read_to_string(&p).map_err(|e| e.to_string())
+        .ok()
+        .and_then(|guard| guard.authorize_read(&p))
+        .ok_or_else(|| "Access denied: file is outside authorized workspace".to_string())?;
+    read_verified(&auth).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -83,14 +82,13 @@ pub fn write_text_file(
     scope: tauri::State<'_, ScopeState>,
 ) -> Result<(), String> {
     let p = PathBuf::from(&path);
-    let allowed = scope
+    let auth = scope
         .0
         .lock()
-        .is_ok_and(|guard| guard.is_file_allowed_write(&p));
-    if !allowed {
-        return Err("Access denied: path is outside authorized workspace".to_string());
-    }
-    fs::write(&p, content).map_err(|e| e.to_string())
+        .ok()
+        .and_then(|guard| guard.authorize_write(&p))
+        .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
+    write_verified(&auth, &content).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -100,11 +98,15 @@ pub fn search_in_folder(
     scope: tauri::State<'_, ScopeState>,
 ) -> Vec<SearchHit> {
     let p = PathBuf::from(&root);
-    let allowed = scope.0.lock().is_ok_and(|guard| guard.is_dir_allowed(&p));
-    if !allowed {
+    let Some(auth) = scope
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.authorize_dir(&p))
+    else {
         return Vec::new();
-    }
-    search_folder(&p, &query)
+    };
+    search_folder(auth.as_path(), &query)
 }
 
 #[tauri::command]
@@ -128,11 +130,19 @@ pub async fn pick_open_file(
         return Ok(None);
     };
     let path = fp.into_path().map_err(|e| e.to_string())?;
-    let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    scope.authorize_path(&path);
+    let canon = scope
+        .authorize_path(&path)
+        .ok_or_else(|| "Access denied: unable to authorize selected file".to_string())?;
+    let auth = scope
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.authorize_read(&canon))
+        .ok_or_else(|| "Access denied: file is outside authorized workspace".to_string())?;
+    let content = read_verified(&auth).map_err(|e| e.to_string())?;
     Ok(Some(FilePayload {
         name: file_name_of(&path),
-        path: path.to_string_lossy().into_owned(),
+        path: canon.to_string_lossy().into_owned(),
         content,
     }))
 }
@@ -151,8 +161,10 @@ pub async fn pick_open_folder(
         return Ok(None);
     };
     let root = fp.into_path().map_err(|e| e.to_string())?;
-    scope.authorize_path(&root);
-    Ok(Some(build_folder_payload(&root)))
+    let canon = scope
+        .authorize_path(&root)
+        .ok_or_else(|| "Access denied: unable to authorize selected folder".to_string())?;
+    Ok(Some(build_folder_payload(&canon)))
 }
 
 #[tauri::command]
@@ -176,11 +188,20 @@ pub async fn pick_save_file(
         return Ok(None);
     };
     let path = fp.into_path().map_err(|e| e.to_string())?;
-    fs::write(&path, content).map_err(|e| e.to_string())?;
-    scope.authorize_path(&path);
+    let canon = scope
+        .authorize_path(&path)
+        .ok_or_else(|| "Access denied: unable to authorize save path".to_string())?;
+    let auth = scope
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.authorize_write(&canon))
+        .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
+    write_verified(&auth, &content).map_err(|e| e.to_string())?;
+    let saved_canon = scope.authorize_path(&path).unwrap_or(canon);
     Ok(Some(SavedFile {
         name: file_name_of(&path),
-        path: path.to_string_lossy().into_owned(),
+        path: saved_canon.to_string_lossy().into_owned(),
     }))
 }
 
