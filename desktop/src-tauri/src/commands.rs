@@ -1,9 +1,9 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, search_folder, FilePayload, FolderPayload, InitialTarget,
-    SavedFile, SearchHit,
+    build_folder_payload, file_name_of, search_folder, AuthorizedScope, FilePayload, FolderPayload,
+    InitialTarget, SavedFile, SearchHit,
 };
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
 
@@ -12,12 +12,32 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct PendingOpen(pub Mutex<Option<PathBuf>>);
 
-fn target_from_path(p: &PathBuf) -> Option<InitialTarget> {
+/// Least-privilege filesystem allowlist managed by the Rust backend.
+/// Only paths explicitly granted by the user via OS dialogs, OS drag-and-drop,
+/// macOS Dock drops, or CLI args are authorized for read/write/search.
+#[derive(Default)]
+pub struct ScopeState(pub Mutex<AuthorizedScope>);
+
+impl ScopeState {
+    pub fn authorize_path(&self, path: &Path) {
+        if let Ok(mut guard) = self.0.lock() {
+            if path.is_dir() {
+                guard.allow_dir(path);
+            } else {
+                guard.allow_file(path);
+            }
+        }
+    }
+}
+
+fn target_from_path(p: &Path, scope: &ScopeState) -> Option<InitialTarget> {
     if p.is_dir() {
+        scope.authorize_path(p);
         return Some(InitialTarget::Folder(build_folder_payload(p)));
     }
     if p.is_file() {
         let content = fs::read_to_string(p).ok()?;
+        scope.authorize_path(p);
         return Some(InitialTarget::File(FilePayload {
             name: file_name_of(p),
             path: p.to_string_lossy().into_owned(),
@@ -28,44 +48,70 @@ fn target_from_path(p: &PathBuf) -> Option<InitialTarget> {
 }
 
 #[tauri::command]
-pub fn get_initial_target(pending: tauri::State<'_, PendingOpen>) -> Option<InitialTarget> {
+pub fn get_initial_target(
+    pending: tauri::State<'_, PendingOpen>,
+    scope: tauri::State<'_, ScopeState>,
+) -> Option<InitialTarget> {
     if let Ok(mut slot) = pending.0.lock() {
         if let Some(p) = slot.take() {
-            if let Some(target) = target_from_path(&p) {
+            if let Some(target) = target_from_path(&p, &scope) {
                 return Some(target);
             }
         }
     }
     let arg = std::env::args().nth(1)?;
-    target_from_path(&PathBuf::from(arg))
+    target_from_path(&PathBuf::from(arg), &scope)
 }
 
 #[tauri::command]
-pub fn read_text_file(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn write_text_file(path: String, content: String) -> Result<(), String> {
-    fs::write(&path, content).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn open_folder_path(path: String) -> Result<FolderPayload, String> {
+pub fn read_text_file(path: String, scope: tauri::State<'_, ScopeState>) -> Result<String, String> {
     let p = PathBuf::from(&path);
-    if !p.is_dir() {
-        return Err("Not a directory".to_string());
+    let allowed = scope
+        .0
+        .lock()
+        .is_ok_and(|guard| guard.is_file_allowed_read(&p));
+    if !allowed {
+        return Err("Access denied: file is outside authorized workspace".to_string());
     }
-    Ok(build_folder_payload(&p))
+    fs::read_to_string(&p).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn search_in_folder(root: String, query: String) -> Vec<SearchHit> {
-    search_folder(&PathBuf::from(root), &query)
+pub fn write_text_file(
+    path: String,
+    content: String,
+    scope: tauri::State<'_, ScopeState>,
+) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let allowed = scope
+        .0
+        .lock()
+        .is_ok_and(|guard| guard.is_file_allowed_write(&p));
+    if !allowed {
+        return Err("Access denied: path is outside authorized workspace".to_string());
+    }
+    fs::write(&p, content).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn pick_open_file(app: tauri::AppHandle) -> Result<Option<FilePayload>, String> {
+pub fn search_in_folder(
+    root: String,
+    query: String,
+    scope: tauri::State<'_, ScopeState>,
+) -> Vec<SearchHit> {
+    let p = PathBuf::from(&root);
+    let allowed = scope.0.lock().is_ok_and(|guard| guard.is_dir_allowed(&p));
+    if !allowed {
+        return Vec::new();
+    }
+    search_folder(&p, &query)
+}
+
+#[tauri::command]
+pub async fn pick_open_file(
+    app: tauri::AppHandle,
+    scope: tauri::State<'_, ScopeState>,
+) -> Result<Option<FilePayload>, String> {
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -83,6 +129,7 @@ pub async fn pick_open_file(app: tauri::AppHandle) -> Result<Option<FilePayload>
     };
     let path = fp.into_path().map_err(|e| e.to_string())?;
     let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    scope.authorize_path(&path);
     Ok(Some(FilePayload {
         name: file_name_of(&path),
         path: path.to_string_lossy().into_owned(),
@@ -91,7 +138,10 @@ pub async fn pick_open_file(app: tauri::AppHandle) -> Result<Option<FilePayload>
 }
 
 #[tauri::command]
-pub async fn pick_open_folder(app: tauri::AppHandle) -> Result<Option<FolderPayload>, String> {
+pub async fn pick_open_folder(
+    app: tauri::AppHandle,
+    scope: tauri::State<'_, ScopeState>,
+) -> Result<Option<FolderPayload>, String> {
     let picked =
         tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
             .await
@@ -101,12 +151,14 @@ pub async fn pick_open_folder(app: tauri::AppHandle) -> Result<Option<FolderPayl
         return Ok(None);
     };
     let root = fp.into_path().map_err(|e| e.to_string())?;
+    scope.authorize_path(&root);
     Ok(Some(build_folder_payload(&root)))
 }
 
 #[tauri::command]
 pub async fn pick_save_file(
     app: tauri::AppHandle,
+    scope: tauri::State<'_, ScopeState>,
     default_name: String,
     content: String,
 ) -> Result<Option<SavedFile>, String> {
@@ -125,6 +177,7 @@ pub async fn pick_save_file(
     };
     let path = fp.into_path().map_err(|e| e.to_string())?;
     fs::write(&path, content).map_err(|e| e.to_string())?;
+    scope.authorize_path(&path);
     Ok(Some(SavedFile {
         name: file_name_of(&path),
         path: path.to_string_lossy().into_owned(),

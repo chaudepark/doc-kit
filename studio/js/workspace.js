@@ -95,10 +95,7 @@ sideFilter.addEventListener('input', () => renderSidebar());
 
 async function applyOpenedFolder(res) {
   if (!res) return;
-  if (res.root) {
-    appState.workspaceRoot = res.root;
-    try { localStorage.setItem('dk-last-folder', res.root); } catch (_) {}
-  }
+  if (res.root) appState.workspaceRoot = res.root;
   bodyEl.classList.remove('no-side');
   sideFilter.value = '';
   setSideTab('files');

@@ -374,6 +374,9 @@ class MarkdownCompiler:
         return text
 
     def _rewrite_link(self, url: str) -> str:
+        clean = re.sub(r"[\x00-\x1f\s]+", "", url)
+        if re.match(r"(?i)^(?:javascript|vbscript|data|file):", clean):
+            return "#"
         m = re.match(r"^([\w.-]+\.md)(#.*)?$", url)
         if m and m.group(1) in self.book_files:
             return self.book_files[m.group(1)] + (m.group(2) or "")

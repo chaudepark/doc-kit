@@ -60,12 +60,25 @@ function render() {
     const prevScale = pdoc?.documentElement?.getAttribute('data-scale') || '';
     const prevDepth = pdoc?.documentElement?.getAttribute('data-depth') || '';
     const prevY = pdoc?.documentElement?.scrollTop || 0;
-    const previewHtml = c.fullHtml.replace('</head>', '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
+    const pvCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+    const previewHtml = c.fullHtml.replace('</head>', `${pvCsp}<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>`);
     appState.pvLoaded = false;
     appState.pvSig = c.sig;
     pv.onload = () => {
       appState.pvLoaded = true;
-      const d = pv.contentDocument?.documentElement;
+      const doc = pv.contentDocument;
+      const d = doc?.documentElement;
+      if (doc) {
+        doc.addEventListener('click', ev => {
+          const a = ev.target?.closest?.('a[href]');
+          if (!a) return;
+          const href = a.getAttribute('href') || '';
+          if (/^https?:/i.test(href)) {
+            ev.preventDefault();
+            showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました');
+          }
+        });
+      }
       if (d) {
         if (prevTheme) d.setAttribute('data-theme', prevTheme);
         if (prevScale) d.setAttribute('data-scale', prevScale);
@@ -81,7 +94,10 @@ function render() {
   updateCursorStats();
   if (findBar.classList.contains('open')) refreshFindMatches(false);
   stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;
-  try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
+  // Never leave plaintext confidential documents in WebView localStorage on desktop!
+  if (!IS_TAURI) {
+    try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
+  }
 }
 
 ed.addEventListener('scroll', () => {

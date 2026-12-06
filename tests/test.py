@@ -467,10 +467,21 @@ dockit build release.md
             self.assertIn("pick_open_file", pg_html)
             tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
             self.assertTrue(tauri_cfg.exists())
-            self.assertIn("doc-kit Studio", tauri_cfg.read_text(encoding="utf-8"))
+            cfg_text = tauri_cfg.read_text(encoding="utf-8")
+            self.assertIn("doc-kit Studio", cfg_text)
+            self.assertIn("default-src 'none'", cfg_text)
+            self.assertIn("connect-src ipc: http://ipc.localhost", cfg_text)
+            self.assertIn('sandbox="allow-scripts allow-same-origin allow-modals"', pg_html)
+            self.assertIn('referrerpolicy="no-referrer"', pg_html)
             info_plist = REPO / "desktop" / "src-tauri" / "Info.plist"
             self.assertTrue(info_plist.exists())
             self.assertIn("public.folder", info_plist.read_text(encoding="utf-8"))
+            # Verify dangerous URL schemes are neutralized in CLI Markdown compiler
+            bad_md = p / "xss.md"
+            bad_out = p / "xss.html"
+            bad_md.write_text("# XSS Test\n\n[Click](javascript:alert(1))\n", encoding="utf-8")
+            self.assertEqual(run_cli("build", str(bad_md), "-o", str(bad_out)).returncode, 0)
+            self.assertNotIn("javascript:", bad_out.read_text(encoding="utf-8"))
             for ico in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns"):
                 self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
 

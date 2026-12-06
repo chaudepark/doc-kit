@@ -1,11 +1,13 @@
 //! Pure-Rust domain crate for doc-kit Studio.
 //!
 //! Intentionally free of any Tauri / `WebView` dependency so core workspace indexing,
-//! project-wide Markdown search, and serialization can be unit-tested in milliseconds
-//! via `cargo test -p dockit-core`.
+//! project-wide Markdown search, path authorization, and serialization can be
+//! unit-tested in milliseconds via `cargo test -p dockit-core`.
 
+pub mod scope;
 pub mod workspace;
 
+pub use scope::AuthorizedScope;
 pub use workspace::{
     build_folder_payload, collect_md, file_name_of, js_json, search_folder, FileEntry, FilePayload,
     FolderPayload, InitialTarget, SavedFile, SearchHit,

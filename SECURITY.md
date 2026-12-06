@@ -1,0 +1,61 @@
+# Security & Air-Gap Architecture (`doc-kit` / `doc-kit Studio`)
+
+`doc-kit` and the **doc-kit Studio** desktop app are designed for **high-security, client-owned, and air-gapped enterprise environments** (including confidential internal documentation and Confluence exports).
+
+## Core Security Guarantees
+
+### 1. Zero Outbound Network Traffic (100% Air-Gapped)
+- **Zero HTTP / Telemetry / Updater crates**: The Rust workspace (`Cargo.toml`, `crates/dockit-core`, `desktop/src-tauri`) contains **no** `reqwest`, `tauri-plugin-http`, `tauri-plugin-updater`, `tauri-plugin-shell`, analytics, crash reporters, or auto-update checks.
+- **Strict WebView Content-Security-Policy** ([tauri.conf.json](desktop/src-tauri/tauri.conf.json)):
+  ```text
+  default-src 'none';
+  script-src 'self' 'unsafe-inline';
+  style-src 'self' 'unsafe-inline';
+  img-src 'self' data: blob:;
+  font-src 'self' data:;
+  connect-src ipc: http://ipc.localhost;
+  frame-src 'self' blob: data:;
+  object-src 'none';
+  media-src 'none';
+  base-uri 'none';
+  form-action 'none'
+  ```
+  Even if a pasted Markdown or imported Confluence document references an external image (`![](https://...)`), font, or tracking pixel, the OS WebView blocks the outbound request completely.
+- **Sandboxed Live Preview `<iframe>`**:
+  - Enforces `sandbox="allow-scripts allow-same-origin allow-modals"`, `referrerpolicy="no-referrer"`, and its own `<meta http-equiv="Content-Security-Policy">` with `connect-src 'none'` and `img-src data:`.
+  - Clicking external `http://` / `https://` links inside the preview is intercepted and blocked so confidential sessions never navigate onto the internet.
+
+### 2. Zero Credentials & Local-Only Confluence Conversion
+- `doc-kit` **never** connects to Atlassian Confluence APIs and **never** requests, stores, or transmits Atlassian API tokens, passwords, cookies, or OAuth credentials.
+- Both `dockit export --to confluence` and `dockit import` (as well as Studio's Confluence Copy / Import) perform **100% local in-memory XHTML/Markdown conversion** only.
+
+### 3. Least-Privilege Filesystem Sandbox (`AuthorizedScope`)
+- Implemented and unit-tested in pure Rust ([crates/dockit-core/src/scope.rs](crates/dockit-core/src/scope.rs)) and enforced on every file command in [desktop/src-tauri/src/commands.rs](desktop/src-tauri/src/commands.rs):
+  - `read_text_file`, `write_text_file`, and `search_in_folder` canonicalize every path and **reject any file or directory outside paths explicitly granted by the user** via OS-native dialogs, OS drag-and-drop, macOS Dock drops, or CLI arguments.
+  - **Hidden dotfiles and dot-directories** (`.env`, `.ssh`, `.aws`, `.git`, `.npmrc`, etc.) are unconditionally denied even inside an opened workspace folder.
+  - Arbitrary paths such as `~/.ssh/id_rsa`, `~/.aws/credentials`, or browser profiles cannot be read or written from the WebView.
+
+### 4. Zero Hidden Plaintext Copies on Desktop
+- In Desktop mode (`doc-kit Studio`), **opened document contents and workspace folder paths are never written to `localStorage`** (and any legacy keys are purged on launch).
+- Only non-sensitive UI geometry (`--side-w`, `--split-ratio`, `--ed-size`) is stored in WebView preferences.
+- Files are written **only** to the exact path explicitly chosen or saved by the user (`⌘S` / `⇧⌘S`).
+
+### 5. XSS / Script Scheme Protection
+- Both the Studio live compiler ([studio/js/compiler.js](studio/js/compiler.js)) and Python CLI compiler ([skills/doc-kit/scripts/dockit](skills/doc-kit/scripts/dockit)) neutralize `javascript:`, `vbscript:`, `data:`, and `file:` link schemes.
+- All exported HTML pages are verified by `dockit check` to contain zero external `<script>`, `<link>`, `@import`, or remote asset URLs.
+
+## Self-Audit & Verification Commands
+
+Security reviewers can verify all guarantees directly from source:
+
+```sh
+# 1. Verify Rust path sandbox, domain tests, and zero unsafe code
+cargo test -p dockit-core
+cargo clippy --workspace --all-targets -- -D warnings
+
+# 2. Verify Python compiler, XSS link sanitization, CSP, and offline HTML gates
+python3 tests/test.py
+
+# 3. Inspect Rust dependency graph for network / telemetry crates
+cargo tree -p doc-kit-studio -e normal --depth 1
+```

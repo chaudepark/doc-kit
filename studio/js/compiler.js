@@ -130,6 +130,12 @@ function compileMd(raw) {
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0;
   gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 90), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
 
+  const safeHref = u => {
+    const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
+    if (/^(?:javascript|vbscript|data|file):/i.test(clean)) return '#';
+    return esc(u.trim());
+  };
+
   const inline = (txt, allowG = true) => {
     const ph = [];
     const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
@@ -142,9 +148,9 @@ function compileMd(raw) {
       terms[k] = { title: l, desc: a || b || c || '', href: '' };
       return hold(`<button type="button" class="dk-term" data-term="${k}" aria-expanded="false">${l}<span class="dk-help" aria-hidden="true">?</span></button>`);
     });
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${esc(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${safeHref(u)}">${l}</a>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${esc(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${safeHref(u)}">${l}</a>`));
     if (allowG && glossRe) {
       txt = txt.replace(glossRe, m => {
         const it = byWord.get(m);

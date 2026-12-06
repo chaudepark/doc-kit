@@ -1,13 +1,16 @@
 mod commands;
 mod menu;
 
-use commands::PendingOpen;
+use commands::{PendingOpen, ScopeState};
 use dockit_core::{build_folder_payload, file_name_of, js_json, FilePayload};
 use std::fs;
 use std::path::Path;
 use tauri::Manager;
 
 fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
+    if let Some(scope) = window.app_handle().try_state::<ScopeState>() {
+        scope.authorize_path(path);
+    }
     let _ = window.unminimize();
     let _ = window.set_focus();
     if path.is_dir() {
@@ -47,6 +50,7 @@ fn dispatch_action(app: &tauri::AppHandle, id: &str) {
 pub fn run() {
     tauri::Builder::default()
         .manage(PendingOpen::default())
+        .manage(ScopeState::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_menu = menu::build_app_menu(app)?;
@@ -82,7 +86,6 @@ pub fn run() {
             commands::get_initial_target,
             commands::read_text_file,
             commands::write_text_file,
-            commands::open_folder_path,
             commands::search_in_folder,
             commands::pick_open_file,
             commands::pick_open_folder,
@@ -97,7 +100,9 @@ pub fn run() {
             if let tauri::RunEvent::Opened { urls } = event {
                 for url in urls {
                     if let Ok(path) = url.to_file_path() {
-                        // Store for cold-start (before WebView JS loads) AND dispatch immediately for warm-start
+                        if let Some(scope) = app_handle.try_state::<ScopeState>() {
+                            scope.authorize_path(&path);
+                        }
                         if let Some(pending) = app_handle.try_state::<PendingOpen>() {
                             if let Ok(mut slot) = pending.0.lock() {
                                 *slot = Some(path.clone());

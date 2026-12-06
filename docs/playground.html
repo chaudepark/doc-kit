@@ -158,7 +158,7 @@
 
       <!-- Right: Live Preview Pane -->
       <section class="st-pane st-pane-pv">
-        <iframe id="pv" class="st-preview" title="Live preview"></iframe>
+        <iframe id="pv" class="st-preview" title="Live preview" sandbox="allow-scripts allow-same-origin allow-modals" referrerpolicy="no-referrer"></iframe>
       </section>
     </div>
   </div>
@@ -166,6 +166,7 @@
   <!-- Bottom Status Bar -->
   <footer class="st-foot">
     <div class="st-foot-l">
+      <span id="stat-sec" hidden title="外部通信ゼロ・認証情報不要・ローカル下書き非保存" style="color:var(--ok)">🔒 完全オフライン</span>
       <span id="stat-pos">Ln 1, Col 1</span>
       <span id="stat-count">0 文字 · 約 1 分</span>
       <span id="stat-hist" title="Undo / Redo 履歴">履歴 1</span>
@@ -898,6 +899,12 @@ function compileMd(raw) {
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0;
   gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 90), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
 
+  const safeHref = u => {
+    const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
+    if (/^(?:javascript|vbscript|data|file):/i.test(clean)) return '#';
+    return esc(u.trim());
+  };
+
   const inline = (txt, allowG = true) => {
     const ph = [];
     const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
@@ -910,9 +917,9 @@ function compileMd(raw) {
       terms[k] = { title: l, desc: a || b || c || '', href: '' };
       return hold(`<button type="button" class="dk-term" data-term="${k}" aria-expanded="false">${l}<span class="dk-help" aria-hidden="true">?</span></button>`);
     });
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${esc(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${safeHref(u)}">${l}</a>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${esc(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${safeHref(u)}">${l}</a>`));
     if (allowG && glossRe) {
       txt = txt.replace(glossRe, m => {
         const it = byWord.get(m);
@@ -1270,12 +1277,25 @@ function render() {
     const prevScale = pdoc?.documentElement?.getAttribute('data-scale') || '';
     const prevDepth = pdoc?.documentElement?.getAttribute('data-depth') || '';
     const prevY = pdoc?.documentElement?.scrollTop || 0;
-    const previewHtml = c.fullHtml.replace('</head>', '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
+    const pvCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+    const previewHtml = c.fullHtml.replace('</head>', `${pvCsp}<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>`);
     appState.pvLoaded = false;
     appState.pvSig = c.sig;
     pv.onload = () => {
       appState.pvLoaded = true;
-      const d = pv.contentDocument?.documentElement;
+      const doc = pv.contentDocument;
+      const d = doc?.documentElement;
+      if (doc) {
+        doc.addEventListener('click', ev => {
+          const a = ev.target?.closest?.('a[href]');
+          if (!a) return;
+          const href = a.getAttribute('href') || '';
+          if (/^https?:/i.test(href)) {
+            ev.preventDefault();
+            showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました');
+          }
+        });
+      }
       if (d) {
         if (prevTheme) d.setAttribute('data-theme', prevTheme);
         if (prevScale) d.setAttribute('data-scale', prevScale);
@@ -1291,7 +1311,10 @@ function render() {
   updateCursorStats();
   if (findBar.classList.contains('open')) refreshFindMatches(false);
   stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;
-  try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
+  // Never leave plaintext confidential documents in WebView localStorage on desktop!
+  if (!IS_TAURI) {
+    try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
+  }
 }
 
 ed.addEventListener('scroll', () => {
@@ -1688,10 +1711,7 @@ sideFilter.addEventListener('input', () => renderSidebar());
 
 async function applyOpenedFolder(res) {
   if (!res) return;
-  if (res.root) {
-    appState.workspaceRoot = res.root;
-    try { localStorage.setItem('dk-last-folder', res.root); } catch (_) {}
-  }
+  if (res.root) appState.workspaceRoot = res.root;
   bodyEl.classList.remove('no-side');
   sideFilter.value = '';
   setSideTab('files');
@@ -2073,17 +2093,22 @@ document.addEventListener('keydown', e => {
 (async () => {
   if (IS_TAURI) {
     envBadge.textContent = 'Desktop';
+    const secEl = document.getElementById('stat-sec');
+    if (secEl) secEl.hidden = false;
+    // Purge any legacy plaintext drafts or folder paths from desktop WebView storage
+    try { localStorage.removeItem('dk-studio-draft'); localStorage.removeItem('dk-last-folder'); } catch (_) {}
     try {
       const init = await tauriInvoke('get_initial_target');
       if (init && init.kind === 'folder') { await applyOpenedFolder(init); return; }
       if (init && init.kind === 'file') { window.__dkNative.openFile(init); return; }
-      const lastFolder = localStorage.getItem('dk-last-folder');
-      if (lastFolder) {
-        const folder = await tauriInvoke('open_folder_path', { path: lastFolder });
-        if (folder && folder.files && folder.files.length) { await applyOpenedFolder(folder); return; }
-      }
     } catch (_) {}
-  } else if (location.protocol.startsWith('http')) {
+    ed.value = PRESETS.ja;
+    setFileMeta('untitled.md', null, false);
+    resetHistory(PRESETS.ja);
+    render();
+    return;
+  }
+  if (location.protocol.startsWith('http')) {
     try {
       const r = await fetch('/__api/files');
       if (r.ok) {

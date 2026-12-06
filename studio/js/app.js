@@ -175,17 +175,22 @@ document.addEventListener('keydown', e => {
 (async () => {
   if (IS_TAURI) {
     envBadge.textContent = 'Desktop';
+    const secEl = document.getElementById('stat-sec');
+    if (secEl) secEl.hidden = false;
+    // Purge any legacy plaintext drafts or folder paths from desktop WebView storage
+    try { localStorage.removeItem('dk-studio-draft'); localStorage.removeItem('dk-last-folder'); } catch (_) {}
     try {
       const init = await tauriInvoke('get_initial_target');
       if (init && init.kind === 'folder') { await applyOpenedFolder(init); return; }
       if (init && init.kind === 'file') { window.__dkNative.openFile(init); return; }
-      const lastFolder = localStorage.getItem('dk-last-folder');
-      if (lastFolder) {
-        const folder = await tauriInvoke('open_folder_path', { path: lastFolder });
-        if (folder && folder.files && folder.files.length) { await applyOpenedFolder(folder); return; }
-      }
     } catch (_) {}
-  } else if (location.protocol.startsWith('http')) {
+    ed.value = PRESETS.ja;
+    setFileMeta('untitled.md', null, false);
+    resetHistory(PRESETS.ja);
+    render();
+    return;
+  }
+  if (location.protocol.startsWith('http')) {
     try {
       const r = await fetch('/__api/files');
       if (r.ok) {
