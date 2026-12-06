@@ -33,6 +33,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .st-side{display:flex;flex-direction:column;min-height:0;background:var(--s1);border-right:1px solid var(--bd)}
 .st-body.no-side .st-side{display:none}
 .st-side-head{display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;border-bottom:1px solid var(--bd);font-size:.75rem;font-weight:600;color:var(--mut)}
+.st-side-filter{padding:.375rem .5rem;border-bottom:1px solid var(--bd)}
+.st-side-filter input{width:100%;height:1.75rem;padding:0 .5rem;border-radius:5px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);font:400 .75rem/1 var(--sans);outline:none}
+.st-side-filter input:focus{border-color:var(--acc-bd)}
 .st-side-list{flex:1;overflow:auto;padding:.375rem}
 .st-side-item{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:.45rem .6rem;border:0;border-radius:6px;background:transparent;color:var(--fg2);font:400 .8125rem/1.3 var(--sans);cursor:pointer;transition:all var(--ease)}
 .st-side-item:hover{background:var(--s2);color:var(--fg)}
@@ -112,8 +115,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
         <span id="side-title">ワークスペース</span>
         <button type="button" class="st-btn st-btn-ghost" id="btn-folder" style="height:1.5rem;padding:0 .4rem;font-size:.75rem">フォルダを開く</button>
       </div>
+      <div class="st-side-filter"><input type="search" id="side-filter" placeholder="ファイルを絞り込む…"></div>
       <div class="st-side-list" id="side-list">
-        <div class="st-side-empty">フォルダを開くと .md ファイル一覧が表示されます。ファイルをそのままドラッグ＆ドロップでも開けます。</div>
+        <div class="st-side-empty">Finder / エクスプローラーからフォルダをそのままドラッグ＆ドロップすると、プロジェクト内の .md 一覧を開けます。</div>
       </div>
     </aside>
 
@@ -175,7 +179,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 
 <input type="file" id="file-in" accept=".md,.markdown,.txt,.html,.htm,.xml" hidden>
 <div class="st-toast" id="toast" role="status" aria-live="polite"></div>
-<div class="st-drop" id="drop-overlay">.md / Confluence HTML をドロップして開く</div>
+<div class="st-drop" id="drop-overlay">フォルダ・.md・Confluence HTML をドロップして開く</div>
 
 <script id="kit-css" type="text/plain">__KIT_CSS__</script>
 <script id="kit-js" type="text/plain">__KIT_JS__</script>
@@ -712,17 +716,35 @@ function render(){
 }
 
 // Workspace file sidebar
+let workspaceFiles=[];
+const sideFilter=document.getElementById('side-filter');
 function renderSidebar(files,folderName){
+  if(Array.isArray(files))workspaceFiles=files;
   if(folderName)sideTitle.textContent=folderName;
-  if(!files||!files.length){sideList.innerHTML='<div class="st-side-empty">.md ファイルが見つかりませんでした</div>';return;}
+  const q=(sideFilter.value||'').trim().toLowerCase();
+  const list=q?workspaceFiles.filter(f=>f.name.toLowerCase().includes(q)):workspaceFiles;
+  if(!list.length){sideList.innerHTML=`<div class="st-side-empty">${workspaceFiles.length?'一致するファイルがありません':'.md ファイルが見つかりませんでした'}</div>`;return;}
   sideList.innerHTML='';
-  files.forEach(f=>{
+  list.forEach(f=>{
     const b=document.createElement('button');
     b.type='button';b.className='st-side-item'+(f.path===currentPath?' active':'');
     b.textContent=f.name;b.title=f.path;
     b.addEventListener('click',()=>openByPath(f.path,f.name));
     sideList.appendChild(b);
   });
+}
+sideFilter.addEventListener('input',()=>renderSidebar());
+
+async function applyOpenedFolder(res){
+  if(!res)return;
+  bodyEl.classList.remove('no-side');
+  sideFilter.value='';
+  renderSidebar(res.files,res.name);
+  showToast(`📁 ${res.name}（${res.files.length} 件の .md）を開きました`);
+  if(res.files.length){
+    const pick=res.files.find(f=>/^readme\.md$/i.test(f.name))||res.files[0];
+    await openByPath(pick.path,pick.name);
+  }
 }
 
 async function openByPath(path,name){
@@ -760,7 +782,7 @@ async function openFile(){
 async function openFolder(){
   if(IS_TAURI){
     const res=await tauriInvoke('pick_open_folder');
-    if(res){bodyEl.classList.remove('no-side');renderSidebar(res.files,res.name);showToast(res.name+' を開きました');}
+    if(res)await applyOpenedFolder(res);
     return;
   }
   if(IS_STUDIO_SERVER){
@@ -860,17 +882,31 @@ document.getElementById('file-in').addEventListener('change',async e=>{
   loadIncomingText(f.name,await f.text());e.target.value='';
 });
 
-// Drag & Drop
+// Drag & Drop (native OS DragDrop in Tauri; HTML5 drop in browser)
 const dropEl=document.getElementById('drop-overlay');
-let dragN=0;
-window.addEventListener('dragenter',e=>{e.preventDefault();dragN++;dropEl.classList.add('open');});
-window.addEventListener('dragover',e=>e.preventDefault());
-window.addEventListener('dragleave',()=>{dragN=Math.max(0,dragN-1);if(!dragN)dropEl.classList.remove('open');});
-window.addEventListener('drop',async e=>{
-  e.preventDefault();dragN=0;dropEl.classList.remove('open');
-  const f=e.dataTransfer?.files?.[0];if(!f)return;
-  loadIncomingText(f.name,await f.text());
-});
+window.__dkNative={
+  drag(on){dropEl.classList.toggle('open',Boolean(on));},
+  openFolder(payload){applyOpenedFolder(payload);},
+  openFile(payload){
+    if(!payload)return;
+    if(/\.(html|htm|xml)$/i.test(payload.name)||(payload.content||'').includes('<ac:structured-macro')){
+      loadIncomingText(payload.name,payload.content);
+    }else{
+      ed.value=payload.content;setFileMeta(payload.name,payload.path,false);render();showToast(payload.name+' を開きました');
+    }
+  }
+};
+if(!IS_TAURI){
+  let dragN=0;
+  window.addEventListener('dragenter',e=>{e.preventDefault();dragN++;dropEl.classList.add('open');});
+  window.addEventListener('dragover',e=>e.preventDefault());
+  window.addEventListener('dragleave',()=>{dragN=Math.max(0,dragN-1);if(!dragN)dropEl.classList.remove('open');});
+  window.addEventListener('drop',async e=>{
+    e.preventDefault();dragN=0;dropEl.classList.remove('open');
+    const f=e.dataTransfer?.files?.[0];if(!f)return;
+    loadIncomingText(f.name,await f.text());
+  });
+}
 
 // Keyboard shortcuts
 document.addEventListener('keydown',e=>{
@@ -889,8 +925,9 @@ document.addEventListener('keydown',e=>{
   if(IS_TAURI){
     envBadge.textContent='Desktop';
     try{
-      const init=await tauriInvoke('get_initial_file');
-      if(init&&init.content!=null){ed.value=init.content;setFileMeta(init.name,init.path,false);render();return;}
+      const init=await tauriInvoke('get_initial_target');
+      if(init&&init.kind==='folder'){await applyOpenedFolder(init);return;}
+      if(init&&init.kind==='file'){window.__dkNative.openFile(init);return;}
     }catch(_){}
   }else if(location.protocol.startsWith('http')){
     try{

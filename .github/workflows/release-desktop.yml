@@ -64,7 +64,20 @@ jobs:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
           releaseName: "doc-kit Studio ${{ github.ref_name }}"
-          releaseBody: "Cross-platform **doc-kit Studio** desktop Markdown / PDF / Confluence editor for macOS (Apple Silicon & Intel), Windows, and Linux. Zero Electron bloat (~5–8 MB native Tauri v2 bundle)."
+          releaseBody: |
+            Cross-platform **doc-kit Studio** desktop Markdown / PDF / Confluence editor for macOS (Apple Silicon & Intel), Windows, and Linux (~1.5 MB native Tauri v2 bundle, zero Electron bloat).
+
+            ### Features
+            - Drag & drop any **project folder** or `.md` / Confluence HTML file straight from Finder / Explorer into the window
+            - One-click insert toolbar (`:::tldr`, `:::analogy`, `:::steps`, `:::flow`, checklists, `:::deep`, `:::glossary`)
+            - Live zero-LLM `Doctor` readability score + standalone HTML / PDF / Confluence export
+
+            ### macOS First Launch Note (Unsigned Open-Source Build)
+            Because this open-source release is not notarized with a paid Apple Developer ID, macOS Gatekeeper may show `"doc-kit Studio.app" is damaged`. After dragging the app to `/Applications`, clear the browser quarantine flag once:
+
+            ```sh
+            xattr -cr "/Applications/doc-kit Studio.app"
+            ```
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

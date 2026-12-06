@@ -6,7 +6,15 @@ A tiny (~5–8 MB), zero-Node, zero-Electron native Markdown / PDF / Confluence 
 - **Native speed & footprint**: Uses OS WebView (WKWebView / WebView2 / WebKitGTK) + pure Rust file backend.
 - **Zero syntax memorization**: One-click insert toolbar for `:::tldr`, `:::analogy`, `:::steps`, `:::flow`, checklists, `:::deep`, `:::warn`, and `:::glossary`.
 - **Live Readability Coach**: Real-time `Doctor` score (0–100) flags walls of text, skipped headings, and unexplained acronyms as you write.
-- **Native workspace & shortcuts**: Open local folders & `.md` files (`Cmd/Ctrl+O`), save directly to disk (`Cmd/Ctrl+S`), drag & drop `.md` or Confluence HTML/XML, export single-file HTML, print executive PDF, or copy Confluence Storage Format.
+- **Native workspace & shortcuts**: Drag & drop any project folder directly from Finder / Explorer / Linux Files (or onto the macOS Dock icon), filter `.md` files in the sidebar, save directly to disk (`Cmd/Ctrl+S`), export single-file HTML, print executive PDF, or copy Confluence Storage Format.
+
+## macOS First Launch (Unsigned Open-Source Build)
+
+If you downloaded the `.dmg` from GitHub Releases and macOS Gatekeeper says `"doc-kit Studio.app" is damaged`, copy the app to `/Applications` and run once:
+
+```sh
+xattr -cr "/Applications/doc-kit Studio.app"
+```
 
 ## Local Build & Run
 
