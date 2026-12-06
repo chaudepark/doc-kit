@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """doc-kit v2 test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
+import html.parser
 import http.client
 import importlib.machinery
 import importlib.util
@@ -775,6 +776,108 @@ class TestStudioServerSecurity(unittest.TestCase):
                     thread.join(timeout=5)
             finally:
                 outside.unlink(missing_ok=True)
+
+
+class TestPlaceholderInjectionDefense(unittest.TestCase):
+    def _assert_safe_html(self, html_text: str):
+        self.assertNotIn("\x00", html_text)
+        self.assertNotIn("\\u0000", html_text)
+
+        class AttrChecker(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.bad_events = []
+                self.bad_hrefs = []
+
+            def handle_starttag(self, tag, attrs):
+                for k, v in attrs:
+                    kl = (k or "").lower()
+                    if kl.startswith("on"):
+                        self.bad_events.append((tag, k, v))
+                    if kl == "href" and v and "<" in v:
+                        self.bad_hrefs.append((tag, v))
+
+        chk = AttrChecker()
+        chk.feed(html_text)
+        self.assertEqual(chk.bad_events, [], f"unexpected event handler attributes: {chk.bad_events}")
+        self.assertEqual(chk.bad_hrefs, [], f"unexpected HTML inside href: {chk.bad_hrefs}")
+
+    def test_python_compiler_and_confluence_block_nul_and_nested_placeholder_injection(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = pathlib.Path(td)
+            # Local SVG containing a forged placeholder with NUL bytes (N1)
+            (base / "nul.svg").write_text('<svg><text>\x00INL0\x00</text></svg>', encoding="utf-8")
+
+            cases = [
+                # Forged NUL placeholder targeting preceding link (M5)
+                "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00INL0\x00)",
+                # Out-of-range & 5000-digit forged placeholders (N1)
+                "test \x00INL999\x00 and \x00INL" + ("9" * 5000) + "\x00",
+                # NUL-free nested image inside link URL (M5)
+                "[x](![a](q onmouseover=window.onerror=alert;throw+1 z))",
+                # NUL-free code/kbd inside link URL -> '#' (N2)
+                "[docs](https://e.com/`a`/b) and [x]([[a]] onmouseover=alert(1))",
+                # NUL-free inline code inside image target must not crash lstat (M4)
+                "t ![alt](`a` x)",
+                # Glossary term colliding with placeholder token (M1)
+                ":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.",
+                # 4-level nesting must restore completely (M2)
+                "[x [[{`c`|b}]] y](https://example.com)",
+                # Tip with nested kbd in label and desc (M3)
+                '[ [[a]] onmouseover=1]{tip="d [[k]]"}',
+                # Local SVG with embedded NUL (N1)
+                "`code` ![svg](nul.svg)",
+                # Legitimate nested code in link label
+                "[`code`](https://example.com)",
+            ]
+
+            for md in cases:
+                comp = dockit.MarkdownCompiler(base)
+                _meta, body = comp.compile(md)
+                self._assert_safe_html(body)
+                payload_json = json.dumps(comp.terms_payload, ensure_ascii=False)
+                self.assertNotIn("\x00", payload_json)
+                self.assertNotIn("\\u0000", payload_json)
+
+                cf = dockit.markdown_to_confluence(md)
+                self._assert_safe_html(cf)
+
+            # Verify specific expected outputs
+            comp_m1 = dockit.MarkdownCompiler(base)
+            _, body_m1 = comp_m1.compile(":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.")
+            self.assertIn("<code>code</code>", body_m1)
+            self.assertIn('data-term="glossary-inl0"', body_m1)
+
+            comp_m2 = dockit.MarkdownCompiler(base)
+            _, body_m2 = comp_m2.compile("[x [[{`c`|b}]] y](https://example.com)")
+            self.assertIn("<code>c</code>", body_m2)
+            self.assertIn("<ruby>", body_m2)
+            self.assertIn('<kbd class="dk-kbd">', body_m2)
+            self.assertIn('href="https://example.com"', body_m2)
+
+            comp_m3 = dockit.MarkdownCompiler(base)
+            _, body_m3 = comp_m3.compile('[ [[a]] onmouseover=1]{tip="d [[k]]"}')
+            self.assertNotIn("<kbd", comp_m3.terms_payload["tip-1"]["title"])
+            self.assertNotIn("<kbd", comp_m3.terms_payload["tip-1"]["desc"])
+            self.assertIn("a onmouseover=1", comp_m3.terms_payload["tip-1"]["title"])
+            self.assertIn("d k", comp_m3.terms_payload["tip-1"]["desc"])
+            self.assertIn("<kbd class=\"dk-kbd\">a</kbd>", body_m3)
+
+            comp_n2 = dockit.MarkdownCompiler(base)
+            _, body_n2 = comp_n2.compile("[docs](https://e.com/`a`/b)")
+            self.assertIn('href="#"', body_n2)
+
+            comp_m4 = dockit.MarkdownCompiler(base)
+            _, body_m4 = comp_m4.compile("t ![alt](`a` x)")
+            self.assertIn('<img src="#" alt="alt">', body_m4)
+
+            comp_ok = dockit.MarkdownCompiler(base)
+            _, body_ok = comp_ok.compile("[`code`](https://example.com)")
+            self.assertIn('<a href="https://example.com"><code>code</code></a>', body_ok)
+
+            # Confluence NUL placeholder forgery (CF0)
+            cf_forged = dockit.markdown_to_confluence("[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)")
+            self._assert_safe_html(cf_forged)
 
 
 if __name__ == "__main__":

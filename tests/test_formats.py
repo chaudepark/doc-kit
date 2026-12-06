@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Multi-format rendering verification suite (HTML, strict Confluence XHTML, Import, PDF, Studio)."""
+import html.parser
 import importlib.machinery
 import importlib.util
 import json
@@ -240,6 +241,77 @@ class TestAllDocumentFormats(unittest.TestCase):
         self.assertIn("| 項目 | 設定値 |", res["importedMd"])
         self.assertNotIn("should be stripped", res["importedMd"])
         self.assertGreaterEqual(res["doctor"]["score"], 70)
+
+        # 4. Studio JS placeholder forgery & nesting regression tests (#78)
+        sec_cases = {
+            "nulLink": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00I0\x00)",
+            "nulCf": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)",
+            "nulOob": "oob \x00I999\x00 and \x00CF999\x00",
+            "nestedUrl": "[docs](https://e.com/`a`/b) and [x]([[a]] onmouseover=alert(1))",
+            "glossaryI": ":::glossary\n- I: current\n:::\n\nUse `code` and [l](u) when I is big.",
+            "nest4": "[x [[{`c`|b}]] y](https://example.com)",
+            "tipKbd": '[ [[a]] onmouseover=1]{tip="d [[k]]"}',
+            "okNested": "[`code`](https://example.com)",
+        }
+        sec_epilogue = (
+            f"\nconst _cases = {json.dumps(sec_cases)};\n"
+            "const _sec = {};\n"
+            "for (const [k, v] of Object.entries(_cases)) {\n"
+            "  const c = compileMd(v);\n"
+            "  _sec[k] = { body: c.bodyHtml, full: c.fullHtml, cf: toConfluence(v) };\n"
+            "}\n"
+            "const _secOut = JSON.stringify(_sec);\n"
+        )
+        with tempfile.TemporaryDirectory() as td2:
+            sec_script = pathlib.Path(td2) / "run_sec.js"
+            if node_bin:
+                sec_script.write_text(prelude + compiler_src + sec_epilogue + "process.stdout.write(_secOut);\n", encoding="utf-8")
+                r2 = subprocess.run([node_bin, str(sec_script)], capture_output=True, text=True, timeout=30)
+            else:
+                sec_script.write_text(prelude + compiler_src + sec_epilogue + "_secOut;\n", encoding="utf-8")
+                r2 = subprocess.run([osascript_bin, "-l", "JavaScript", str(sec_script)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        sec_res = json.loads(r2.stdout)
+
+        class AttrChecker(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.bad_events = []
+                self.bad_hrefs = []
+
+            def handle_starttag(self, tag, attrs):
+                for k, v in attrs:
+                    kl = (k or "").lower()
+                    if kl.startswith("on"):
+                        self.bad_events.append((tag, k, v))
+                    if kl == "href" and v and "<" in v:
+                        self.bad_hrefs.append((tag, v))
+
+        for name, out_obj in sec_res.items():
+            for field in ("body", "full", "cf"):
+                txt = out_obj[field]
+                self.assertNotIn("\x00", txt, f"NUL leaked in Studio JS {name}.{field}")
+                self.assertNotIn("\\u0000", txt, f"escaped NUL leaked in Studio JS {name}.{field}")
+                chk = AttrChecker()
+                chk.feed(txt)
+                self.assertEqual(chk.bad_events, [], f"event attr in Studio JS {name}.{field}: {chk.bad_events}")
+                self.assertEqual(chk.bad_hrefs, [], f"HTML in href in Studio JS {name}.{field}: {chk.bad_hrefs}")
+
+        # Strict XML check on Confluence outputs for forged inputs
+        assert_strict_confluence_xhtml(sec_res["nulCf"]["cf"])
+        assert_strict_confluence_xhtml(sec_res["nestedUrl"]["cf"])
+        # Specific assertions for M1, M2, M3, N2, and normal nested labels
+        self.assertNotIn("undefined", sec_res["nulOob"]["body"])
+        self.assertNotIn("undefined", sec_res["nulOob"]["cf"])
+        self.assertIn("<code>code</code>", sec_res["glossaryI"]["body"])
+        self.assertIn('data-term="glossary-i"', sec_res["glossaryI"]["body"])
+        self.assertIn("<code>c</code>", sec_res["nest4"]["body"])
+        self.assertIn("<ruby>", sec_res["nest4"]["body"])
+        self.assertIn('<kbd class="dk-kbd">', sec_res["nest4"]["body"])
+        self.assertIn('href="#"', sec_res["nestedUrl"]["body"])
+        self.assertIn('<a href="https://example.com"><code>code</code></a>', sec_res["okNested"]["body"])
+        self.assertIn('"title":" a onmouseover=1"', sec_res["tipKbd"]["full"])
+        self.assertIn('"desc":"d k"', sec_res["tipKbd"]["full"])
 
 
 if __name__ == "__main__":

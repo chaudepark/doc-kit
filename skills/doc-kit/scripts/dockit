@@ -205,6 +205,29 @@ def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[s
     return entries, by_word
 
 
+def _restore_placeholders(text: str, placeholders: List[str], tag: str) -> str:
+    marker = f"\x00{tag}"
+    pattern = re.compile(rf"\x00{tag}(\d{{1,6}})\x00")
+    limit = len(placeholders) + 1
+    for _ in range(limit):
+        if marker not in text:
+            break
+        updated = pattern.sub(
+            lambda m: placeholders[int(m.group(1))] if int(m.group(1)) < len(placeholders) else "",
+            text,
+        )
+        if updated == text:
+            break
+        text = updated
+    return text
+
+
+def _placeholder_plain_text(text: str, placeholders: List[str], tag: str) -> str:
+    expanded = _restore_placeholders(text, placeholders, tag)
+    stripped = re.sub(r"<[^>]+>", "", expanded)
+    return html.unescape(stripped).replace("\x00", "")
+
+
 class MarkdownCompiler:
     def __init__(self, base_dir: pathlib.Path, book_files: Optional[Dict[str, str]] = None):
         self.base_dir = base_dir
@@ -228,6 +251,7 @@ class MarkdownCompiler:
         self._pending_search_idx: Optional[int] = None
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
+        src = src.replace("\x00", "")
         meta, body = parse_frontmatter(src)
         self.ja = is_japanese(body)
         lines = body.replace("\r\n", "\n").split("\n")
@@ -253,14 +277,22 @@ class MarkdownCompiler:
         rendered = self._render_blocks(lines, top_level=True)
         return meta, rendered
 
-    def _make_balloon(self, label: str, tip_text: str, key: Optional[str] = None, href: str = "") -> str:
+    def _make_balloon(
+        self,
+        label: str,
+        tip_text: str,
+        key: Optional[str] = None,
+        href: str = "",
+        plain_label: Optional[str] = None,
+    ) -> str:
         if key is None:
             self._balloon_seq += 1
             key = f"tip-{self._balloon_seq}"
+        clean_title = plain_label if plain_label is not None else label
         if key not in self.terms_payload:
-            self.terms_payload[key] = {"title": label, "desc": tip_text, "href": href}
+            self.terms_payload[key] = {"title": clean_title, "desc": tip_text, "href": href}
         safe_key = html.escape(key, quote=True)
-        safe_label = html.escape(label, quote=True)
+        safe_label = html.escape(clean_title, quote=True)
         aria = f"{safe_label}の説明を見る" if self.ja else f"Explain {safe_label}"
         return (
             f'<button type="button" class="dk-term" data-term="{safe_key}" aria-label="{aria}" aria-expanded="false">'
@@ -269,6 +301,7 @@ class MarkdownCompiler:
 
     # ---- Inline Markdown ----
     def _inline(self, text: str, allow_glossary: bool = True) -> str:
+        text = text.replace("\x00", "")
         placeholders: List[str] = []
 
         def hold(snippet: str) -> str:
@@ -308,16 +341,29 @@ class MarkdownCompiler:
         )
 
         # 6. Explicit Jargon Balloon [term]{tip="..."} or [term]{tip='...'}
+        def repl_tip(m: re.Match) -> str:
+            raw_label = m.group(1)
+            raw_desc = m.group(2) or m.group(3)
+            plain_label = _placeholder_plain_text(raw_label, placeholders, "INL")
+            plain_desc = _placeholder_plain_text(raw_desc, placeholders, "INL")
+            return hold(self._make_balloon(raw_label, plain_desc, plain_label=plain_label))
+
         text = re.sub(
             r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
-            lambda m: hold(self._make_balloon(m.group(1), m.group(2) or m.group(3))),
+            repl_tip,
             text,
         )
 
         # 7. Inline images ![alt](path)
         text = re.sub(
             r"!\[([^\]]*)\]\(([^)]+)\)",
-            lambda m: hold(self._embed_image(m.group(1), m.group(2).strip(), block=False)),
+            lambda m: hold(
+                self._embed_image(
+                    _placeholder_plain_text(m.group(1), placeholders, "INL"),
+                    m.group(2).strip(),
+                    block=False,
+                )
+            ),
             text,
         )
 
@@ -355,7 +401,8 @@ class MarkdownCompiler:
                 self._seen_in_section.add(gid)
                 return hold(self._make_balloon(word, str(item["desc"]), key=gid, href=f"#{gid}"))
 
-            text = self._glossary_re.sub(repl_gloss, text)
+            parts = re.split(r"(\x00INL\d+\x00)", text)
+            text = "".join(seg if idx % 2 == 1 else self._glossary_re.sub(repl_gloss, seg) for idx, seg in enumerate(parts))
 
         # 12. Smart Typography: em-dash ( --- / — ) & en-dash ( -- )
         text = re.sub(r"(?:^|\s)(?:---|—)(?:\s|$)", lambda m: hold('<span class="dk-dash" aria-hidden="true">—</span>'), text)
@@ -369,13 +416,11 @@ class MarkdownCompiler:
         text = re.sub(r"~~(.+?)~~", r"<del>\1</del>", text)
 
         # 14. Restore placeholders
-        for _ in range(3):
-            if "\x00INL" not in text:
-                break
-            text = re.sub(r"\x00INL(\d+)\x00", lambda m: placeholders[int(m.group(1))], text)
-        return text
+        return _restore_placeholders(text, placeholders, "INL")
 
     def _rewrite_link(self, url: str) -> str:
+        if "\x00" in url:
+            return "#"
         clean = re.sub(r"[\x00-\x1f\s]+", "", url)
         if re.match(r"(?i)^(?:javascript|vbscript|data|file):", clean):
             return "#"
@@ -386,6 +431,9 @@ class MarkdownCompiler:
 
     def _embed_image(self, alt: str, target: str, block: bool) -> str:
         safe_alt = html.escape(alt, quote=True)
+        if "\x00" in target:
+            img = f'<img src="#" alt="{safe_alt}">'
+            return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
         if target.startswith(("data:", "http://", "https://")):
             img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
             return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
@@ -394,7 +442,7 @@ class MarkdownCompiler:
             img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
             return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
         if path.suffix.lower() == ".svg":
-            svg = re.sub(r"<\?xml[^>]*\?>", "", path.read_text(encoding="utf-8")).strip()
+            svg = re.sub(r"<\?xml[^>]*\?>", "", path.read_text(encoding="utf-8")).replace("\x00", "").strip()
             if block:
                 cap = f"<figcaption>{alt}</figcaption>" if alt else ""
                 return f'<figure class="dk-fig" role="img" aria-label="{safe_alt}">{svg}{cap}</figure>'
@@ -2255,11 +2303,14 @@ def cmd_pdf(args) -> int:
 # ---------------------------------------------------------------------------
 def markdown_to_confluence(src: str) -> str:
     """Convert doc-kit Markdown into Atlassian Confluence Storage Format (XHTML + native macros)."""
+    src = src.replace("\x00", "")
     meta, body = parse_frontmatter(src)
     ja = is_japanese(body)
     lines = body.replace("\r\n", "\n").split("\n")
 
     def safe_cf_url(url: str) -> str:
+        if "\x00" in url:
+            return "#"
         clean = re.sub(r"[\x00-\x1f\s]+", "", url)
         if re.match(r"(?i)^(?:javascript|vbscript|data|file):", clean):
             return "#"
@@ -2267,6 +2318,7 @@ def markdown_to_confluence(src: str) -> str:
 
     def inline_cf(text: str) -> str:
         # Strip doc-kit specific inline wrappers into strict Confluence XHTML
+        text = text.replace("\x00", "")
         placeholders: List[str] = []
 
         def hold(s: str) -> str:
@@ -2302,11 +2354,7 @@ def markdown_to_confluence(src: str) -> str:
         text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
         text = re.sub(r"(?:^|\s)---(?:\s|$)", " — ", text)
         text = re.sub(r"(?<=\d)--(?=\d)", "–", text)
-        for _ in range(3):
-            if "\x00CF" not in text:
-                break
-            text = re.sub(r"\x00CF(\d+)\x00", lambda m: placeholders[int(m.group(1))], text)
-        return text
+        return _restore_placeholders(text, placeholders, "CF")
 
     def macro(name: str, body_html: str, title: str = "") -> str:
         t_param = f'<ac:parameter ac:name="title">{html.escape(title)}</ac:parameter>' if title else ""

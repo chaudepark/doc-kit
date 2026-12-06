@@ -861,8 +861,34 @@ function diagnoseMd(raw) {
   return { score, grade, findings, ja };
 }
 
+function _restorePh(s, ph, tag) {
+  const re = new RegExp(`\\x00${tag}(\\d{1,6})\\x00`, 'g');
+  const marker = `\x00${tag}`;
+  const limit = ph.length + 1;
+  for (let k = 0; k < limit && s.includes(marker); k++) {
+    const next = s.replace(re, (_, i) => {
+      const idx = +i;
+      return idx < ph.length ? ph[idx] : '';
+    });
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
+function _plainPhText(s, ph, tag) {
+  return _restorePh(s, ph, tag)
+    .replace(/<[^>]+>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\x00/g, '');
+}
+
 function compileMd(raw) {
-  let meta = {}, body = raw.replace(/\r\n/g, '\n');
+  let meta = {}, body = raw.replace(/\x00/g, '').replace(/\r\n/g, '\n');
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => {
@@ -903,12 +929,14 @@ function compileMd(raw) {
   gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 90), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
 
   const safeHref = u => {
+    if ((u || '').includes('\x00')) return '#';
     const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
     if (/^(?:javascript|vbscript|data|file):/i.test(clean)) return '#';
     return esc(u.trim());
   };
 
   const inline = (txt, allowG = true) => {
+    txt = txt.replace(/\x00/g, '');
     const ph = [];
     const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
     txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
@@ -917,27 +945,28 @@ function compileMd(raw) {
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
     txt = txt.replace(/\[([^\]]+)\]\{tip=(?:&quot;([^&]+)&quot;|&#39;([^&]+)&#39;|"([^"]+)")\}/g, (_, l, a, b, c) => {
       const k = 'tip-' + (++tipSeq);
-      terms[k] = { title: l, desc: a || b || c || '', href: '' };
+      terms[k] = { title: _plainPhText(l, ph, 'I'), desc: _plainPhText(a || b || c || '', ph, 'I'), href: '' };
       return hold(`<button type="button" class="dk-term" data-term="${k}" aria-expanded="false">${l}<span class="dk-help" aria-hidden="true">?</span></button>`);
     });
     txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${safeHref(u)}">${l}</a>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
     txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${safeHref(u)}">${l}</a>`));
     if (allowG && glossRe) {
-      txt = txt.replace(glossRe, m => {
-        const it = byWord.get(m);
-        if (!it || seenSec.has(it.id)) return m;
-        seenSec.add(it.id);
-        return hold(`<button type="button" class="dk-term" data-term="${it.id}" aria-expanded="false">${m}<span class="dk-help" aria-hidden="true">?</span></button>`);
-      });
+      txt = txt.split(/(\x00I\d+\x00)/g).map((seg, idx) => (
+        idx % 2 === 1 ? seg : seg.replace(glossRe, m => {
+          const it = byWord.get(m);
+          if (!it || seenSec.has(it.id)) return m;
+          seenSec.add(it.id);
+          return hold(`<button type="button" class="dk-term" data-term="${it.id}" aria-expanded="false">${m}<span class="dk-help" aria-hidden="true">?</span></button>`);
+        })
+      )).join('');
     }
     txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
     txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
     txt = txt.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>');
     txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
-    for (let k = 0; k < 3 && txt.includes('\x00I'); k++) txt = txt.replace(/\x00I(\d+)\x00/g, (_, i) => ph[+i]);
-    return txt;
+    return _restorePh(txt, ph, 'I');
   };
 
   const renderFlow = (cap, inner) => {
@@ -1116,7 +1145,7 @@ function compileMd(raw) {
 }
 
 function toConfluence(md) {
-  let meta = {}, body = md.replace(/\r\n/g, '\n');
+  let meta = {}, body = md.replace(/\x00/g, '').replace(/\r\n/g, '\n');
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => {
@@ -1130,10 +1159,12 @@ function toConfluence(md) {
   const ja = jp * 10 > jp + lat;
 
   const safeCfUrl = u => {
+    if ((u || '').includes('\x00')) return '#';
     const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
     return /^(?:javascript|vbscript|data|file):/i.test(clean) ? '#' : esc(u.trim());
   };
   const inlineCf = txt => {
+    txt = txt.replace(/\x00/g, '');
     const ph = [];
     const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
     txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
@@ -1149,8 +1180,7 @@ function toConfluence(md) {
     txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
     txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, ' — ');
     txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
-    for (let k = 0; k < 3 && txt.includes('\x00CF'); k++) txt = txt.replace(/\x00CF(\d+)\x00/g, (_, i) => ph[+i]);
-    return txt;
+    return _restorePh(txt, ph, 'CF');
   };
   const macro = (name, innerHtml, title = '') => {
     const tp = title ? `<ac:parameter ac:name="title">${esc(title)}</ac:parameter>` : '';
