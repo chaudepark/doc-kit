@@ -452,6 +452,11 @@ dockit build release.md
             self.assertIn("dk-flow", pg_html)
             self.assertIn("data-checklist", pg_html)
             self.assertIn('id="btn-doctor"', pg_html)
+            self.assertIn('id="btn-undo"', pg_html)
+            self.assertIn('id="btn-redo"', pg_html)
+            self.assertIn('id="cmd-palette"', pg_html)
+            self.assertIn('id="slash-menu"', pg_html)
+            self.assertIn('id="split-handle"', pg_html)
             self.assertIn('data-ins="tldr"', pg_html)
             self.assertIn("pick_open_file", pg_html)
             tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
