@@ -313,6 +313,34 @@ class TestAllDocumentFormats(unittest.TestCase):
         self.assertIn('"title":" a onmouseover=1"', sec_res["tipKbd"]["full"])
         self.assertIn('"desc":"d k"', sec_res["tipKbd"]["full"])
 
+        # 5. Python CLI vs Studio JS structural parity for pure, mixed, and ordered task lists (#62)
+        list_cases = {
+            "pure": "- [ ] first\n- [x] second\n",
+            "mixed": "- [ ] task one\n- plain item\n- [x] task two\n",
+            "ordered": "1. [ ] step one\n2. plain step\n3. [x] step three\n",
+        }
+        list_epilogue = (
+            f"\nconst _lcases = {json.dumps(list_cases)};\n"
+            "const _lres = {};\n"
+            "for (const [k, v] of Object.entries(_lcases)) { _lres[k] = compileMd(v).bodyHtml; }\n"
+            "const _lout = JSON.stringify(_lres);\n"
+        )
+        with tempfile.TemporaryDirectory() as td3:
+            l_script = pathlib.Path(td3) / "run_lists.js"
+            if node_bin:
+                l_script.write_text(prelude + compiler_src + list_epilogue + "process.stdout.write(_lout);\n", encoding="utf-8")
+                r3 = subprocess.run([node_bin, str(l_script)], capture_output=True, text=True, timeout=30)
+            else:
+                l_script.write_text(prelude + compiler_src + list_epilogue + "_lout;\n", encoding="utf-8")
+                r3 = subprocess.run([osascript_bin, "-l", "JavaScript", str(l_script)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r3.returncode, 0, r3.stderr)
+        js_lists = json.loads(r3.stdout)
+        with tempfile.TemporaryDirectory() as td4:
+            for name, md_src in list_cases.items():
+                comp = dockit.MarkdownCompiler(pathlib.Path(td4))
+                _, py_html = comp.compile(md_src)
+                self.assertEqual(js_lists[name].strip(), py_html.strip(), f"CLI vs Studio JS mismatch for {name} task list")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

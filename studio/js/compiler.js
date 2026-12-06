@@ -313,28 +313,43 @@ function compileMd(raw) {
         }
         i++; continue;
       }
-      if (/^[-*+]\s+\[([ xX])\]\s+/.test(st)) {
-        const cid = 'cl-' + (++chkSeq), its = [];
-        let done = 0;
-        while (i < ls.length && /^[-*+]\s+\[([ xX])\]\s+/.test(ls[i].trim())) {
-          const m = ls[i].trim().match(/^[-*+]\s+\[([ xX])\]\s+(.*)$/);
-          const ck = m[1].toLowerCase() === 'x';
-          if (ck) done++;
-          its.push(`<li><label class="dk-check-item"><input type="checkbox" data-chk="${cid}-${its.length}"${ck ? ' checked' : ''}><span>${inline(m[2])}</span></label></li>`);
+      if (/^[-*+]\s+/.test(st) || /^\d+[.)]\s+/.test(st)) {
+        const isOl = /^\d+[.)]\s+/.test(st);
+        const tag = isOl ? 'ol' : 'ul';
+        const lineRe = isOl ? /^\d+[.)]\s+(.*)$/ : /^[-*+]\s+(.*)$/;
+        const entries = [];
+        while (i < ls.length && lineRe.test(ls[i].trim())) {
+          const bodyTxt = ls[i].trim().match(lineRe)[1];
+          const tm = bodyTxt.match(/^\[([ xX])\]\s+(.*)$/);
+          if (tm) entries.push({ done: tm[1].toLowerCase() === 'x', html: inline(tm[2]) });
+          else entries.push({ done: null, html: inline(bodyTxt) });
           i++;
         }
-        out.push(`<div class="dk-check-wrap" data-checklist="${cid}"><div class="dk-check-head"><span data-chk-count>${done} / ${its.length} ${ja ? '完了' : 'done'}</span><span class="dk-check-bar"><i></i></span></div><ul class="dk-checklist">${its.join('')}</ul></div>`);
+        const hasTasks = entries.some(e => e.done !== null);
+        const allTasks = entries.length > 0 && entries.every(e => e.done !== null);
+        if (!isOl && allTasks) {
+          const cid = 'cl-' + (++chkSeq);
+          let done = 0;
+          const its = entries.map((e, idx) => {
+            if (e.done) done++;
+            return `<li><label class="dk-check-item"><input type="checkbox" data-chk="${cid}-${idx}"${e.done ? ' checked' : ''}><span>${e.html}</span></label></li>`;
+          });
+          out.push(`<div class="dk-check-wrap" data-checklist="${cid}"><div class="dk-check-head"><span data-chk-count>${done} / ${its.length} ${ja ? '完了' : 'done'}</span><span class="dk-check-bar" aria-hidden="true"><i></i></span></div><ul class="dk-checklist">${its.join('')}</ul></div>`);
+        } else if (hasTasks) {
+          const cid = 'cl-' + (++chkSeq);
+          let taskIdx = 0;
+          const its = entries.map(e => {
+            if (e.done !== null) {
+              const tid = `${cid}-${taskIdx++}`;
+              return `<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" data-chk="${tid}"${e.done ? ' checked' : ''}><span>${e.html}</span></label></li>`;
+            }
+            return `<li>${e.html}</li>`;
+          });
+          out.push(`<${tag} data-checklist="${cid}">${its.join('')}</${tag}>`);
+        } else {
+          out.push(`<${tag}>${entries.map(e => `<li>${e.html}</li>`).join('')}</${tag}>`);
+        }
         continue;
-      }
-      if (/^[-*+]\s+/.test(st)) {
-        const its = [];
-        while (i < ls.length && /^[-*+]\s+/.test(ls[i].trim())) { its.push(`<li>${inline(ls[i].trim().replace(/^[-*+]\s+/, ''))}</li>`); i++; }
-        out.push(`<ul>${its.join('')}</ul>`); continue;
-      }
-      if (/^\d+[.)]\s+/.test(st)) {
-        const its = [];
-        while (i < ls.length && /^\d+[.)]\s+/.test(ls[i].trim())) { its.push(`<li>${inline(ls[i].trim().replace(/^\d+[.)]\s+/, ''))}</li>`); i++; }
-        out.push(`<ol>${its.join('')}</ol>`); continue;
       }
       if (st.includes('|') && i + 1 < ls.length && /^\|?\s*:?-{2,}/.test(ls[i + 1].trim())) {
         const sp = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());

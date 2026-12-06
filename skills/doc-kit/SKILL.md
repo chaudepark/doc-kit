@@ -81,7 +81,7 @@ depth: full    # full (default) | simple (collapses :::deep blocks by default)
 - **Interactive Picker**: `:::picker Title` with `### Option` headings (instant clickable Q&A selector)
 - **Filterable Card Grid**: `:::cards [2] [filter]` (`### 1. Step`, `### [Title](#id) [Tag]` auto-generates category filter chips)
 - **Auto SVG Flow Diagram**: `:::flow [Caption]` with `A -> B -> C` lines (theme-reactive SVG, zero Mermaid JS)
-- **Interactive Persistent Checklist**: Standard GFM `- [ ] Task` / `- [x] Done` lists render a progress bar and persist state in `localStorage`
+- **Interactive Persistent Checklist**: Standard GFM `- [ ] Task` / `- [x] Done` top-level task lists persist state in `localStorage` (with a progress bar for pure unordered checklists; mixed and ordered top-level tasks also persist, while nested task items are interactive without persistence)
 - **Before → After**: `:::ba Before | After` with `---` separating left and right
 - **Single-screen views**: `:::home ... :::` + `:::view slug ... :::`
 

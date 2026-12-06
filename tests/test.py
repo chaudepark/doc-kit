@@ -894,6 +894,45 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             self._assert_safe_html(cf_forged)
 
 
+class TestTaskListRendering(unittest.TestCase):
+    def test_mixed_ordered_and_nested_task_lists_preserve_all_items(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = pathlib.Path(td)
+
+            # 1. Mixed unordered list preserves all items in source order with top-level persistence
+            comp_mix = dockit.MarkdownCompiler(base)
+            _, html_mix = comp_mix.compile("- [ ] task one\n- plain item\n- [x] task two\n")
+            self.assertIn('<ul data-checklist="cl-1">', html_mix)
+            self.assertIn('data-chk="cl-1-0"', html_mix)
+            self.assertIn('data-chk="cl-1-1" checked', html_mix)
+            self.assertIn("<li>plain item</li>", html_mix)
+            self.assertLess(html_mix.index("task one"), html_mix.index("plain item"))
+            self.assertLess(html_mix.index("plain item"), html_mix.index("task two"))
+
+            # 2. Pure unordered checklist keeps progress bar wrapper & cl-N-i numbering unchanged
+            comp_pure = dockit.MarkdownCompiler(base)
+            _, html_pure = comp_pure.compile("- [ ] first\n- [x] second\n")
+            self.assertIn('<div class="dk-check-wrap" data-checklist="cl-1">', html_pure)
+            self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_pure)
+            self.assertIn('<input type="checkbox" data-chk="cl-1-1" checked>', html_pure)
+
+            # 3. Nested task list renders child checkbox outside parent <label> and without data-chk
+            comp_nest = dockit.MarkdownCompiler(base)
+            _, html_nest = comp_nest.compile("- [ ] parent\n  - [x] child\n")
+            self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_nest)
+            self.assertIn("</label><ul>", html_nest)
+            self.assertIn('<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" checked><span>child</span></label></li>', html_nest)
+            self.assertNotIn('data-chk="cl-1-1"', html_nest)
+
+            # 4. Ordered list with tasks preserves numbering container and persists top-level tasks
+            comp_ol = dockit.MarkdownCompiler(base)
+            _, html_ol = comp_ol.compile("1. [ ] step one\n2. plain step\n3. [x] step three\n")
+            self.assertIn('<ol data-checklist="cl-1">', html_ol)
+            self.assertIn('data-chk="cl-1-0"', html_ol)
+            self.assertIn('data-chk="cl-1-1" checked', html_ol)
+            self.assertIn("<li>plain step</li>", html_ol)
+
+
 class TestInstalledPackagingPaths(unittest.TestCase):
     def test_resolve_studio_dir_falls_back_to_packaged_assets(self):
         with tempfile.TemporaryDirectory() as td:

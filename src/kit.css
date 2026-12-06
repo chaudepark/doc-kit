@@ -1316,6 +1316,28 @@ html:lang(ja) .dk-main em {
   text-decoration-color: var(--border-strong);
 }
 
+ul > li.dk-task-li {
+  list-style: none;
+}
+
+ul:not(.dk-checklist) > li.dk-task-li > .dk-check-item {
+  padding: var(--s-1) 0;
+  gap: var(--s-2);
+  margin-inline: calc(-1.125rem - var(--s-2)) 0;
+}
+
+ol > li.dk-task-li > .dk-check-item {
+  display: inline-flex;
+  padding: var(--s-1) 0;
+  gap: var(--s-2);
+  margin-inline: 0;
+}
+
+.dk-checklist > li > ul,
+.dk-checklist > li > ol {
+  margin-inline-start: calc(1.125rem + var(--s-3));
+}
+
 /* ---- TL;DR (3-Point Summary Card) & Numbered Steps & Glossary ---- */
 .dk-tldr {
   margin: var(--s-6) 0 var(--s-8);

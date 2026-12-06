@@ -715,8 +715,7 @@ class MarkdownCompiler:
         tag = "ol" if is_ol else "ul"
         pat = _OL_RE if is_ol else _UL_RE
         base_indent = len(pat.match(lines[start]).group(1))
-        items: List[str] = []
-        task_items: List[Tuple[bool, str]] = []
+        entries: List[Tuple[Optional[bool], str, str]] = []
         i, n = start, len(lines)
         while i < n:
             m = pat.match(lines[i])
@@ -746,24 +745,27 @@ class MarkdownCompiler:
                 else:
                     break
             joined = " ".join(item_text)
-            tm = re.match(r"^\[([ xX])\]\s+(.*)$", joined) if not is_ol and base_indent == 0 else None
+            tm = re.match(r"^\[([ xX])\]\s+(.*)$", joined)
             if tm:
-                task_items.append((tm.group(1).lower() == "x", self._inline(tm.group(2), allow_glossary=allow_glossary) + sub_html))
+                entries.append((tm.group(1).lower() == "x", self._inline(tm.group(2), allow_glossary=allow_glossary), sub_html))
             else:
-                items.append(f"<li>{self._inline(joined, allow_glossary=allow_glossary)}{sub_html}</li>")
-        if task_items and not items:
+                entries.append((None, self._inline(joined, allow_glossary=allow_glossary), sub_html))
+
+        has_tasks = any(done is not None for done, _, _ in entries)
+        all_tasks = bool(entries) and all(done is not None for done, _, _ in entries)
+        if not is_ol and base_indent == 0 and all_tasks:
             self._check_seq += 1
             cid = f"cl-{self._check_seq}"
-            done_n = sum(1 for done, _ in task_items if done)
-            total_n = len(task_items)
+            done_n = sum(1 for done, _, _ in entries if done)
+            total_n = len(entries)
             done_lbl = f"{done_n} / {total_n} 完了" if self.ja else f"{done_n} / {total_n} done"
             li_html = []
-            for idx, (done, content) in enumerate(task_items):
+            for idx, (done, content, sub_html) in enumerate(entries):
                 chk = " checked" if done else ""
                 li_html.append(
                     f'<li><label class="dk-check-item">'
                     f'<input type="checkbox" data-chk="{cid}-{idx}"{chk}>'
-                    f'<span>{content}</span></label></li>'
+                    f'<span>{content}</span></label>{sub_html}</li>'
                 )
             return (
                 f'<div class="dk-check-wrap" data-checklist="{cid}">'
@@ -771,7 +773,28 @@ class MarkdownCompiler:
                 f'<span class="dk-check-bar" aria-hidden="true"><i></i></span></div>'
                 f'<ul class="dk-checklist">{"".join(li_html)}</ul></div>'
             ), i
-        return f"<{tag}>{''.join(items)}</{tag}>", i
+
+        persist_tasks = base_indent == 0 and has_tasks
+        cid = ""
+        if persist_tasks:
+            self._check_seq += 1
+            cid = f"cl-{self._check_seq}"
+        li_html = []
+        task_idx = 0
+        for done, content, sub_html in entries:
+            if done is not None:
+                chk = " checked" if done else ""
+                chk_attr = f' data-chk="{cid}-{task_idx}"' if persist_tasks else ""
+                task_idx += 1
+                li_html.append(
+                    f'<li class="dk-task-li"><label class="dk-check-item">'
+                    f'<input type="checkbox"{chk_attr}{chk}>'
+                    f'<span>{content}</span></label>{sub_html}</li>'
+                )
+            else:
+                li_html.append(f"<li>{content}{sub_html}</li>")
+        wrap_attr = f' data-checklist="{cid}"' if persist_tasks else ""
+        return f"<{tag}{wrap_attr}>{''.join(li_html)}</{tag}>", i
 
     # ---- Semantic Directives ----
     def _render_directive(self, kind: str, arg: str, inner: List[str]) -> str:
