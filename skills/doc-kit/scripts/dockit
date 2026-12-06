@@ -10,7 +10,7 @@ Commands:
       Export an executive-ready, high-contrast PDF using local Chromium + @media print rules.
   dockit export <src.md> --to confluence -o <out.xml>
       Export doc-kit Markdown into Atlassian Confluence Storage Format (native macros).
-  dockit import <confluence.html|xml> -o <out.md>
+  dockit import <confluence.html|xml> [-o <out.md>] [-f|--force]
       Import Atlassian Confluence HTML / Storage Format XHTML into clean doc-kit Markdown.
   dockit doctor <src.md>
       Zero-LLM cognitive-load & readability coach (< 5ms): score + concrete improvements.
@@ -53,6 +53,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.parse
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -2016,15 +2017,102 @@ In `Simple` mode this block folds into a clean one-line bar; readers can still p
     return 0
 
 
+def _is_same_file(a: pathlib.Path, b: pathlib.Path) -> bool:
+    try:
+        if a.exists() and b.exists() and os.path.samefile(a, b):
+            return True
+    except OSError:
+        pass
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return False
+
+
+def _norm_filename_key(name: str) -> str:
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _resolve_output_path(
+    raw_out: Optional[str],
+    default_path: pathlib.Path,
+    default_filename: str,
+    cmd: str,
+) -> pathlib.Path:
+    if not raw_out:
+        out_path = default_path
+    else:
+        wants_dir = (
+            raw_out.endswith("/")
+            or raw_out.endswith(os.sep)
+            or (os.altsep is not None and raw_out.endswith(os.altsep))
+        )
+        cand = pathlib.Path(raw_out)
+        if wants_dir or cand.is_dir():
+            if cand.exists() and not cand.is_dir():
+                sys.exit(f"dockit {cmd}: output directory path is an existing file: {cand}")
+            out_path = cand / default_filename
+        else:
+            out_path = cand
+    if out_path.exists() and out_path.is_dir():
+        sys.exit(f"dockit {cmd}: output path is an existing directory: {out_path}")
+    return out_path
+
+
+def _guard_output_not_input(out_path: pathlib.Path, inputs: List[pathlib.Path], cmd: str) -> None:
+    for src in inputs:
+        if _is_same_file(out_path, src):
+            sys.exit(f"dockit {cmd}: output path must not overwrite input file: {out_path}")
+
+
+def _guard_markdown_overwrite(out_path: pathlib.Path, force: bool, cmd: str) -> None:
+    if out_path.exists() and out_path.suffix.lower() in (".md", ".markdown") and not force:
+        sys.exit(f"dockit {cmd}: refusing to overwrite existing Markdown file {out_path} (use --force to overwrite)")
+
+
 def cmd_build(args) -> int:
     t0 = time.perf_counter()
     kit_css = load_kit_css()
     inputs = [pathlib.Path(p).resolve() for p in args.inputs]
     for p in inputs:
-        if not p.exists():
+        if not p.is_file():
             sys.exit(f"dockit build: file not found: {p}")
 
     is_book = len(inputs) > 1
+    force = bool(getattr(args, "force", False))
+
+    if is_book:
+        if args.out:
+            out_dir = pathlib.Path(args.out)
+            if out_dir.exists() and not out_dir.is_dir():
+                sys.exit(f"dockit build: output directory path is an existing file: {out_dir}")
+        else:
+            parents = {p.parent for p in inputs}
+            if len(parents) > 1:
+                sys.exit("dockit build: -o <dir> is required when building files from multiple directories")
+            out_dir = inputs[0].parent / "dist"
+
+        seen_names: Dict[str, pathlib.Path] = {}
+        planned: List[Tuple[pathlib.Path, pathlib.Path]] = []
+        for src in inputs:
+            out_name = _out_name(src)
+            key = _norm_filename_key(out_name)
+            if key in seen_names:
+                sys.exit(f"dockit build: output filename collision: {out_name} (from {seen_names[key]} and {src})")
+            seen_names[key] = src
+            out_path = out_dir / out_name
+            if out_path.exists() and out_path.is_dir():
+                sys.exit(f"dockit build: output path is an existing directory: {out_path}")
+            _guard_output_not_input(out_path, inputs, "build")
+            _guard_markdown_overwrite(out_path, force, "build")
+            planned.append((src, out_path))
+    else:
+        src = inputs[0]
+        out_path = _resolve_output_path(args.out, src.parent / "dist" / _out_name(src), _out_name(src), "build")
+        _guard_output_not_input(out_path, inputs, "build")
+        _guard_markdown_overwrite(out_path, force, "build")
+        planned = [(src, out_path)]
+
     book_files = {p.name: _out_name(p) for p in inputs} if is_book else {}
 
     titles: List[str] = []
@@ -2035,7 +2123,7 @@ def cmd_build(args) -> int:
             titles.append(meta.get("title") or (h1.group(1).strip() if h1 else p.stem))
 
     outputs: List[Tuple[pathlib.Path, str]] = []
-    for idx, src in enumerate(inputs):
+    for idx, (src, out_path) in enumerate(planned):
         book_nav = ""
         if is_book:
             ja = is_japanese(src.read_text(encoding="utf-8"))
@@ -2051,24 +2139,11 @@ def cmd_build(args) -> int:
             book_nav=book_nav,
             enable_toc=not args.no_toc,
         )
-
-        if is_book:
-            out_dir = pathlib.Path(args.out) if args.out else src.parent / "dist"
-            out_dir.mkdir(parents=True, exist_ok=True)
-            out_path = out_dir / _out_name(src)
-        else:
-            if args.out:
-                out_path = pathlib.Path(args.out)
-                if out_path.is_dir():
-                    out_path = out_path / _out_name(src)
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-            else:
-                out_dir = src.parent / "dist"
-                out_dir.mkdir(parents=True, exist_ok=True)
-                out_path = out_dir / _out_name(src)
-
-        out_path.write_text(page, encoding="utf-8")
         outputs.append((out_path, page))
+
+    for out_path, page in outputs:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(page, encoding="utf-8")
 
     rc = 0
     if not args.no_check:
@@ -2089,7 +2164,13 @@ def cmd_build(args) -> int:
 def cmd_wrap(args) -> int:
     t0 = time.perf_counter()
     kit_css = load_kit_css()
-    body = pathlib.Path(args.body).read_text(encoding="utf-8")
+    src = pathlib.Path(args.body).resolve()
+    if not src.is_file():
+        sys.exit(f"dockit wrap: file not found: {src}")
+    out_path = _resolve_output_path(args.out, src.with_suffix(".html"), f"{src.stem}.html", "wrap")
+    _guard_output_not_input(out_path, [src], "wrap")
+    _guard_markdown_overwrite(out_path, bool(getattr(args, "force", False)), "wrap")
+    body = src.read_text(encoding="utf-8")
     bare = re.sub(r"(?is)<!--.*?-->|<(style|script|svg)\b.*?</\1>", " ", body)
     h1 = re.search(r"(?is)<h1\b[^>]*>(.*?)</h1>", bare)
     title = re.sub(r"<[^>]+>", "", html.unescape(h1.group(1))).strip() if h1 else ""
@@ -2103,7 +2184,6 @@ def cmd_wrap(args) -> int:
         kit_css=kit_css,
         enable_toc=False,
     )
-    out_path = pathlib.Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(page, encoding="utf-8")
 
@@ -2281,12 +2361,13 @@ def _find_browser() -> Optional[str]:
 def cmd_pdf(args) -> int:
     t0 = time.perf_counter()
     src = pathlib.Path(args.input).resolve()
-    if not src.exists():
+    if not src.is_file():
         sys.exit(f"dockit pdf: file not found: {src}")
+    out = _resolve_output_path(args.out, src.with_suffix(".pdf"), f"{src.stem}.pdf", "pdf").resolve()
+    _guard_output_not_input(out, [src], "pdf")
     browser = _find_browser()
     if not browser:
         sys.exit("dockit pdf: no Chromium-family browser found (install Chrome/Brave/Edge/Chromium or set DOCKIT_BROWSER)")
-    out = pathlib.Path(args.out).resolve() if args.out else src.with_suffix(".pdf")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         if src.suffix.lower() in (".html", ".htm"):
@@ -2598,12 +2679,14 @@ def confluence_to_markdown(raw: str) -> str:
 def cmd_export(args) -> int:
     t0 = time.perf_counter()
     src = pathlib.Path(args.input).resolve()
-    if not src.exists():
+    if not src.is_file():
         sys.exit(f"dockit export: file not found: {src}")
-    raw = src.read_text(encoding="utf-8")
     if args.to == "confluence":
+        out = _resolve_output_path(args.out, src.with_suffix(".confluence.xml"), f"{src.stem}.confluence.xml", "export")
+        _guard_output_not_input(out, [src], "export")
+        _guard_markdown_overwrite(out, bool(getattr(args, "force", False)), "export")
+        raw = src.read_text(encoding="utf-8")
         converted = markdown_to_confluence(raw)
-        out = pathlib.Path(args.out) if args.out else src.with_suffix(".confluence.xml")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(converted, encoding="utf-8")
         ms = (time.perf_counter() - t0) * 1000.0
@@ -2615,11 +2698,14 @@ def cmd_export(args) -> int:
 def cmd_import(args) -> int:
     t0 = time.perf_counter()
     src = pathlib.Path(args.input).resolve()
-    if not src.exists():
+    if not src.is_file():
         sys.exit(f"dockit import: file not found: {src}")
+    out = _resolve_output_path(args.out, src.with_suffix(".md"), f"{src.stem}.md", "import")
+    _guard_output_not_input(out, [src], "import")
+    if out.exists() and not getattr(args, "force", False):
+        sys.exit(f"dockit import: {out} already exists (use --force to overwrite)")
     raw = src.read_text(encoding="utf-8")
     md = confluence_to_markdown(raw)
-    out = pathlib.Path(args.out) if args.out else src.with_suffix(".md")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding="utf-8")
     ms = (time.perf_counter() - t0) * 1000.0
@@ -2726,11 +2812,15 @@ def cmd_playground(args) -> int:
     t0 = time.perf_counter()
     tpl_path = pathlib.Path(args.template) if args.template else None
     if args.out:
-        out = pathlib.Path(args.out)
+        out = _resolve_output_path(args.out, pathlib.Path("playground.html"), "playground.html", "playground")
     elif _is_repo_checkout():
         out = REPO_ROOT / "docs" / "playground.html"
     else:
         sys.exit("dockit playground: -o <out.html> is required outside a doc-kit checkout")
+    studio_dir = _resolve_studio_dir()
+    effective_tpl = tpl_path or (studio_dir / "index.html" if studio_dir else None)
+    if effective_tpl is not None:
+        _guard_output_not_input(out, [effective_tpl], "playground")
     out_html = _build_playground_html(tpl_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(out_html, encoding="utf-8")
@@ -2998,11 +3088,12 @@ def cmd_minify(args) -> int:
     if not src.is_file():
         sys.exit(f"dockit minify: source CSS not found: {src}")
     if args.out:
-        out = pathlib.Path(args.out)
+        out = _resolve_output_path(args.out, KIT_CSS_PATH, src.name, "minify")
     elif _is_repo_checkout():
         out = KIT_CSS_PATH
     else:
         sys.exit("dockit minify: -o <out.css> is required outside a doc-kit checkout")
+    _guard_output_not_input(out, [src], "minify")
     raw = src.read_text(encoding="utf-8")
     errors = audit_wcag_css(raw)
     if errors:
@@ -3160,6 +3251,7 @@ def main() -> None:
     b = sub.add_parser("build", help="Compile Markdown (+ :::directives) into self-contained HTML")
     b.add_argument("inputs", nargs="+")
     b.add_argument("-o", "--out", default=None)
+    b.add_argument("-f", "--force", action="store_true", help="Allow overwriting an existing Markdown file")
     b.add_argument("--no-check", action="store_true")
     b.add_argument("--no-toc", action="store_true")
     b.add_argument("-q", "--quiet", action="store_true")
@@ -3168,6 +3260,7 @@ def main() -> None:
     w = sub.add_parser("wrap", help="Wrap an HTML fragment with kit.css")
     w.add_argument("body")
     w.add_argument("-o", "--out", required=True)
+    w.add_argument("-f", "--force", action="store_true", help="Allow overwriting an existing Markdown file")
     w.add_argument("--no-check", action="store_true")
     w.set_defaults(run=cmd_wrap)
 
@@ -3189,11 +3282,13 @@ def main() -> None:
     ex.add_argument("input")
     ex.add_argument("--to", choices=["confluence"], default="confluence")
     ex.add_argument("-o", "--out", default=None)
+    ex.add_argument("-f", "--force", action="store_true", help="Allow overwriting an existing Markdown file")
     ex.set_defaults(run=cmd_export)
 
     im = sub.add_parser("import", help="Import Confluence HTML / Storage Format into clean doc-kit Markdown")
     im.add_argument("input")
     im.add_argument("-o", "--out", default=None)
+    im.add_argument("-f", "--force", action="store_true", help="Overwrite existing output file")
     im.set_defaults(run=cmd_import)
 
     pg = sub.add_parser("playground", help="Build standalone zero-install browser Playground / Studio HTML")

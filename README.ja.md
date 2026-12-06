@@ -50,7 +50,7 @@ dockit dev guide.md                                # 保存で即時リロード
 dockit build guide.md -o guide.html                # 単一 HTML ビルド ＋ WCAG AA 検証
 dockit pdf guide.md -o guide.pdf                   # 印刷・配布用 PDF を出力
 dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ出力
-dockit import confluence-export.html -o guide.md   # Confluence HTML / XML から取込
+dockit import confluence-export.html -o guide.md   # Confluence HTML / XML から取込（既存上書きは --force）
 ```
 
 **Claude Code プラグイン**としてもそのまま使えます：

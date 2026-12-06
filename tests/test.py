@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 import unittest.mock
 import urllib.parse
@@ -931,6 +932,154 @@ class TestTaskListRendering(unittest.TestCase):
             self.assertIn('data-chk="cl-1-0"', html_ol)
             self.assertIn('data-chk="cl-1-1" checked', html_ol)
             self.assertIn("<li>plain step</li>", html_ol)
+
+
+class TestCliOutputGuards(unittest.TestCase):
+    def test_import_overwrite_guard_and_force(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            src = p / "page.html"
+            src.write_text("<h1>Imported</h1><p>Body</p>", encoding="utf-8")
+            existing = p / "page.md"
+            existing.write_text("# Original Markdown\n", encoding="utf-8")
+
+            # Without --force, import must refuse to overwrite existing page.md
+            r = run_cli("import", str(src))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("--force", r.stderr)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
+
+            # With --force, import overwrites cleanly
+            r_force = run_cli("import", str(src), "--force")
+            self.assertEqual(r_force.returncode, 0, r_force.stderr)
+            self.assertIn("# Imported", existing.read_text(encoding="utf-8"))
+
+            # Importing a .md file with default output (same as input) is always refused even with --force
+            r_self = run_cli("import", str(existing), "--force")
+            self.assertNotEqual(r_self.returncode, 0)
+            self.assertIn("must not overwrite input", r_self.stderr)
+
+    def test_input_overwrite_protection_across_aliases_symlinks_hardlinks_and_commands(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            src = p / "same.md"
+            orig = "# Keep Source\n\nBody text.\n"
+            src.write_text(orig, encoding="utf-8")
+
+            # Direct same path
+            r1 = run_cli("build", str(src), "-o", str(src))
+            self.assertNotEqual(r1.returncode, 0)
+            self.assertEqual(src.read_text(encoding="utf-8"), orig)
+
+            # Case-variant path on case-insensitive FS (e.g. macOS APFS)
+            upper = p / "SAME.md"
+            if upper.exists() and os.path.samefile(src, upper):
+                r_case = run_cli("build", str(src), "-o", str(upper))
+                self.assertNotEqual(r_case.returncode, 0)
+                self.assertEqual(src.read_text(encoding="utf-8"), orig)
+
+            # Symlink alias
+            sym = p / "alias.html"
+            sym.symlink_to(src)
+            r_sym = run_cli("build", str(src), "-o", str(sym))
+            self.assertNotEqual(r_sym.returncode, 0)
+            self.assertEqual(src.read_text(encoding="utf-8"), orig)
+
+            # Hard-link alias
+            hl = p / "hl-out.html"
+            os.link(src, hl)
+            r_hl = run_cli("build", str(src), "-o", str(hl))
+            self.assertNotEqual(r_hl.returncode, 0)
+            self.assertEqual(src.read_text(encoding="utf-8"), orig)
+
+            # Overwriting a different existing .md requires --force (N2)
+            other_md = p / "other.md"
+            other_md.write_text("# Other\n", encoding="utf-8")
+            r_other = run_cli("build", str(src), "-o", str(other_md))
+            self.assertNotEqual(r_other.returncode, 0)
+            self.assertEqual(other_md.read_text(encoding="utf-8"), "# Other\n")
+
+            # export / wrap / playground --template / pdf default-same-path refuse overwriting input
+            self.assertNotEqual(run_cli("export", str(src), "-o", str(src)).returncode, 0)
+            self.assertEqual(src.read_text(encoding="utf-8"), orig)
+
+            frag = p / "body.html"
+            frag.write_text("<h1>Frag</h1><p>ok</p>", encoding="utf-8")
+            self.assertNotEqual(run_cli("wrap", str(frag), "-o", str(frag)).returncode, 0)
+            self.assertEqual(frag.read_text(encoding="utf-8"), "<h1>Frag</h1><p>ok</p>")
+
+            tpl = p / "tpl.html"
+            tpl.write_text("<!doctype html><html>__KIT_CSS____KIT_JS__</html>", encoding="utf-8")
+            self.assertNotEqual(run_cli("playground", "--template", str(tpl), "-o", str(tpl)).returncode, 0)
+            self.assertEqual(tpl.read_text(encoding="utf-8"), "<!doctype html><html>__KIT_CSS____KIT_JS__</html>")
+
+            fake_pdf = p / "doc.pdf"
+            fake_pdf.write_bytes(b"%PDF-1.4\n")
+            self.assertNotEqual(run_cli("pdf", str(fake_pdf)).returncode, 0)
+            self.assertEqual(fake_pdf.read_bytes(), b"%PDF-1.4\n")
+
+    def test_trailing_slash_creates_directory_and_book_collisions_and_multi_dir_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            a = p / "a.md"
+            a.write_text("# Page A\n\nContent.\n", encoding="utf-8")
+
+            # Trailing slash on non-existent output creates directory and places a.html inside
+            out_dir_str = str(p / "newdir") + "/"
+            r = run_cli("build", str(a), "-o", out_dir_str)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((p / "newdir").is_dir())
+            self.assertTrue((p / "newdir" / "a.html").is_file())
+
+            # Existing directory at final file path fails cleanly (N4)
+            clash_dir = p / "clash" / "a.html"
+            clash_dir.mkdir(parents=True)
+            r_clash = run_cli("build", str(a), "-o", str(p / "clash") + "/")
+            self.assertNotEqual(r_clash.returncode, 0)
+            self.assertIn("existing directory", r_clash.stderr)
+
+            # Book mode collisions (README.md vs index.md, case variant, and NFC vs NFD) write zero files
+            b1 = p / "b1"
+            b2 = p / "b2"
+            b1.mkdir()
+            b2.mkdir()
+            (b1 / "README.md").write_text("# One\n", encoding="utf-8")
+            (b2 / "index.md").write_text("# Two\n", encoding="utf-8")
+            (b2 / "README.md").write_text("# Three\n", encoding="utf-8")
+            book_out = p / "bookout"
+            r_col = run_cli("build", str(b1 / "README.md"), str(b2 / "index.md"), str(b2 / "README.md"), "-o", str(book_out))
+            self.assertNotEqual(r_col.returncode, 0)
+            self.assertIn("collision", r_col.stderr)
+            self.assertFalse(book_out.exists(), "no output dir/files should be created on collision")
+
+            # NFC vs NFD collision in separate directories
+            nfc_file = b1 / (unicodedata.normalize("NFC", "ガイド") + ".md")
+            nfd_file = b2 / (unicodedata.normalize("NFD", "ガイド") + ".md")
+            nfc_file.write_text("# NFC\n", encoding="utf-8")
+            nfd_file.write_text("# NFD\n", encoding="utf-8")
+            r_norm = run_cli("build", str(nfc_file), str(nfd_file), "-o", str(p / "normout"))
+            self.assertNotEqual(r_norm.returncode, 0)
+            self.assertIn("collision", r_norm.stderr)
+            self.assertFalse((p / "normout").exists())
+
+            # Multi-directory book build without -o must fail and write nothing
+            ch1 = b1 / "ch1.md"
+            ch2 = b2 / "ch2.md"
+            ch1.write_text("# Ch1\n\nSee [Ch2](ch2.md).\n", encoding="utf-8")
+            ch2.write_text("# Ch2\n\nBack to [Ch1](ch1.md).\n", encoding="utf-8")
+            r_no_o = run_cli("build", str(ch1), str(ch2))
+            self.assertNotEqual(r_no_o.returncode, 0)
+            self.assertIn("-o <dir>", r_no_o.stderr)
+            self.assertFalse((b1 / "dist").exists())
+            self.assertFalse((b2 / "dist").exists())
+
+            # With -o, multi-directory book outputs into one directory with working cross-links
+            r_book = run_cli("build", str(ch1), str(ch2), "-o", str(p / "single-book"))
+            self.assertEqual(r_book.returncode, 0, r_book.stderr)
+            self.assertTrue((p / "single-book" / "ch1.html").is_file())
+            self.assertTrue((p / "single-book" / "ch2.html").is_file())
+            self.assertIn('href="ch2.html"', (p / "single-book" / "ch1.html").read_text(encoding="utf-8"))
+            self.assertIn('href="ch1.html"', (p / "single-book" / "ch2.html").read_text(encoding="utf-8"))
 
 
 class TestInstalledPackagingPaths(unittest.TestCase):

@@ -50,7 +50,7 @@ dockit dev guide.md                                # live-reload preview (< 10ms
 dockit build guide.md -o guide.html                # single offline HTML + WCAG AA check
 dockit pdf guide.md -o guide.pdf                   # print-ready executive PDF
 dockit export guide.md --to confluence -o out.xml  # Atlassian Confluence Storage Format
-dockit import confluence-export.html -o guide.md   # import Confluence HTML/XML -> Markdown
+dockit import confluence-export.html -o guide.md   # import Confluence HTML/XML -> Markdown (--force to overwrite)
 ```
 
 Or install directly as a **Claude Code plugin**:

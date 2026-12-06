@@ -41,7 +41,7 @@ python3 scripts/dockit pdf <doc.md> -o <out.pdf>
 
 # Bidirectional Atlassian Confluence conversion
 python3 scripts/dockit export <doc.md> --to confluence -o <out.xml>
-python3 scripts/dockit import <confluence.html|xml> -o <out.md>
+python3 scripts/dockit import <confluence.html|xml> [-o <out.md>] [-f]
 
 # Standalone check / benchmark
 python3 scripts/dockit check <page.html>
