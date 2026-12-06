@@ -183,9 +183,8 @@ pub fn build_app_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
         )?)
         .build()?;
 
-    let mut builder = MenuBuilder::new(app);
     #[cfg(target_os = "macos")]
-    {
+    let builder = {
         let app_sub = SubmenuBuilder::new(app, "doc-kit Studio")
             .item(&PredefinedMenuItem::about(
                 app,
@@ -201,8 +200,10 @@ pub fn build_app_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
             .separator()
             .item(&PredefinedMenuItem::quit(app, None)?)
             .build()?;
-        builder = builder.item(&app_sub);
-    }
+        MenuBuilder::new(app).item(&app_sub)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let builder = MenuBuilder::new(app);
     builder
         .items(&[&file_sub, &edit_sub, &view_sub, &window_sub, &help_sub])
         .build()

@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint test build studio
+.PHONY: setup fmt lint test build studio app
 
 setup:
 	chmod +x .githooks/pre-commit .githooks/commit-msg
@@ -28,3 +28,8 @@ build:
 studio:
 	python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 	cargo run -p doc-kit-studio
+
+app:
+	python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+	cargo build --release -p doc-kit-studio
+	python3 desktop/scripts/bundle-macos-app.py
