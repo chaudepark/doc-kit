@@ -1,8 +1,8 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, read_verified, search_folder, write_verified,
-    AuthorizedScope, DirtyGuard, FilePayload, FolderPayload, InitialTarget, SavedFile, SearchHit,
+    build_folder_payload, file_name_of, read_verified, search_folder, write_explicit_atomic,
+    write_verified, AuthorizedScope, DirtyGuard, FilePayload, FolderPayload, InitialTarget,
+    SavedFile, SearchHit,
 };
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -80,7 +80,7 @@ pub fn read_text_file(path: String, scope: tauri::State<'_, ScopeState>) -> Resu
 }
 
 #[tauri::command]
-pub fn write_text_file(
+pub async fn write_text_file(
     path: String,
     content: String,
     scope: tauri::State<'_, ScopeState>,
@@ -92,7 +92,10 @@ pub fn write_text_file(
         .ok()
         .and_then(|guard| guard.authorize_write(&p))
         .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
-    write_verified(&auth, &content).map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || write_verified(&auth, &content))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -201,7 +204,10 @@ pub async fn pick_save_file(
         .ok()
         .and_then(|guard| guard.authorize_write(&canon))
         .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
-    write_verified(&auth, &content).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || write_verified(&auth, &content))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     let saved_canon = scope.authorize_path(&path).unwrap_or(canon);
     Ok(Some(SavedFile {
         name: file_name_of(&path),
@@ -264,7 +270,11 @@ pub async fn pick_save_html(
         return Ok(None);
     };
     let path = fp.into_path().map_err(|e| e.to_string())?;
-    fs::write(&path, content).map_err(|e| e.to_string())?;
+    let write_path = path.clone();
+    tauri::async_runtime::spawn_blocking(move || write_explicit_atomic(&write_path, &content))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     Ok(Some(SavedFile {
         name: file_name_of(&path),
         path: path.to_string_lossy().into_owned(),

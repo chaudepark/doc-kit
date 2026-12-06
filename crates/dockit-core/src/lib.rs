@@ -9,7 +9,10 @@ pub mod scope;
 pub mod workspace;
 
 pub use dirty::{CloseDecision, DirtyGuard};
-pub use scope::{read_verified, write_verified, AuthorizedPath, AuthorizedScope, ScopeError};
+pub use scope::{
+    read_verified, write_explicit_atomic, write_verified, AuthorizedPath, AuthorizedScope,
+    ScopeError,
+};
 pub use workspace::{
     build_folder_payload, collect_md, file_name_of, js_json, search_folder, FileEntry, FilePayload,
     FolderPayload, InitialTarget, SavedFile, SearchHit,

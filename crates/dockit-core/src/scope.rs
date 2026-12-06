@@ -4,6 +4,10 @@ use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Explicit least-privilege filesystem allowlist for `doc-kit Studio`.
 ///
@@ -176,53 +180,234 @@ pub fn read_verified(authorized: &AuthorizedPath) -> Result<String, ScopeError> 
     Ok(content)
 }
 
-/// Write UTF-8 text to an already-authorized canonical path without following final-component
-/// symlinks (using `create_new` for new files and verifying identity + canonical parent before
-/// writing or truncating).
+#[cfg(unix)]
+fn has_multiple_hard_links(meta: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    meta.nlink() > 1
+}
+
+#[cfg(not(unix))]
+fn has_multiple_hard_links(_meta: &fs::Metadata) -> bool {
+    false
+}
+
+struct TempFileGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+fn create_temp_in_dir(
+    parent: &Path,
+    restricted_mode: bool,
+) -> io::Result<(fs::File, TempFileGuard)> {
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut last_err = None;
+    for _ in 0..32 {
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_path = parent.join(format!(".dockit-tmp-{pid}-{seq}-{nanos}.tmp"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        if restricted_mode {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = restricted_mode;
+        match opts.open(&tmp_path) {
+            Ok(file) => return Ok((file, TempFileGuard::new(tmp_path))),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                last_err = Some(err);
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err
+        .unwrap_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "temp file collision")))
+}
+
+fn preserve_file_metadata(file: &fs::File, meta: &fs::Metadata) {
+    let _ = file.set_permissions(meta.permissions());
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::macos::fs::FileTimesExt;
+        if let Ok(created) = meta.created() {
+            let _ = file.set_times(fs::FileTimes::new().set_created(created));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTimesExt;
+        if let Ok(created) = meta.created() {
+            let _ = file.set_times(fs::FileTimes::new().set_created(created));
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{fchown, MetadataExt};
+        let _ = fchown(file, Some(meta.uid()), Some(meta.gid()));
+    }
+}
+
+fn should_fallback_in_place(err: &io::Error) -> bool {
+    err.kind() == io::ErrorKind::PermissionDenied
+}
+
+fn write_in_place_verified(
+    canon: &Path,
+    before: &fs::Metadata,
+    content: &str,
+) -> Result<(), ScopeError> {
+    if before.file_type().is_symlink() || !before.is_file() {
+        return Err(ScopeError::AccessDenied);
+    }
+    let mut file = OpenOptions::new().write(true).open(canon)?;
+    let after = file.metadata()?;
+    if !after.is_file() || !same_file_identity(before, &after) || !verify_parent_canonical(canon) {
+        return Err(ScopeError::AccessDenied);
+    }
+    file.write_all(content.as_bytes())?;
+    file.set_len(content.len() as u64)?;
+    file.sync_all()?;
+    Ok(())
+}
+
+fn write_atomic_canonical(canon: &Path, content: &str) -> Result<(), ScopeError> {
+    let Some(parent) = canon.parent() else {
+        return Err(ScopeError::AccessDenied);
+    };
+    if !verify_parent_canonical(canon) {
+        return Err(ScopeError::AccessDenied);
+    }
+    let existing_meta = match fs::symlink_metadata(canon) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                return Err(ScopeError::AccessDenied);
+            }
+            Some(meta)
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => None,
+        Err(err) => return Err(ScopeError::Io(err)),
+    };
+
+    if let Some(ref before) = existing_meta {
+        // Verify write permission on existing file before creating any temp file (blocks overwriting 0444 files).
+        let probe = OpenOptions::new().write(true).open(canon)?;
+        let probe_meta = probe.metadata()?;
+        if !probe_meta.is_file() || !same_file_identity(before, &probe_meta) {
+            return Err(ScopeError::AccessDenied);
+        }
+        drop(probe);
+
+        // Preserve shared hard-link identity by falling back to verified in-place write.
+        if has_multiple_hard_links(before) {
+            return write_in_place_verified(canon, before, content);
+        }
+    }
+
+    let (mut tmp_file, mut guard) = match create_temp_in_dir(parent, existing_meta.is_some()) {
+        Ok(pair) => pair,
+        Err(err) => {
+            // Only fall back to in-place write when the parent directory denies temp-file creation
+            // (e.g. mode 0555 dir containing a writable file). Never fall back on ENOSPC or other I/O errors.
+            if should_fallback_in_place(&err) {
+                if let Some(ref before) = existing_meta {
+                    return write_in_place_verified(canon, before, content);
+                }
+            }
+            return Err(ScopeError::Io(err));
+        }
+    };
+
+    if let Some(ref before) = existing_meta {
+        preserve_file_metadata(&tmp_file, before);
+    }
+    tmp_file.write_all(content.as_bytes())?;
+    tmp_file.sync_all()?;
+    // Close before rename/hard_link (required on Windows).
+    drop(tmp_file);
+
+    if !verify_parent_canonical(canon) {
+        return Err(ScopeError::AccessDenied);
+    }
+    match (&existing_meta, fs::symlink_metadata(canon)) {
+        (Some(before), Ok(now)) => {
+            if now.file_type().is_symlink() || !now.is_file() || !same_file_identity(before, &now) {
+                return Err(ScopeError::AccessDenied);
+            }
+            fs::rename(&guard.path, canon)?;
+            guard.disarm();
+        }
+        (Some(_), Err(err)) => return Err(ScopeError::Io(err)),
+        (None, Err(err)) if err.kind() == io::ErrorKind::NotFound => {
+            // Prefer hard_link + temp removal so concurrent file creation is never silently overwritten;
+            // fall back to rename on filesystems without hard-link support (e.g. exFAT).
+            match fs::hard_link(&guard.path, canon) {
+                Ok(()) => {
+                    // guard removes the temporary link on Drop while canon remains.
+                }
+                Err(link_err) if link_err.kind() == io::ErrorKind::AlreadyExists => {
+                    return Err(ScopeError::Io(link_err));
+                }
+                Err(_) => {
+                    fs::rename(&guard.path, canon)?;
+                    guard.disarm();
+                }
+            }
+        }
+        _ => return Err(ScopeError::AccessDenied),
+    }
+
+    #[cfg(unix)]
+    {
+        let _ = fs::File::open(parent).and_then(|dir| dir.sync_all());
+    }
+    Ok(())
+}
+
+/// Write UTF-8 text atomically to an already-authorized canonical path without following
+/// final-component symlinks. Writes to a sibling temporary file, calls `sync_all`, re-verifies
+/// parent and target identity, and atomically replaces (or hard-links for new files).
+/// Falls back to verified in-place write for hard-linked files (`nlink > 1`) or writable
+/// existing files inside read-only directories.
 ///
 /// # Errors
 /// Returns [`ScopeError::AccessDenied`] if verification fails, or [`ScopeError::Io`] on I/O failure.
 pub fn write_verified(authorized: &AuthorizedPath, content: &str) -> Result<(), ScopeError> {
-    let canon = authorized.as_path();
-    match fs::symlink_metadata(canon) {
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(canon)?;
-            if !verify_parent_canonical(canon) {
-                return Err(ScopeError::AccessDenied);
-            }
-            let on_disk = fs::symlink_metadata(canon)?;
-            let opened = file.metadata()?;
-            if on_disk.file_type().is_symlink()
-                || !on_disk.is_file()
-                || !opened.is_file()
-                || !same_file_identity(&on_disk, &opened)
-            {
-                return Err(ScopeError::AccessDenied);
-            }
-            file.write_all(content.as_bytes())?;
-            Ok(())
-        }
-        Ok(before) => {
-            if before.file_type().is_symlink() || !before.is_file() {
-                return Err(ScopeError::AccessDenied);
-            }
-            let mut file = OpenOptions::new().write(true).open(canon)?;
-            let after = file.metadata()?;
-            if !after.is_file()
-                || !same_file_identity(&before, &after)
-                || !verify_parent_canonical(canon)
-            {
-                return Err(ScopeError::AccessDenied);
-            }
-            file.set_len(0)?;
-            file.write_all(content.as_bytes())?;
-            Ok(())
-        }
-        Err(err) => Err(ScopeError::Io(err)),
-    }
+    write_atomic_canonical(authorized.as_path(), content)
+}
+
+/// Atomically write UTF-8 text to an explicitly user-chosen path (e.g. OS Save HTML dialog),
+/// resolving existing file symlinks to their canonical target and rejecting dangling symlinks
+/// or directories.
+///
+/// # Errors
+/// Returns [`ScopeError::AccessDenied`] if the path is invalid or a dangling symlink,
+/// or [`ScopeError::Io`] on I/O failure.
+pub fn write_explicit_atomic(path: &Path, content: &str) -> Result<(), ScopeError> {
+    let canon = canonicalize_explicit_file(path).ok_or(ScopeError::AccessDenied)?;
+    write_atomic_canonical(&canon, content)
 }
 
 impl AuthorizedScope {
@@ -525,11 +710,166 @@ mod tests {
             Err(ScopeError::AccessDenied)
         ));
         let outside_new = outside.join("brand-new.md");
-        if outside_new.exists() {
-            assert_eq!(fs::read_to_string(&outside_new).unwrap(), "");
-        }
+        assert!(
+            !outside_new.exists(),
+            "parent swap before atomic write must not create outside file"
+        );
 
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn atomic_write_leaves_no_temp_files_and_supports_explicit_saves() {
+        let root = temp_dir("atomic-clean");
+        let doc = root.join("doc.md");
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+
+        scope.write_authorized(&doc, "# V1\n").unwrap();
+        scope.write_authorized(&doc, "# V2 updated\n").unwrap();
+        assert_eq!(fs::read_to_string(&doc).unwrap(), "# V2 updated\n");
+
+        let html_out = root.join("export.html");
+        write_explicit_atomic(&html_out, "<h1>V1</h1>").unwrap();
+        write_explicit_atomic(&html_out, "<h1>V2</h1>").unwrap();
+        assert_eq!(fs::read_to_string(&html_out).unwrap(), "<h1>V2</h1>");
+
+        let leftovers: Vec<String> = fs::read_dir(&root)
+            .unwrap()
+            .filter_map(|e| {
+                let name = e.ok()?.file_name().to_string_lossy().into_owned();
+                name.starts_with(".dockit-tmp-").then_some(name)
+            })
+            .collect();
+        assert_eq!(leftovers, Vec::<String>::new());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_preserves_permissions_hard_links_and_readonly_dir_saves() {
+        use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+
+        let root = temp_dir("atomic-unix");
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+
+        // 1. Existing file mode bits (0640) preserved across atomic rename
+        let mode_doc = root.join("mode.md");
+        fs::write(&mode_doc, "v1").unwrap();
+        fs::set_permissions(&mode_doc, fs::Permissions::from_mode(0o640)).unwrap();
+        scope.write_authorized(&mode_doc, "v2").unwrap();
+        assert_eq!(fs::metadata(&mode_doc).unwrap().mode() & 0o777, 0o640);
+        assert_eq!(fs::read_to_string(&mode_doc).unwrap(), "v2");
+
+        // 2. Hard-linked file preserves link identity (nlink == 2) via in-place fallback
+        let hl_a = root.join("hl-a.md");
+        let hl_b = root.join("hl-b.md");
+        fs::write(&hl_a, "shared-1").unwrap();
+        fs::hard_link(&hl_a, &hl_b).unwrap();
+        let orig_ino = fs::metadata(&hl_a).unwrap().ino();
+        scope.write_authorized(&hl_a, "shared-2").unwrap();
+        assert_eq!(fs::metadata(&hl_a).unwrap().nlink(), 2);
+        assert_eq!(fs::metadata(&hl_a).unwrap().ino(), orig_ino);
+        assert_eq!(fs::read_to_string(&hl_b).unwrap(), "shared-2");
+
+        // 3. Writable file inside a read-only directory (0555) still saves via in-place fallback
+        let ro_dir = root.join("ro");
+        fs::create_dir_all(&ro_dir).unwrap();
+        let ro_file = ro_dir.join("note.md");
+        fs::write(&ro_file, "before-ro").unwrap();
+        fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let save_res = scope.write_authorized(&ro_file, "after-ro");
+        fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        save_res.expect("writable file in read-only dir should save via fallback");
+        assert_eq!(fs::read_to_string(&ro_file).unwrap(), "after-ro");
+
+        // 4. write_explicit_atomic updates symlinked existing target and rejects dangling symlink
+        let real_html = root.join("real.html");
+        fs::write(&real_html, "<p>old</p>").unwrap();
+        let sym_html = root.join("alias.html");
+        symlink(&real_html, &sym_html).unwrap();
+        write_explicit_atomic(&sym_html, "<p>new</p>").unwrap();
+        assert!(fs::symlink_metadata(&sym_html)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read_to_string(&real_html).unwrap(), "<p>new</p>");
+
+        let dangling = root.join("dangling.html");
+        symlink(root.join("missing.html"), &dangling).unwrap();
+        assert!(matches!(
+            write_explicit_atomic(&dangling, "<p>bad</p>"),
+            Err(ScopeError::AccessDenied)
+        ));
+        assert!(!root.join("missing.html").exists());
+
+        // 5. Read-only file (0444) in writable dir must fail with PermissionDenied (skip when root)
+        let ro_file_only = root.join("readonly.md");
+        fs::write(&ro_file_only, "do-not-overwrite").unwrap();
+        fs::set_permissions(&ro_file_only, fs::Permissions::from_mode(0o444)).unwrap();
+        let is_root = fs::metadata(&ro_file_only).unwrap().uid() == 0;
+        let ro_res = scope.write_authorized(&ro_file_only, "overwritten");
+        fs::set_permissions(&ro_file_only, fs::Permissions::from_mode(0o644)).unwrap();
+        if !is_root {
+            assert!(
+                matches!(ro_res, Err(ScopeError::Io(ref e)) if e.kind() == io::ErrorKind::PermissionDenied),
+                "0444 file must not be overwritten via rename, got: {ro_res:?}"
+            );
+            assert_eq!(
+                fs::read_to_string(&ro_file_only).unwrap(),
+                "do-not-overwrite"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fallback_predicate_only_triggers_on_permission_denied() {
+        assert!(should_fallback_in_place(&io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "dir not writable"
+        )));
+        for kind in [
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::ReadOnlyFilesystem,
+            io::ErrorKind::NotFound,
+            io::ErrorKind::Other,
+        ] {
+            assert!(
+                !should_fallback_in_place(&io::Error::new(kind, "not permission denied")),
+                "must not fall back to in-place write on {kind:?}"
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn atomic_write_preserves_creation_time_on_macos() {
+        use std::os::macos::fs::FileTimesExt;
+        use std::time::Duration;
+
+        let root = temp_dir("atomic-birthtime");
+        let doc = root.join("doc.md");
+        fs::write(&doc, "v1").unwrap();
+        let past = SystemTime::now() - Duration::from_secs(3600);
+        {
+            let f = OpenOptions::new().write(true).open(&doc).unwrap();
+            f.set_times(fs::FileTimes::new().set_created(past)).unwrap();
+        }
+        let expected_created = fs::metadata(&doc).unwrap().created().unwrap();
+
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+        scope.write_authorized(&doc, "v2 updated").unwrap();
+
+        let actual_created = fs::metadata(&doc).unwrap().created().unwrap();
+        assert_eq!(actual_created, expected_created);
+        assert_eq!(fs::read_to_string(&doc).unwrap(), "v2 updated");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
