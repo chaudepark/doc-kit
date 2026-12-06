@@ -17,3 +17,5 @@ target/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/dist/
+*.egg-info/
+/dist/

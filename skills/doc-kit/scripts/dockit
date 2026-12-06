@@ -2639,19 +2639,39 @@ _STUDIO_EXCLUDED_DIRS = frozenset({"node_modules", "target", "dist"})
 _STUDIO_MAX_POST_BYTES = 16 * 1024 * 1024
 
 
+def _is_repo_checkout() -> bool:
+    return (REPO_ROOT / "src" / "kit.css").is_file() and (REPO_ROOT / "studio" / "index.html").is_file()
+
+
+def _resolve_studio_dir() -> Optional[pathlib.Path]:
+    for cand in (REPO_ROOT / "studio", SKILL_DIR / "_studio"):
+        if (cand / "index.html").is_file():
+            return cand
+    return None
+
+
 def _build_playground_html(template_path: Optional[pathlib.Path] = None, studio_token: str = "") -> str:
-    studio_dir = REPO_ROOT / "studio"
-    tpl_path = template_path or (studio_dir / "index.html")
-    if not tpl_path.exists():
-        sys.exit(f"dockit playground: template not found: {tpl_path}")
+    studio_dir = _resolve_studio_dir()
+    tpl_path = template_path or (studio_dir / "index.html" if studio_dir else None)
+    if tpl_path is None or not tpl_path.is_file():
+        sys.exit(f"dockit: Studio template not found: {tpl_path or 'studio/index.html'}")
     kit_css = load_kit_css()
     raw = tpl_path.read_text(encoding="utf-8")
     raw = raw.replace("__STUDIO_TOKEN__", html.escape(studio_token, quote=True))
     if "__STUDIO_CSS__" in raw:
+        if studio_dir is None or not (studio_dir / "styles" / "studio.css").is_file():
+            sys.exit("dockit: Studio stylesheet asset not found: studio/styles/studio.css")
         studio_css = minify_css((studio_dir / "styles" / "studio.css").read_text(encoding="utf-8"))
         raw = raw.replace("__STUDIO_CSS__", re.sub(r"(?i)</style", r"<\/style", studio_css))
     if "__STUDIO_JS__" in raw:
-        chunks = [f"// --- {name} ---\n" + (studio_dir / "js" / name).read_text(encoding="utf-8") for name in _STUDIO_JS_MODULES]
+        if studio_dir is None:
+            sys.exit("dockit: Studio JS assets not found: studio/js/")
+        chunks = []
+        for name in _STUDIO_JS_MODULES:
+            mod_path = studio_dir / "js" / name
+            if not mod_path.is_file():
+                sys.exit(f"dockit: Studio JS asset not found: {mod_path}")
+            chunks.append(f"// --- {name} ---\n" + mod_path.read_text(encoding="utf-8"))
         bundled_js = "(() => {\n" + "\n".join(chunks) + "\n})();"
         raw = raw.replace("__STUDIO_JS__", re.sub(r"(?i)</script", r"<\/script", bundled_js))
     safe_css = re.sub(r"(?i)</script", r"<\/script", kit_css)
@@ -2682,8 +2702,13 @@ def _is_allowed_origin(origin_header: Optional[str], port: int) -> bool:
 def cmd_playground(args) -> int:
     t0 = time.perf_counter()
     tpl_path = pathlib.Path(args.template) if args.template else None
+    if args.out:
+        out = pathlib.Path(args.out)
+    elif _is_repo_checkout():
+        out = REPO_ROOT / "docs" / "playground.html"
+    else:
+        sys.exit("dockit playground: -o <out.html> is required outside a doc-kit checkout")
     out_html = _build_playground_html(tpl_path)
-    out = pathlib.Path(args.out) if args.out else (REPO_ROOT / "docs" / "playground.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(out_html, encoding="utf-8")
     ms = (time.perf_counter() - t0) * 1000.0
@@ -2941,8 +2966,20 @@ def cmd_studio(args) -> int:
 
 def cmd_minify(args) -> int:
     t0 = time.perf_counter()
-    src = pathlib.Path(args.src) if args.src else SRC_CSS_PATH
-    out = pathlib.Path(args.out) if args.out else KIT_CSS_PATH
+    if args.src:
+        src = pathlib.Path(args.src)
+    elif SRC_CSS_PATH.is_file():
+        src = SRC_CSS_PATH
+    else:
+        sys.exit("dockit minify: no input CSS specified (pass a CSS file, e.g. `dockit minify in.css -o out.css`)")
+    if not src.is_file():
+        sys.exit(f"dockit minify: source CSS not found: {src}")
+    if args.out:
+        out = pathlib.Path(args.out)
+    elif _is_repo_checkout():
+        out = KIT_CSS_PATH
+    else:
+        sys.exit("dockit minify: -o <out.css> is required outside a doc-kit checkout")
     raw = src.read_text(encoding="utf-8")
     errors = audit_wcag_css(raw)
     if errors:
@@ -3036,8 +3073,14 @@ def cmd_dev(args) -> int:
 
 
 def cmd_bench(args) -> int:
-    src = pathlib.Path(args.input).resolve() if args.input else (REPO_ROOT / "src" / "sample.md")
-    if not src.exists():
+    if args.input:
+        src = pathlib.Path(args.input).resolve()
+    else:
+        default_src = REPO_ROOT / "src" / "sample.md"
+        if not default_src.is_file():
+            sys.exit("dockit bench: no input file specified (pass a Markdown file, e.g. `dockit bench doc.md`)")
+        src = default_src
+    if not src.is_file():
         sys.exit(f"dockit bench: file not found: {src}")
     kit_css = load_kit_css()
     raw = src.read_text(encoding="utf-8")

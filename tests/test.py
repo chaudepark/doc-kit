@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.parse
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -878,6 +879,54 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             # Confluence NUL placeholder forgery (CF0)
             cf_forged = dockit.markdown_to_confluence("[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)")
             self._assert_safe_html(cf_forged)
+
+
+class TestInstalledPackagingPaths(unittest.TestCase):
+    def test_resolve_studio_dir_falls_back_to_packaged_assets(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = pathlib.Path(td) / "lib"
+            fake_skill = fake_root / "site-packages" / "dockit_pkg"
+            pkg_studio = fake_skill / "_studio"
+            pkg_studio.mkdir(parents=True)
+            (pkg_studio / "index.html").write_text("<html>__STUDIO_TOKEN__</html>", encoding="utf-8")
+
+            with (
+                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
+                unittest.mock.patch.object(dockit, "SKILL_DIR", fake_skill),
+            ):
+                self.assertFalse(dockit._is_repo_checkout())
+                self.assertEqual(dockit._resolve_studio_dir(), pkg_studio)
+
+    def test_checkout_only_defaults_fail_cleanly_outside_checkout(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = pathlib.Path(td) / "lib"
+            fake_skill = fake_root / "site-packages" / "dockit_pkg"
+            fake_skill.mkdir(parents=True)
+            fake_src_css = fake_root / "src" / "kit.css"
+
+            with (
+                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
+                unittest.mock.patch.object(dockit, "SKILL_DIR", fake_skill),
+                unittest.mock.patch.object(dockit, "SRC_CSS_PATH", fake_src_css),
+            ):
+                with self.assertRaises(SystemExit) as cm_pg:
+                    dockit.cmd_playground(unittest.mock.Mock(template=None, out=None))
+                self.assertIn("-o", str(cm_pg.exception))
+
+                with self.assertRaises(SystemExit) as cm_bench:
+                    dockit.cmd_bench(unittest.mock.Mock(input=None, iterations=1))
+                self.assertIn("no input file", str(cm_bench.exception))
+
+                with self.assertRaises(SystemExit) as cm_min_no_src:
+                    dockit.cmd_minify(unittest.mock.Mock(src=None, out=None))
+                self.assertIn("no input CSS", str(cm_min_no_src.exception))
+
+                # Passing explicit CSS without -o outside checkout must not overwrite site-packages
+                sample_css = pathlib.Path(td) / "custom.css"
+                sample_css.write_text("body { color: #fff; }\n", encoding="utf-8")
+                with self.assertRaises(SystemExit) as cm_min_no_out:
+                    dockit.cmd_minify(unittest.mock.Mock(src=str(sample_css), out=None))
+                self.assertIn("-o", str(cm_min_no_out.exception))
 
 
 if __name__ == "__main__":

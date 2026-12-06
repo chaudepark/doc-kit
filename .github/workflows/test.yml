@@ -32,12 +32,62 @@ jobs:
         run: python3 tests/test.py
       - name: Run multi-format rendering tests (HTML, Confluence XHTML, Import, PDF, Studio JS)
         run: python3 tests/test_formats.py
-      - name: Verify pip packaging & global dockit CLI
+      - name: Verify sdist + wheel packaging & installed dockit CLI outside checkout
         run: |
-          python3 -m pip install .
-          dockit init /tmp/smoke.md
-          dockit build /tmp/smoke.md -o /tmp/smoke.html
-          dockit check /tmp/smoke.html
+          python3 -m pip install --upgrade build
+          python3 -m build
+          python3 -m pip install --no-deps --force-reinstall dist/*.whl
+          SMOKE_DIR="$(mktemp -d)"
+          studio_pid=""
+          cleanup() {
+            if [ -n "$studio_pid" ]; then
+              kill "$studio_pid" 2>/dev/null || true
+              wait "$studio_pid" 2>/dev/null || true
+            fi
+            rm -rf "$SMOKE_DIR"
+          }
+          trap cleanup EXIT
+          cd "$SMOKE_DIR"
+          dockit init smoke.md
+          dockit build smoke.md -o smoke.html
+          dockit check smoke.html
+          dockit doctor smoke.md
+          dockit export smoke.md --to confluence -o smoke.xml
+          dockit import smoke.xml -o smoke-rt.md
+          dockit playground -o smoke-pg.html
+          python3 -c '
+          import pathlib
+          html = pathlib.Path("smoke-pg.html").read_text(encoding="utf-8")
+          for ph in ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__"):
+              assert ph not in html, f"unreplaced placeholder: {ph}"
+          '
+          dockit bench smoke.md -n 5
+          dockit studio . --port 0 --no-open > studio.log 2>&1 &
+          studio_pid=$!
+          url=""
+          for _ in $(seq 1 50); do
+            url="$(grep -Eo 'http://127\.0\.0\.1:[0-9]+' studio.log | head -n 1 || true)"
+            if [ -n "$url" ]; then
+              break
+            fi
+            sleep 0.1
+          done
+          test -n "$url"
+          curl -fsS "$url/" -o studio.html
+          grep -Eq '<meta name="dk-studio-token" content="[^"]+">' studio.html
+          kill "$studio_pid"
+          wait "$studio_pid" || true
+          studio_pid=""
+          for subcmd in bench minify playground; do
+            if dockit "$subcmd" 2>"${subcmd}.err"; then
+              echo "dockit $subcmd without required args must fail outside checkout"
+              exit 1
+            fi
+            if grep -q "Traceback" "${subcmd}.err"; then
+              cat "${subcmd}.err"
+              exit 1
+            fi
+          done
       - name: Run benchmark
         run: python3 skills/doc-kit/scripts/dockit bench src/sample.md -n 50
 
