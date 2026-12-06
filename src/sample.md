@@ -16,12 +16,17 @@ toc: true
 
 ## クイックスタート
 
+:::simple かんたん版：やることは 3 つだけ
+メモ帳のように Markdown で文章を書いて `dockit build` を 1 回実行するだけで、スマホでもオフラインでも綺麗に読める 1 枚の HTML ページが完成します（細かいコマンドや表はいったん隠しています）。
+:::
+
 :::steps
 1. **Markdown で書く** --- 冗長な HTML や CSS は不要です。本文の末尾に `:::glossary` を書くだけで、本文中の専門用語に `?` バルーンが自動付与されます。
-2. **数ミリ秒でビルドする** --- `dockit build` は Python 標準ライブラリだけで動作し、HTML 生成と WCAG AA 検証を約 2ms で完了します。
+2. **数ミリ秒でビルドする** --- `dockit build` は Python 標準ライブラリだけで動作し、HTML 生成と WCAG AA 検証を約 3ms で完了します。
 3. **ブラウザでそのまま共有する** --- 出力は 1 枚の自己完結 HTML。オフラインでも `file://` でもスマホでも、誰でも同じ品質で読めます。
 :::
 
+:::deep コマンド例（CLI 実行手順）
 ```sh
 # ビルド（WCAG AA 検証・用語バルーン自動付与込み）
 python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/sample.html
@@ -29,6 +34,7 @@ python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/samp
 # ライブプレビュー（保存から数ミリ秒で自動更新）
 python3 skills/doc-kit/scripts/dockit dev src/sample.md
 ```
+:::
 
 ## 専門用語とテキスト表現の工夫
 

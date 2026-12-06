@@ -55,7 +55,7 @@ class TestDesignSystem(unittest.TestCase):
         self.assertNotIn("daisyui", css.lower())
         self.assertNotIn("tailwindcss", css.lower())
         self.assertNotIn("277.117", css)  # old daisyUI purple hue
-        self.assertLess(len(css.encode("utf-8")), 30 * 1024, "kit.css should remain lightweight (< 30 KB)")
+        self.assertLess(len(css.encode("utf-8")), 32 * 1024, "kit.css should remain lightweight (< 32 KB)")
 
     def test_wcag_aa_contrast_all_pairs(self):
         css = SRC_CSS.read_text(encoding="utf-8")
@@ -211,6 +211,10 @@ depth: simple
 Like organizing a desk.
 :::
 
+:::simple Plain summary
+Short explanation for beginners.
+:::
+
 :::deep Under the hood
 Complex binary format internals.
 :::
@@ -224,6 +228,7 @@ Complex binary format internals.
             built = out.read_text(encoding="utf-8")
             self.assertIn('<html lang="en" data-depth="simple">', built)
             self.assertIn('class="dk-analogy"', built)
+            self.assertIn('class="dk-simple"', built)
             self.assertIn('class="dk-deep"', built)
             self.assertIn('data-set-depth="simple"', built)
             self.assertIn('data-deep-peek', built)

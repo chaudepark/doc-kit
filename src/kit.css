@@ -1445,6 +1445,56 @@ a.dk-card:active {
   display: inline-flex;
 }
 
+/* Simple-only plain-language summary block (:::simple) */
+.dk-simple {
+  margin: var(--s-4) 0;
+  padding: var(--s-4) var(--s-6);
+  max-width: var(--measure);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid var(--status-ok);
+  border-radius: var(--r-md);
+  color: var(--ink-body);
+}
+
+.dk-simple-title {
+  margin: 0 0 var(--s-1);
+  font-size: var(--text-meta);
+  font-weight: 700;
+  letter-spacing: var(--ls-meta);
+  color: var(--status-ok);
+}
+
+.dk-simple > :last-child { margin-block-end: 0; }
+:root:not([data-depth="simple"]) .dk-simple { display: none; }
+
+/* Subtle feedback toast (150ms ease-out) for mode switches */
+.dk-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--s-6);
+  z-index: 60;
+  padding: var(--s-2) var(--s-4);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  color: var(--ink-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-balloon);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition:
+    opacity var(--t-fast) var(--ease-out),
+    transform var(--t-fast) var(--ease-out);
+}
+
+.dk-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 /* ---- Collapsible Disclosure (<details>) ---- */
 .dk-main details {
   margin: var(--s-6) 0;
