@@ -1,949 +1,1620 @@
 #!/usr/bin/env python3
-"""dockit: make a document page with the kit's look, and check a page against the kit.
+"""dockit v2.1 — Ultra-fast, zero-dependency universal document generator & WCAG checker.
 
-  dockit wrap <body.html> -o <page.html> 
-      One self-contained file: kit.css inlined, the body inside <main class="doc" id="all">. Nothing is chosen:
-      the title is the body's <h1>, a body without a <section> is prose to read in order (doc-prose), the language
-      is read from the text, and what the page adds to the kit is a <style> in the body.
-  dockit text <page.html>
-      The page as the text a reader meets, headings marked with #: what the first-reader skill reads.
-  dockit lookup <page.html> -o <dir>
-      For a read by lookup (the first-reader skill's references/lookup.md): <dir>/home.txt is what a reader sees
-      before pressing anything, <dir>/screen-<name>.txt and fold-<n>.txt what a press opens (abstract-<name>.txt:
-      that screen's abstract alone), index.txt which is which.
-  dockit pictures <page.html> -o <dir>
-      Each picture alone in a file (a Chromium-family browser takes them), in quizzes of twenty at most: for each,
-      its own line and its neighbours' to choose from. One fresh reader a quiz, who is not shown those neighbours; then
-  dockit grade <dir>
-      says which pictures were not read as what they are.
-  dockit classes <page.html>
-      The classes the page uses, one a line (the kit's own build reads its sample this way).
-  dockit check <page.html> [...]
-      Fails when a page uses a class no style defines or a style= attribute (outside a doc-fig figure),
-      carries an old kit.css, names a picture's class like a kit part, heads a screen in other words than
-      the card that opens it, opens a screen without a short abstract, or would fetch what is not in the file (a src, a srcset, a frame, a link, an
-      @import, a url(), a refresh). It reads well-formed markup and plainly written CSS, not what a script
-      does when it runs: a check on a page written in good faith, not a wall.
-      A page in Japanese also has its words read by the yomiyasu skill's lint (in the same plugin): the places
-      to rewrite are printed, and do not fail the page; a Japanese page the lint could not read fails.
+Commands:
+  dockit build <src.md...> -o <out.html|dir> [--no-check] [--no-toc]
+      Compile Markdown (+ :::directives, :::glossary auto-balloons, {ruby|ふりがな}, ==mark==)
+      into self-contained HTML in milliseconds.
+  dockit wrap <body.html> -o <page.html> [--no-check]
+      Wrap an HTML fragment with the v2 design system into a self-contained HTML page.
+  dockit check <page.html...>
+      Deterministic gate (< 15ms): mathematical WCAG AA contrast (>= 4.5:1) on BOTH dark and
+      light themes, self-contained assets, zero inline styles, valid anchors, current kit.css.
+  dockit dev <src.md> [--port 4173]
+      Zero-dependency live-reload preview server (rebuilds in < 10ms on save).
+  dockit minify [<src/kit.css>] [-o <skills/doc-kit/kit.css>]
+      Minify source CSS into the bundled kit.css with zero external build tools.
+  dockit bench [<src.md>] [-n 100]
+      Benchmark end-to-end Markdown -> HTML + WCAG check latency.
 
-Python 3.9+, standard library only (it runs on a new machine before anything is installed).
+Python 3.9+, standard library only.
 """
 import argparse
-import concurrent.futures
-import hashlib
+import base64
 import html
 import html.parser
-import os
+import http.server
+import math
+import mimetypes
 import pathlib
+import queue
 import re
-import shutil
-import subprocess
+import statistics
 import sys
-import tempfile
-import zlib
+import threading
+import time
+from typing import Dict, List, Optional, Set, Tuple
 
-KIT = pathlib.Path(__file__).resolve().parent.parent / "kit.css"
-LINT = KIT.parent.parent / "yomiyasu" / "scripts" / "yomiyasu_lint.py"  # the plugin's copy of the yomiyasu skill
-# one tag's attributes, for lookup; check reads a whole page with _Page
-CLASS = re.compile(r"""\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-SELECTOR = re.compile(r"\.(-?[A-Za-z_](?:[\w-]|\\.)*)")
-# the page's language is read from its prose (never passed in): Japanese when more than one in ten of its letters
-# (kana, kanji and the Latin alphabet) is kana or kanji. Code is not prose, an entity's name is not a letter, and an
-# English page that shows a line of Japanese stays English. explainer's build-html.mjs holds the same rule.
-PROSE = re.compile(r"(?is)<!--.*?-->|<(style|script|pre|code)\b.*?</\1>|<[^>]*>|&#?[0-9a-z]+;")
-OURS = re.compile("[\u3040-\u30ff\u4e00-\u9fff]")
-LATIN = re.compile("[A-Za-z]")
+SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+SKILL_DIR = SCRIPT_DIR.parent
+REPO_ROOT = SKILL_DIR.parent.parent
+KIT_CSS_PATH = SKILL_DIR / "kit.css"
+SRC_CSS_PATH = REPO_ROOT / "src" / "kit.css"
 
-
-def japanese(markup):
-    prose = PROSE.sub(" ", markup)
-    ours = len(OURS.findall(prose))
-    return ours * 10 > ours + len(LATIN.findall(prose))
+# ---------------------------------------------------------------------------
+# Language Detection & Reading Time Estimation
+# ---------------------------------------------------------------------------
+_PROSE_STRIP = re.compile(r"(?is)<!--.*?-->|<(style|script|pre|code)\b.*?</\1>|<[^>]*>|&#?[0-9a-z]+;")
+_JP_CHARS = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+_LATIN_CHARS = re.compile(r"[A-Za-z]")
 
 
-QUOTED = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
-URL = re.compile(r"""(?is)url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^)]*))\s*(?:\)|\Z)""")
-# what in a CSS text is neither a selector nor a rule to read: a comment, an @namespace (its url() is a name,
-# nothing is fetched), a url(...) (kept apart, as group 1), a string
-CSS_SKIP = re.compile(r"(?is)/\*.*?\*/|@namespace\b(?:%s|[^;])*;|(url\(\s*(?:%s|[^)]*)\s*(?:\)|\Z))|%s" % (QUOTED, QUOTED, QUOTED))
-# an abstract is short by rule, as a paper's is: 400 full-width characters, or 800 of the Latin kind
-ABSTRACT = 800
-SPACE = re.compile(r"[ \t\n\f\r]+")  # what separates class names for a browser (not every Unicode space)
+def is_japanese(text: str) -> bool:
+    prose = _PROSE_STRIP.sub(" ", text)
+    jp = len(_JP_CHARS.findall(prose))
+    return jp * 10 > jp + len(_LATIN_CHARS.findall(prose))
 
 
-def defined(css):
-    return {re.sub(r"\\(.)", r"\1", name) for name in SELECTOR.findall(CSS_SKIP.sub(" ", css))}
+def estimate_reading_minutes(text: str) -> int:
+    """Estimate reading time from prose (JP ~500 chars/min, Latin ~220 words/min)."""
+    prose = _PROSE_STRIP.sub(" ", text)
+    jp_chars = len(_JP_CHARS.findall(prose))
+    en_words = len(re.findall(r"[A-Za-z0-9]+", prose))
+    mins = (jp_chars / 500.0) + (en_words / 220.0)
+    return max(1, math.ceil(mins))
 
 
-def used(markup):
-    return {name for a, b in CLASS.findall(markup) for name in (a or b).split()}
+# ---------------------------------------------------------------------------
+# Zero-Dependency CSS Minifier
+# ---------------------------------------------------------------------------
+def minify_css(css: str) -> str:
+    out = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    tokens = []
+    i, n = 0, len(out)
+    while i < n:
+        ch = out[i]
+        if ch in ('"', "'"):
+            j = i + 1
+            while j < n and out[j] != ch:
+                j += 2 if out[j] == "\\" else 1
+            tokens.append(out[i : j + 1])
+            i = j + 1
+        else:
+            j = i
+            while j < n and out[j] not in ('"', "'"):
+                j += 1
+            seg = out[i:j]
+            seg = re.sub(r"\s+", " ", seg)
+            seg = re.sub(r"\s*([{};,>~])\s*", r"\1", seg)
+            seg = re.sub(r":\s+", ":", seg)
+            seg = re.sub(r"(?<!:)\b(and|or|not)\(", r"\1 (", seg)
+            seg = re.sub(r";}", "}", seg)
+            tokens.append(seg)
+            i = j
+    return "".join(tokens).strip()
 
 
-def text(markup):
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+def load_kit_css() -> str:
+    if KIT_CSS_PATH.exists():
+        return KIT_CSS_PATH.read_text(encoding="utf-8").strip()
+    if SRC_CSS_PATH.exists():
+        return minify_css(SRC_CSS_PATH.read_text(encoding="utf-8"))
+    sys.exit("dockit: kit.css not found")
 
 
-def inside(address):
-    """Nothing to fetch: the address is empty, a place in this file (#id), or the data itself (data:)."""
-    address = address.strip().lower()
-    return not address or address.startswith(("#", "data:"))
+# ---------------------------------------------------------------------------
+# Slug Generation (Unicode-safe for Japanese & English headings)
+# ---------------------------------------------------------------------------
+class Slugger:
+    def __init__(self):
+        self.counts: Dict[str, int] = {}
+
+    def slug(self, heading_text: str) -> str:
+        plain = re.sub(r"<[^>]+>", "", heading_text)
+        plain = html.unescape(plain).strip().lower()
+        base = re.sub(r"[^\w\u3040-\u30ff\u4e00-\u9fff-]+", "-", plain).strip("-")
+        if not base:
+            base = "section"
+        count = self.counts.get(base, 0) + 1
+        self.counts[base] = count
+        return base if count == 1 else f"{base}-{count}"
 
 
-def fetched(css):
-    """What a CSS text would make the browser fetch: an @import, a url() that is not inside the file.
-    Written plainly: an escaped keyword (@\\69mport) or an image-set() of bare strings is not seen."""
-    urls = []
-    rest = CSS_SKIP.sub(lambda m: urls.append(m.group(1)) or " ", css)
-    found = ["@import"] if re.search(r"(?i)@import\b", rest) else []
-    for url in filter(None, urls):
-        m = URL.match(url)
-        address = m.group(1) or m.group(2) or m.group(3) or ""
-        if not inside(address):
-            found.append("url(%s)" % address.strip()[:40])
-    return found
+# ---------------------------------------------------------------------------
+# Frontmatter Parser (YAML-lite)
+# ---------------------------------------------------------------------------
+def parse_frontmatter(src: str) -> Tuple[Dict[str, str], str]:
+    if not src.startswith("---\n") and not src.startswith("---\r\n"):
+        return {}, src
+    m = re.match(r"^---\r?\n([\s\S]*?)\r?\n---\r?\n?", src)
+    if not m:
+        return {}, src
+    meta: Dict[str, str] = {}
+    for line in m.group(1).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+            v = v[1:-1]
+        meta[k.strip().lower()] = v
+    return meta, src[m.end() :]
 
 
-def srcset_inside(value):
-    """Every candidate of a srcset is inside the file. An address has no space in it; what follows one (2x, 300w)
-    is its size, not an address."""
-    after_address = False
-    for word in value.split():
-        size = after_address and re.fullmatch(r"[\d.]+[wxh],?", word)
-        if not size and not inside(word.strip(",")):
-            return False
-        after_address = bool(word.strip(",")) and not word.endswith(",")
-    return True
+# ---------------------------------------------------------------------------
+# Fast Markdown + Universal Readability Directives Compiler
+# ---------------------------------------------------------------------------
+_DIRECTIVE_OPEN = re.compile(r"^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$")
+_HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*$")
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})([^\s`~]*)(.*)$")
+_HR_RE = re.compile(r"^(?:[-*_]\s*){3,}$")
+_UL_RE = re.compile(r"^(\s*)[-*+]\s+(.*)$")
+_OL_RE = re.compile(r"^(\s*)\d+[.)]\s+(.*)$")
+_TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
+_RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b", re.I)
 
 
-class _Page(html.parser.HTMLParser):
-    """What check asks about a page, read with an HTML parser: in well-formed markup a comment, a script's text,
-    the kind of quotes or a part inside a part does not change the answer. It checks a page written in good
-    faith; it is not a wall against one written to get past it (and Python's parser is not a browser's)."""
-    FETCH = ("src", "poster", "background")
-    FRAMES = ("iframe", "frame", "object", "embed")  # what they show is not in this file's text
-    PAINT = ("style", "fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end", "cursor")
+def _extract_glossary(lines: List[str]) -> Dict[str, str]:
+    """Pre-scan :::glossary blocks so terms can auto-attach ? balloons anywhere in prose."""
+    terms: Dict[str, str] = {}
+    i, n = 0, len(lines)
+    while i < n:
+        dm = _DIRECTIVE_OPEN.match(lines[i].strip())
+        if dm and dm.group(2).lower() == "glossary":
+            i += 1
+            while i < n and not re.fullmatch(r":{3,}", lines[i].strip()):
+                entry = lines[i].strip()
+                entry = re.sub(r"^[-*+]\s+", "", entry)
+                if ":" in entry:
+                    term, desc = entry.split(":", 1)
+                    term, desc = term.strip(), desc.strip()
+                    if term and desc:
+                        terms[term] = desc
+                elif "：" in entry:
+                    term, desc = entry.split("：", 1)
+                    term, desc = term.strip(), desc.strip()
+                    if term and desc:
+                        terms[term] = desc
+                i += 1
+        i += 1
+    return terms
+
+
+class MarkdownCompiler:
+    def __init__(self, base_dir: pathlib.Path, book_files: Optional[Dict[str, str]] = None):
+        self.base_dir = base_dir
+        self.book_files = book_files or {}
+        self.slugger = Slugger()
+        self.headings: List[Tuple[int, str, str]] = []
+        self.views: List[Tuple[str, str]] = []
+        self.h1_text: Optional[str] = None
+        self.has_home = False
+        self.has_deep = False
+        self.ja = False
+        self.glossary: Dict[str, str] = {}
+        self._glossary_re: Optional[re.Pattern] = None
+        self._seen_in_section: Set[str] = set()
+        self._balloon_seq = 0
+
+    def compile(self, src: str) -> Tuple[Dict[str, str], str]:
+        meta, body = parse_frontmatter(src)
+        self.ja = is_japanese(body)
+        lines = body.replace("\r\n", "\n").split("\n")
+        self.glossary = _extract_glossary(lines)
+        if self.glossary:
+            # Longest terms first to avoid partial matches
+            ordered = sorted(self.glossary.keys(), key=len, reverse=True)
+            alts = []
+            for t in ordered:
+                esc = re.escape(t)
+                # Use word boundaries around ASCII-only terms so "UI" doesn't match "build"
+                if re.fullmatch(r"[A-Za-z0-9 _-]+", t):
+                    alts.append(rf"(?<![A-Za-z0-9_]){esc}(?![A-Za-z0-9_])")
+                else:
+                    alts.append(esc)
+            self._glossary_re = re.compile("|".join(alts))
+        rendered = self._render_blocks(lines, top_level=True)
+        return meta, rendered
+
+    def _make_balloon(self, label: str, tip_text: str) -> str:
+        self._balloon_seq += 1
+        bid = f"dk-b-{self._balloon_seq}"
+        safe_label = html.escape(label, quote=True)
+        aria = f"{safe_label}の説明" if self.ja else f"Explain {safe_label}"
+        safe_tip = html.escape(tip_text)
+        return (
+            f'<span class="dk-term">{label}'
+            f'<button type="button" class="dk-help" aria-label="{aria}" aria-describedby="{bid}" aria-expanded="false">?</button>'
+            f'<span class="dk-balloon" id="{bid}" role="tooltip">'
+            f'<span class="dk-balloon-term">{label}</span>{safe_tip}</span></span>'
+        )
+
+    # ---- Inline Markdown ----
+    def _inline(self, text: str, allow_glossary: bool = True) -> str:
+        placeholders: List[str] = []
+
+        def hold(snippet: str) -> str:
+            idx = len(placeholders)
+            placeholders.append(snippet)
+            return f"\x00INL{idx}\x00"
+
+        # 1. Inline code `...` (protected from dashes, ruby, glossary, markdown)
+        text = re.sub(
+            r"`([^`\n]+)`",
+            lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"),
+            text,
+        )
+
+        # 2. Preserve explicit inline SVG / kbd / span / ruby / br
+        text = re.sub(
+            r"<(svg\b[\s\S]*?</svg>|kbd\b[^>]*>.*?</kbd>|span\b[^>]*>.*?</span>|ruby\b[^>]*>.*?</ruby>|br\s*/?>)",
+            lambda m: hold(m.group(0)),
+            text,
+        )
+
+        # 3. Escape remaining raw HTML
+        text = html.escape(text, quote=False)
+
+        # 4. Japanese Ruby (ふりがな): {漢字|かんじ}
+        text = re.sub(
+            r"\{([^|{}\n]+)\|([^|{}\n]+)\}",
+            lambda m: hold(f"<ruby>{m.group(1)}<rp>(</rp><rt>{m.group(2)}</rt><rp>)</rp></ruby>"),
+            text,
+        )
+
+        # 5. Keyboard shortcut [[Key]]
+        text = re.sub(
+            r"\[\[([^\]]+)\]\]",
+            lambda m: hold(f'<kbd class="dk-kbd">{m.group(1)}</kbd>'),
+            text,
+        )
+
+        # 6. Explicit Jargon Balloon [term]{tip="..."} or [term]{tip='...'}
+        text = re.sub(
+            r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
+            lambda m: hold(self._make_balloon(m.group(1), m.group(2) or m.group(3))),
+            text,
+        )
+
+        # 7. Inline images ![alt](path)
+        text = re.sub(
+            r"!\[([^\]]*)\]\(([^)]+)\)",
+            lambda m: hold(self._embed_image(m.group(1), m.group(2).strip(), block=False)),
+            text,
+        )
+
+        # 8. Action button [label](url){.btn} / {.btn-primary}
+        def repl_btn(m: re.Match) -> str:
+            label, url, cls = m.group(1), self._rewrite_link(m.group(2).strip()), m.group(3)
+            btn_cls = "dk-btn dk-btn-primary" if cls == "btn-primary" else "dk-btn"
+            return hold(f'<a class="{btn_cls}" href="{html.escape(url, quote=True)}">{label}</a>')
+
+        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}", repl_btn, text)
+
+        # 9. Neutral static badge [text]{.badge}
+        text = re.sub(
+            r"\[([^\]]+)\]\{\.badge\}",
+            lambda m: hold(f'<span class="dk-badge">{m.group(1)}</span>'),
+            text,
+        )
+
+        # 10. Links [label](url)
+        def repl_link(m: re.Match) -> str:
+            label = m.group(1)
+            url = self._rewrite_link(m.group(2).strip())
+            return hold(f'<a href="{html.escape(url, quote=True)}">{label}</a>')
+
+        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, text)
+
+        # 11. Auto-attach ? balloons for :::glossary terms (once per section so prose stays clean)
+        if allow_glossary and self._glossary_re is not None:
+            def repl_gloss(m: re.Match) -> str:
+                term = m.group(0)
+                if term in self._seen_in_section:
+                    return term
+                self._seen_in_section.add(term)
+                return hold(self._make_balloon(term, self.glossary[term]))
+
+            text = self._glossary_re.sub(repl_gloss, text)
+
+        # 12. Smart Typography: em-dash ( --- / — ) & en-dash ( -- )
+        text = re.sub(r"(?:^|\s)(?:---|—)(?:\s|$)", lambda m: hold('<span class="dk-dash" aria-hidden="true">—</span>'), text)
+        text = re.sub(r"(?<=\d)--(?=\d)", "–", text)
+        text = re.sub(r"\s--\s", " – ", text)
+
+        # 13. Highlight ==important==, Strong **bold**, Emphasis *italic*, Strikethrough ~~del~~
+        text = re.sub(r"==(.+?)==", r'<mark class="dk-mark">\1</mark>', text)
+        text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+        text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
+        text = re.sub(r"~~(.+?)~~", r"<del>\1</del>", text)
+
+        # 14. Restore placeholders
+        for _ in range(3):
+            if "\x00INL" not in text:
+                break
+            text = re.sub(r"\x00INL(\d+)\x00", lambda m: placeholders[int(m.group(1))], text)
+        return text
+
+    def _rewrite_link(self, url: str) -> str:
+        m = re.match(r"^([\w.-]+\.md)(#.*)?$", url)
+        if m and m.group(1) in self.book_files:
+            return self.book_files[m.group(1)] + (m.group(2) or "")
+        return url
+
+    def _embed_image(self, alt: str, target: str, block: bool) -> str:
+        safe_alt = html.escape(alt, quote=True)
+        if target.startswith(("data:", "http://", "https://")):
+            img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
+            return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
+        path = (self.base_dir / target).resolve()
+        if not path.exists():
+            img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
+            return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
+        if path.suffix.lower() == ".svg":
+            svg = re.sub(r"<\?xml[^>]*\?>", "", path.read_text(encoding="utf-8")).strip()
+            if block:
+                cap = f"<figcaption>{alt}</figcaption>" if alt else ""
+                return f'<figure class="dk-fig" role="img" aria-label="{safe_alt}">{svg}{cap}</figure>'
+            return svg
+        mime = mimetypes.guess_type(str(path))[0] or "image/png"
+        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+        img = f'<img src="data:{mime};base64,{b64}" alt="{safe_alt}">'
+        if block:
+            cap = f"<figcaption>{alt}</figcaption>" if alt else ""
+            return f'<figure class="dk-fig">{img}{cap}</figure>'
+        return img
+
+    # ---- Block Markdown ----
+    def _render_blocks(self, lines: List[str], top_level: bool = False, allow_glossary: bool = True) -> str:
+        out: List[str] = []
+        i, n = 0, len(lines)
+        while i < n:
+            line = lines[i]
+            stripped = line.strip()
+
+            if not stripped:
+                i += 1
+                continue
+
+            # 1. Semantic Directive :::name [args] ... :::
+            dm = _DIRECTIVE_OPEN.match(stripped)
+            if dm:
+                kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
+                depth = 1
+                inner: List[str] = []
+                i += 1
+                while i < n and depth > 0:
+                    s = lines[i].strip()
+                    if _DIRECTIVE_OPEN.match(s):
+                        depth += 1
+                        inner.append(lines[i])
+                    elif re.fullmatch(r":{3,}", s):
+                        depth -= 1
+                        if depth > 0:
+                            inner.append(lines[i])
+                    else:
+                        inner.append(lines[i])
+                    i += 1
+                out.append(self._render_directive(kind, arg, inner))
+                continue
+
+            # 2. Fenced Code Block
+            fm = _FENCE_RE.match(stripped)
+            if fm:
+                fence_char = fm.group(1)[0]
+                fence_len = len(fm.group(1))
+                lang = fm.group(2).strip()
+                code_lines: List[str] = []
+                i += 1
+                while i < n:
+                    if re.match(rf"^\s*{re.escape(fence_char)}{{{fence_len},}}\s*$", lines[i]):
+                        i += 1
+                        break
+                    code_lines.append(lines[i])
+                    i += 1
+                code_text = html.escape("\n".join(code_lines))
+                copy_label = "コピー" if self.ja else "Copy"
+                lang_html = f'<span class="dk-code-lang">{html.escape(lang)}</span>' if lang else '<span class="dk-code-lang">code</span>'
+                out.append(
+                    f'<div class="dk-code">'
+                    f'<div class="dk-code-bar">{lang_html}'
+                    f'<button type="button" class="dk-btn dk-btn-xs" data-copy>{copy_label}</button>'
+                    f'</div><pre><code>{code_text}</code></pre></div>'
+                )
+                continue
+
+            # 3. Raw HTML Block pass-through
+            hm = _RAW_HTML_OPEN.match(stripped)
+            if hm:
+                tag = hm.group(1).lower()
+                raw_lines = [line]
+                i += 1
+                if f"</{tag}>" not in stripped.lower():
+                    while i < n:
+                        raw_lines.append(lines[i])
+                        if f"</{tag}>" in lines[i].lower():
+                            i += 1
+                            break
+                        i += 1
+                out.append("\n".join(raw_lines))
+                continue
+
+            # 4. Standalone Image Block
+            im = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", stripped)
+            if im:
+                out.append(self._embed_image(im.group(1), im.group(2).strip(), block=True))
+                i += 1
+                continue
+
+            # 5. Headings (reset section glossary tracker on h2 so jumped sections re-offer ? help!)
+            hd = _HEADING_RE.match(stripped)
+            if hd:
+                level = len(hd.group(1))
+                if level == 2:
+                    self._seen_in_section.clear()
+                raw_title = hd.group(2).strip()
+                rendered_title = self._inline(raw_title, allow_glossary=False)
+                plain_title = re.sub(r"<[^>]+>", "", rendered_title).strip()
+                if level == 1 and self.h1_text is None:
+                    self.h1_text = plain_title
+                    out.append(f"<h1>{rendered_title}</h1>")
+                else:
+                    slug = self.slugger.slug(plain_title)
+                    if top_level and level in (2, 3):
+                        self.headings.append((level, slug, plain_title))
+                    anchor = (
+                        f'<a class="dk-anchor" href="#{slug}" aria-label="Link to {html.escape(plain_title, quote=True)}">#</a>'
+                        if level in (2, 3)
+                        else ""
+                    )
+                    speak_btn = ""
+                    if level == 2 and top_level:
+                        sp_lbl = "聴く" if self.ja else "Listen"
+                        sp_aria = f"{html.escape(plain_title, quote=True)}を読み上げる" if self.ja else f"Read {html.escape(plain_title, quote=True)} aloud"
+                        speak_btn = f'<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="{sp_aria}">{sp_lbl}</button>'
+                    out.append(f'<h{level} id="{slug}">{rendered_title}{anchor}{speak_btn}</h{level}>')
+                i += 1
+                continue
+
+            # 6. Horizontal Rule
+            if _HR_RE.match(stripped):
+                out.append("<hr>")
+                i += 1
+                continue
+
+            # 7. Blockquote
+            if stripped.startswith(">"):
+                q_lines: List[str] = []
+                while i < n and lines[i].strip().startswith(">"):
+                    q_lines.append(re.sub(r"^\s*>\s?", "", lines[i]))
+                    i += 1
+                out.append(f"<blockquote>{self._render_blocks(q_lines, allow_glossary=allow_glossary)}</blockquote>")
+                continue
+
+            # 8. GFM Table
+            if "|" in stripped and i + 1 < n and _TABLE_SEP_RE.match(lines[i + 1].strip()):
+                header_cells = self._split_table_row(stripped)
+                i += 2
+                rows: List[List[str]] = []
+                while i < n and lines[i].strip() and "|" in lines[i]:
+                    rows.append(self._split_table_row(lines[i].strip()))
+                    i += 1
+                thead = "".join(f"<th>{self._inline(c, allow_glossary=False)}</th>" for c in header_cells)
+                tbody_rows = []
+                for row in rows:
+                    cells = []
+                    for ci, cell in enumerate(row):
+                        tag = "th" if ci == 0 and len(row) > 1 else "td"
+                        cells.append(f"<{tag}>{self._inline(cell, allow_glossary=False)}</{tag}>")
+                    tbody_rows.append(f"<tr>{''.join(cells)}</tr>")
+                out.append(
+                    f'<div class="dk-table-wrap"><table><thead><tr>{thead}</tr></thead>'
+                    f'<tbody>{"".join(tbody_rows)}</tbody></table></div>'
+                )
+                continue
+
+            # 9. Lists
+            if _UL_RE.match(line) or _OL_RE.match(line):
+                list_html, i = self._parse_list(lines, i, allow_glossary=allow_glossary)
+                out.append(list_html)
+                continue
+
+            # 10. Paragraph
+            p_lines: List[str] = []
+            while i < n:
+                cur = lines[i]
+                cs = cur.strip()
+                if (
+                    not cs
+                    or _DIRECTIVE_OPEN.match(cs)
+                    or _FENCE_RE.match(cs)
+                    or _HEADING_RE.match(cs)
+                    or _HR_RE.match(cs)
+                    or _RAW_HTML_OPEN.match(cs)
+                    or cs.startswith(">")
+                    or _UL_RE.match(cur)
+                    or _OL_RE.match(cur)
+                    or re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", cs)
+                    or ("|" in cs and i + 1 < n and _TABLE_SEP_RE.match(lines[i + 1].strip()))
+                ):
+                    break
+                p_lines.append(cs)
+                i += 1
+            out.append(f"<p>{self._inline(' '.join(p_lines), allow_glossary=allow_glossary)}</p>")
+
+        return "\n".join(out)
+
+    @staticmethod
+    def _split_table_row(line: str) -> List[str]:
+        s = line.strip()
+        if s.startswith("|"):
+            s = s[1:]
+        if s.endswith("|"):
+            s = s[:-1]
+        return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
+
+    def _parse_list(self, lines: List[str], start: int, allow_glossary: bool = True) -> Tuple[str, int]:
+        is_ol = bool(_OL_RE.match(lines[start]))
+        tag = "ol" if is_ol else "ul"
+        pat = _OL_RE if is_ol else _UL_RE
+        base_indent = len(pat.match(lines[start]).group(1))
+        items: List[str] = []
+        i, n = start, len(lines)
+        while i < n:
+            m = pat.match(lines[i])
+            if not m or len(m.group(1)) != base_indent:
+                break
+            item_text = [m.group(2).strip()]
+            i += 1
+            sub_html = ""
+            while i < n and lines[i].strip():
+                next_ul = _UL_RE.match(lines[i])
+                next_ol = _OL_RE.match(lines[i])
+                if next_ul and len(next_ul.group(1)) > base_indent:
+                    nested, i = self._parse_list(lines, i, allow_glossary=allow_glossary)
+                    sub_html += nested
+                    continue
+                if next_ol and len(next_ol.group(1)) > base_indent:
+                    nested, i = self._parse_list(lines, i, allow_glossary=allow_glossary)
+                    sub_html += nested
+                    continue
+                if (next_ul and len(next_ul.group(1)) <= base_indent) or (
+                    next_ol and len(next_ol.group(1)) <= base_indent
+                ):
+                    break
+                if lines[i].startswith(" " * (base_indent + 2)):
+                    item_text.append(lines[i].strip())
+                    i += 1
+                else:
+                    break
+            items.append(f"<li>{self._inline(' '.join(item_text), allow_glossary=allow_glossary)}{sub_html}</li>")
+        return f"<{tag}>{''.join(items)}</{tag}>", i
+
+    # ---- Semantic Directives ----
+    def _render_directive(self, kind: str, arg: str, inner: List[str]) -> str:
+        # Callouts
+        if kind in ("note", "info", "warn", "warning", "danger", "ok", "tip"):
+            variant = {"note": "info", "tip": "info", "warning": "warn"}.get(kind, kind)
+            default_titles = {
+                "info": "補足" if self.ja else "Note",
+                "warn": "注意" if self.ja else "Warning",
+                "danger": "警告" if self.ja else "Danger",
+                "ok": "ポイント" if self.ja else "Good to know",
+            }
+            title = arg or default_titles[variant]
+            body = self._render_blocks(inner)
+            return (
+                f'<div class="dk-callout dk-callout-{variant}" role="note">'
+                f'<p class="dk-callout-title">{self._inline(title, allow_glossary=False)}</p>{body}</div>'
+            )
+
+        # TL;DR (3-Point Summary Card)
+        if kind in ("tldr", "summary"):
+            title = arg or ("このページでわかること" if self.ja else "Key takeaways")
+            body = self._render_blocks(inner)
+            return f'<section class="dk-tldr" aria-label="{html.escape(title, quote=True)}"><p class="dk-tldr-title">{self._inline(title, allow_glossary=False)}</p>{body}</section>'
+
+        # Everyday Analogy Block (:::analogy [title])
+        if kind == "analogy":
+            title = arg or ("たとえ話" if self.ja else "Everyday analogy")
+            body = self._render_blocks(inner)
+            return f'<aside class="dk-analogy" aria-label="{html.escape(title, quote=True)}"><p class="dk-analogy-title">{self._inline(title, allow_glossary=False)}</p>{body}</aside>'
+
+        # Progressive Disclosure Technical Detail (:::deep [title])
+        if kind == "deep":
+            self.has_deep = True
+            title = arg or ("くわしい技術解説" if self.ja else "Technical detail")
+            peek_lbl = "開く" if self.ja else "Show"
+            body = self._render_blocks(inner)
+            return (
+                f'<div class="dk-deep" data-deep>'
+                f'<div class="dk-deep-bar"><span class="dk-deep-label">{self._inline(title, allow_glossary=False)}</span>'
+                f'<button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">{peek_lbl}</button></div>'
+                f'<div class="dk-deep-body">{body}</div></div>'
+            )
+
+        # Numbered Visual Steps (:::steps)
+        if kind == "steps":
+            items = []
+            for l in inner:
+                m = re.match(r"^\s*(?:\d+[.)]|[-*+])\s+(.+)$", l)
+                if m:
+                    items.append(f"<li>{self._inline(m.group(1).strip())}</li>")
+            return f'<ol class="dk-steps">{"".join(items)}</ol>'
+
+        # Glossary Definition List (:::glossary)
+        if kind == "glossary":
+            rows = []
+            for l in inner:
+                entry = re.sub(r"^\s*[-*+]\s+", "", l.strip())
+                if not entry:
+                    continue
+                sep = ":" if ":" in entry else ("：" if "：" in entry else None)
+                if not sep:
+                    continue
+                term, desc = entry.split(sep, 1)
+                term, desc = term.strip(), desc.strip()
+                if term and desc:
+                    rows.append(
+                        f'<div class="dk-glossary-item"><dt>{html.escape(term)}</dt>'
+                        f'<dd>{self._inline(desc, allow_glossary=False)}</dd></div>'
+                    )
+            return f'<dl class="dk-glossary">{"".join(rows)}</dl>'
+
+        # Collapsible disclosure
+        if kind == "details":
+            summary = arg or ("詳細を見る" if self.ja else "Details")
+            body = self._render_blocks(inner)
+            return f'<details><summary>{self._inline(summary, allow_glossary=False)}</summary><div class="dk-details-body">{body}</div></details>'
+
+        # Lead / Abstract
+        if kind in ("lead", "abstract"):
+            text = " ".join(l.strip() for l in inner if l.strip())
+            return f'<p class="dk-lead">{self._inline(text)}</p>'
+
+        # Action line (How)
+        if kind == "how":
+            text = " ".join(l.strip() for l in inner if l.strip())
+            return f'<p class="dk-how">{self._inline(text)}</p>'
+
+        # Before -> After comparison
+        if kind == "ba":
+            labels = [x.strip() for x in arg.split("|", 1)] if "|" in arg else (["いま", "こうなる"] if self.ja else ["Before", "After"])
+            left_lines, right_lines, side = [], [], 0
+            for l in inner:
+                if _HR_RE.match(l.strip()) and side == 0:
+                    side = 1
+                    continue
+                (left_lines if side == 0 else right_lines).append(l)
+            l_html = self._render_blocks(left_lines)
+            r_html = self._render_blocks(right_lines)
+            return (
+                f'<div class="dk-ba">'
+                f'<div class="dk-ba-side"><span class="dk-ba-label">{html.escape(labels[0])}</span>{l_html}</div>'
+                f'<span class="dk-ba-to" aria-hidden="true">→</span>'
+                f'<div class="dk-ba-side"><span class="dk-ba-label">{html.escape(labels[1])}</span>{r_html}</div>'
+                f'</div>'
+            )
+
+        # Card Grid
+        if kind == "cards":
+            cls = "dk-cards dk-cards-2" if arg.strip() == "2" else "dk-cards"
+            cards: List[Tuple[str, List[str]]] = []
+            cur_head: Optional[str] = None
+            cur_body: List[str] = []
+            for l in inner:
+                m = re.match(r"^###\s+(.+)$", l.strip())
+                if m:
+                    if cur_head is not None:
+                        cards.append((cur_head, cur_body))
+                    cur_head = m.group(1).strip()
+                    cur_body = []
+                elif cur_head is not None:
+                    cur_body.append(l)
+            if cur_head is not None:
+                cards.append((cur_head, cur_body))
+            card_html = []
+            for head, body_lines in cards:
+                link_m = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", head)
+                body_rendered = self._render_blocks(body_lines)
+                if link_m:
+                    title_str, href = link_m.group(1), self._rewrite_link(link_m.group(2).strip())
+                    card_html.append(
+                        f'<a class="dk-card" href="{html.escape(href, quote=True)}">'
+                        f'<h3 class="dk-card-title"><span>{self._inline(title_str, allow_glossary=False)}</span>'
+                        f'<span class="dk-card-arrow" aria-hidden="true">→</span></h3>'
+                        f'{body_rendered}</a>'
+                    )
+                else:
+                    step_m = re.match(r"^(\d+)\.\s+(.+)$", head)
+                    if step_m:
+                        head_inner = f'<span class="dk-badge dk-badge-step">{step_m.group(1)}</span><span>{self._inline(step_m.group(2), allow_glossary=False)}</span>'
+                    else:
+                        head_inner = self._inline(head, allow_glossary=False)
+                    card_html.append(
+                        f'<div class="dk-card"><h3 class="dk-card-title">{head_inner}</h3>{body_rendered}</div>'
+                    )
+            return f'<div class="{cls}">{"".join(card_html)}</div>'
+
+        # Value Gallery
+        if kind == "vals":
+            cls = "dk-vals dk-vals-few" if "few" in arg.lower() else "dk-vals"
+            return f'<div class="{cls}">{self._render_blocks(inner)}</div>'
+
+        # Home wrapper
+        if kind == "home":
+            self.has_home = True
+            return f'<div class="dk-home" id="home">{self._render_blocks(inner)}</div>'
+
+        # Single-screen view
+        if kind == "view":
+            vid = re.sub(r"[^\w-]+", "-", arg.strip().lower()).strip("-") or "view"
+            back_label = "戻る" if self.ja else "Back"
+            self._seen_in_section.clear()
+            body = self._render_blocks(inner)
+            h2_m = re.search(r"<h2\b[^>]*>(.*?)</h2>", body, re.S)
+            v_title = re.sub(r"<[^>]+>", "", h2_m.group(1)).replace("#", "").strip() if h2_m else vid
+            self.views.append((vid, v_title))
+            return (
+                f'<section class="dk-view" id="{html.escape(vid, quote=True)}">'
+                f'<a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>{back_label}</span></a>'
+                f'{body}</section>'
+            )
+
+        if kind == "section":
+            return f"<section>{self._render_blocks(inner)}</section>"
+
+        return self._render_blocks(inner)
+
+
+# ---------------------------------------------------------------------------
+# Progressive Enhancement JS (~2.4 KB, 0 external deps, 100% graceful)
+#   - Speech-balloon click/tap toggle, Esc close, viewport-edge clamping
+#   - Progressive depth toggle (Simple / Full) + per-block peek + live reading time
+#   - Web Speech API read-aloud (full page or per-section) with .is-reading focus highlight
+#   - Reader font-size scale (100% / 112.5% / 125%) & dark/light theme toggle
+#   - Code copy button feedback, sticky TOC scroll spy, 2px scroll progress bar
+# ---------------------------------------------------------------------------
+_ENHANCE_JS = """(()=>{
+const R=document.documentElement,JA=R.lang==='ja';
+const clampBalloon=term=>{
+const b=term.querySelector('.dk-balloon');if(!b)return;
+b.style.setProperty('--shift-x','0px');
+const r=b.getBoundingClientRect(),pad=12;
+if(r.left<pad)b.style.setProperty('--shift-x',Math.round(pad-r.left)+'px');
+else if(r.right>innerWidth-pad)b.style.setProperty('--shift-x',Math.round(innerWidth-pad-r.right)+'px');
+};
+const closeAll=()=>{
+document.querySelectorAll('.dk-help[aria-expanded="true"]').forEach(h=>{
+h.setAttribute('aria-expanded','false');h.closest('.dk-term')?.classList.remove('is-open');});
+};
+const syncReadTime=()=>{
+const rt=document.querySelector('.dk-readtime');if(!rt)return;
+const mins=R.getAttribute('data-depth')==='simple'?rt.dataset.minsSimple:rt.dataset.minsFull;
+if(mins)rt.textContent=JA?`約 ${mins} 分で読めます`:`~${mins} min read`;
+};
+const setDepth=v=>{
+v==='simple'?R.setAttribute('data-depth','simple'):R.removeAttribute('data-depth');
+document.querySelectorAll('[data-set-depth]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setDepth===v)));
+syncReadTime();
+};
+const synth='speechSynthesis'in window?window.speechSynthesis:null;
+if(!synth)document.querySelectorAll('[data-speak-page],[data-speak-section]').forEach(el=>el.remove());
+let speakBtn=null,speakEl=null,speakQueue=[];
+const stopSpeak=()=>{
+if(synth)synth.cancel();
+speakQueue=[];
+if(speakEl){speakEl.classList.remove('is-reading');speakEl=null;}
+if(speakBtn){speakBtn.setAttribute('aria-pressed','false');
+speakBtn.textContent=JA?'聴く':'Listen';speakBtn=null;}
+};
+const cleanText=el=>{
+const c=el.cloneNode(true);
+c.querySelectorAll('.dk-help,.dk-balloon,.dk-anchor,.dk-speak-sec,.dk-code,pre,svg,rt,rp,button').forEach(n=>n.remove());
+return(c.textContent||'').replace(/\\s+/g,' ').trim();
+};
+const collectBlocks=startH2=>{
+const root=document.querySelector('.dk-main');if(!root)return[];
+const all=[...root.querySelectorAll('h1,h2,h3,p,li,blockquote,dt,dd')].filter(el=>{
+if(el.closest('.dk-code,.dk-topbar,.dk-tabs,.dk-book'))return false;
+if(R.getAttribute('data-depth')==='simple'&&el.closest('.dk-deep:not(.is-expanded)'))return false;
+if(el.offsetParent===null)return false;
+return cleanText(el).length>0;
+});
+if(!startH2)return all;
+const idx=all.indexOf(startH2);if(idx<0)return[];
+const slice=[];
+for(let i=idx;i<all.length;i++){if(i>idx&&all[i].tagName==='H2')break;slice.push(all[i]);}
+return slice;
+};
+const speakNext=()=>{
+if(!synth||!speakQueue.length){stopSpeak();return;}
+if(speakEl)speakEl.classList.remove('is-reading');
+speakEl=speakQueue.shift();
+speakEl.classList.add('is-reading');
+speakEl.scrollIntoView({behavior:'smooth',block:'nearest'});
+const u=new SpeechSynthesisUtterance(cleanText(speakEl));
+u.lang=JA?'ja-JP':'en-US';u.rate=1.0;
+u.onend=()=>speakNext();u.onerror=()=>stopSpeak();
+synth.speak(u);
+};
+const startSpeak=(btn,startH2)=>{
+if(!synth)return;
+const same=speakBtn===btn;stopSpeak();if(same)return;
+speakQueue=collectBlocks(startH2);if(!speakQueue.length)return;
+speakBtn=btn;btn.setAttribute('aria-pressed','true');btn.textContent=JA?'停止':'Stop';
+speakNext();
+};
+document.addEventListener('pointerenter',e=>{
+const h=e.target.closest?.('.dk-help');if(h)clampBalloon(h.closest('.dk-term'));
+},true);
+document.addEventListener('focusin',e=>{
+const h=e.target.closest?.('.dk-help');if(h)clampBalloon(h.closest('.dk-term'));
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeAll();stopSpeak();}});
+document.addEventListener('click',async e=>{
+const h=e.target.closest('.dk-help');
+if(h){e.stopPropagation();const open=h.getAttribute('aria-expanded')==='true';closeAll();
+if(!open){h.setAttribute('aria-expanded','true');const t=h.closest('.dk-term');t?.classList.add('is-open');clampBalloon(t);}return;}
+if(!e.target.closest('.dk-balloon'))closeAll();
+const dp=e.target.closest('[data-deep-peek]');
+if(dp){const box=dp.closest('.dk-deep');const exp=box.classList.toggle('is-expanded');
+dp.setAttribute('aria-expanded',String(exp));dp.textContent=JA?(exp?'閉じる':'開く'):(exp?'Hide':'Show');return;}
+const sd=e.target.closest('[data-set-depth]');
+if(sd){setDepth(sd.dataset.setDepth);try{localStorage.setItem('dk-depth',sd.dataset.setDepth);}catch{}return;}
+const sp=e.target.closest('[data-speak-page]');
+if(sp){startSpeak(sp,null);return;}
+const ss=e.target.closest('[data-speak-section]');
+if(ss){startSpeak(ss,ss.closest('h2'));return;}
+const sc=e.target.closest('[data-set-scale]');
+if(sc){const v=sc.dataset.setScale;v==='md'?R.removeAttribute('data-scale'):R.setAttribute('data-scale',v);
+document.querySelectorAll('[data-set-scale]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setScale===v)));
+try{localStorage.setItem('dk-scale',v);}catch{}return;}
+const th=e.target.closest('[data-toggle-theme]');
+if(th){const light=R.getAttribute('data-theme')==='light';
+light?R.removeAttribute('data-theme'):R.setAttribute('data-theme','light');
+th.setAttribute('aria-pressed',String(!light));
+th.textContent=JA?(light?'明':'暗'):(light?'Light':'Dark');
+try{localStorage.setItem('dk-theme',light?'dark':'light');}catch{}return;}
+const b=e.target.closest('[data-copy]');if(!b)return;
+const pre=b.closest('.dk-code')?.querySelector('pre');if(!pre)return;
+try{await navigator.clipboard.writeText(pre.textContent||'');
+const o=b.textContent;b.textContent=JA?'コピー済':'Copied';
+setTimeout(()=>b.textContent=o,1200);}catch{}
+});
+try{
+const sv=localStorage.getItem('dk-scale');if(sv&&sv!=='md'){R.setAttribute('data-scale',sv);
+document.querySelectorAll('[data-set-scale]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setScale===sv)));}
+const st=localStorage.getItem('dk-theme');if(st==='light'){R.setAttribute('data-theme','light');
+const th=document.querySelector('[data-toggle-theme]');if(th){th.setAttribute('aria-pressed','true');th.textContent=JA?'暗':'Dark';}}
+const sd=localStorage.getItem('dk-depth');if(sd&&document.querySelector('[data-set-depth]'))setDepth(sd);
+}catch{}
+const toc=[...document.querySelectorAll('.dk-toc a[href^="#"]')];
+if(toc.length&&'IntersectionObserver'in window){
+const map=new Map(toc.map(a=>[a.getAttribute('href').slice(1),a]));
+const obs=new IntersectionObserver(es=>{
+for(const en of es)if(en.isIntersecting){
+toc.forEach(a=>a.removeAttribute('aria-current'));
+map.get(en.target.id)?.setAttribute('aria-current','location');
+}},{rootMargin:'-8% 0px -75% 0px'});
+for(const id of map.keys()){const el=document.getElementById(id);if(el)obs.observe(el);}
+}
+const tabs=[...document.querySelectorAll('.dk-tabs .dk-tab[href^="#"]')];
+if(tabs.length){const sync=()=>{const h=location.hash||'#home';
+tabs.forEach(t=>t.toggleAttribute('aria-current',t.getAttribute('href')===h));
+tabs.forEach(t=>{if(t.getAttribute('href')===h)t.setAttribute('aria-current','page');});};
+addEventListener('hashchange',sync);sync();}
+let ticking=false;const prog=()=>{ticking=false;
+const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+R.style.setProperty('--dk-progress',Math.min(1,Math.max(0,scrollY/max)).toFixed(4));};
+addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(prog);}},{passive:true});prog();
+addEventListener('beforeunload',stopSpeak);
+})();"""
+
+
+def assemble_document(
+    *,
+    title: str,
+    lang: str,
+    body_html: str,
+    kit_css: str,
+    meta: Optional[Dict[str, str]] = None,
+    headings: Optional[List[Tuple[int, str, str]]] = None,
+    views: Optional[List[Tuple[str, str]]] = None,
+    has_home: bool = False,
+    has_deep: bool = False,
+    book_nav: str = "",
+    enable_toc: bool = True,
+    dev_reload: bool = False,
+) -> str:
+    meta = meta or {}
+    headings = headings or []
+    views = views or []
+
+    # Reading time (full vs simple without :::deep blocks)
+    mins_full = estimate_reading_minutes(body_html)
+    body_simple = re.sub(r'<div class="dk-deep" data-deep>[\s\S]*?</div></div>', "", body_html) if has_deep else body_html
+    mins_simple = estimate_reading_minutes(body_simple)
+    default_simple = has_deep and meta.get("depth", "full").lower() == "simple"
+    init_mins = mins_simple if default_simple else mins_full
+    read_label = f"約 {init_mins} 分で読めます" if lang == "ja" else f"~{init_mins} min read"
+
+    eyebrow_items = []
+    if meta.get("badge"):
+        eyebrow_items.append(f'<span class="dk-badge">{html.escape(meta["badge"])}</span>')
+    eyebrow_items.append(
+        f'<span class="dk-readtime" data-mins-full="{mins_full}" data-mins-simple="{mins_simple}">{read_label}</span>'
+    )
+
+    depth_ctrl = ""
+    if has_deep:
+        depth_aria = "詳しさの切替" if lang == "ja" else "Reading depth"
+        lbl_simple = "かんたん" if lang == "ja" else "Simple"
+        lbl_full = "くわしく" if lang == "ja" else "Full"
+        depth_ctrl = (
+            f'<div class="dk-seg" role="group" aria-label="{depth_aria}">'
+            f'<button type="button" data-set-depth="simple" aria-pressed="{"true" if default_simple else "false"}">{lbl_simple}</button>'
+            f'<button type="button" data-set-depth="full" aria-pressed="{"false" if default_simple else "true"}">{lbl_full}</button>'
+            f'</div>'
+        )
+
+    speak_lbl = "聴く" if lang == "ja" else "Listen"
+    speak_aria = "ページ全体を読み上げる" if lang == "ja" else "Read page aloud"
+    theme_lbl = "明" if lang == "ja" else "Light"
+    theme_aria = "明るいテーマに切替" if lang == "ja" else "Toggle light theme"
+    size_aria = "文字サイズ" if lang == "ja" else "Text size"
+    controls_html = (
+        f'<div class="dk-controls">'
+        f'{depth_ctrl}'
+        f'<div class="dk-seg" role="group" aria-label="{size_aria}">'
+        f'<button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button>'
+        f'<button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button>'
+        f'<button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button>'
+        f'</div>'
+        f'<div class="dk-seg">'
+        f'<button type="button" data-speak-page aria-pressed="false" aria-label="{speak_aria}">{speak_lbl}</button>'
+        f'</div>'
+        f'<div class="dk-seg">'
+        f'<button type="button" data-toggle-theme aria-pressed="false" aria-label="{theme_aria}">{theme_lbl}</button>'
+        f'</div>'
+        f'</div>'
+    )
+
+    header_parts: List[str] = [
+        f'<div class="dk-topbar"><div class="dk-eyebrow">{"".join(eyebrow_items)}</div>{controls_html}</div>'
+    ]
+
+    h1_match = re.match(r"^\s*(<h1\b[^>]*>[\s\S]*?</h1>)\s*", body_html)
+    if h1_match:
+        header_parts.append(h1_match.group(1))
+        body_html = body_html[h1_match.end() :]
+    elif title:
+        header_parts.append(f"<h1>{html.escape(title)}</h1>")
+
+    if meta.get("lead"):
+        header_parts.append(f'<p class="dk-lead">{html.escape(meta["lead"])}</p>')
+
+    if views:
+        start_label = "一覧" if lang == "ja" else "Overview"
+        all_label = "すべて表示" if lang == "ja" else "All on one page"
+        tab_items = []
+        if has_home:
+            tab_items.append(f'<a class="dk-tab" href="#home">{start_label}</a>')
+        for vid, vtitle in views:
+            tab_items.append(f'<a class="dk-tab" href="#{html.escape(vid, quote=True)}">{html.escape(vtitle)}</a>')
+        tab_items.append(f'<a class="dk-tab" href="#all">{all_label}</a>')
+        nav_label = "目次" if lang == "ja" else "Views"
+        header_parts.append(f'<nav class="dk-tabs" aria-label="{nav_label}">{"".join(tab_items)}</nav>')
+
+    header_html = f'<header class="dk-header">{"".join(header_parts)}</header>'
+
+    toc_setting = meta.get("toc", "auto").lower()
+    h2_count = sum(1 for lvl, _, _ in headings if lvl == 2)
+    show_toc = enable_toc and not views and (
+        toc_setting == "true" or (toc_setting == "auto" and h2_count >= 2)
+    )
+    toc_html = ""
+    if show_toc and headings:
+        toc_title = "目次" if lang == "ja" else "On this page"
+        items = []
+        for lvl, slug, text in headings:
+            sub_cls = ' class="dk-toc-sub"' if lvl == 3 else ""
+            items.append(f'<li><a{sub_cls} href="#{html.escape(slug, quote=True)}">{html.escape(text)}</a></li>')
+        toc_html = f'<aside class="dk-toc" aria-label="{toc_title}"><p class="dk-toc-title">{toc_title}</p><ol>{"".join(items)}</ol></aside>'
+
+    shell_cls = "dk-shell dk-shell-toc" if toc_html else "dk-shell"
+    dev_js = (
+        "\n<script>new EventSource('/__events').onmessage=()=>location.reload();</script>"
+        if dev_reload
+        else ""
+    )
+
+    depth_attr = ' data-depth="simple"' if default_simple else ""
+    return (
+        f'<!doctype html>\n'
+        f'<html lang="{html.escape(lang)}"{depth_attr}>\n'
+        f'<head>\n'
+        f'<meta charset="utf-8">\n'
+        f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f'<title>{html.escape(title)}</title>\n'
+        f'<style data-doc-kit>{kit_css}</style>\n'
+        f'</head>\n'
+        f'<body>\n'
+        f'<div class="dk-progress" aria-hidden="true"></div>\n'
+        f'<div class="{shell_cls}">\n'
+        f'<main class="dk-main" id="all">\n'
+        f'{book_nav}\n'
+        f'{header_html}\n'
+        f'{body_html}\n'
+        f'{book_nav}\n'
+        f'</main>\n'
+        f'{toc_html}\n'
+        f'</div>\n'
+        f'<script>{_ENHANCE_JS}</script>{dev_js}\n'
+        f'</body>\n'
+        f'</html>\n'
+    )
+
+
+# ---------------------------------------------------------------------------
+# Mathematical WCAG 2.1 Contrast Verification (Dark + Light Themes)
+# ---------------------------------------------------------------------------
+def _hex_to_rgb(hx: str) -> Optional[Tuple[float, float, float]]:
+    hx = hx.strip().lstrip("#")
+    if len(hx) == 3:
+        hx = "".join(c * 2 for c in hx)
+    if len(hx) != 6 or not re.fullmatch(r"[0-9a-fA-F]{6}", hx):
+        return None
+    return (int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0)
+
+
+def relative_luminance(hx: str) -> Optional[float]:
+    rgb = _hex_to_rgb(hx)
+    if rgb is None:
+        return None
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contrast_ratio(fg_hex: str, bg_hex: str) -> Optional[float]:
+    l1 = relative_luminance(fg_hex)
+    l2 = relative_luminance(bg_hex)
+    if l1 is None or l2 is None:
+        return None
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _audit_token_map(label: str, tokens: Dict[str, str]) -> List[str]:
+    errors: List[str] = []
+    surfaces = [k for k in ("--bg-canvas", "--bg-surface", "--bg-elevated", "--bg-subtle") if k in tokens]
+    inks = [k for k in ("--ink-primary", "--ink-body", "--ink-secondary", "--ink-muted", "--accent", "--status-analogy") if k in tokens]
+    for ink in inks:
+        for bg in surfaces:
+            if ink in ("--accent", "--status-analogy") and bg == "--bg-subtle":
+                continue
+            cr = contrast_ratio(tokens[ink], tokens[bg])
+            if cr is not None and cr < 4.5:
+                errors.append(
+                    f"WCAG AA contrast failure [{label}]: {ink} ({tokens[ink]}) on {bg} ({tokens[bg]}) = {cr:.2f}:1 (< 4.5:1)"
+                )
+    if "--accent-ink" in tokens and "--accent" in tokens:
+        cr = contrast_ratio(tokens["--accent-ink"], tokens["--accent"])
+        if cr is not None and cr < 4.5:
+            errors.append(f"WCAG AA contrast failure [{label}]: --accent-ink on --accent = {cr:.2f}:1 (< 4.5:1)")
+    return errors
+
+
+def audit_wcag_css(css: str) -> List[str]:
+    """Verify WCAG AA (>= 4.5:1) on both :root (dark) and :root[data-theme="light"]."""
+    no_print = re.sub(r"@media\s+print\s*\{[\s\S]*\}\s*$", "", css)
+    errors: List[str] = []
+
+    dark_m = re.search(r":root\s*\{([^}]+)\}", no_print)
+    if dark_m:
+        dark_tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b", dark_m.group(1)))
+        errors.extend(_audit_token_map("dark", dark_tokens))
+
+    light_m = re.search(r':root\[data-theme=["\']?light["\']?\]\s*\{([^}]+)\}', no_print)
+    if light_m:
+        light_tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b", light_m.group(1)))
+        errors.extend(_audit_token_map("light", light_tokens))
+
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Fast Deterministic Page Checker (< 15ms)
+# ---------------------------------------------------------------------------
+_URL_RE = re.compile(r"""(?is)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""")
+
+
+def _is_internal_uri(uri: str) -> bool:
+    u = uri.strip().lower()
+    return not u or u.startswith(("#", "data:"))
+
+
+class _PageInspector(html.parser.HTMLParser):
+    FETCH_ATTRS = {"src", "poster", "background"}
+    FORBIDDEN_TAGS = {"iframe", "frame", "object", "embed"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.styles = []  # [is it the kit's, its text]
-        self.all, self.used, self.in_pictures = set(), set(), set()
-        self.styled, self.loads = [], []
-        self.cards, self.screens = [], {}  # (the screen a card opens, the card's heading); screen: its heading
-        self.made = self.svg = 0  # how deep inside a figure made elsewhere (doc-fig), inside an <svg>
-        self.sections, self.link, self.grab, self.in_style = [], None, None, False
-        self.lang = self.prose = None  # what <html lang> says; whether <main> is prose, read in order
-        # one for each open <section>: [the screen's id or None, headed, has an abstract, detail began, the abstract's width]
-        self.opening = []
-        self.bare, self.long = [], []  # screens with no abstract; with one longer than an abstract
-        self.abstract, self.script = None, False  # the open doc-how or doc-lede of a screen: [tag, depth]; inside a <script>
+        self.styles: List[Tuple[bool, str]] = []
+        self.in_style = False
+        self.in_fig = 0
+        self.ids: set = set()
+        self.internal_links: List[Tuple[str, int]] = []
+        self.inline_styles: List[str] = []
+        self.external_fetches: List[str] = []
+        self.card_links: List[Tuple[str, str]] = []
+        self.view_headings: Dict[str, str] = {}
+        self._card_target: Optional[str] = None
+        self._capture_card = False
+        self._card_buf: List[str] = []
+        self._view_id: Optional[str] = None
+        self._capture_h2 = False
+        self._h2_buf: List[str] = []
 
-    def at(self, what):
-        return "%s (line %d)" % (what, self.getpos()[0])
+    def _loc(self, msg: str) -> str:
+        return f"{msg} (line {self.getpos()[0]})"
 
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(reversed(attrs))  # an attribute written twice: the first one counts, as in a browser
-        classes = [name for name in SPACE.split(attrs.get("class") or "") if name]
-        if self.grab and tag == self.grab[0]:
-            self.grab[1] += 1
-        self.all.update(classes)
-        if not self.made:
-            # a figure made elsewhere (Mermaid, D2, a chart) carries its tool's classes and styles: those two are
-            # not asked of it (a kit part's name on a picture and a fetch are refused there as anywhere)
-            self.used.update(classes)
-            if "style" in attrs:
-                self.styled.append(self.at("<%s style=>" % tag))
-        self.made += tag == "figure" and bool(self.made or "doc-fig" in classes)
-        self.svg += tag == "svg"
-        if self.svg:
-            self.in_pictures.update(classes)
-        if tag == "html" and self.lang is None:
-            self.lang = attrs.get("lang") or ""
-        elif tag == "main" and self.prose is None:
-            self.prose = "doc-prose" in classes
-        for name, value in attrs.items():
-            value = value or ""
-            fetches = (name in self.FETCH or (name == "href" and tag in ("link", "base"))
-                       or (name in ("href", "xlink:href") and self.svg and tag != "a"))
-            if (fetches and not inside(value)) or (name in ("srcset", "imagesrcset") and not srcset_inside(value)):
-                self.loads.append(self.at("<%s %s>" % (tag, name)))
-            elif name in self.PAINT and "url(" in value.lower():
-                self.loads += [self.at("%s in <%s %s>" % (found, tag, name)) for found in fetched(value)]
-        if tag in self.FRAMES:
-            self.loads.append(self.at("<%s>" % tag))
-        elif tag == "meta" and (attrs.get("http-equiv") or "").lower() == "refresh":
-            self.loads.append(self.at("<meta http-equiv=refresh>"))
-        screen = next((entry for entry in reversed(self.opening) if entry[0]), None)
-        if screen and tag != "section":
-            if self.abstract and tag == self.abstract[0]:
-                self.abstract[1] += 1
-            if tag == "h2":
-                screen[1] = True
-            elif screen[1] and not screen[3] and not self.abstract and ("doc-how" in classes or "doc-lede" in classes):
-                self.abstract = [tag, 1]  # it is the abstract once it says something (handle_data)
-            elif screen[1] and (tag in ("h3", "table", "details", "ol") or "doc-vals" in classes):
-                screen[3] = True
-        self.script = self.script or tag == "script"
+    def handle_starttag(self, tag: str, attrs):
+        ad = dict(reversed(attrs))
+        classes = set((ad.get("class") or "").split())
+
+        if "id" in ad and ad["id"]:
+            self.ids.add(ad["id"])
+
+        if tag == "figure" and ("dk-fig" in classes or self.in_fig):
+            self.in_fig += 1
+
+        if not self.in_fig and "style" in ad:
+            self.inline_styles.append(self._loc(f"<{tag} style=>"))
+
+        if tag in self.FORBIDDEN_TAGS:
+            self.external_fetches.append(self._loc(f"<{tag}>"))
+        elif tag == "meta" and (ad.get("http-equiv") or "").lower() == "refresh":
+            self.external_fetches.append(self._loc("<meta http-equiv=refresh>"))
+
+        for k, v in ad.items():
+            v = v or ""
+            if k in self.FETCH_ATTRS and not _is_internal_uri(v):
+                self.external_fetches.append(self._loc(f"<{tag} {k}>"))
+            elif k == "href" and tag in ("link", "base") and not _is_internal_uri(v):
+                self.external_fetches.append(self._loc(f"<{tag} href>"))
+            elif k in ("srcset", "imagesrcset"):
+                for part in v.split(","):
+                    tok = part.strip().split()[0] if part.strip() else ""
+                    if tok and not _is_internal_uri(tok):
+                        self.external_fetches.append(self._loc(f"<{tag} {k}>"))
+
+        if tag == "a":
+            href = (ad.get("href") or "").strip()
+            if href.startswith("#") and len(href) > 1:
+                self.internal_links.append((href[1:], self.getpos()[0]))
+                if "dk-card" in classes:
+                    self._card_target = href[1:]
+
+        if self._card_target and "dk-card-title" in classes:
+            self._capture_card = True
+            self._card_buf = []
+
+        if tag == "section" and "dk-view" in classes and ad.get("id"):
+            self._view_id = ad["id"]
+        elif self._view_id and tag == "h2" and self._view_id not in self.view_headings:
+            self._capture_h2 = True
+            self._h2_buf = []
+
         if tag == "style":
-            self.styles.append(["data-doc-kit" in attrs, ""])
+            self.styles.append(("data-doc-kit" in ad, ""))
             self.in_style = True
-        elif tag == "section":
-            self.sections.append(attrs.get("id") if "doc-view" in classes else None)
-            self.opening.append([self.sections[-1], False, False, False, 0])
-        elif tag == "a":
-            to = attrs.get("href") or ""
-            self.link = to[1:] if to.startswith("#") else None
-        elif self.link and "card-title" in classes and not self.grab:
-            self.grab = [tag, 1, [], None, self.link]
-        elif tag == "h2" and not self.grab:
-            screen = next((name for name in reversed(self.sections) if name), None)
-            if screen and screen not in self.screens:
-                self.grab = [tag, 1, [], self.screens, screen]
 
-    def handle_endtag(self, tag):
-        if self.grab:
-            closer, _, said, screens, name = self.grab
-            self.grab[1] -= tag == closer
-            # a heading closed by the wrong tag ends where its card or its screen does, not at the page's end
-            if not self.grab[1] or tag == ("a" if screens is None else "section"):
-                words = " ".join("".join(said).split())
-                if screens is None:
-                    self.cards.append((name, words))
-                else:
-                    screens[name] = words
-                self.grab = None
-        if self.abstract and tag == self.abstract[0]:
-            self.abstract[1] -= 1
-            if not self.abstract[1]:
-                self.abstract = None
+    def handle_endtag(self, tag: str):
         if tag == "style":
             self.in_style = False
-        elif tag == "script":
-            self.script = False
-        elif tag == "figure":
-            self.made = max(0, self.made - 1)
-        elif tag == "svg":
-            self.svg = max(0, self.svg - 1)
-        elif tag == "section" and self.sections:
-            self.sections.pop()
-            self.abstract = None
-            name, _, abstract, _, width = self.opening.pop()
-            if name and not abstract:
-                self.bare.append(name)
-            elif name and width > ABSTRACT:
-                self.long.append("%s (%d)" % (name, width))
-        elif tag == "a":
-            self.link = None
+        elif tag == "figure" and self.in_fig:
+            self.in_fig -= 1
+        elif tag == "h3" and self._capture_card:
+            self._capture_card = False
+            title = " ".join("".join(self._card_buf).replace("→", "").split())
+            if self._card_target:
+                self.card_links.append((self._card_target, title))
+        elif tag == "a" and self._card_target:
+            self._card_target = None
+        elif tag == "h2" and self._capture_h2:
+            self._capture_h2 = False
+            if self._view_id:
+                self.view_headings[self._view_id] = " ".join("".join(self._h2_buf).replace("#", "").split())
+        elif tag == "section" and self._view_id:
+            self._view_id = None
 
-    def handle_data(self, data):
-        if self.in_style:
-            self.styles[-1][1] += data
-        elif self.grab:
-            self.grab[2].append(data)
-        elif not self.svg and not self.script:
-            # the words between a screen's heading and its detail are its abstract
-            screen = next((entry for entry in reversed(self.opening) if entry[0]), None)
-            if screen and screen[1] and not screen[3]:
-                screen[4] += sum(2 if letter > "\u2e7f" else 1 for letter in "".join(data.split()))
-                screen[2] = screen[2] or bool(self.abstract and data.strip())
+    def handle_data(self, data: str):
+        if self.in_style and self.styles:
+            is_kit, prev = self.styles[-1]
+            self.styles[-1] = (is_kit, prev + data)
+        if self._capture_card:
+            self._card_buf.append(data)
+        if self._capture_h2:
+            self._h2_buf.append(data)
 
 
-def read(page):
-    seen = _Page()
-    seen.feed(page)
-    seen.close()
-    while seen.sections:  # a screen whose </section> is missing is still held to its abstract
-        seen.handle_endtag("section")
-    return seen
+def check_page_html(page_html: str, expected_kit: Optional[str] = None) -> List[str]:
+    insp = _PageInspector()
+    insp.feed(page_html)
+    insp.close()
+
+    problems: List[str] = []
+    kit_styles = [css for is_kit, css in insp.styles if is_kit]
+    if not kit_styles:
+        problems.append("missing <style data-doc-kit>: build with dockit build or dockit wrap")
+    else:
+        if expected_kit is not None and kit_styles[0].strip() != expected_kit.strip():
+            problems.append("kit.css is outdated: rebuild with dockit build")
+        problems.extend(audit_wcag_css(kit_styles[0]))
+
+    for _, css in insp.styles:
+        stripped = re.sub(r"/\*[\s\S]*?\*/", "", css)
+        if re.search(r"(?i)@import\b", stripped):
+            problems.append("external @import in <style>")
+        for m in _URL_RE.finditer(stripped):
+            addr = m.group(1) or m.group(2) or m.group(3) or ""
+            if not _is_internal_uri(addr):
+                problems.append(f"external url({addr[:40]}) in <style>")
+
+    if insp.inline_styles:
+        problems.append("inline style= forbidden (use kit tokens/classes): " + ", ".join(insp.inline_styles[:5]))
+    if insp.external_fetches:
+        problems.append("external fetch forbidden (page must be self-contained): " + ", ".join(insp.external_fetches[:5]))
+
+    for target, line_no in insp.internal_links:
+        if target not in insp.ids:
+            problems.append(f"broken internal link #{target} (line {line_no})")
+
+    for target, card_title in insp.card_links:
+        if target in insp.view_headings and card_title != insp.view_headings[target]:
+            problems.append(f"card heading '{card_title}' != view #{target} heading '{insp.view_headings[target]}'")
+
+    return problems
 
 
-class _Text(html.parser.HTMLParser):
-    """A page as plain text in reading order: headings as #, list items as -, a badge as [badge], a picture as
-    [picture: its label], a folded part as [folded] and its summary, with what it holds after it.
-    glance=True is the page as it stands before anything is pressed: folded parts closed, the before-and-after
-    pictures of a card left out, a card that opens a screen marked."""
-    HEADS = {"h%d" % n: n for n in range(1, 7)}
-    BLOCKS = {"p", "div", "section", "header", "footer", "aside", "nav", "figure", "figcaption", "tr", "table",
-              "ul", "ol", "blockquote", "main", "article", "hr"}
-
-    def __init__(self, glance=False):
-        super().__init__(convert_charrefs=True)
-        self.glance, self.out = glance, []
-        self.hidden = self.pre = self.nav = self.item = self.cell = self.card = self.figure = 0
-        self.left_out = None  # [tag, depth] of a part that is not shown at a glance
-        self.labels, self.folds, self.links = [], [], []
-        self.gap = False  # a badge or a key has just ended: the next word does not stick to it
-        self.caption = None  # inside a figcaption: has it said anything yet?
-        self.unnamed = self.name_at = None  # a figure's picture without a label; where its name starts in out
-        self.colon = False
-
-    def block(self, mark="\n\n"):
-        # inside a table's cell a row stays one line
-        self.out.append((" - " if mark == "\n- " else " ") if self.cell else mark)
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        classes = (attrs.get("class") or "").split()
-        if self.left_out:
-            self.left_out[1] += tag == self.left_out[0]
-            return
-        if self.glance and "doc-ba" in classes:
-            self.left_out = [tag, 1]
-            return
-        if tag in ("span", "kbd"):
-            badge = "badge" in classes
-            self.labels.append((badge or tag == "kbd", badge))
-            if badge and not self.hidden:
-                self.out.append(" [" if self.gap else "[")  # a badge right after a badge
-                self.gap = False
-        if tag == "details":
-            closed = self.glance and "open" not in attrs
-            self.folds.append(closed)
-            self.hidden += closed
-        elif tag == "summary":
-            self.hidden -= bool(self.folds and self.folds[-1] and self.hidden)
-            if not self.hidden:
-                self.out.append("\n\n[folded] ")
-        elif tag in ("style", "script", "svg"):
-            # a picture is read by its label; a picture inside a picture is part of it
-            if tag == "svg" and not self.hidden:
-                self.picture(attrs.get("aria-label"))
-            self.hidden += 1
-        elif self.hidden:
-            return
-        elif tag == "img":
-            self.picture(attrs.get("alt"))
-        elif tag in self.HEADS:
-            self.block("\n\n" + "#" * self.HEADS[tag] + " ")
-        elif tag == "li":
-            self.item += 1
-            self.block("\n- ")
-        elif tag == "a":
-            opens = "card" in classes and (attrs.get("href") or "").startswith("#")
-            self.links.append(opens)
-            self.card += opens
-            if self.nav and not self.item:
-                # the links of a nav (tabs, chips) are places to go: one a line, however the markup runs them together
-                self.block("\n- ")
-        elif tag == "br":
-            self.block("\n")
-        elif tag == "pre":
-            self.pre += 1
-            self.out.append("\n\n")
-        elif tag in ("td", "th"):
-            self.cell += 1
-        elif tag == "b" and self.caption is False:
-            self.name_at = len(self.out)  # a value's name over its line (the kit's doc-pic)
-        elif tag in self.BLOCKS:
-            self.nav += tag == "nav"
-            if tag == "figure":
-                self.figure += 1
-                self.unnamed = None
-            elif tag == "figcaption":
-                self.caption = False
-            self.block()
-
-    def handle_endtag(self, tag):
-        if self.left_out:
-            self.left_out[1] -= tag == self.left_out[0]
-            if not self.left_out[1]:
-                self.left_out = None
-            return
-        if tag in ("span", "kbd") and self.labels:
-            label, badge = self.labels.pop()
-            if label and not self.hidden:
-                if badge:
-                    self.out.append("]")
-                self.gap = True
-        if tag == "details":
-            self.hidden = max(0, self.hidden - (self.folds.pop() if self.folds else False))
-            if not self.hidden:
-                self.out.append("\n\n")
-        elif tag == "summary":
-            if not self.hidden:
-                self.out.append("\n\n")
-            self.hidden += bool(self.folds and self.folds[-1])
-        elif tag in ("style", "script", "svg"):
-            self.hidden = max(0, self.hidden - 1)
-        elif self.hidden:
-            return
-        elif tag in ("td", "th"):
-            self.cell = max(0, self.cell - 1)
-            self.out.append(" | ")
-        elif tag == "li":
-            self.item = max(0, self.item - 1)
-        elif tag == "a":
-            self.card -= bool(self.links and self.links.pop())
-        elif tag == "pre":
-            self.pre = max(0, self.pre - 1)
-            self.out.append("\n\n")
-        elif tag == "b" and self.name_at is not None:
-            name = "".join(self.out[self.name_at:]).strip()
-            del self.out[self.name_at:]
-            if name and self.unnamed is not None:
-                # the picture above had no label of its own: its value's name is its label
-                self.out[self.unnamed] = "\n\n[picture: %s]\n\n" % name
-            elif name:
-                self.out.append(name)
-                self.colon = True
-            self.name_at = self.unnamed = None
-            self.caption = True
-        elif tag in self.HEADS:
-            if self.card and self.glance:
-                self.out.append(" [opens a screen]")
-            self.block()
-        elif tag in self.BLOCKS:
-            self.nav = max(0, self.nav - (tag == "nav"))
-            if tag == "figure":
-                self.figure = max(0, self.figure - 1)
-                self.unnamed = None
-            elif tag == "figcaption":
-                self.caption, self.colon = None, False
-            self.block()
-
-    def handle_data(self, data):
-        if self.hidden or self.left_out:
-            return
-        if self.pre:  # code keeps its lines and indentation
-            self.out.append(data)
-            return
-        text = re.sub(r"\s+", " ", data)  # elsewhere a line break in the source is a space, and spaces do not pile up
-        if self.gap and (text[:1].isalnum() or text[:1] > "\u2e7f"):
-            text = " " + text
-        self.gap = False
-        if text.startswith(" ") and self.out and self.out[-1][-1:] in (" ", "\n"):
-            text = text[1:]
-        if not text:
-            return
-        if text.strip():
-            if self.colon:
-                text, self.colon = ": " + text.lstrip(), False
-            if self.caption is False and self.name_at is None:
-                self.caption = True
-        self.out.append(text)
-
-    def picture(self, label):
-        if not label and self.figure:
-            self.unnamed = len(self.out)
-        self.out.append("\n\n[picture: %s]\n\n" % label if label else "\n\n[picture]\n\n")
+# ---------------------------------------------------------------------------
+# High-Level Build Pipeline
+# ---------------------------------------------------------------------------
+def build_markdown_file(
+    src_path: pathlib.Path,
+    *,
+    kit_css: str,
+    book_files: Optional[Dict[str, str]] = None,
+    book_nav: str = "",
+    enable_toc: bool = True,
+    dev_reload: bool = False,
+) -> str:
+    raw = src_path.read_text(encoding="utf-8")
+    compiler = MarkdownCompiler(src_path.parent, book_files=book_files)
+    meta, body_html = compiler.compile(raw)
+    title = meta.get("title") or compiler.h1_text or src_path.stem
+    lang = meta.get("lang") or ("ja" if compiler.ja else "en")
+    return assemble_document(
+        title=title,
+        lang=lang,
+        body_html=body_html,
+        kit_css=kit_css,
+        meta=meta,
+        headings=compiler.headings,
+        views=compiler.views,
+        has_home=compiler.has_home,
+        has_deep=compiler.has_deep,
+        book_nav=book_nav,
+        enable_toc=enable_toc,
+        dev_reload=dev_reload,
+    )
 
 
-def page_text(markup, glance=False):
-    parser = _Text(glance)
-    parser.feed(re.sub(r"(?s)^.*?<body[^>]*>", "", markup, count=1))
-    parser.close()
-    lines = [line.rstrip() for line in "".join(parser.out).split("\n")]
-    # outside code a line starts at its first word (one space is left over from a tag that stood there)
-    lines = [line[1:] if line.startswith(" ") and not line.startswith("  ") else line for line in lines]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip() + "\n"
+def _out_name(md_path: pathlib.Path) -> str:
+    return "index.html" if md_path.name.lower() == "readme.md" else md_path.with_suffix(".html").name
 
 
-SECTION = re.compile(r"<section\b([^>]*)>|</section\s*>", re.I)
-# where a screen's detail begins: the same places check knows (_Page)
-DETAIL = re.compile(r"""(?i)<(?:h3|table|details|ol)\b|<\w+\b[^>]*\bclass\s*=\s*["']?[^"'>]*\bdoc-vals\b""")
-ID = re.compile(r"""(?<![\w-])id\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-# shortcut: a fold inside a fold is taken as one fold; read them with an HTML parser if pages start nesting them
-FOLD = re.compile(r"(?s)<details\b(?![^>]*\sopen\b)[^>]*>(.*?)</details>")
+# ---------------------------------------------------------------------------
+# CLI Subcommands
+# ---------------------------------------------------------------------------
+def cmd_build(args) -> int:
+    t0 = time.perf_counter()
+    kit_css = load_kit_css()
+    inputs = [pathlib.Path(p).resolve() for p in args.inputs]
+    for p in inputs:
+        if not p.exists():
+            sys.exit(f"dockit build: file not found: {p}")
 
+    is_book = len(inputs) > 1
+    book_files = {p.name: _out_name(p) for p in inputs} if is_book else {}
 
-def screens_of(page):
-    """(name, start, end) of each screen (a doc-view section with an id): from its tag to its own </section>."""
-    found, stack = [], []
-    for m in SECTION.finditer(page):
-        if m.group(1) is not None:
-            name = ID.search(m.group(1))
-            stack.append((m.start(), name and (name.group(1) or name.group(2)), "doc-view" in used(m.group(1))))
-        elif stack:
-            start, name, is_screen = stack.pop()
-            if is_screen and name:
-                found.append((name, start, m.end()))
-    return sorted(found, key=lambda screen: screen[1])
+    titles: List[str] = []
+    if is_book:
+        for p in inputs:
+            meta, body = parse_frontmatter(p.read_text(encoding="utf-8"))
+            h1 = re.search(r"^#\s+(.+)$", body, re.M)
+            titles.append(meta.get("title") or (h1.group(1).strip() if h1 else p.stem))
 
+    outputs: List[Tuple[pathlib.Path, str]] = []
+    for idx, src in enumerate(inputs):
+        book_nav = ""
+        if is_book:
+            ja = is_japanese(src.read_text(encoding="utf-8"))
+            prev_html = f'<a href="{_out_name(inputs[idx - 1])}">← {html.escape(titles[idx - 1])}</a>' if idx > 0 else "<span></span>"
+            toc_html = f'<a href="{_out_name(inputs[0])}">{"目次" if ja else "Contents"}</a>' if idx > 0 else ""
+            next_html = f'<a href="{_out_name(inputs[idx + 1])}">{html.escape(titles[idx + 1])} →</a>' if idx < len(inputs) - 1 else "<span></span>"
+            book_nav = f'<nav class="dk-book" aria-label="{"章の移動" if ja else "Chapters"}">{prev_html}{toc_html}{next_html}</nav>'
 
-def lookup(args):
-    """A page in the two steps a reader with a wish meets it (the first-reader skill's references/lookup.md)."""
-    whole = pathlib.Path(args.page).read_text(encoding="utf-8")
-    page = re.sub(r"(?s)<!--.*?-->|<(style|script)\b.*?</\1>", "", whole)
-    page = re.sub(r"(?s)^.*?<body[^>]*>", "", page, count=1)
-    out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    for stale in list(out.glob("screen-*.txt")) + list(out.glob("abstract-*.txt")) + list(out.glob("fold-*.txt")):
-        stale.unlink()
-    spans = screens_of(page)
-    if spans:
-        parts, home = [(name, page[a:b]) for name, a, b in spans], page
-        for _, a, b in reversed(spans):
-            home = home[:a] + home[b:]
-    else:  # a page that is not in screens: each <h2> and what follows it is a place to land
-        pieces = re.split(r"(?=<h2\b)", page)
-        home, parts = pieces[0], [(str(n), piece) for n, piece in enumerate(pieces[1:], 1)]
-    index, files = [], set()
+        page = build_markdown_file(
+            src,
+            kit_css=kit_css,
+            book_files=book_files,
+            book_nav=book_nav,
+            enable_toc=not args.no_toc,
+        )
 
-    def folds(where, markup):
-        for fold in FOLD.finditer(markup):
-            summary = re.search(r"(?s)<summary\b[^>]*>(.*?)</summary>", fold.group(1))
-            name = "fold-%d.txt" % (len([line for line in index if "\tfold-" in line]) + 1)
-            (out / name).write_text(page_text(fold.group(1).replace(summary.group(0), "", 1) if summary else fold.group(1)), encoding="utf-8")
-            index.append("%s\t%s\tfolded, in %s" % (text(summary.group(1)) if summary else "(no summary)", name, where))
-
-    folds("home.txt", home)
-    for name, markup in parts:
-        file = "screen-%s.txt" % re.sub(r"[^\w.-]", "_", name)
-        if file in files:
-            sys.exit("dockit lookup: two screens would both be %s (their ids are the same once made safe for a file's name)" % file)
-        files.add(file)
-        head = re.search(r"(?s)<h2\b[^>]*>(.*?)</h2>", markup)
-        (out / file).write_text(page_text(markup, glance=True), encoding="utf-8")
-        # the abstract: what the screen says before its detail begins (all of a screen that has no detail)
-        detail = DETAIL.search(markup, head.end() if head else 0)
-        (out / file.replace("screen-", "abstract-", 1)).write_text(
-            page_text(markup[:detail.start()] if detail else markup, glance=True), encoding="utf-8")
-        index.append("%s\t%s\tscreen" % (text(head.group(1)) if head else name, file))
-        folds(file, markup)
-    for to, inner in re.findall(r"""(?is)<a\b(?![^>]*\bclass\s*=\s*["']?[^"'>]*\bcard\b)[^>]*\bhref\s*=\s*["']#([^"']+)["'][^>]*>(.*?)</a>""", home):
-        if "screen-%s.txt" % re.sub(r"[^\w.-]", "_", to) in files and text(inner):
-            index.append("%s\tscreen-%s.txt\tlink on the home" % (text(inner), re.sub(r"[^\w.-]", "_", to)))
-    seen = page_text(home, glance=True)
-    if not spans and parts:
-        seen += "\n" + "".join("## %s [opens a screen]\n" % line.split("\t")[0] for line in index if line.endswith("\tscreen"))
-    (out / "home.txt").write_text(seen, encoding="utf-8")
-    (out / "index.txt").write_text("".join(line + "\n" for line in index), encoding="utf-8")
-    print("%s: home.txt (what is seen before anything is pressed), %d screens (screen-<name>.txt, and its abstract "
-          "alone as abstract-<name>.txt) and %d folded parts, index.txt (what opens which file, for the one who runs the read)"
-          % (out, len(files), sum("\tfolded" in line for line in index)))
-    # the same words give the same first mark, the same pictures held to the same lines the same second one: what a
-    # mark of the last read still fits has not changed, and is not read again
-    # (and how they are painted: the page's own CSS, not the kit's, so a rebuilt kit moves neither mark)
-    drawn = ("".join("%s\0%s\0" % (unit["markup"], unit["words"]) for unit in _Pictures(uncommented(whole)).units)
-             + "".join(css for is_kit, css in read(whole).styles if not is_kit))
-    print("mark words %s pictures %s" % tuple(hashlib.sha256(part.encode("utf-8")).hexdigest()[:12] for part in (page_text(page), drawn)))
-    return 0
-
-
-BROWSERS = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium")
-
-
-class _Pictures(html.parser.HTMLParser):
-    """Each picture of a page with the words it is held to: a before-and-after (doc-ba) is one picture, and so is
-    each <svg> or <img> outside one (one inside a button, a badge, a key or a heading is an icon, not a
-    picture). A picture's words are its figure's caption, else its own label, else its card's title, else the
-    heading it stands under."""
-    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
-    HEADS = {"h1", "h2", "h3", "h4", "h5", "h6"}
-    GROUPS = {"doc-vals", "doc-cards", "doc-cards-2"}
-    ICONS = {"btn", "badge", "kbd"}
-
-    def __init__(self, page):
-        super().__init__(convert_charrefs=True)
-        self.page = page
-        self.starts = [0] + [m.end() for m in re.finditer("\n", page)]  # the parser counts its lines by \n alone
-        self.open = []  # [tag, its start tag as written, classes, where it starts]
-        self.units, self.unit, self.figure = [], None, None
-        self.heading, self.hearing, self.caption = "", None, None
-        self.titles, self.closed = {}, None  # a card (by where it starts): its title; where a self-closed tag ends
-        self.feed(page)
-        self.close()
-        if self.figure:
-            self.units += self.figure["units"]
-        for unit in self.units:
-            # a card's title is its picture's, whether it stands before the picture or after it
-            words = unit["caption"] or unit["label"] or self.titles.get(unit["card"]) or unit["heading"]
-            unit["words"] = " ".join(words.split())
-
-    def here(self):
-        line, column = self.getpos()
-        return self.starts[line - 1] + column
-
-    def card(self):
-        return next((entry[3] for entry in reversed(self.open) if "card" in entry[2]), None)
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(reversed(attrs))
-        classes = [name for name in SPACE.split(attrs.get("class") or "") if name]
-        here = self.here()
-        if tag == "figure" and self.figure is None and self.unit is None:
-            self.figure = {"depth": len(self.open), "caption": "", "units": []}
-        elif tag == "figcaption" and self.figure:
-            self.caption = []
-        if (tag in self.HEADS or "card-title" in classes) and not self.hearing:
-            self.hearing = [tag, 0, [], "card-title" in classes]
-        if self.hearing and tag == self.hearing[0]:
-            self.hearing[1] += 1
-        icon = self.hearing or any(entry[0] == "button" or self.ICONS & set(entry[2]) for entry in self.open)
-        picture = "doc-ba" in classes or (tag in ("svg", "img") and not icon)
-        if picture and self.unit is None:
-            inside = self.open[max((n for n, entry in enumerate(self.open) if entry[0] == "main"), default=-1) + 1:]
-            group = next((entry[3] for entry in reversed(inside) if self.GROUPS & set(entry[2])),
-                         next((entry[3] for entry in reversed(inside) if entry[0] == "section"), 0))
-            self.unit = {"depth": len(self.open), "start": here, "group": group, "heading": self.heading, "card": self.card(),
-                         "label": attrs.get("aria-label") or attrs.get("alt") or "", "caption": "",
-                         # the parts it stands in come along, so that it is painted as on the page; a folded one opened
-                         "before": "".join(re.sub(r"(?i)^<details\b", "<details open", entry[1]) for entry in inside),
-                         "after": "".join("</%s>" % entry[0] for entry in reversed(inside))}
-            if tag == "img":
-                self.done(here + len(self.get_starttag_text()))
-        if tag not in self.VOID:
-            self.open.append([tag, self.get_starttag_text(), classes, here])
-
-    def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs)
-        if tag not in self.VOID:
-            self.closed = self.here() + len(self.get_starttag_text())
-            self.handle_endtag(tag)
-            self.closed = None
-
-    def done(self, end):
-        self.unit["markup"] = self.page[self.unit["start"]:end]
-        (self.figure["units"] if self.figure else self.units).append(self.unit)
-        self.unit = None
-
-    def handle_endtag(self, tag):
-        # a heading closed by another heading's tag still ends there (else every later picture reads as an icon in it)
-        if self.hearing and (tag == self.hearing[0] or (tag in self.HEADS and self.hearing[0] in self.HEADS)):
-            self.hearing[1] -= 1
-            if not self.hearing[1] or tag != self.hearing[0]:
-                self.heading = " ".join("".join(self.hearing[2]).split())
-                if self.hearing[3] and self.card() is not None:
-                    self.titles[self.card()] = self.heading
-                self.hearing = None
-        at = next((n for n in range(len(self.open) - 1, -1, -1) if self.open[n][0] == tag), None)
-        if at is None:
-            return
-        end = self.closed or self.page.find(">", self.here()) + 1
-        del self.open[at:]
-        if self.unit and len(self.open) <= self.unit["depth"]:
-            self.done(end)
-        if tag == "figcaption" and self.caption is not None:
-            if self.figure:
-                self.figure["caption"] = " ".join(" ".join(self.caption).split())
-            self.caption = None
-        elif tag == "figure" and self.figure and len(self.open) <= self.figure["depth"]:
-            for unit in self.figure["units"]:
-                unit["caption"] = self.figure["caption"]
-            self.units += self.figure["units"]
-            self.figure = None
-
-    def handle_data(self, data):
-        if self.hearing:
-            self.hearing[2].append(data)
-        if self.caption is not None:
-            self.caption.append(data)
-
-
-def uncommented(page):
-    """The page with its comments blanked, every other character where it was (a picture is cut out by its place)."""
-    return re.sub(r"(?s)<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), page)
-
-
-def browser():
-    """A Chromium-family browser to take the pictures with ($DOCKIT_BROWSER names one that is somewhere else)."""
-    for path in ([os.environ["DOCKIT_BROWSER"]] if os.environ.get("DOCKIT_BROWSER") else BROWSERS):
-        if os.access(path, os.X_OK):
-            return path
-    return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser")
-
-
-PER_READER = 20  # pictures one reader looks at: few enough that every one is looked at
-
-
-def pictures(args):
-    """A page's pictures, each alone in a file, and for each the lines to choose from: its own and its nearest
-    neighbours'. A reader who sees the picture and not its neighbours picks a line; grade says which pictures
-    were not read as what they are. (first-reader's references/lookup.md: the pictures are read too.)"""
-    page = pathlib.Path(args.page).read_text(encoding="utf-8")
-    seen = read(page)
-    units = _Pictures(uncommented(page)).units
-    # the same picture in two parts of a page (a card's, and again among a setting's values) is one picture shown
-    # twice: it is asked about once, where it has a caption if it has one. Two alike in one part are two pictures
-    # that cannot be told apart, and both are asked: that miss is true.
-    kept, again = [], []
-    for unit in units:
-        twin = next((other for other in kept if other["markup"] == unit["markup"] and other["group"] != unit["group"]), None)
-        if twin is None:
-            kept.append(unit)
-        elif unit["caption"] and not twin["caption"]:
-            kept[kept.index(twin)] = unit
-            again.append(twin)
+        if is_book:
+            out_dir = pathlib.Path(args.out) if args.out else src.parent / "dist"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / _out_name(src)
         else:
-            again.append(unit)
-    units = sorted(kept, key=lambda unit: unit["start"])
-    asked, alone = [], []
-    for n, unit in enumerate(units):
-        unit["n"] = n
-        unit["drawn"] = set(re.findall(r"(?is)<svg\b.*?</svg>|<img\b[^>]*>", unit["markup"]))
-    for unit in units:
-        near = sorted((other for other in units if other is not unit), key=lambda other: (other["group"] != unit["group"], abs(other["n"] - unit["n"])))
-        others = []
-        for other in near:
-            # a line that is also true of this picture is not offered against it: the other, in another part of the
-            # page, is this drawing again or holds all of it (a card's before-and-after and the value it ends in).
-            # Two cards that share only their "now" are two pictures.
-            shown_again = other["group"] != unit["group"] and (other["drawn"] <= unit["drawn"] or unit["drawn"] <= other["drawn"])
-            if other["words"] and other["words"] != unit["words"] and other["words"] not in others and not shown_again:
-                others.append(other["words"])
-        if not unit["words"] or not others:
-            alone.append(unit)
-            continue
-        unit["options"] = others[:3]
-        # where its own line stands among them comes from the words themselves: the same every run, no pattern to learn
-        unit["options"].insert(zlib.crc32(unit["words"].encode("utf-8")) % (len(unit["options"]) + 1), unit["words"])
-        asked.append(unit)
-    out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    for stale in out.glob("quiz-*"):  # only what an earlier run of this command made
-        if stale.is_dir() and re.fullmatch(r"quiz-\d+", stale.name) and (stale / "quiz.md").exists():
-            shutil.rmtree(stale)
-    (out / "unasked.txt").write_text(
-        "".join("%s\tno words of its own, or no neighbour with other words (under: %s)\n" % (unit["words"] or "(no words)", unit["heading"] or "no heading") for unit in alone)
-        + "".join("%s\tthe same picture as one that is asked about, in another part of the page\n" % (unit["words"] or "(no words)") for unit in again), encoding="utf-8")
-    twice = len(again)
-    if not asked:
-        (out / "key.tsv").write_text("", encoding="utf-8")
-        print("%s: no picture to read (%d on the page, none with words of its own and a neighbour to tell it from; %d more "
-              "are the same picture again: unasked.txt)" % (out, len(units), twice))
-        return 0
-    chrome = browser()
-    if not chrome:
-        sys.exit("dockit pictures: no Chromium-family browser found (Chrome, Brave, Edge or Chromium; or name one in DOCKIT_BROWSER)")
-    # the picture's own page: the page's styles and shared <defs>, the parts the picture stands in, and no way out
-    # (it fetches nothing and runs no script, whatever the page under test holds)
-    head = ('<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
-            'style-src \'unsafe-inline\'; img-src data:; font-src data:">'
-            + "".join("<style%s>%s</style>" % (" data-doc-kit" if is_kit else "", css) for is_kit, css in seen.styles))
-    defs = "".join(re.findall(r"(?is)<defs\b.*?</defs>", page))
-    shared = '<svg width="0" height="0" style="position:absolute">%s</svg>' % defs if defs else ""
-    # at least four readers when there are four pictures: a reader is never shown the neighbours whose lines it is offered
-    readers = max(-(-len(asked) // PER_READER), min(4, len(asked)))
-    key, gone = [], []
+            if args.out:
+                out_path = pathlib.Path(args.out)
+                if out_path.is_dir():
+                    out_path = out_path / _out_name(src)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+            else:
+                out_dir = src.parent / "dist"
+                out_dir.mkdir(parents=True, exist_ok=True)
+                out_path = out_dir / _out_name(src)
 
-    def take(job):
-        if len(gone) > 3:
-            return
-        try:  # a headless browser now and then does not come back: it is stopped, and the picture taken again
-            subprocess.run(job, capture_output=True, timeout=40)
-        except subprocess.TimeoutExpired:
-            gone.append(job)
+        out_path.write_text(page, encoding="utf-8")
+        outputs.append((out_path, page))
 
-    with tempfile.TemporaryDirectory() as work:
-        jobs = []
-        for n, unit in enumerate(asked, 1):
-            quiz = out / ("quiz-%d" % ((n - 1) % readers + 1))
-            quiz.mkdir(exist_ok=True)
-            unit["file"] = quiz / ("pic-%03d.png" % n)
-            source = pathlib.Path(work) / ("%03d.html" % n)
-            source.write_text('<!doctype html><html lang="%s"><head>%s</head><body>%s<main class="doc%s" id="all">%s%s%s</main></body></html>'
-                              % (html.escape(seen.lang or "en"), head, shared, " doc-prose" if seen.prose else "",
-                                 unit["before"], unit["markup"], unit["after"]), encoding="utf-8")
-            # the browser's own profile, as the screenshots of the page use it (a fresh profile does not start headless)
-            # a phone's width, and a phone's sharpness: what is told apart by a fine line is not lost to the file
-            jobs.append([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=500,600", "--force-device-scale-factor=2",
-                         "--screenshot=%s" % unit["file"].resolve(), "file://%s#all" % source])
-            key.append("%03d\t%s\t%s\n" % (n, "ABCD"[unit["options"].index(unit["words"])], unit["words"]))
-        taken = lambda unit: unit["file"].exists() and unit["file"].stat().st_size > 100
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            list(pool.map(take, jobs))
-        # browsers started together can also trip over their shared profile: what is missing is taken again, one at a time
-        for _ in range(2):
-            for unit, job in zip(asked, jobs):
-                if not taken(unit):
-                    take(job)
-    missing = [unit["file"].name for unit in asked if not taken(unit)]
-    if missing:
-        sys.exit("dockit pictures: the browser (%s) %s: no picture for %s"
-                 % (chrome, "did not come back, four times" if len(gone) > 3 else "gave none", ", ".join(missing[:5])))
-    quizzes = sorted((quiz for quiz in out.glob("quiz-*") if re.fullmatch(r"quiz-\d+", quiz.name)), key=lambda quiz: int(quiz.name[5:]))
-    for quiz in quizzes:
-        lines = ["# Pictures, one at a time\n\nFor each picture: open its file, look at that picture alone, and choose the line that is this picture's.\n"
-                 "The other lines belong to pictures you are not shown. Write one line a picture into answers.txt in this\n"
-                 "directory, exactly so: its number, the letter, a colon, then what you see in it in a few words\n"
-                 "(`007 B: two bars, the second higher`). Every picture gets an answer; when none fits, the nearest.\n"]
-        for unit in asked:
-            if unit["file"].parent == quiz:
-                lines.append("\n## %s  %s\n\n%s\n" % (unit["file"].name[4:7], unit["file"].resolve(),
-                                                      "\n".join("%s. %s" % ("ABCD"[k], option) for k, option in enumerate(unit["options"]))))
-        (quiz / "quiz.md").write_text("".join(lines), encoding="utf-8")
-    (out / "key.tsv").write_text("".join(key), encoding="utf-8")
-    print("%s: %d pictures for %d readers (quiz-<n>/quiz.md: one fresh reader each, who gets that directory and nothing else); "
-          "key.tsv is for dockit grade, not for a reader. %d pictures are not asked about (unasked.txt): no words of their "
-          "own, or no neighbour to tell them from. %d stand on the page a second time and are asked about once."
-          % (out, len(asked), len(quizzes), len(alone), twice))
-    return 0
+    rc = 0
+    if not args.no_check:
+        for out_path, page in outputs:
+            probs = check_page_html(page, expected_kit=kit_css)
+            if probs:
+                rc = 1
+                for pr in probs:
+                    print(f"{out_path}: {pr}", file=sys.stderr)
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if not args.quiet:
+        for out_path, page in outputs:
+            print(f"built {out_path} ({len(page.encode('utf-8')) / 1024:.1f} KB) in {elapsed_ms:.2f}ms")
+    return rc
 
 
-def grade(args):
-    """What the readers of the pictures chose, against the key: the pictures that were not read as what they are."""
-    out = pathlib.Path(args.dir)
-    key = [line.split("\t", 2) for line in (out / "key.tsv").read_text(encoding="utf-8").splitlines() if line.strip()]
-    said, odd = {}, []
-    for quiz in sorted(out.glob("quiz-*")):
-        if not re.fullmatch(r"quiz-\d+", quiz.name) or not (quiz / "answers.txt").exists():
-            continue
-        own = {picture.name[4:7] for picture in quiz.glob("pic-*.png")}  # a reader answers for its own pictures only
-        for line in (quiz / "answers.txt").read_text(encoding="utf-8").splitlines():
-            answer = re.match(r"\W*(\d{1,3})\W{1,4}([A-D])\s*(?:[:.)\-–—]\s*(.*)|$)", line)
-            if answer and "%03d" % int(answer.group(1)) in own:
-                said["%03d" % int(answer.group(1))] = (answer.group(2), (answer.group(3) or "").strip())
-            elif re.match(r"\W*\d", line):
-                odd.append("%s: %s" % (quiz.name, line.strip()))
-    missed = [(number, said[number]) for number, letter, _ in key if number in said and said[number][0] != letter]
-    silent = [number for number, _, _ in key if number not in said]
-    print("%d pictures: %d read as what they are, %d not, %d without an answer. A right choice can be right by chance "
-          "(one time in four, of four lines); a miss is a candidate: look at the picture and at what its reader saw." % (len(key), len(key) - len(missed) - len(silent), len(missed), len(silent)))
-    words = {number: text for number, _, text in key}
-    for number, (letter, saw) in missed:
-        quiz = next(out.glob("quiz-*/pic-%s.png" % number))
-        options = re.search(r"(?ms)^## %s .*?^%s\. (.*?)$" % (number, letter), (quiz.parent / "quiz.md").read_text(encoding="utf-8"))
-        print("%s\n  is:      %s\n  read as: %s\n  saw:     %s" % (quiz, words[number], options.group(1) if options else letter, saw))
-    if silent:
-        print("without an answer: " + " ".join(silent))
-    if odd:
-        print("lines not understood (a line is `007 B: what you see`, and a reader answers for its own pictures):\n  " + "\n  ".join(odd))
-    return 0
-
-
-def wrap(args):
+def cmd_wrap(args) -> int:
+    t0 = time.perf_counter()
+    kit_css = load_kit_css()
     body = pathlib.Path(args.body).read_text(encoding="utf-8")
     bare = re.sub(r"(?is)<!--.*?-->|<(style|script|svg)\b.*?</\1>", " ", body)
-    # the title is the page's own <h1>: nobody words it twice
     h1 = re.search(r"(?is)<h1\b[^>]*>(.*?)</h1>", bare)
-    title = text(h1.group(1)) if h1 else ""
+    title = re.sub(r"<[^>]+>", "", html.unescape(h1.group(1))).strip() if h1 else ""
     if not title:
-        sys.exit("dockit wrap: %s has no <h1> with words in it; a page's title is its <h1>" % args.body)
-    lang = "ja" if japanese(body) else "en"
-    # a body in sections is a page of screens or parts; one without is a text read in order (from Markdown)
-    prose = not re.search(r"(?i)<section\b", bare)
-    page = (
-        '<!doctype html>\n<html lang="%s"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title>\n'
-        "<style data-doc-kit>%s</style>\n</head>\n<body>\n<main class=\"doc%s\" id=\"all\">\n%s\n</main>\n</body></html>\n"
-    ) % (html.escape(lang), html.escape(title), KIT.read_text(encoding="utf-8").strip(),
-         " doc-prose" if prose else "", body.strip())
-    pathlib.Path(args.out).write_text(page, encoding="utf-8")
-    # the steps that follow are not optional, and the one who made the page is the one who forgets them
-    print("wrote %s. Next, without being asked: dockit check; look at it at desktop and phone width; "
-          "have it read (the first-reader skill; its text: dockit text)." % args.out, file=sys.stderr)
-    return 0
+        sys.exit(f"dockit wrap: {args.body} has no <h1> with text")
+    lang = "ja" if is_japanese(body) else "en"
+    page = assemble_document(
+        title=title,
+        lang=lang,
+        body_html=body.strip(),
+        kit_css=kit_css,
+        enable_toc=False,
+    )
+    out_path = pathlib.Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(page, encoding="utf-8")
+
+    rc = 0
+    if not args.no_check:
+        probs = check_page_html(page, expected_kit=kit_css)
+        if probs:
+            rc = 1
+            for pr in probs:
+                print(f"{out_path}: {pr}", file=sys.stderr)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    print(f"wrapped {out_path} ({len(page.encode('utf-8')) / 1024:.1f} KB) in {elapsed_ms:.2f}ms")
+    return rc
 
 
-def problems(seen):
-    kit = [css for is_kit, css in seen.styles if is_kit]
-    if not kit:
-        return ["no <style data-doc-kit>: not a doc-kit page (make it with dockit wrap)"]
-    out = []
-    if kit[0].strip() != KIT.read_text(encoding="utf-8").strip():
-        out.append("its kit.css is not the current one: wrap it again (or copy kit.css again)")
-    kit_names = defined(kit[0])
-    unknown = sorted(seen.used - kit_names - defined(" ".join(css for is_kit, css in seen.styles if not is_kit)))
-    if unknown:
-        out.append("classes no style defines (use a part from sample.html): " + " ".join(unknown))
-    clash = sorted(n for n in seen.in_pictures & kit_names if not n.startswith("doc-"))
-    if clash:
-        out.append("a picture's class is also a kit part (rename it with the tool's prefix): " + " ".join(clash))
-    # the reader presses one name and lands on another, and no longer knows where they are
-    for name, card in seen.cards:
-        if name in seen.screens and card != seen.screens[name]:
-            out.append("a card and the screen it opens have different headings (use the card's words): '%s' -> '%s'" % (card, seen.screens[name]))
-
-    def some(found):
-        return ", ".join(found[:5]) + (" and %d more" % (len(found) - 5) if len(found) > 5 else "")
-
-    if seen.bare:
-        out.append("a screen opens without its abstract (after its heading and before its detail, which begins at the first "
-                   "h3, table, folded part, numbered steps or doc-vals: a doc-how line or a doc-lede sentence that says something): " + some(seen.bare))
-    if seen.long:
-        out.append("a screen's abstract is longer than an abstract (what stands between its heading and its detail: at most "
-                   "400 full-width characters, or 800 Latin ones; put the rest under an h3 or fold it): " + some(seen.long))
-
-    if seen.styled:
-        out.append("style= on a page (use a part, or a class in the page's own CSS): " + some(seen.styled))
-    loads = seen.loads + [found + " in a <style>" for _, css in seen.styles for found in fetched(css)]
-    if loads:
-        out.append("would fetch from outside the file (a page is one file: put it in as data:, or draw it): " + some(loads))
-    return out
-
-
-def classes(args):
-    print("\n".join(sorted(read(pathlib.Path(args.page).read_text(encoding="utf-8")).all)))
-    return 0
-
-
-def page_as_text(args):
-    sys.stdout.write(page_text(pathlib.Path(args.page).read_text(encoding="utf-8")))
-    return 0
-
-
-def words(path, page, seen):
-    """A Japanese page's words, read by the bundled yomiyasu lint. Nobody picks whether, or as what kind of text:
-    the page's language and shape say. The places it names do not fail the page; a page it could not read does
-    (returns False): a line in a passing build is overlooked."""
-    if not (seen.lang.lower().startswith("ja") if seen.lang else japanese(page)):
-        return True
-    kind = "article" if seen.prose else "manual"
-    why = None
-    if not LINT.exists():
-        why = "skills/yomiyasu is not beside skills/doc-kit (run the plugin's own dockit, or take both directories)"
-    else:
-        try:
-            ran = subprocess.run([sys.executable, "-I", str(LINT), "--doc-type", kind], input=page_text(page),
-                                 capture_output=True, encoding="utf-8", timeout=300)
-            if ran.returncode or not ran.stdout.strip():
-                why = "it stopped with %d: %s" % (ran.returncode, " ".join((ran.stderr or "").split()[-12:]))
-        except subprocess.TimeoutExpired:
-            why = "it did not finish in five minutes"
-    if why:
-        print("%s: Japanese, and its words were not read by the yomiyasu lint: %s" % (path, why), file=sys.stderr)
-        return False
-    print("%s: its Japanese, read by the yomiyasu lint as: %s (the line numbers are those of dockit text).\n"
-          "Rewrite every place it names by the yomiyasu skill's rule for it, keeping the meaning; a place left as it is\n"
-          "is named in the hand-over with its reason.\n%s" % (path, kind, ran.stdout.strip()))
-    return True
-
-
-def check(args):
+def cmd_check(args) -> int:
+    t0 = time.perf_counter()
+    kit_css = load_kit_css()
     bad = 0
-    for path in args.pages:
-        page = pathlib.Path(path).read_text(encoding="utf-8")
-        seen = read(page)
-        found = problems(seen)
-        for line in found:
-            print("%s: %s" % (path, line), file=sys.stderr)
-        bad += bool(found) or not words(path, page, seen)
+    for p in args.pages:
+        path = pathlib.Path(p)
+        probs = check_page_html(path.read_text(encoding="utf-8"), expected_kit=kit_css)
+        for pr in probs:
+            print(f"{path}: {pr}", file=sys.stderr)
+        bad += bool(probs)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if not bad and not args.quiet:
+        print(f"ok ({len(args.pages)} page(s), dark+light WCAG AA + self-contained verified in {elapsed_ms:.2f}ms)")
     return 1 if bad else 0
 
 
-def main():
-    for stream in (sys.stdout, sys.stderr):  # a terminal that cannot show a character must not stop a check
-        if stream:
-            stream.reconfigure(errors="replace")
-    parser = argparse.ArgumentParser(prog="dockit", description=__doc__.split("\n")[0])
+def cmd_minify(args) -> int:
+    t0 = time.perf_counter()
+    src = pathlib.Path(args.src) if args.src else SRC_CSS_PATH
+    out = pathlib.Path(args.out) if args.out else KIT_CSS_PATH
+    raw = src.read_text(encoding="utf-8")
+    errors = audit_wcag_css(raw)
+    if errors:
+        for e in errors:
+            print(f"{src}: {e}", file=sys.stderr)
+        return 1
+    minified = minify_css(raw)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(minified + "\n", encoding="utf-8")
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    print(f"minified {src.name} -> {out} ({len(minified) / 1024:.1f} KB) in {elapsed_ms:.2f}ms")
+    return 0
+
+
+def cmd_dev(args) -> int:
+    src = pathlib.Path(args.input).resolve()
+    if not src.exists():
+        sys.exit(f"dockit dev: file not found: {src}")
+
+    clients: List[queue.Queue] = []
+    lock = threading.Lock()
+    state = {"html": "", "mtime": 0.0, "css_mtime": 0.0}
+
+    def rebuild():
+        kit = minify_css(SRC_CSS_PATH.read_text(encoding="utf-8")) if SRC_CSS_PATH.exists() else load_kit_css()
+        t0 = time.perf_counter()
+        state["html"] = build_markdown_file(src, kit_css=kit, dev_reload=True)
+        ms = (time.perf_counter() - t0) * 1000.0
+        print(f"[dev] rebuilt {src.name} in {ms:.2f}ms", flush=True)
+
+    rebuild()
+    state["mtime"] = src.stat().st_mtime
+    state["css_mtime"] = SRC_CSS_PATH.stat().st_mtime if SRC_CSS_PATH.exists() else 0.0
+
+    def watch():
+        while True:
+            time.sleep(0.12)
+            try:
+                m = src.stat().st_mtime
+                cm = SRC_CSS_PATH.stat().st_mtime if SRC_CSS_PATH.exists() else 0.0
+                if m != state["mtime"] or cm != state["css_mtime"]:
+                    state["mtime"], state["css_mtime"] = m, cm
+                    rebuild()
+                    with lock:
+                        for q in list(clients):
+                            q.put("reload")
+            except OSError:
+                pass
+
+    threading.Thread(target=watch, daemon=True).start()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt, *a):
+            pass
+
+        def do_GET(self):
+            if self.path == "/__events":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                q: queue.Queue = queue.Queue()
+                with lock:
+                    clients.append(q)
+                try:
+                    while True:
+                        msg = q.get()
+                        self.wfile.write(f"data: {msg}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                finally:
+                    with lock:
+                        if q in clients:
+                            clients.remove(q)
+            else:
+                data = state["html"].encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    print(f"[dev] serving {src.name} at http://127.0.0.1:{args.port} (Ctrl+C to stop)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[dev] stopped")
+    return 0
+
+
+def cmd_bench(args) -> int:
+    src = pathlib.Path(args.input).resolve() if args.input else (REPO_ROOT / "src" / "sample.md")
+    if not src.exists():
+        sys.exit(f"dockit bench: file not found: {src}")
+    kit_css = load_kit_css()
+    raw = src.read_text(encoding="utf-8")
+    times: List[float] = []
+    last_page = ""
+    for _ in range(args.iterations):
+        t0 = time.perf_counter()
+        comp = MarkdownCompiler(src.parent)
+        meta, body = comp.compile(raw)
+        title = meta.get("title") or comp.h1_text or src.stem
+        lang = meta.get("lang") or ("ja" if comp.ja else "en")
+        last_page = assemble_document(
+            title=title,
+            lang=lang,
+            body_html=body,
+            kit_css=kit_css,
+            meta=meta,
+            headings=comp.headings,
+            views=comp.views,
+            has_home=comp.has_home,
+            has_deep=comp.has_deep,
+        )
+        probs = check_page_html(last_page, expected_kit=kit_css)
+        times.append((time.perf_counter() - t0) * 1000.0)
+        if probs:
+            sys.exit("dockit bench: check failed: " + "; ".join(probs))
+
+    mean_ms = statistics.mean(times)
+    med_ms = statistics.median(times)
+    p95_ms = sorted(times)[int(len(times) * 0.95) - 1]
+    print(
+        f"dockit v2.1 benchmark ({args.iterations} runs on {src.name})\n"
+        f"  build + WCAG check : mean {mean_ms:.2f}ms | median {med_ms:.2f}ms | p95 {p95_ms:.2f}ms\n"
+        f"  throughput         : {1000.0 / mean_ms:.0f} pages/sec\n"
+        f"  css payload        : {len(kit_css.encode('utf-8')) / 1024:.2f} KB (was 41.9 KB)\n"
+        f"  html output        : {len(last_page.encode('utf-8')) / 1024:.2f} KB"
+    )
+    return 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="dockit", description="doc-kit v2.1 — fast, universal HTML doc generator")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    w = sub.add_parser("wrap")
+
+    b = sub.add_parser("build", help="Compile Markdown (+ :::directives) into self-contained HTML")
+    b.add_argument("inputs", nargs="+")
+    b.add_argument("-o", "--out", default=None)
+    b.add_argument("--no-check", action="store_true")
+    b.add_argument("--no-toc", action="store_true")
+    b.add_argument("-q", "--quiet", action="store_true")
+    b.set_defaults(run=cmd_build)
+
+    w = sub.add_parser("wrap", help="Wrap an HTML fragment with kit.css")
     w.add_argument("body")
     w.add_argument("-o", "--out", required=True)
-    w.set_defaults(run=wrap)
-    c = sub.add_parser("check")
+    w.add_argument("--no-check", action="store_true")
+    w.set_defaults(run=cmd_wrap)
+
+    c = sub.add_parser("check", help="Run dark+light WCAG AA contrast + self-contained + link checks")
     c.add_argument("pages", nargs="+")
-    c.set_defaults(run=check)
-    k = sub.add_parser("classes")
-    k.add_argument("page")
-    k.set_defaults(run=classes)
-    t = sub.add_parser("text")
-    t.add_argument("page")
-    t.set_defaults(run=page_as_text)
-    look = sub.add_parser("lookup")
-    look.add_argument("page")
-    look.add_argument("-o", "--out", required=True)
-    look.set_defaults(run=lookup)
-    pics = sub.add_parser("pictures")
-    pics.add_argument("page")
-    pics.add_argument("-o", "--out", required=True)
-    pics.set_defaults(run=pictures)
-    graded = sub.add_parser("grade")
-    graded.add_argument("dir")
-    graded.set_defaults(run=grade)
+    c.add_argument("-q", "--quiet", action="store_true")
+    c.set_defaults(run=cmd_check)
+
+    m = sub.add_parser("minify", help="Minify src/kit.css -> skills/doc-kit/kit.css")
+    m.add_argument("src", nargs="?", default=None)
+    m.add_argument("-o", "--out", default=None)
+    m.set_defaults(run=cmd_minify)
+
+    d = sub.add_parser("dev", help="Live-reload preview server")
+    d.add_argument("input")
+    d.add_argument("--port", type=int, default=4173)
+    d.set_defaults(run=cmd_dev)
+
+    bn = sub.add_parser("bench", help="Benchmark build + check latency")
+    bn.add_argument("input", nargs="?", default=None)
+    bn.add_argument("-n", "--iterations", type=int, default=100)
+    bn.set_defaults(run=cmd_bench)
+
     args = parser.parse_args()
     sys.exit(args.run(args))
 

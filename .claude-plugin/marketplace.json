@@ -1,6 +1,6 @@
 {
   "name": "doc-kit",
-  "description": "Documents an agent writes for people, in one look.",
+  "description": "Ultra-fast, low-cognitive-load standalone HTML document generator.",
   "owner": {
     "name": "chaudepark",
     "url": "https://github.com/chaudepark"
@@ -9,7 +9,7 @@
     {
       "name": "doc-kit",
       "source": "./",
-      "description": "Eight skills: doc-kit (the look: one prebuilt CSS, a fixed set of parts, a checker), picture-manual (a tool's manual as wishes and before/after pictures), explainer and explainer-book (explanations and books for one reader, verified by tools), first-reader (simulated beta readers, Apache-2.0), d2-diagram and d2-slides, yomiyasu (rewriting AI-written Japanese, and its lint; a copy of nanaism/yomiyasu, MIT).",
+      "description": "Zero-dependency Markdown-to-HTML document engine & editorial design system (neutral dark gray, WCAG AA verified, 4/8px relative rhythm, optical alignment, 150ms micro-interactions).",
       "category": "documentation"
     }
   ]

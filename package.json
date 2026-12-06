@@ -1,28 +1,12 @@
 {
   "name": "doc-kit",
-  "version": "0.5.5",
-  "description": "One look for document pages (daisyUI 5 on Tailwind 4, prebuilt), with the skills that write them",
-  "packageManager": "pnpm@12.18.0",
+  "version": "2.0.0",
+  "description": "Ultra-fast, zero-dependency Markdown-to-HTML document generator with a neutral dark-gray, WCAG AA verified editorial design system.",
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks || true",
-    "build": "sh scripts/build-kit.sh && python3 skills/doc-kit/scripts/dockit wrap src/sample.html -o skills/doc-kit/sample.html",
-    "test": "sh tests/test.sh",
-    "test:figures": "playwright install chromium && node tests/figure-check/run.mjs && sh tests/deck-gates.sh && sh tests/pictures.sh",
-    "deck:example": "node skills/d2-slides/assets/build-deck.mjs examples/d2-slides/deck.md --out examples/d2-slides/built"
-  },
-  "devDependencies": {
-    "@iconify-json/logos": "1.2.21",
-    "@iconify-json/lucide": "1.2.161",
-    "@mizchi/vlmkit": "^0.28.0",
-    "@tailwindcss/cli": "4.3.5",
-    "daisyui": "5.8.3",
-    "marked": "18.3.0",
-    "mermaid": "12.0.0",
-    "ml-matrix": "6.15.0",
-    "playwright": "1.65.1",
-    "tailwindcss": "4.3.5",
-    "vega": "6.4.0",
-    "vega-lite": "6.4.3"
+    "build": "python3 skills/doc-kit/scripts/dockit minify && python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/sample.html",
+    "test": "python3 tests/test.py",
+    "dev": "python3 skills/doc-kit/scripts/dockit dev src/sample.md",
+    "bench": "python3 skills/doc-kit/scripts/dockit bench src/sample.md"
   },
   "license": "MIT",
   "private": true

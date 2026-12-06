@@ -1,7 +1,7 @@
 {
   "name": "doc-kit",
-  "version": "0.5.5",
-  "description": "Documents an agent writes for people, in one look: manuals in pictures, explainers for one reader, chaptered books, D2 diagrams and decks, simulated first readers, a lint for Japanese prose (yomiyasu). Pages are one self-contained dark HTML file built from a fixed set of parts (daisyUI 5 on Tailwind 4, prebuilt) and checked by a script.",
+  "version": "2.0.0",
+  "description": "Ultra-fast, zero-dependency Markdown-to-HTML document generator with a low-cognitive-load neutral dark-gray design system, 4/8px relative spatial rhythm, WCAG AA (>= 4.5:1) contrast audit, optical alignment, and 150ms ease-out micro-interactions.",
   "author": {
     "name": "chaudepark",
     "url": "https://github.com/chaudepark"
@@ -9,13 +9,11 @@
   "repository": "https://github.com/chaudepark/doc-kit",
   "keywords": [
     "documentation",
-    "manual",
-    "explanation",
+    "markdown",
     "design-system",
-    "daisyui",
-    "diagrams",
-    "d2",
-    "mermaid"
+    "typography",
+    "wcag-aa",
+    "zero-dependency"
   ],
   "license": "MIT",
   "homepage": "https://github.com/chaudepark/doc-kit"
