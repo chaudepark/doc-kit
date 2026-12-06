@@ -29,9 +29,10 @@ struct FolderPayload {
 }
 
 fn file_name_of(p: &Path) -> String {
-    p.file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "untitled.md".to_string())
+    p.file_name().map_or_else(
+        || "untitled.md".to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }
 
 fn collect_md(root: &Path, dir: &Path, out: &mut Vec<FileEntry>) {
@@ -54,7 +55,10 @@ fn collect_md(root: &Path, dir: &Path, out: &mut Vec<FileEntry>) {
         if p.is_dir() {
             collect_md(root, &p, out);
         } else if matches!(
-            p.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()).as_deref(),
+            p.extension()
+                .and_then(|s| s.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
             Some("md" | "markdown")
         ) {
             let rel = p
@@ -100,7 +104,10 @@ async fn pick_open_file(app: tauri::AppHandle) -> Result<Option<FilePayload>, St
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter("Markdown & Confluence", &["md", "markdown", "txt", "html", "htm", "xml"])
+            .add_filter(
+                "Markdown & Confluence",
+                &["md", "markdown", "txt", "html", "htm", "xml"],
+            )
             .blocking_pick_file()
     })
     .await
@@ -120,11 +127,10 @@ async fn pick_open_file(app: tauri::AppHandle) -> Result<Option<FilePayload>, St
 
 #[tauri::command]
 async fn pick_open_folder(app: tauri::AppHandle) -> Result<Option<FolderPayload>, String> {
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog().file().blocking_pick_folder()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| e.to_string())?;
 
     let Some(fp) = picked else {
         return Ok(None);

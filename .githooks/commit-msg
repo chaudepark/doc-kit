@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Zero-dependency Conventional Commits linter (Git commit-msg hook & CI checker).
+
+Usage:
+  .githooks/commit-msg <path-to-commit-msg-file>
+  .githooks/commit-msg --message "feat(desktop): add file tree"
+"""
+import pathlib
+import re
+import sys
+
+TYPES = (
+    "feat",
+    "fix",
+    "docs",
+    "style",
+    "refactor",
+    "perf",
+    "test",
+    "build",
+    "ci",
+    "chore",
+    "revert",
+)
+PATTERN = re.compile(
+    rf"^({'|'.join(TYPES)})(\([a-z0-9._/-]+\))?(!)?:\s+(\S.*)$"
+)
+EXEMPT = re.compile(r"^(Merge |Revert |fixup! |squash! )")
+
+
+def validate(raw: str) -> list[str]:
+    lines = [l for l in raw.splitlines() if not l.lstrip().startswith("#")]
+    if not lines or not lines[0].strip():
+        return ["Commit message header cannot be empty."]
+    header = lines[0].strip()
+    if EXEMPT.match(header):
+        return []
+    errors: list[str] = []
+    if len(header) > 100:
+        errors.append(f"Header is too long ({len(header)} > 100 chars): {header}")
+    if not PATTERN.match(header):
+        errors.append(f"Invalid Conventional Commit header: {header!r}")
+    if header.endswith("."):
+        errors.append("Header should not end with a period.")
+    if len(lines) >= 2 and lines[1].strip():
+        errors.append("Add a blank line between the header and the commit body.")
+    return errors
+
+
+def main() -> int:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--message":
+        raw = sys.argv[2]
+    elif len(sys.argv) >= 2:
+        raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+    else:
+        print("usage: commit-msg <file> | --message <text>", file=sys.stderr)
+        return 2
+
+    errors = validate(raw)
+    if errors:
+        print("commit-lint failed:", file=sys.stderr)
+        for e in errors:
+            print(f"  - {e}", file=sys.stderr)
+        print(
+            "\nExpected format: <type>(<optional-scope>): <subject>\n"
+            f"Allowed types  : {', '.join(TYPES)}\n"
+            "Examples       : feat(desktop): add native save dialog\n"
+            "                 fix(css): tighten mobile table wrapping",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -17,9 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Lint commit message (Conventional Commits)
+        run: python3 .githooks/commit-msg --message "$(git log -1 --pretty=%B)"
+      - name: Lint Python with Ruff
+        uses: astral-sh/ruff-action@v3
+        with:
+          args: "check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py .githooks/commit-msg"
       - name: Run unit, WCAG AA, and performance tests
         run: python3 tests/test.py
       - name: Verify pip packaging & global dockit CLI
@@ -30,3 +38,29 @@ jobs:
           dockit check /tmp/smoke.html
       - name: Run benchmark
         run: python3 skills/doc-kit/scripts/dockit bench src/sample.md -n 50
+
+  rust-lint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Studio bundle for Tauri context
+        run: python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+      - name: Install Linux WebKitGTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+      - name: Install Rust toolchain (rustfmt + clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Cache Cargo artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: Check Rust formatting (rustfmt)
+        run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml -- --check
+      - name: Lint Rust (clippy -D warnings)
+        run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
