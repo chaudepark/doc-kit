@@ -1113,26 +1113,169 @@ function compileMd(raw) {
 }
 
 function toConfluence(md) {
-  const body = md.replace(/^---\n[\s\S]*?\n---\n?/, '');
-  return body
-    .replace(/^:::info([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">${esc(t.trim() || 'Note')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/^:::warn([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="warning"><ac:parameter ac:name="title">${esc(t.trim() || 'Warning')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/^:::(?:deep|details)([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="expand"><ac:parameter ac:name="title">${esc(t.trim() || 'Details')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/^:::(?:tldr|analogy)([^\n]*)\n([\s\S]*?)\n:::/gm, (_, t, b) => `<ac:structured-macro ac:name="panel"><ac:parameter ac:name="title">${esc(t.trim() || 'Summary')}</ac:parameter><ac:rich-text-body><p>${esc(b.trim())}</p></ac:rich-text-body></ac:structured-macro>`)
-    .replace(/```(\w*)\n([\s\S]*?)\n```/g, (_, l, c) => `<ac:structured-macro ac:name="code">${l ? `<ac:parameter ac:name="language">${esc(l)}</ac:parameter>` : ''}<ac:plain-text-body><![CDATA[${c}]]></ac:plain-text-body></ac:structured-macro>`)
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  let meta = {}, body = md.replace(/\r\n/g, '\n');
+  const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (fm) {
+    fm[1].split('\n').forEach(l => {
+      const i = l.indexOf(':');
+      if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+    });
+    body = body.slice(fm[0].length);
+  }
+  const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
+  const lat = (body.match(/[A-Za-z]/g) || []).length;
+  const ja = jp * 10 > jp + lat;
+
+  const safeCfUrl = u => {
+    const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
+    return /^(?:javascript|vbscript|data|file):/i.test(clean) ? '#' : esc(u.trim());
+  };
+  const inlineCf = txt => {
+    const ph = [];
+    const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
+    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+    txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, '$1($2)');
+    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${esc(l)}</strong>（${esc(a || b || '')}）`));
+    txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${esc(k)}</code>`));
+    txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${esc(l)}</ac:parameter></ac:structured-macro>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${safeCfUrl(u)}"><strong>${esc(l)}</strong></a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${safeCfUrl(u)}">${esc(l)}</a>`));
+    txt = esc(txt);
+    txt = txt.replace(/==(.+?)==/g, '<strong>$1</strong>');
+    txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+    txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, ' — ');
+    txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
+    for (let k = 0; k < 3 && txt.includes('\x00CF'); k++) txt = txt.replace(/\x00CF(\d+)\x00/g, (_, i) => ph[+i]);
+    return txt;
+  };
+  const macro = (name, innerHtml, title = '') => {
+    const tp = title ? `<ac:parameter ac:name="title">${esc(title)}</ac:parameter>` : '';
+    return `<ac:structured-macro ac:name="${name}">${tp}<ac:rich-text-body>${innerHtml}</ac:rich-text-body></ac:structured-macro>`;
+  };
+  const renderCf = ls => {
+    const out = [];
+    for (let i = 0; i < ls.length;) {
+      const st = ls[i].trim();
+      if (!st) { i++; continue; }
+      const dm = st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
+      if (dm) {
+        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
+        let d = 1; i++;
+        while (i < ls.length && d > 0) {
+          const s = ls[i].trim();
+          if (/^:{3,}\s*[a-zA-Z]/.test(s)) { d++; inner.push(ls[i]); }
+          else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
+          else inner.push(ls[i]);
+          i++;
+        }
+        if (['info', 'note', 'tip'].includes(kind)) out.push(macro('info', renderCf(inner), arg || (ja ? '補足' : 'Note')));
+        else if (['warn', 'warning', 'danger'].includes(kind)) out.push(macro('warning', renderCf(inner), arg || (ja ? '注意' : 'Warning')));
+        else if (kind === 'ok') out.push(macro('tip', renderCf(inner), arg || (ja ? 'ポイント' : 'Tip')));
+        else if (['tldr', 'summary', 'analogy', 'simple'].includes(kind)) out.push(macro('panel', renderCf(inner), arg || kind.toUpperCase()));
+        else if (['details', 'deep'].includes(kind)) out.push(macro('expand', renderCf(inner), arg || (ja ? '詳細を見る' : 'Details')));
+        else if (kind === 'glossary') {
+          const rows = [];
+          for (const gl of inner) {
+            const e = gl.trim().replace(/^[-*+]\s+/, ''), sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
+            if (sp) {
+              const idx = e.indexOf(sp);
+              rows.push(`<tr><th>${esc(e.slice(0, idx).trim())}</th><td>${inlineCf(e.slice(idx + 1).trim())}</td></tr>`);
+            }
+          }
+          out.push(`<table><thead><tr><th>${ja ? '用語' : 'Term'}</th><th>${ja ? '説明' : 'Definition'}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
+        } else if (kind === 'flow') {
+          const fl = inner.map(l => l.trim()).filter(Boolean).map(esc);
+          out.push(macro('panel', `<p><code>${fl.join(' / ')}</code></p>`, arg || (ja ? 'フロー' : 'Flow')));
+        } else out.push(renderCf(inner));
+        continue;
+      }
+      const fm2 = st.match(/^(`{3,})([^\s`]*)/);
+      if (fm2) {
+        const lang = fm2[2].trim(), cl = [];
+        i++;
+        while (i < ls.length && !ls[i].trim().startsWith(fm2[1])) { cl.push(ls[i]); i++; }
+        if (i < ls.length) i++;
+        const lp = lang ? `<ac:parameter ac:name="language">${esc(lang)}</ac:parameter>` : '';
+        const cdata = cl.join('\n').replace(/]]>/g, ']]]]><![CDATA[>');
+        out.push(`<ac:structured-macro ac:name="code">${lp}<ac:plain-text-body><![CDATA[${cdata}]]></ac:plain-text-body></ac:structured-macro>`);
+        continue;
+      }
+      const hm = st.match(/^(#{1,4})\s+(.+)$/);
+      if (hm) { out.push(`<h${hm[1].length}>${inlineCf(hm[2].trim())}</h${hm[1].length}>`); i++; continue; }
+      if (/^[-*_]{3,}$/.test(st)) { out.push('<hr />'); i++; continue; }
+      if (st.startsWith('>')) {
+        const ql = [];
+        while (i < ls.length && ls[i].trim().startsWith('>')) { ql.push(ls[i].trim().replace(/^>\s?/, '')); i++; }
+        out.push(`<blockquote>${renderCf(ql)}</blockquote>`); continue;
+      }
+      if (st.includes('|') && i + 1 < ls.length && /^\|?\s*:?-{2,}/.test(ls[i + 1].trim())) {
+        const sp = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const hdr = sp(st); i += 2;
+        const rows = [];
+        while (i < ls.length && ls[i].trim().includes('|')) { rows.push(sp(ls[i])); i++; }
+        out.push(`<table><thead><tr>${hdr.map(c => `<th>${inlineCf(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map(c => `<td>${inlineCf(c)}</td>`).join('') + '</tr>').join('')}</tbody></table>`);
+        continue;
+      }
+      if (/^[-*+]\s+/.test(st) || /^\d+[.)]\s+/.test(st)) {
+        const isOl = /^\d+[.)]\s+/.test(st), re = isOl ? /^\d+[.)]\s+(.*)$/ : /^[-*+]\s+(.*)$/, lis = [];
+        while (i < ls.length && re.test(ls[i].trim())) {
+          let txt = ls[i].trim().match(re)[1].trim();
+          txt = txt.replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
+          lis.push(`<li>${inlineCf(txt)}</li>`);
+          i++;
+        }
+        out.push(`<${isOl ? 'ol' : 'ul'}>${lis.join('')}</${isOl ? 'ol' : 'ul'}>`);
+        continue;
+      }
+      const pl = [];
+      while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
+      out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
+    }
+    return out.join('\n');
+  };
+  const head = meta.lead ? [macro('info', `<p>${esc(meta.lead)}</p>`, meta.badge || '')] : [];
+  return [...head, renderCf(body.split('\n'))].join('\n') + '\n';
 }
 
 function fromConfluence(raw) {
-  return raw
-    .replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<!\[CDATA\[([\s\S]*?)\]\]>[\s\S]*?<\/ac:structured-macro>/gi, '\n```\n$1\n```\n')
-    .replace(/<ac:structured-macro[^>]*ac:name="(info|warning|tip|expand|panel)"[^>]*>[\s\S]*?<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body><\/ac:structured-macro>/gi, (_, k, b) => {
-      const m = { info: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' }[k.toLowerCase()] || 'info';
-      return `\n:::${m}\n${b.replace(/<[^>]+>/g, '').trim()}\n:::\n`;
-    })
-    .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '\n# $1\n').replace(/<h2[^>]*>(.*?)<\/h2>/gi, '\n## $1\n').replace(/<h3[^>]*>(.*?)<\/h3>/gi, '\n### $1\n')
-    .replace(/<li[^>]*>(.*?)<\/li>/gi, '\n- $1').replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**').replace(/<code[^>]*>(.*?)<\/code>/gi, '`$1`')
-    .replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  let s = raw.replace(/\r\n/g, '\n');
+  const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  if (bm) s = bm[1];
+  s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, '');
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>([\s\S]*?)<\/ac:structured-macro>/gi, (_, b) => {
+    const lm = b.match(/ac:name="language"[^>]*>([^<]+)</i);
+    const cm = b.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
+    const code = cm ? cm[1] : b.replace(/<[^>]+>/g, '');
+    return `\n\n\`\`\`${lm ? lm[1].trim() : ''}\n${code.trim()}\n\`\`\`\n\n`;
+  });
+  const mmap = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="(info|note|warning|tip|expand|panel)"[^>]*>([\s\S]*?)<\/ac:structured-macro>/gi, (_, k, inner) => {
+    const tm = inner.match(/ac:name="title"[^>]*>([^<]+)</i);
+    const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
+    return `\n\n:::${mmap[k.toLowerCase()] || 'info'}${tm ? ' ' + tm[1].trim() : ''}\n${fromConfluence(rm ? rm[1] : inner).trim()}\n:::\n\n`;
+  });
+  s = s.replace(/<div[^>]*class="[^"]*confluence-information-macro([^"]*)"[^>]*>([\s\S]*?)<\/div>/gi, (_, cls, b) => {
+    const kind = /warning/i.test(cls) ? 'warn' : (/tip/i.test(cls) ? 'ok' : 'info');
+    return `\n\n:::${kind}\n${fromConfluence(b).trim()}\n:::\n\n`;
+  });
+  s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tbl) => {
+    const trs = [...tbl.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m =>
+      [...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => c[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
+    ).filter(r => r.length);
+    if (!trs.length) return '';
+    const cols = Math.max(...trs.map(r => r.length));
+    const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
+    return '\n\n' + ['| ' + norm[0].join(' | ') + ' |', '| ' + Array(cols).fill('---').join(' | ') + ' |', ...norm.slice(1).map(r => '| ' + r.join(' | ') + ' |')].join('\n') + '\n\n';
+  });
+  s = s.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, '\n\n# $1\n\n').replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, '\n\n## $1\n\n').replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n\n### $1\n\n');
+  s = s.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${t.replace(/<[^>]+>/g, '').trim()}](${u})`);
+  s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
+  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`').replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => `\n- ${t.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}`);
+  s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
+  s = s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  return s.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 // --- history.js ---

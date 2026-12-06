@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Multi-format rendering verification suite (HTML, strict Confluence XHTML, Import, PDF, Studio)."""
+import importlib.machinery
+import importlib.util
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
+STUDIO_COMPILER_JS = REPO / "studio" / "js" / "compiler.js"
+KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
+CF_HTML_FIXTURE = REPO / "tests" / "fixtures" / "confluence_export.html"
+
+
+def _load_dockit():
+    loader = importlib.machinery.SourceFileLoader("dockit_fmt_mod", str(DOCKIT_BIN))
+    spec = importlib.util.spec_from_loader("dockit_fmt_mod", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+dockit = _load_dockit()
+
+
+def run_cli(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(DOCKIT_BIN), *args],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+    )
+
+
+def assert_strict_confluence_xhtml(xml_fragment: str) -> ET.Element:
+    """Wrap fragment with Atlassian namespaces and parse strictly as XML (same gate as Confluence)."""
+    wrapped = (
+        '<root xmlns:ac="http://atlassian.com/content" '
+        'xmlns:ri="http://atlassian.com/resource/identifier">'
+        f"{xml_fragment}"
+        "</root>"
+    )
+    return ET.fromstring(wrapped)
+
+
+class TestAllDocumentFormats(unittest.TestCase):
+    def test_html_full_rendering_and_gates(self):
+        with tempfile.TemporaryDirectory() as td:
+            out_html = pathlib.Path(td) / "kitchen_sink.html"
+            r = run_cli("build", str(KITCHEN_SINK), "-o", str(out_html))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            page = out_html.read_text(encoding="utf-8")
+
+            # Verify every major visual/semantic component rendered cleanly
+            for expected in (
+                '<section class="dk-tldr"',
+                '<figure class="dk-flow"',
+                "<svg ",
+                '<aside class="dk-analogy"',
+                'class="dk-callout dk-callout-info"',
+                'class="dk-callout dk-callout-warn"',
+                'class="dk-callout dk-callout-ok"',
+                '<ol class="dk-steps">',
+                'class="dk-check-wrap"',
+                'class="dk-table-prose"',
+                'class="dk-ba"',
+                'class="dk-deep"',
+                "<details>",
+                '<dl class="dk-glossary">',
+                "<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>",
+                '<mark class="dk-mark">ハイライト</mark>',
+                '<kbd class="dk-kbd">⌘</kbd>',
+            ):
+                self.assertIn(expected, page, f"Missing expected HTML construct: {expected}")
+
+            # XSS neutralization & self-contained verification
+            self.assertNotIn("javascript:", page)
+            self.assertEqual(run_cli("check", str(out_html)).returncode, 0)
+
+            # Readability coach runs cleanly on full kitchen-sink doc
+            r_doc = run_cli("doctor", str(KITCHEN_SINK))
+            self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
+            self.assertIn("Readability Score", r_doc.stdout)
+
+    def test_confluence_storage_format_strict_xml_well_formedness(self):
+        with tempfile.TemporaryDirectory() as td:
+            out_xml = pathlib.Path(td) / "kitchen_sink.confluence.xml"
+            r = run_cli("export", str(KITCHEN_SINK), "--to", "confluence", "-o", str(out_xml))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            xml_text = out_xml.read_text(encoding="utf-8")
+
+            # STRICT XML PARSE (catches unclosed tags, bad & escapes, broken CDATA, malformed macros!)
+            root = assert_strict_confluence_xhtml(xml_text)
+
+            ac_ns = "{http://atlassian.com/content}"
+            macros = [el.attrib.get(f"{ac_ns}name") for el in root.findall(f".//{ac_ns}structured-macro")]
+            for expected_macro in ("info", "warning", "tip", "panel", "expand", "code", "status"):
+                self.assertIn(expected_macro, macros, f"Missing Confluence macro: {expected_macro}")
+
+            # Verify query-string ampersand is NOT double-escaped and javascript: URL is blocked
+            self.assertIn("https://example.com/search?a=1&amp;b=2", xml_text)
+            self.assertNotIn("&amp;amp;b=2", xml_text)
+            self.assertNotIn("javascript:", xml_text)
+
+            # Verify CDATA ]]> split escape, checklists, tables, and self-closing <hr />
+            self.assertIn("]]]]><![CDATA[>", xml_text)
+            self.assertIn("☑ HTML レンダリング検証", xml_text)
+            self.assertIn("☐ Confluence 貼り付け実機確認", xml_text)
+            self.assertIn("<hr />", xml_text)
+            self.assertGreaterEqual(len(root.findall(".//table")), 2)
+
+    def test_confluence_import_roundtrip_xml_and_html_export(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            # 1. Round-trip exported Storage Format XML -> Markdown -> valid HTML
+            cf_xml = p / "exported.xml"
+            rt_md = p / "roundtrip.md"
+            rt_html = p / "roundtrip.html"
+            self.assertEqual(run_cli("export", str(KITCHEN_SINK), "--to", "confluence", "-o", str(cf_xml)).returncode, 0)
+            self.assertEqual(run_cli("import", str(cf_xml), "-o", str(rt_md)).returncode, 0)
+            rt_text = rt_md.read_text(encoding="utf-8")
+            self.assertIn("# 全形式レンダリング検証ドキュメント", rt_text)
+            self.assertIn(":::warn 注意事項", rt_text)
+            self.assertIn("```xml", rt_text)
+            self.assertEqual(run_cli("build", str(rt_md), "-o", str(rt_html)).returncode, 0)
+
+            # 2. Import realistic Confluence HTML Export -> Markdown -> valid HTML
+            imp_md = p / "from_cf_html.md"
+            imp_html = p / "from_cf_html.html"
+            r_imp = run_cli("import", str(CF_HTML_FIXTURE), "-o", str(imp_md))
+            self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
+            md_text = imp_md.read_text(encoding="utf-8")
+            self.assertIn("# 社内運用マニュアル（Confluence 出力）", md_text)
+            self.assertIn(":::warn", md_text)
+            self.assertIn(":::info 前提条件", md_text)
+            self.assertIn(":::details トラブルシューティング", md_text)
+            self.assertIn("| 項目 | 設定値 |", md_text)
+            self.assertIn("```sh", md_text)
+            # Scripts and styles from Confluence export chrome must be stripped
+            self.assertNotIn("should be stripped", md_text)
+            self.assertNotIn(".confluence-chrome", md_text)
+            # Rebuilt HTML must pass full WCAG AA + self-contained check
+            r_bld = run_cli("build", str(imp_md), "-o", str(imp_html))
+            self.assertEqual(r_bld.returncode, 0, r_bld.stderr)
+
+    def test_pdf_rendering_when_chromium_available(self):
+        browser = dockit._find_browser()
+        if not browser:
+            self.skipTest("No Chromium-family browser installed in this environment")
+        with tempfile.TemporaryDirectory() as td:
+            out_pdf = pathlib.Path(td) / "kitchen_sink.pdf"
+            r = run_cli("pdf", str(KITCHEN_SINK), "-o", str(out_pdf))
+            if r.returncode != 0 and ("Operation not permitted" in r.stderr or "sandbox" in r.stderr.lower() or "Abort" in r.stderr):
+                self.skipTest("Headless Chromium blocked by OS sandbox")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            pdf_bytes = out_pdf.read_bytes()
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-1."), "Output must start with valid %PDF-1. header")
+            self.assertIn(b"%%EOF", pdf_bytes[-1024:], "Output must end with %%EOF trailer")
+            self.assertGreater(len(pdf_bytes), 10_000, "Rendered PDF should be non-trivial (> 10 KB)")
+            self.assertGreaterEqual(pdf_bytes.count(b"/Type /Page"), 1, "PDF must contain at least 1 page")
+
+    def test_studio_js_bundle_contains_strict_confluence_parity(self):
+        with tempfile.TemporaryDirectory() as td:
+            out_pg = pathlib.Path(td) / "studio.html"
+            r = run_cli("playground", "-o", str(out_pg))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            bundle = out_pg.read_text(encoding="utf-8")
+            # Confirm upgraded strict XHTML Confluence converter is bundled into Studio
+            self.assertIn("safeCfUrl", bundle)
+            self.assertIn("]]]]><![CDATA[>", bundle)
+            self.assertIn("confluence-information-macro", bundle)
+            self.assertIn("☑ ", bundle)
+
+    def test_studio_js_runtime_html_and_strict_confluence_parity(self):
+        node_bin = shutil.which("node")
+        osascript_bin = shutil.which("osascript") if sys.platform == "darwin" else None
+        if not node_bin and not osascript_bin:
+            self.skipTest("No JavaScript runtime (node or macOS osascript) available")
+
+        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        md_json = json.dumps(KITCHEN_SINK.read_text(encoding="utf-8"))
+        cf_html_json = json.dumps(CF_HTML_FIXTURE.read_text(encoding="utf-8"))
+        prelude = (
+            'const KIT_CSS = ""; const KIT_JS = "";\n'
+            "const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
+            r"const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);"
+            "\n"
+        )
+        epilogue = (
+            f"\nconst _md = {md_json};\n"
+            f"const _cfHtml = {cf_html_json};\n"
+            "const _out = JSON.stringify({\n"
+            "  html: compileMd(_md).fullHtml,\n"
+            "  cfXml: toConfluence(_md),\n"
+            "  importedMd: fromConfluence(_cfHtml),\n"
+            "  doctor: diagnoseMd(_md),\n"
+            "});\n"
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            script_path = pathlib.Path(td) / "run_compiler.js"
+            if node_bin:
+                script_path.write_text(prelude + compiler_src + epilogue + "process.stdout.write(_out);\n", encoding="utf-8")
+                r = subprocess.run([node_bin, str(script_path)], capture_output=True, text=True, timeout=30)
+            else:
+                script_path.write_text(prelude + compiler_src + epilogue + "_out;\n", encoding="utf-8")
+                r = subprocess.run([osascript_bin, "-l", "JavaScript", str(script_path)], capture_output=True, text=True, timeout=30)
+
+        self.assertEqual(r.returncode, 0, r.stderr)
+        res = json.loads(r.stdout)
+
+        # 1. Studio live HTML compiler output
+        for expected in ('class="dk-tldr"', 'class="dk-flow"', "<svg ", 'class="dk-callout dk-callout-ok"', 'class="dk-check-wrap"', 'class="dk-glossary"', "<ruby>漢字"):
+            self.assertIn(expected, res["html"], f"Studio JS HTML missing: {expected}")
+        self.assertNotIn("javascript:", res["html"])
+
+        # 2. Studio JS toConfluence() must pass STRICT XML parsing!
+        root = assert_strict_confluence_xhtml(res["cfXml"])
+        ac_ns = "{http://atlassian.com/content}"
+        macros = [el.attrib.get(f"{ac_ns}name") for el in root.findall(f".//{ac_ns}structured-macro")]
+        for expected_macro in ("info", "warning", "tip", "panel", "expand", "code", "status"):
+            self.assertIn(expected_macro, macros, f"Studio JS missing Confluence macro: {expected_macro}")
+        self.assertIn("https://example.com/search?a=1&amp;b=2", res["cfXml"])
+        self.assertNotIn("&amp;amp;b=2", res["cfXml"])
+        self.assertNotIn("javascript:", res["cfXml"])
+        self.assertIn("]]]]><![CDATA[>", res["cfXml"])
+        self.assertIn("☑ HTML レンダリング検証", res["cfXml"])
+
+        # 3. Studio JS fromConfluence() import output
+        self.assertIn("# 社内運用マニュアル（Confluence 出力）", res["importedMd"])
+        self.assertIn(":::warn", res["importedMd"])
+        self.assertIn(":::info 前提条件", res["importedMd"])
+        self.assertIn(":::details トラブルシューティング", res["importedMd"])
+        self.assertIn("| 項目 | 設定値 |", res["importedMd"])
+        self.assertNotIn("should be stripped", res["importedMd"])
+        self.assertGreaterEqual(res["doctor"]["score"], 70)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

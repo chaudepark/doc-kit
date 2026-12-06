@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint test build studio app
+.PHONY: setup fmt lint test test-formats build studio app
 
 setup:
 	chmod +x .githooks/pre-commit .githooks/commit-msg
@@ -7,17 +7,21 @@ setup:
 
 fmt:
 	cargo fmt --all
-	@if command -v ruff >/dev/null 2>&1; then ruff format tests/test.py skills/doc-kit/__init__.py; fi
+	@if command -v ruff >/dev/null 2>&1; then ruff format tests/test.py tests/test_formats.py skills/doc-kit/__init__.py; fi
 
 lint:
 	cargo fmt --all -- --check
 	cargo clippy --workspace --all-targets -- -D warnings
-	@if command -v ruff >/dev/null 2>&1; then ruff check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py .githooks/commit-msg; else echo "(skip) ruff not installed — CI runs ruff check"; fi
+	@if command -v ruff >/dev/null 2>&1; then ruff check skills/doc-kit/scripts/dockit tests/test.py tests/test_formats.py skills/doc-kit/__init__.py .githooks/commit-msg; else echo "(skip) ruff not installed — CI runs ruff check"; fi
 	python3 .githooks/commit-msg --message "$$(git log -1 --pretty=%B)"
 
 test:
 	cargo test -p dockit-core
 	python3 tests/test.py
+	python3 tests/test_formats.py
+
+test-formats:
+	python3 tests/test_formats.py
 
 build:
 	python3 skills/doc-kit/scripts/dockit minify

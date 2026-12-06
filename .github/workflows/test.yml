@@ -27,9 +27,11 @@ jobs:
       - name: Lint Python with Ruff
         uses: astral-sh/ruff-action@v3
         with:
-          args: "check skills/doc-kit/scripts/dockit tests/test.py skills/doc-kit/__init__.py .githooks/commit-msg"
+          args: "check skills/doc-kit/scripts/dockit tests/test.py tests/test_formats.py skills/doc-kit/__init__.py .githooks/commit-msg"
       - name: Run unit, WCAG AA, and performance tests
         run: python3 tests/test.py
+      - name: Run multi-format rendering tests (HTML, Confluence XHTML, Import, PDF, Studio JS)
+        run: python3 tests/test_formats.py
       - name: Verify pip packaging & global dockit CLI
         run: |
           python3 -m pip install .

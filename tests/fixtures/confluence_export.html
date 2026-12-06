@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+  <title>Confluence Sample Export</title>
+  <style>.confluence-chrome { color: red; }</style>
+  <script>console.log("should be stripped");</script>
+</head>
+<body>
+  <ac:structured-macro ac:name="toc"></ac:structured-macro>
+  <h1>社内運用マニュアル（Confluence 出力）</h1>
+  <div class="confluence-information-macro confluence-information-macro-warning">
+    <p>本番反映前に必ずチェックリストを確認してください。</p>
+  </div>
+  <ac:structured-macro ac:name="info">
+    <ac:parameter ac:name="title">前提条件</ac:parameter>
+    <ac:rich-text-body><p>VPN 接続と <strong>管理者権限</strong> が必要です。</p></ac:rich-text-body>
+  </ac:structured-macro>
+  <h2>設定一覧</h2>
+  <table>
+    <thead><tr><th>項目</th><th>設定値</th></tr></thead>
+    <tbody>
+      <tr><td>タイムアウト</td><td><code>30s</code></td></tr>
+      <tr><td>リトライ</td><td>3 回</td></tr>
+    </tbody>
+  </table>
+  <ac:structured-macro ac:name="code">
+    <ac:parameter ac:name="language">sh</ac:parameter>
+    <ac:plain-text-body><![CDATA[echo "hello & deploy"]]></ac:plain-text-body>
+  </ac:structured-macro>
+  <ac:structured-macro ac:name="expand">
+    <ac:parameter ac:name="title">トラブルシューティング</ac:parameter>
+    <ac:rich-text-body><ul><li>ログを確認する</li><li>サービスを再起動する</li></ul></ac:rich-text-body>
+  </ac:structured-macro>
+</body>
+</html>

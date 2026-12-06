@@ -2188,6 +2188,10 @@ _BROWSERS = (
     "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
 )
 
 
@@ -2198,7 +2202,7 @@ def _find_browser() -> Optional[str]:
     for p in _BROWSERS:
         if pathlib.Path(p).exists():
             return p
-    return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser")
+    return shutil.which("chromium") or shutil.which("google-chrome") or shutil.which("chromium-browser") or shutil.which("msedge")
 
 
 def cmd_pdf(args) -> int:
@@ -2219,14 +2223,19 @@ def cmd_pdf(args) -> int:
             page = build_markdown_file(src, kit_css=kit_css, enable_toc=False)
             html_file = pathlib.Path(td) / "print.html"
             html_file.write_text(page, encoding="utf-8")
+        profile_dir = pathlib.Path(td) / "browser-profile"
+        profile_dir.mkdir(exist_ok=True)
         r = subprocess.run(
             [
                 browser,
                 "--headless=new",
                 "--disable-gpu",
+                f"--user-data-dir={profile_dir}",
+                "--no-first-run",
+                "--no-default-browser-check",
                 "--no-pdf-header-footer",
                 f"--print-to-pdf={out}",
-                f"file://{html_file}",
+                html_file.as_uri(),
             ],
             capture_output=True,
             text=True,
@@ -2248,13 +2257,14 @@ def markdown_to_confluence(src: str) -> str:
     ja = is_japanese(body)
     lines = body.replace("\r\n", "\n").split("\n")
 
+    def safe_cf_url(url: str) -> str:
+        clean = re.sub(r"[\x00-\x1f\s]+", "", url)
+        if re.match(r"(?i)^(?:javascript|vbscript|data|file):", clean):
+            return "#"
+        return html.escape(url.strip(), quote=True)
+
     def inline_cf(text: str) -> str:
-        # Strip doc-kit specific inline wrappers into clean Confluence XHTML
-        text = re.sub(r"\{([^|{}\n]+)\|([^|{}\n]+)\}", r"\1(\2)", text)
-        text = re.sub(r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}', lambda m: f"<strong>{m.group(1)}</strong>（{m.group(2) or m.group(3)}）", text)
-        text = re.sub(r"\[\[([^\]]+)\]\]", lambda m: f"<code>{html.escape(m.group(1))}</code>", text)
-        text = re.sub(r"\[([^\]]+)\]\{\.badge\}", lambda m: f'<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">{html.escape(m.group(1))}</ac:parameter></ac:structured-macro>', text)
-        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}", lambda m: f'<a href="{html.escape(m.group(2), quote=True)}"><strong>{html.escape(m.group(1))}</strong></a>', text)
+        # Strip doc-kit specific inline wrappers into strict Confluence XHTML
         placeholders: List[str] = []
 
         def hold(s: str) -> str:
@@ -2262,9 +2272,29 @@ def markdown_to_confluence(src: str) -> str:
             return f"\x00CF{len(placeholders) - 1}\x00"
 
         text = re.sub(r"`([^`\n]+)`", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
-        text = re.sub(r"<(ac:structured-macro[\s\S]*?</ac:structured-macro>|a\b[^>]*>.*?</a>|strong>.*?</strong>|code>.*?</code>)", lambda m: hold(m.group(0)), text)
+        text = re.sub(r"\{([^|{}\n]+)\|([^|{}\n]+)\}", r"\1(\2)", text)
+        text = re.sub(
+            r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
+            lambda m: hold(f"<strong>{html.escape(m.group(1))}</strong>（{html.escape(m.group(2) or m.group(3) or '')}）"),
+            text,
+        )
+        text = re.sub(r"\[\[([^\]]+)\]\]", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
+        text = re.sub(
+            r"\[([^\]]+)\]\{\.badge\}",
+            lambda m: hold(f'<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">{html.escape(m.group(1))}</ac:parameter></ac:structured-macro>'),
+            text,
+        )
+        text = re.sub(
+            r"\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}",
+            lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}"><strong>{html.escape(m.group(1))}</strong></a>'),
+            text,
+        )
+        text = re.sub(
+            r"\[([^\]]+)\]\(([^)]+)\)",
+            lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}">{html.escape(m.group(1))}</a>'),
+            text,
+        )
         text = html.escape(text, quote=False)
-        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: hold(f'<a href="{html.escape(m.group(2).strip(), quote=True)}">{m.group(1)}</a>'), text)
         text = re.sub(r"==(.+?)==", r"<strong>\1</strong>", text)
         text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
         text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
