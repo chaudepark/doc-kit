@@ -839,9 +839,9 @@ c.querySelectorAll('.dk-help,.dk-balloon,.dk-anchor,.dk-speak-sec,.dk-code,pre,s
 return(c.textContent||'').replace(/\\s+/g,' ').trim();
 };
 const collectBlocks=startH2=>{
-const root=document.querySelector('.dk-main');if(!root)return[];
+const root=document.querySelector('.dk-shell');if(!root)return[];
 const all=[...root.querySelectorAll('h1,h2,h3,p,li,blockquote,dt,dd')].filter(el=>{
-if(el.closest('.dk-code,.dk-topbar,.dk-tabs,.dk-book'))return false;
+if(el.closest('.dk-toc,.dk-code,.dk-topbar,.dk-tabs,.dk-book'))return false;
 if(R.getAttribute('data-depth')==='simple'&&el.closest('.dk-deep:not(.is-expanded)'))return false;
 if(el.offsetParent===null)return false;
 return cleanText(el).length>0;
@@ -937,6 +937,27 @@ addEventListener('beforeunload',stopSpeak);
 })();"""
 
 
+def _strip_deep_blocks(markup: str) -> str:
+    """Nesting-safe removal of <div class="dk-deep" data-deep>...</div> for simple-mode reading time."""
+    out, pos, n = [], 0, len(markup)
+    marker = '<div class="dk-deep" data-deep>'
+    while pos < n:
+        idx = markup.find(marker, pos)
+        if idx < 0:
+            out.append(markup[pos:])
+            break
+        out.append(markup[pos:idx])
+        depth, i = 1, idx + len(marker)
+        for m in re.finditer(r"<div\b|</div>", markup[i:], re.I):
+            depth += 1 if m.group(0).lower().startswith("<div") else -1
+            if depth == 0:
+                pos = i + m.end()
+                break
+        else:
+            pos = n
+    return "".join(out)
+
+
 def assemble_document(
     *,
     title: str,
@@ -958,7 +979,7 @@ def assemble_document(
 
     # Reading time (full vs simple without :::deep blocks)
     mins_full = estimate_reading_minutes(body_html)
-    body_simple = re.sub(r'<div class="dk-deep" data-deep>[\s\S]*?</div></div>', "", body_html) if has_deep else body_html
+    body_simple = _strip_deep_blocks(body_html) if has_deep else body_html
     mins_simple = estimate_reading_minutes(body_simple)
     default_simple = has_deep and meta.get("depth", "full").lower() == "simple"
     init_mins = mins_simple if default_simple else mins_full
@@ -1054,6 +1075,8 @@ def assemble_document(
         else ""
     )
 
+    book_top = book_nav.replace('class="dk-book"', 'class="dk-book dk-book-top"') if book_nav else ""
+    book_bottom = book_nav.replace('class="dk-book"', 'class="dk-book dk-book-bottom"') if book_nav else ""
     depth_attr = ' data-depth="simple"' if default_simple else ""
     return (
         f'<!doctype html>\n'
@@ -1067,13 +1090,13 @@ def assemble_document(
         f'<body>\n'
         f'<div class="dk-progress" aria-hidden="true"></div>\n'
         f'<div class="{shell_cls}">\n'
-        f'<main class="dk-main" id="all">\n'
-        f'{book_nav}\n'
+        f'{book_top}\n'
         f'{header_html}\n'
-        f'{body_html}\n'
-        f'{book_nav}\n'
-        f'</main>\n'
         f'{toc_html}\n'
+        f'<main class="dk-main" id="all">\n'
+        f'{body_html}\n'
+        f'</main>\n'
+        f'{book_bottom}\n'
         f'</div>\n'
         f'<script>{_ENHANCE_JS}</script>{dev_js}\n'
         f'</body>\n'

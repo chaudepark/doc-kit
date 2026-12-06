@@ -92,6 +92,10 @@ class TestDesignSystem(unittest.TestCase):
         css = BUILT_CSS.read_text(encoding="utf-8")
         self.assertIn(".dk-main :is(h2,h3):hover", css)
         self.assertIn(".dk-main a:not(.dk-btn,.dk-tab,.dk-card,.dk-anchor)", css)
+        # Regression guards: card titles must not inherit h3 top margin; mobile TOC must follow header (never order:-1)
+        self.assertIn(".dk-main h3:not(.dk-card-title)", css)
+        self.assertNotIn("order:-1", css)
+        self.assertIn('"header" "toc" "main"', css)
 
 
 class TestCompilerAndGates(unittest.TestCase):
@@ -245,7 +249,8 @@ Complex binary format internals.
             idx = (dist / "index.html").read_text(encoding="utf-8")
             ch1 = (dist / "01-start.html").read_text(encoding="utf-8")
             self.assertIn('href="01-start.html"', idx)
-            self.assertIn('class="dk-book"', ch1)
+            self.assertIn('class="dk-book dk-book-top"', ch1)
+            self.assertIn('class="dk-book dk-book-bottom"', ch1)
             self.assertIn("← Book", ch1)
 
     def test_asset_inlining_svg_and_png(self):
