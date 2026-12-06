@@ -501,6 +501,7 @@ class MarkdownCompiler:
                 while i < n and lines[i].strip() and "|" in lines[i]:
                     rows.append(self._split_table_row(lines[i].strip()))
                     i += 1
+                table_cls, colgroup = self._table_layout(header_cells, rows)
                 thead = "".join(f"<th>{self._inline(c, allow_glossary=False)}</th>" for c in header_cells)
                 tbody_rows = []
                 for row in rows:
@@ -509,8 +510,9 @@ class MarkdownCompiler:
                         tag = "th" if ci == 0 and len(row) > 1 else "td"
                         cells.append(f"<{tag}>{self._inline(cell, allow_glossary=False)}</{tag}>")
                     tbody_rows.append(f"<tr>{''.join(cells)}</tr>")
+                cls_attr = f' class="{table_cls}"' if table_cls else ""
                 out.append(
-                    f'<div class="dk-table-wrap"><table><thead><tr>{thead}</tr></thead>'
+                    f'<div class="dk-table-wrap"><table{cls_attr}>{colgroup}<thead><tr>{thead}</tr></thead>'
                     f'<tbody>{"".join(tbody_rows)}</tbody></table></div>'
                 )
                 continue
@@ -554,6 +556,52 @@ class MarkdownCompiler:
         if s.endswith("|"):
             s = s[:-1]
         return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
+
+    @staticmethod
+    def _visual_width(cell: str) -> int:
+        plain = re.sub(r"<[^>]+>|[`*~\[\]]", "", cell)
+        return sum(2 if ch > "\u2e7f" else 1 for ch in plain.strip())
+
+    @classmethod
+    def _table_layout(cls, header: List[str], rows: List[List[str]]) -> Tuple[str, str]:
+        """Assign content-proportional colgroup classes when a table has a prose/description column."""
+        ncols = len(header)
+        if ncols < 2 or not rows:
+            return "", ""
+        scores: List[int] = []
+        for ci in range(ncols):
+            col_vals = sorted(cls._visual_width(r[ci]) for r in rows if ci < len(r))
+            p75 = col_vals[int((len(col_vals) - 1) * 0.75)] if col_vals else 0
+            hdr_w = min(cls._visual_width(header[ci]), 18)
+            scores.append(max(p75, hdr_w))
+        max_s = max(scores)
+        if max_s < 44:
+            return "", ""
+        # Give the widest prose column dk-col-fill (auto -> takes all remaining width)
+        fill_idx = scores.index(max_s)
+        tiers = [("dk-col-xs", 11), ("dk-col-sm", 16), ("dk-col-md", 22), ("dk-col-lg", 34)]
+        assigned: List[int] = []
+        for ci, sc in enumerate(scores):
+            if ci == fill_idx:
+                assigned.append(-1)
+            elif sc <= 12:
+                assigned.append(0)
+            elif sc <= 22:
+                assigned.append(1)
+            elif sc <= 38:
+                assigned.append(2)
+            else:
+                assigned.append(3)
+        # Ensure non-fill columns leave at least 38% width for the primary prose column
+        while sum(tiers[t][1] for t in assigned if t >= 0) > 62:
+            widest = max((ci for ci, t in enumerate(assigned) if t > 0), key=lambda ci: assigned[ci], default=None)
+            if widest is None:
+                break
+            assigned[widest] -= 1
+        cols_html = "".join(
+            f'<col class="{"dk-col-fill" if t < 0 else tiers[t][0]}">' for t in assigned
+        )
+        return "dk-table-prose", f"<colgroup>{cols_html}</colgroup>"
 
     def _parse_list(self, lines: List[str], start: int, allow_glossary: bool = True) -> Tuple[str, int]:
         is_ol = bool(_OL_RE.match(lines[start]))

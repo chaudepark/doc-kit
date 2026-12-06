@@ -238,6 +238,28 @@ Complex binary format internals.
             self.assertIn('data-deep-peek', built)
             self.assertIn('data-mins-simple=', built)
 
+    def test_prose_table_assigns_fill_column_and_allows_wrapping(self):
+        md = """# Table Test
+
+| 設定（画面の表示） | 使う Role | 中身 | 既定 |
+| --- | --- | --- | --- |
+| Input | input | 入力クリップの種類を判定し、コード・ベース・メロディを自動で切り替える非常に詳しい説明文が入ります。 | auto |
+| Mode | input | 弾いた和音を積み直すかそのままの高さで使うかを選ぶ詳しい説明文が入ります。 | revoice |
+| Cands の右の ms（Live のパラメータ名は Window） | input | 少しズレて弾いた音を同じ和音としてまとめる許容幅の詳しい説明文です。 | 40 |
+"""
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "t.md"
+            out = pathlib.Path(td) / "t.html"
+            src.write_text(md, encoding="utf-8")
+            r = run_cli("build", str(src), "-o", str(out))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            built = out.read_text(encoding="utf-8")
+            self.assertIn('class="dk-table-prose"', built)
+            self.assertIn('<col class="dk-col-fill">', built)
+            # tbody th must NOT carry white-space:nowrap so outlier labels wrap instead of crushing prose cells
+            css = BUILT_CSS.read_text(encoding="utf-8")
+            self.assertNotIn("tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap", css)
+
     def test_book_mode_rewrites_links_and_adds_nav(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)

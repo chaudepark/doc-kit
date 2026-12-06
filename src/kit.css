@@ -1400,7 +1400,6 @@ a.dk-card:active {
 .dk-deep {
   margin: var(--s-6) 0;
   padding: var(--s-4) var(--s-6);
-  max-width: var(--measure);
   background: var(--bg-surface);
   border: 1px dashed var(--border-strong);
   border-radius: var(--r-md);
@@ -1583,7 +1582,7 @@ a.dk-card:active {
 .dk-details-body > :first-child { margin-block-start: 0; }
 .dk-details-body > :last-child  { margin-block-end: 0; }
 
-/* ---- Tables ---- */
+/* ---- Tables (Content-First Column Proportions, Never Crushed by Long Row Labels) ---- */
 .dk-table-wrap {
   margin: var(--s-6) 0;
   overflow-x: auto;
@@ -1596,10 +1595,22 @@ a.dk-card:active {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-ui);
-  line-height: 1.55;
+  line-height: 1.65;
   font-variant-numeric: tabular-nums;
   text-align: left;
 }
+
+.dk-table-prose {
+  table-layout: fixed;
+  min-width: 38rem;
+}
+
+.dk-col-xs { width: 11%; }
+.dk-col-sm { width: 16%; }
+.dk-col-md { width: 22%; }
+.dk-col-lg { width: 34%; }
+.dk-col-xl { width: 52%; }
+.dk-col-fill { width: auto; }
 
 .dk-main thead th {
   padding: var(--s-3) var(--s-4);
@@ -1610,7 +1621,8 @@ a.dk-card:active {
   color: var(--ink-muted);
   background: var(--bg-elevated);
   border-block-end: 1px solid var(--border-strong);
-  white-space: nowrap;
+  line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .dk-main tbody th,
@@ -1618,12 +1630,13 @@ a.dk-card:active {
   padding: var(--s-3) var(--s-4);
   border-block-end: 1px solid var(--border-subtle);
   vertical-align: top;
+  overflow-wrap: break-word;
 }
 
 .dk-main tbody th {
   font-weight: 600;
+  line-height: 1.45;
   color: var(--ink-primary);
-  white-space: nowrap;
 }
 
 .dk-main tbody td { color: var(--ink-secondary); }
