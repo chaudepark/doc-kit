@@ -111,7 +111,11 @@ async function openByPath(path, name) {
   try {
     let text = '';
     if (IS_TAURI) text = await tauriInvoke('read_text_file', { path });
-    else if (appState.isStudioServer) text = await (await fetch('/__api/file?path=' + encodeURIComponent(path))).text();
+    else if (appState.isStudioServer) {
+      const r = await fetch('/__api/file?path=' + encodeURIComponent(path), { headers: studioApiHeaders() });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      text = await r.text();
+    }
     ed.value = text;
     setFileMeta(name || path.split(/[\\/]/).pop(), path, false);
     resetHistory(text);
@@ -149,9 +153,15 @@ async function openFolder() {
     return;
   }
   if (appState.isStudioServer) {
-    const d = await (await fetch('/__api/files')).json();
-    bodyEl.classList.remove('no-side');
-    renderSidebar(d.files, d.root);
+    try {
+      const r = await fetch('/__api/files', { headers: studioApiHeaders() });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      bodyEl.classList.remove('no-side');
+      renderSidebar(d.files, d.root);
+    } catch (e) {
+      showToast('フォルダ一覧の取得に失敗しました: ' + e);
+    }
     return;
   }
   showToast('フォルダ一覧は Tauri デスクトップ版または dockit studio で利用できます');
@@ -184,8 +194,17 @@ async function saveFile() {
     return;
   }
   if (appState.isStudioServer && appState.currentPath) {
-    const r = await fetch('/__api/file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: appState.currentPath, content }) });
-    if (r.ok) { markDirty(false); showToast('保存しました ✓'); }
+    try {
+      const r = await fetch('/__api/file', {
+        method: 'POST',
+        headers: studioApiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ path: appState.currentPath, content }),
+      });
+      if (r.ok) { markDirty(false); showToast('保存しました ✓'); }
+      else showToast('保存に失敗しました (HTTP ' + r.status + ')');
+    } catch (e) {
+      showToast('保存に失敗しました: ' + e);
+    }
     return;
   }
   if (appState.fileHandle && appState.fileHandle.createWritable) {

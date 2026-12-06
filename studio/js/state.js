@@ -40,6 +40,8 @@ const cfIn = document.getElementById('cf-in');
 
 const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
 const tauriInvoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+const STUDIO_TOKEN = (document.querySelector('meta[name="dk-studio-token"]')?.getAttribute('content') || '');
+const studioApiHeaders = (extra = {}) => Object.assign(STUDIO_TOKEN ? { 'X-Dockit-Token': STUDIO_TOKEN } : {}, extra);
 
 const appState = {
   isStudioServer: false,

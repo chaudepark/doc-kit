@@ -190,9 +190,9 @@ document.addEventListener('keydown', e => {
     render();
     return;
   }
-  if (location.protocol.startsWith('http')) {
+  if (location.protocol.startsWith('http') && STUDIO_TOKEN) {
     try {
-      const r = await fetch('/__api/files');
+      const r = await fetch('/__api/files', { headers: studioApiHeaders() });
       if (r.ok) {
         const d = await r.json();
         appState.isStudioServer = true;

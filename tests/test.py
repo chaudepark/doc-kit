@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """doc-kit v2 test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
+import http.client
 import importlib.machinery
 import importlib.util
+import json
+import os
 import pathlib
 import re
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+import urllib.parse
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
@@ -451,6 +457,8 @@ dockit build release.md
             self.assertNotIn("__KIT_JS__", pg_html)
             self.assertNotIn("__STUDIO_CSS__", pg_html)
             self.assertNotIn("__STUDIO_JS__", pg_html)
+            self.assertNotIn("__STUDIO_TOKEN__", pg_html)
+            self.assertIn('<meta name="dk-studio-token" content="">', pg_html)
             self.assertIn("dk-flow", pg_html)
             self.assertIn("data-checklist", pg_html)
             self.assertIn('id="btn-doctor"', pg_html)
@@ -513,6 +521,260 @@ dockit build release.md
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.assertEqual(probs, [])
         self.assertLess(elapsed_ms, 50.0, f"Build+check took {elapsed_ms:.2f}ms (budget: < 50ms)")
+
+
+class TestStudioServerSecurity(unittest.TestCase):
+    def _raw_request(self, port: int, payload: bytes):
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+            sock.sendall(payload)
+            chunks = []
+            while True:
+                data = sock.recv(4096)
+                if not data:
+                    break
+                chunks.append(data)
+        raw = b"".join(chunks)
+        head, _, body = raw.partition(b"\r\n\r\n")
+        lines = head.decode("latin-1").split("\r\n")
+        status = int(lines[0].split(" ", 2)[1])
+        headers = {}
+        for line in lines[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+        return status, headers, body
+
+    def test_studio_server_enforces_origin_host_token_and_md_scope(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td).resolve()
+            outside = root.parent / f"dockit-outside-{os.getpid()}.md"
+            outside.write_text("# Outside\n", encoding="utf-8")
+            try:
+                note = root / "notes.md"
+                note.write_text("# Notes\n", encoding="utf-8")
+                alt = root / "guide.markdown"
+                alt.write_text("# Guide\n", encoding="utf-8")
+                makefile = root / "Makefile"
+                makefile.write_text("all:\n\techo ok\n", encoding="utf-8")
+                hidden_dir = root / ".hidden"
+                hidden_dir.mkdir()
+                hidden_md = hidden_dir / "secret.md"
+                hidden_md.write_text("# Secret\n", encoding="utf-8")
+                dot_md = root / ".env.md"
+                dot_md.write_text("# Dot\n", encoding="utf-8")
+                hook_dir = root / ".githooks"
+                hook_dir.mkdir()
+                hook = hook_dir / "pre-commit"
+                hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                sub = root / "sub"
+                sub.mkdir()
+                upper_target = root / "TARGET"
+                upper_target.mkdir()
+                upper_target_md = upper_target / "out.md"
+                upper_target_md.write_text("# Build\n", encoding="utf-8")
+                sym_md = root / "link.md"
+                sym_md.symlink_to(note)
+                sym_dir = root / "link_dir"
+                sym_dir.symlink_to(hidden_dir)
+
+                # Invalid active_file must be rejected up front
+                for bad_active in (makefile, dot_md, hidden_md, sym_md):
+                    with self.assertRaises(ValueError):
+                        dockit.make_studio_server(root, active_file=bad_active, port=0)
+
+                server, token = dockit.make_studio_server(root, port=0)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    good_host = f"127.0.0.1:{port}"
+                    good_origin = f"http://127.0.0.1:{port}"
+
+                    def req(method: str, path: str, headers: dict, body: bytes = b""):
+                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                        try:
+                            conn.putrequest(method, path, skip_host=True)
+                            for k, v in headers.items():
+                                conn.putheader(k, v)
+                            conn.endheaders(body)
+                            resp = conn.getresponse()
+                            return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read()
+                        finally:
+                            conn.close()
+
+                    # 1. GET / returns hardened HTML with embedded token and framing protection
+                    st, hdrs, body = req("GET", "/", {"Host": good_host})
+                    self.assertEqual(st, 200)
+                    self.assertIn(f'<meta name="dk-studio-token" content="{token}">', body.decode("utf-8"))
+                    self.assertEqual(hdrs.get("content-security-policy"), "frame-ancestors 'none'")
+                    self.assertEqual(hdrs.get("x-frame-options"), "DENY")
+                    self.assertEqual(hdrs.get("x-content-type-options"), "nosniff")
+                    self.assertEqual(hdrs.get("cache-control"), "no-store")
+
+                    # 2. DNS rebinding on GET / is rejected
+                    st, _, _ = req("GET", "/", {"Host": f"evil.example:{port}"})
+                    self.assertEqual(st, 403)
+
+                    # 3. OPTIONS never grants CORS
+                    st, hdrs, _ = req("OPTIONS", "/__api/file", {"Host": good_host, "Origin": "https://evil.example"})
+                    self.assertEqual(st, 405)
+                    self.assertNotIn("access-control-allow-origin", hdrs)
+
+                    # 4. Missing, wrong, and non-ASCII tokens are rejected with 403 (no traceback)
+                    for bad_hdrs in (
+                        {"Host": good_host},
+                        {"Host": good_host, "X-Dockit-Token": "wrong-token"},
+                        {"Host": good_host, "X-Dockit-Token": "é"},
+                        {"Host": f"evil.example:{port}", "X-Dockit-Token": token},
+                        {"Host": good_host, "Origin": "https://evil.example", "X-Dockit-Token": token},
+                        {"Host": good_host, "Origin": "null", "X-Dockit-Token": token},
+                    ):
+                        st, _, _ = req("GET", "/__api/files", bad_hdrs)
+                        self.assertEqual(st, 403, f"expected 403 for {bad_hdrs}")
+
+                    # 5. Valid GET /__api/files lists only non-hidden, non-symlink .md / .markdown
+                    auth_hdrs = {"Host": good_host, "Origin": good_origin, "X-Dockit-Token": token}
+                    st, _, body = req("GET", "/__api/files", auth_hdrs)
+                    self.assertEqual(st, 200)
+                    listed = {item["name"] for item in json.loads(body.decode("utf-8"))["files"]}
+                    self.assertEqual(listed, {"notes.md", "guide.markdown"})
+
+                    # 6. GET /__api/file allows listed Markdown and blocks everything else
+                    for ok_p, expected_txt in ((note, "# Notes\n"), (alt, "# Guide\n")):
+                        st, _, body = req("GET", "/__api/file?path=" + urllib.parse.quote(str(ok_p)), auth_hdrs)
+                        self.assertEqual(st, 200)
+                        self.assertEqual(body.decode("utf-8"), expected_txt)
+
+                    for bad_p in (
+                        str(makefile),
+                        str(hidden_md),
+                        str(dot_md),
+                        str(hook),
+                        str(sym_md),
+                        str(sym_dir / "secret.md"),
+                        str(upper_target_md),
+                        str(outside),
+                        "notes.md",
+                        str(root / "notes.md\x00.txt"),
+                        str(sub),
+                    ):
+                        st, _, _ = req("GET", "/__api/file?path=" + urllib.parse.quote(bad_p), auth_hdrs)
+                        self.assertEqual(st, 403, f"GET should reject {bad_p!r}")
+
+                    # 7. POST /__api/file rejects cross-origin, missing/non-ASCII token, and text/plain
+                    payload = json.dumps({"path": str(note), "content": "# Updated\n"}).encode("utf-8")
+                    st, _, _ = req(
+                        "POST",
+                        "/__api/file",
+                        {"Host": good_host, "Origin": "https://evil.example", "X-Dockit-Token": token, "Content-Type": "application/json", "Content-Length": str(len(payload))},
+                        payload,
+                    )
+                    self.assertEqual(st, 403)
+                    st, _, _ = req(
+                        "POST",
+                        "/__api/file",
+                        {"Host": good_host, "Origin": "null", "X-Dockit-Token": token, "Content-Type": "application/json", "Content-Length": str(len(payload))},
+                        payload,
+                    )
+                    self.assertEqual(st, 403)
+                    st, _, _ = req(
+                        "POST",
+                        "/__api/file",
+                        {"Host": good_host, "X-Dockit-Token": "é", "Content-Type": "application/json", "Content-Length": str(len(payload))},
+                        payload,
+                    )
+                    self.assertEqual(st, 403)
+                    st, _, _ = req(
+                        "POST",
+                        "/__api/file",
+                        {**auth_hdrs, "Content-Type": "text/plain", "Content-Length": str(len(payload))},
+                        payload,
+                    )
+                    self.assertEqual(st, 415)
+                    self.assertEqual(note.read_text(encoding="utf-8"), "# Notes\n")
+
+                    # 8. POST /__api/file rejects bad Content-Length (missing, non-numeric, negative, oversized, 5000 digits)
+                    for cl_line, expected_status in (
+                        (b"", 400),
+                        (b"Content-Length: abc\r\n", 400),
+                        (b"Content-Length: -1\r\n", 400),
+                        (f"Content-Length: {dockit._STUDIO_MAX_POST_BYTES + 1}\r\n".encode("ascii"), 413),
+                        (b"Content-Length: " + (b"9" * 5000) + b"\r\n", 413),
+                    ):
+                        raw_req = (
+                            b"POST /__api/file HTTP/1.1\r\n"
+                            + f"Host: {good_host}\r\n".encode("ascii")
+                            + f"Origin: {good_origin}\r\n".encode("ascii")
+                            + f"X-Dockit-Token: {token}\r\n".encode("ascii")
+                            + b"Content-Type: application/json\r\n"
+                            + cl_line
+                            + b"Connection: close\r\n\r\n"
+                        )
+                        st, _, _ = self._raw_request(port, raw_req)
+                        self.assertEqual(st, expected_status, f"failed for {cl_line!r}")
+
+                    # 9. POST /__api/file rejects malformed JSON, wrong types, and lone surrogates without truncating file
+                    surrogate_body = ('{"path":' + json.dumps(str(note)) + ',"content":"keep \\ud800 me"}').encode("utf-8")
+                    for bad_body in (
+                        b"{bad json",
+                        b"[]",
+                        json.dumps({"path": 123, "content": "x"}).encode("utf-8"),
+                        surrogate_body,
+                    ):
+                        st, _, _ = req(
+                            "POST",
+                            "/__api/file",
+                            {**auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(bad_body))},
+                            bad_body,
+                        )
+                        self.assertEqual(st, 400)
+                    self.assertEqual(note.read_text(encoding="utf-8"), "# Notes\n")
+
+                    # 10. POST /__api/file rejects non-.md, hidden, symlink, directory, new file, relative, outside
+                    new_md = root / "new-file.md"
+                    for bad_target in (
+                        str(makefile),
+                        str(hook),
+                        str(hidden_md),
+                        str(dot_md),
+                        str(sym_md),
+                        str(sym_dir / "secret.md"),
+                        str(upper_target_md),
+                        str(sub),
+                        str(new_md),
+                        str(outside),
+                        "notes.md",
+                    ):
+                        body_bytes = json.dumps({"path": bad_target, "content": "pwned"}).encode("utf-8")
+                        st, _, _ = req(
+                            "POST",
+                            "/__api/file",
+                            {**auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(body_bytes))},
+                            body_bytes,
+                        )
+                        self.assertEqual(st, 403, f"POST should reject {bad_target!r}")
+                    self.assertFalse(new_md.exists())
+                    self.assertEqual(hook.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
+                    self.assertEqual(makefile.read_text(encoding="utf-8"), "all:\n\techo ok\n")
+
+                    # 11. Legitimate POST updates existing .md and .markdown
+                    for ok_p, new_txt in ((note, "# Updated Notes\n"), (alt, "# Updated Guide\n")):
+                        body_bytes = json.dumps({"path": str(ok_p), "content": new_txt}).encode("utf-8")
+                        st, _, resp_body = req(
+                            "POST",
+                            "/__api/file",
+                            {**auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(body_bytes))},
+                            body_bytes,
+                        )
+                        self.assertEqual(st, 200)
+                        self.assertEqual(json.loads(resp_body.decode("utf-8")), {"ok": True})
+                        self.assertEqual(ok_p.read_text(encoding="utf-8"), new_txt)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=5)
+            finally:
+                outside.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

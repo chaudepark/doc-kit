@@ -34,6 +34,7 @@ Python 3.9+, standard library only.
 """
 import argparse
 import base64
+import hmac
 import html
 import html.parser
 import http.server
@@ -44,6 +45,7 @@ import os
 import pathlib
 import queue
 import re
+import secrets
 import shutil
 import statistics
 import subprocess
@@ -2584,13 +2586,19 @@ _STUDIO_JS_MODULES = (
 )
 
 
-def _build_playground_html(template_path: Optional[pathlib.Path] = None) -> str:
+_STUDIO_MD_EXTS = frozenset({".md", ".markdown"})
+_STUDIO_EXCLUDED_DIRS = frozenset({"node_modules", "target", "dist"})
+_STUDIO_MAX_POST_BYTES = 16 * 1024 * 1024
+
+
+def _build_playground_html(template_path: Optional[pathlib.Path] = None, studio_token: str = "") -> str:
     studio_dir = REPO_ROOT / "studio"
     tpl_path = template_path or (studio_dir / "index.html")
     if not tpl_path.exists():
         sys.exit(f"dockit playground: template not found: {tpl_path}")
     kit_css = load_kit_css()
     raw = tpl_path.read_text(encoding="utf-8")
+    raw = raw.replace("__STUDIO_TOKEN__", html.escape(studio_token, quote=True))
     if "__STUDIO_CSS__" in raw:
         studio_css = minify_css((studio_dir / "styles" / "studio.css").read_text(encoding="utf-8"))
         raw = raw.replace("__STUDIO_CSS__", re.sub(r"(?i)</style", r"<\/style", studio_css))
@@ -2601,6 +2609,26 @@ def _build_playground_html(template_path: Optional[pathlib.Path] = None) -> str:
     safe_css = re.sub(r"(?i)</script", r"<\/script", kit_css)
     safe_js = re.sub(r"(?i)</script", r"<\/script", _ENHANCE_JS)
     return raw.replace("__KIT_CSS__", safe_css).replace("__KIT_JS__", safe_js)
+
+
+def _is_loopback_host(host_header: Optional[str], port: int) -> bool:
+    if not host_header:
+        return False
+    h = host_header.strip().lower()
+    allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    if port == 80:
+        allowed.update({"127.0.0.1", "localhost"})
+    return h in allowed
+
+
+def _is_allowed_origin(origin_header: Optional[str], port: int) -> bool:
+    if origin_header is None:
+        return True
+    o = origin_header.strip().lower()
+    allowed = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+    if port == 80:
+        allowed.update({"http://127.0.0.1", "http://localhost"})
+    return o in allowed
 
 
 def cmd_playground(args) -> int:
@@ -2615,76 +2643,240 @@ def cmd_playground(args) -> int:
     return 0
 
 
-def cmd_studio(args) -> int:
-    """Launch doc-kit Studio locally with real disk read/write for a folder or Markdown file."""
-    target = pathlib.Path(args.target).resolve() if args.target else pathlib.Path.cwd().resolve()
-    if not target.exists():
-        sys.exit(f"dockit studio: path not found: {target}")
-    root_dir = target.parent if target.is_file() else target
-    active_file = target if target.is_file() else None
-    studio_html = _build_playground_html().encode("utf-8")
+def make_studio_server(
+    root_dir: pathlib.Path,
+    active_file: Optional[pathlib.Path] = None,
+    port: int = 0,
+) -> Tuple[http.server.ThreadingHTTPServer, str]:
+    """Create a hardened loopback-only HTTP server for local doc-kit Studio."""
+    root_dir = root_dir.resolve()
+    api_token = secrets.token_urlsafe(32)
+    api_token_bytes = api_token.encode("ascii")
+    studio_html = _build_playground_html(studio_token=api_token).encode("utf-8")
+
+    def resolve_allowed_md(raw_p: object) -> Optional[pathlib.Path]:
+        if not isinstance(raw_p, str) or not raw_p or "\x00" in raw_p:
+            return None
+        if not os.path.isabs(raw_p):
+            return None
+        raw_path = pathlib.Path(raw_p)
+        try:
+            if raw_path.is_symlink():
+                return None
+            raw_rel = raw_path.relative_to(root_dir)
+        except (OSError, ValueError):
+            return None
+        if not raw_rel.parts or any(part == ".." for part in raw_rel.parts):
+            return None
+        cur = root_dir
+        try:
+            for part in raw_rel.parts:
+                cur = cur / part
+                if cur.is_symlink():
+                    return None
+            cand = raw_path.resolve(strict=True)
+            rel = cand.relative_to(root_dir)
+        except (OSError, ValueError):
+            return None
+        if not rel.parts:
+            return None
+        if any(part.startswith(".") or part.casefold() in _STUDIO_EXCLUDED_DIRS for part in rel.parts):
+            return None
+        if cand.suffix.lower() not in _STUDIO_MD_EXTS:
+            return None
+        if not cand.is_file():
+            return None
+        return cand
+
+    resolved_active: Optional[pathlib.Path] = None
+    if active_file is not None:
+        if active_file.is_symlink():
+            raise ValueError(f"symlink files are not allowed: {active_file}")
+        resolved_active = resolve_allowed_md(str(active_file.resolve()))
+        if resolved_active is None:
+            raise ValueError(f"unsupported or restricted file: {active_file}")
 
     def list_md() -> List[Dict[str, str]]:
         items: List[Dict[str, str]] = []
-        for p in sorted(root_dir.rglob("*.md")):
-            if any(part.startswith(".") or part in ("node_modules", "target", "dist") for part in p.relative_to(root_dir).parts):
-                continue
-            items.append({"name": str(p.relative_to(root_dir)), "path": str(p)})
-            if len(items) >= 300:
-                break
+        for dirpath, dirnames, filenames in os.walk(root_dir, followlinks=False):
+            dirnames[:] = sorted(
+                d
+                for d in dirnames
+                if not d.startswith(".")
+                and d.casefold() not in _STUDIO_EXCLUDED_DIRS
+                and not (pathlib.Path(dirpath) / d).is_symlink()
+            )
+            for fname in sorted(filenames):
+                if os.path.splitext(fname)[1].lower() not in _STUDIO_MD_EXTS:
+                    continue
+                cand = resolve_allowed_md(os.path.join(dirpath, fname))
+                if cand is not None:
+                    items.append({"name": str(cand.relative_to(root_dir)), "path": str(cand)})
+                    if len(items) >= 300:
+                        return items
         return items
 
-    def safe_path(raw_p: str) -> Optional[pathlib.Path]:
-        cand = pathlib.Path(raw_p).resolve()
-        try:
-            cand.relative_to(root_dir)
-            return cand
-        except ValueError:
-            return None
-
     class StudioHandler(http.server.BaseHTTPRequestHandler):
+        timeout = 10
+
         def log_message(self, fmt, *a):
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str):
+        def _send(self, code: int, body: bytes, ctype: str, extra_headers: Optional[Dict[str, str]] = None):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
+        def _check_origin_and_token(self, require_token: bool) -> bool:
+            actual_port = self.server.server_address[1]
+            if not _is_loopback_host(self.headers.get("Host"), actual_port):
+                self._send(403, b"Forbidden", "text/plain")
+                return False
+            if not _is_allowed_origin(self.headers.get("Origin"), actual_port):
+                self._send(403, b"Forbidden", "text/plain")
+                return False
+            if require_token:
+                got = self.headers.get("X-Dockit-Token")
+                if not got or not hmac.compare_digest(got.encode("latin-1", "replace"), api_token_bytes):
+                    self._send(403, b"Forbidden", "text/plain")
+                    return False
+            return True
+
+        def do_OPTIONS(self):
+            self._send(405, b"Method Not Allowed", "text/plain")
+
         def do_GET(self):
-            parsed = urllib.parse.urlparse(self.path)
-            if parsed.path == "/__api/files":
-                files = list_md()
-                act = {"name": active_file.name, "path": str(active_file)} if active_file else (files[0] if files else None)
-                payload = json.dumps({"root": root_dir.name, "files": files, "active": act}, ensure_ascii=False).encode("utf-8")
-                self._send(200, payload, "application/json; charset=utf-8")
-            elif parsed.path == "/__api/file":
-                q = urllib.parse.parse_qs(parsed.query)
-                p = safe_path(q.get("path", [""])[0])
-                if not p or not p.is_file():
-                    self._send(404, b"Not found", "text/plain")
+            try:
+                parsed = urllib.parse.urlparse(self.path)
+                is_api = parsed.path.startswith("/__api/")
+                if not self._check_origin_and_token(require_token=is_api):
                     return
-                self._send(200, p.read_bytes(), "text/plain; charset=utf-8")
-            else:
-                self._send(200, studio_html, "text/html; charset=utf-8")
+                if parsed.path == "/__api/files":
+                    files = list_md()
+                    act = (
+                        {"name": str(resolved_active.relative_to(root_dir)), "path": str(resolved_active)}
+                        if resolved_active
+                        else (files[0] if files else None)
+                    )
+                    payload = json.dumps({"root": root_dir.name, "files": files, "active": act}, ensure_ascii=False).encode("utf-8")
+                    self._send(200, payload, "application/json; charset=utf-8")
+                elif parsed.path == "/__api/file":
+                    q = urllib.parse.parse_qs(parsed.query)
+                    p = resolve_allowed_md(q.get("path", [""])[0])
+                    if not p:
+                        self._send(403, b"Forbidden", "text/plain")
+                        return
+                    self._send(200, p.read_bytes(), "text/plain; charset=utf-8")
+                elif is_api:
+                    self._send(404, b"Not found", "text/plain")
+                else:
+                    self._send(
+                        200,
+                        studio_html,
+                        "text/html; charset=utf-8",
+                        extra_headers={
+                            "Content-Security-Policy": "frame-ancestors 'none'",
+                            "X-Frame-Options": "DENY",
+                        },
+                    )
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except Exception:
+                try:
+                    self._send(500, b"Internal Server Error", "text/plain")
+                except OSError:
+                    pass
 
         def do_POST(self):
-            if self.path == "/__api/file":
-                length = int(self.headers.get("Content-Length", "0"))
-                data = json.loads(self.rfile.read(length).decode("utf-8"))
-                p = safe_path(data.get("path", ""))
+            try:
+                parsed = urllib.parse.urlparse(self.path)
+                if not self._check_origin_and_token(require_token=True):
+                    return
+                if parsed.path != "/__api/file":
+                    self._send(404, b"Not found", "text/plain")
+                    return
+                if self.headers.get_content_type() != "application/json":
+                    self._send(415, b"Unsupported Media Type", "text/plain")
+                    return
+                raw_len = self.headers.get("Content-Length")
+                if raw_len is None:
+                    self._send(400, b"Bad Request", "text/plain")
+                    return
+                len_str = raw_len.strip()
+                if not (len_str.isascii() and len_str.isdigit()):
+                    self._send(400, b"Bad Request", "text/plain")
+                    return
+                len_str = len_str.lstrip("0") or "0"
+                if len(len_str) > 10:
+                    self._send(413, b"Payload Too Large", "text/plain")
+                    return
+                length = int(len_str)
+                if length > _STUDIO_MAX_POST_BYTES:
+                    self._send(413, b"Payload Too Large", "text/plain")
+                    return
+                try:
+                    raw_body = self.rfile.read(length)
+                    if len(raw_body) != length:
+                        self._send(400, b"Bad Request", "text/plain")
+                        return
+                    data = json.loads(raw_body.decode("utf-8"))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                    self._send(400, b"Bad Request", "text/plain")
+                    return
+                if not isinstance(data, dict):
+                    self._send(400, b"Bad Request", "text/plain")
+                    return
+                raw_path = data.get("path")
+                content = data.get("content")
+                if not isinstance(raw_path, str) or not isinstance(content, str):
+                    self._send(400, b"Bad Request", "text/plain")
+                    return
+                try:
+                    content.encode("utf-8")
+                except UnicodeEncodeError:
+                    self._send(400, b"Bad Request", "text/plain")
+                    return
+                p = resolve_allowed_md(raw_path)
                 if not p:
                     self._send(403, b"Forbidden", "text/plain")
                     return
-                p.write_text(data.get("content", ""), encoding="utf-8")
-                self._send(200, b'{"ok":true}', "application/json")
-            else:
-                self._send(404, b"Not found", "text/plain")
+                p.write_text(content, encoding="utf-8")
+                self._send(200, b'{"ok":true}', "application/json; charset=utf-8")
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except Exception:
+                try:
+                    self._send(500, b"Internal Server Error", "text/plain")
+                except OSError:
+                    pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), StudioHandler)
-    url = f"http://127.0.0.1:{args.port}"
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
+    return server, api_token
+
+
+def cmd_studio(args) -> int:
+    """Launch doc-kit Studio locally with real disk read/write for a folder or Markdown file."""
+    raw_target = pathlib.Path(args.target) if args.target else pathlib.Path.cwd()
+    if not raw_target.exists():
+        sys.exit(f"dockit studio: path not found: {raw_target}")
+    if raw_target.is_symlink() and raw_target.is_file():
+        sys.exit(f"dockit studio: symlink files are not allowed: {raw_target}")
+    target = raw_target.resolve()
+    root_dir = target.parent if target.is_file() else target
+    active_file = target if target.is_file() else None
+    try:
+        server, _token = make_studio_server(root_dir, active_file=active_file, port=args.port)
+    except ValueError as exc:
+        sys.exit(f"dockit studio: {exc}")
+    actual_port = server.server_address[1]
+    url = f"http://127.0.0.1:{actual_port}"
     print(f"[studio] editing {root_dir} at {url} (Ctrl+C to stop)", flush=True)
     if not args.no_open:
         browser = _find_browser()
@@ -2694,6 +2886,8 @@ def cmd_studio(args) -> int:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n[studio] stopped")
+    finally:
+        server.server_close()
     return 0
 
 

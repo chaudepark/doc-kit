@@ -44,6 +44,10 @@
 - Both the Studio live compiler ([studio/js/compiler.js](studio/js/compiler.js)) and Python CLI compiler ([skills/doc-kit/scripts/dockit](skills/doc-kit/scripts/dockit)) neutralize `javascript:`, `vbscript:`, `data:`, and `file:` link schemes.
 - All exported HTML pages are verified by `dockit check` to contain zero external `<script>`, `<link>`, `@import`, or remote asset URLs.
 
+### 6. Local Studio Server (`dockit studio`) Origin & Token Isolation
+- `dockit studio` binds strictly to `127.0.0.1`, generates a per-launch random `X-Dockit-Token`, enforces `Host` (`127.0.0.1:<port>` / `localhost:<port>`) and `Origin` checks on every request, sets `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on HTML responses, requires `Content-Type: application/json` on writes, and restricts both reads and writes to existing non-hidden, non-symlink `.md` / `.markdown` files under the launched root.
+- **Residual risk**: The threat model for `dockit studio` is cross-origin web attackers (CSRF, DNS rebinding, clickjacking). Another local process or user on the same machine with loopback access can fetch `GET /` directly and read the embedded token; use the native **doc-kit Studio** desktop app when local multi-user isolation is required.
+
 ## Self-Audit & Verification Commands
 
 Security reviewers can verify all guarantees directly from source:
