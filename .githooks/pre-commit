@@ -8,9 +8,11 @@ STAGED=$(git diff --cached --name-only --diff-filter=ACM)
 HAS_PY=0
 HAS_RS=0
 HAS_CORE=0
+HAS_DEV=0
 
 for f in $STAGED; do
   case "$f" in
+    tools/dev/*|.claude/hooks/*) HAS_PY=1; HAS_DEV=1 ;;
     *.py|skills/doc-kit/scripts/dockit) HAS_PY=1; HAS_CORE=1 ;;
     *.rs|Cargo.toml|crates/*/Cargo.toml|desktop/src-tauri/Cargo.toml) HAS_RS=1 ;;
     src/kit.css|src/sample.md|studio/*) HAS_CORE=1 ;;
@@ -19,7 +21,7 @@ done
 
 if [ "$HAS_PY" -eq 1 ] && command -v ruff >/dev/null 2>&1; then
   echo "[pre-commit] ruff check..."
-  ruff check skills/doc-kit/scripts/dockit tests/test.py tests/test_formats.py skills/doc-kit/__init__.py .githooks/commit-msg
+  ruff check skills/doc-kit/scripts/dockit tests/test.py tests/test_formats.py skills/doc-kit/__init__.py .githooks/commit-msg tools/dev/msg.py tools/dev/msg_test.py .claude/hooks/deny-polling-wait.py
 fi
 
 if [ "$HAS_RS" -eq 1 ] && command -v cargo >/dev/null 2>&1; then
@@ -33,4 +35,9 @@ if [ "$HAS_CORE" -eq 1 ]; then
   echo "[pre-commit] python3 tests/test.py & tests/test_formats.py..."
   python3 tests/test.py
   python3 tests/test_formats.py
+fi
+
+if [ "$HAS_DEV" -eq 1 ]; then
+  echo "[pre-commit] python3 tools/dev/msg_test.py..."
+  python3 tools/dev/msg_test.py
 fi

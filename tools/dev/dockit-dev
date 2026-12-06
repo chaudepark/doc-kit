@@ -1,0 +1,62 @@
+#!/bin/bash
+#
+# dockit-dev: 2-pane tmux workflow for doc-kit, always rooted at the repository root.
+# Pane 0 (left) runs Antigravity (Gemini) as the primary implementer (DOCKIT_PANE=0).
+# Pane 1 (right) runs Claude Code (dockit-pane1) as the code & design reviewer (DOCKIT_PANE=1).
+#
+# Usage: tools/dev/dockit-dev    # start the session, or attach/switch to it when already running
+#
+
+set -euo pipefail
+
+SESSION="doc-kit"
+SELF="$0"
+while [ -L "$SELF" ]; do
+    LINK="$(readlink "$SELF")"
+    case "$LINK" in
+        /*) SELF="$LINK" ;;
+        *) SELF="$(dirname "$SELF")/$LINK" ;;
+    esac
+done
+HERE="$(cd "$(dirname "$SELF")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+
+# Run by each pane's shell with $1 = pane number, $2 = this directory.
+# When an agent exits, a login shell takes over so the layout stays intact.
+RUN_AGY='WT="$HOME/work/worktrees/doc-kit"; mkdir -p "$WT"; DOCKIT_PANE="$1" agy --add-dir "$WT" -i "$(cat "$2/common.md" "$2/pane0.md")"; exec "$SHELL" -l'
+RUN_CLAUDE='DOCKIT_PANE="$1" claude -n "dockit-pane$1" --append-system-prompt "$(cat "$2/common.md" "$2/pane1.md")"; exec "$SHELL" -l'
+
+attach() {
+    if [ -n "${TMUX:-}" ]; then
+        tmux switch-client -t "=$SESSION"
+    else
+        tmux attach-session -t "=$SESSION"
+    fi
+}
+
+if tmux has-session -t "=$SESSION" 2>/dev/null; then
+    attach
+    exit
+fi
+
+if ! command -v tmux >/dev/null 2>&1; then
+    echo "dockit-dev: tmux not found in PATH" >&2
+    exit 1
+fi
+
+if ! command -v agy >/dev/null 2>&1; then
+    echo "dockit-dev: agy not found in PATH" >&2
+    exit 1
+fi
+
+if ! command -v claude >/dev/null 2>&1; then
+    echo "dockit-dev: claude not found in PATH" >&2
+    exit 1
+fi
+
+tmux new-session -d -s "$SESSION" -c "$ROOT" "$SHELL" -c "$RUN_AGY" dockit-dev 0 "$HERE"
+tmux select-pane -t "=$SESSION:.0" -T "Pane0: Gemini (Impl)"
+tmux split-window -h -t "=$SESSION:" -c "$ROOT" "$SHELL" -c "$RUN_CLAUDE" dockit-dev 1 "$HERE"
+tmux select-pane -t "=$SESSION:.1" -T "Pane1: Claude (Review)"
+tmux select-pane -t "=$SESSION:.0"
+attach

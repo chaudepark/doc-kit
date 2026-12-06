@@ -50,7 +50,7 @@ dockit_pkg = ["kit.css", "sample.html", "SKILL.md", "scripts/dockit"]
 [tool.ruff]
 target-version = "py39"
 line-length = 140
-include = ["tests/*.py", "skills/doc-kit/*.py", "skills/doc-kit/scripts/dockit"]
+include = ["tests/*.py", "skills/doc-kit/*.py", "skills/doc-kit/scripts/dockit", "tools/dev/*.py", ".claude/hooks/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B"]
