@@ -87,6 +87,7 @@ function setFileMeta(name, path = null, dirty = false) {
   fileLabel.title = path || appState.currentName;
   fileLabel.classList.toggle('dirty', dirty);
   document.title = (dirty ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
+  sideList.querySelectorAll('.st-side-item').forEach(x => x.classList.toggle('active', Boolean(path) && x.title === path));
 }
 
 function markDirty(v = true) {

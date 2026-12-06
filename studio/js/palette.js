@@ -114,7 +114,7 @@ function buildCmdItems() {
     { label: '名前を付けて保存…', group: 'ファイル', kbd: '⇧⌘S', run: saveFileAs },
     { label: 'ローカルファイルを開く…', group: 'ファイル', kbd: '⌘O', run: openFile },
     { label: 'プロジェクトフォルダを開く…', group: 'ファイル', kbd: '⇧⌘O', run: openFolder },
-    { label: '白紙ドキュメントを新規作成', group: 'ファイル', kbd: '⌘N', run: () => { appState.fileHandle = null; setFileMeta('untitled.md', null, true); applyEditorValue(PRESETS.blank, '新規ドキュメントを作成しました'); } },
+    { label: '白紙ドキュメントを新規作成', group: 'ファイル', kbd: '⌘N', run: () => newDocument() },
     { label: '単一 HTML として書き出す', group: '書き出し', kbd: '⇧⌘E', run: exportHtml },
     { label: 'PDF として印刷・保存', group: '書き出し', kbd: '⌘P', run: () => { pv.contentWindow?.focus(); pv.contentWindow?.print(); } },
     { label: 'Confluence Storage Format をコピー', group: '書き出し', kbd: '', run: async () => { await navigator.clipboard.writeText(toConfluence(ed.value)); showToast('Confluence 形式をコピーしました ✓'); } },
@@ -128,9 +128,9 @@ function buildCmdItems() {
     { label: '表示：プレビュー全画面', group: '表示', kbd: '⌘3', run: () => setViewMode('preview') },
     { label: 'サイドバーを開閉', group: '表示', kbd: '⌘\\', run: () => bodyEl.classList.toggle('no-side') },
     ...SLASH_ITEMS.map(it => ({ label: `ブロック挿入：${it.name}`, group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
-    { label: '雛形：日本語ガイドを読み込む', group: 'テンプレート', kbd: '', run: () => applyEditorValue(PRESETS.ja, '日本語ガイド雛形を読み込みました') },
-    { label: '雛形：English Guide を読み込む', group: 'テンプレート', kbd: '', run: () => applyEditorValue(PRESETS.en, 'English template loaded') },
-    { label: '雛形：障害対応 Runbook を読み込む', group: 'テンプレート', kbd: '', run: () => applyEditorValue(PRESETS.runbook, 'Runbook 雛形を読み込みました') },
+    { label: '雛形：日本語ガイドを読み込む', group: 'テンプレート', kbd: '', run: () => loadPreset('ja', '日本語ガイド雛形を読み込みました') },
+    { label: '雛形：English Guide を読み込む', group: 'テンプレート', kbd: '', run: () => loadPreset('en', 'English template loaded') },
+    { label: '雛形：障害対応 Runbook を読み込む', group: 'テンプレート', kbd: '', run: () => loadPreset('runbook', 'Runbook 雛形を読み込みました') },
     ...appState.workspaceFiles.map(f => ({ label: `ファイルを開く：${f.name}`, group: 'ワークスペース', kbd: '', run: () => openByPath(f.path, f.name) })),
   ];
 }

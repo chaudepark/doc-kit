@@ -53,16 +53,16 @@ ed.addEventListener('keydown', e => {
 // Button bindings
 document.getElementById('btn-side').addEventListener('click', () => bodyEl.classList.toggle('no-side'));
 fileLabel.addEventListener('click', openFile);
-document.getElementById('btn-new').addEventListener('click', () => { closeMenus(); appState.fileHandle = null; setFileMeta('untitled.md', null, true); applyEditorValue(PRESETS.blank, '新規ドキュメントを作成しました'); ed.focus(); });
+document.getElementById('btn-new').addEventListener('click', () => { closeMenus(); newDocument(); ed.focus(); });
 document.getElementById('btn-open').addEventListener('click', openFile);
 document.getElementById('btn-open-folder-menu').addEventListener('click', openFolder);
-document.getElementById('btn-save').addEventListener('click', saveFile);
+document.getElementById('btn-save').addEventListener('click', () => saveFile());
 document.getElementById('btn-save-as').addEventListener('click', saveFileAs);
 document.getElementById('btn-folder').addEventListener('click', openFolder);
 document.getElementById('btn-dl').addEventListener('click', exportHtml);
 document.getElementById('btn-pdf').addEventListener('click', () => { closeMenus(); pv.contentWindow?.focus(); pv.contentWindow?.print(); });
 document.getElementById('btn-copy-cf').addEventListener('click', async () => { closeMenus(); await navigator.clipboard.writeText(toConfluence(ed.value)); showToast('Confluence Storage Format をコピーしました ✓'); });
-document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { closeMenus(); appState.fileHandle = null; applyEditorValue(PRESETS[b.dataset.preset], 'テンプレートを読み込みました'); }));
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { closeMenus(); loadPreset(b.dataset.preset); }));
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.view)));
 docBtn.addEventListener('click', e => { e.stopPropagation(); const o = docPop.classList.toggle('open'); docBtn.setAttribute('aria-expanded', o ? 'true' : 'false'); });
 document.getElementById('btn-import-cf').addEventListener('click', () => { closeMenus(); cfMod.classList.add('open'); cfIn.focus(); });
@@ -79,11 +79,14 @@ window.__dkNative = {
     if (/\.(html|htm|xml)$/i.test(payload.name) || (payload.content || '').includes('<ac:structured-macro')) {
       loadIncomingText(payload.name, payload.content);
     } else {
-      ed.value = payload.content;
-      setFileMeta(payload.name, payload.path, false);
-      resetHistory(payload.content);
-      render();
-      showToast(payload.name + ' を開きました');
+      setDocument({
+        name: payload.name,
+        path: payload.path,
+        handle: null,
+        text: payload.content,
+        dirty: false,
+        toast: payload.name + ' を開きました',
+      });
     }
   },
   action(id) {
@@ -113,8 +116,8 @@ window.__dkNative = {
       case 'view-mode-preview': setViewMode('preview'); break;
       case 'view-sync-scroll': toggleSyncScroll(); break;
       case 'view-doctor': docPop.classList.toggle('open'); break;
-      case 'help-welcome': applyEditorValue(PRESETS.ja, 'ウェルカムガイドを開きました'); break;
-      case 'help-runbook': applyEditorValue(PRESETS.runbook, 'Runbook 雛形を開きました'); break;
+      case 'help-welcome': loadPreset('ja', 'ウェルカムガイドを開きました'); break;
+      case 'help-runbook': loadPreset('runbook', 'Runbook 雛形を開きました'); break;
     }
   },
 };
@@ -184,10 +187,7 @@ document.addEventListener('keydown', e => {
       if (init && init.kind === 'folder') { await applyOpenedFolder(init); return; }
       if (init && init.kind === 'file') { window.__dkNative.openFile(init); return; }
     } catch (_) {}
-    ed.value = PRESETS.ja;
-    setFileMeta('untitled.md', null, false);
-    resetHistory(PRESETS.ja);
-    render();
+    setDocument({ name: 'untitled.md', path: null, handle: null, text: PRESETS.ja, dirty: false });
     return;
   }
   if (location.protocol.startsWith('http') && STUDIO_TOKEN) {
@@ -206,8 +206,5 @@ document.addEventListener('keydown', e => {
   let saved = '';
   try { saved = localStorage.getItem('dk-studio-draft') || ''; } catch (_) {}
   const initial = saved || PRESETS.ja;
-  ed.value = initial;
-  setFileMeta('untitled.md', null, false);
-  resetHistory(initial);
-  render();
+  setDocument({ name: 'untitled.md', path: null, handle: null, text: initial, dirty: false });
 })();

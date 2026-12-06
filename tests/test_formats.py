@@ -341,6 +341,201 @@ class TestAllDocumentFormats(unittest.TestCase):
                 _, py_html = comp.compile(md_src)
                 self.assertEqual(js_lists[name].strip(), py_html.strip(), f"CLI vs Studio JS mismatch for {name} task list")
 
+    def test_studio_js_save_target_isolation(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available for Studio workspace runtime test")
+
+        studio_js = REPO / "studio" / "js"
+        modules_src = "\n".join(
+            (studio_js / name).read_text(encoding="utf-8")
+            for name in ("state.js", "presets.js", "compiler.js", "history.js", "workspace.js")
+        )
+        harness = r"""
+const assert = require('assert');
+function makeEl(id = '') {
+  const classes = new Set();
+  const attrs = {};
+  return {
+    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
+    selectionStart: 0, selectionEnd: 0, dataset: {},
+    style: { setProperty() {} },
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return attrs[k] ?? null; },
+    addEventListener() {},
+    querySelectorAll() { return []; },
+    appendChild() {},
+    focus() {},
+    select() {},
+    click() { global._downloads.push(this.download); },
+  };
+}
+const els = new Map();
+const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
+global._downloads = [];
+global.document = {
+  title: '',
+  documentElement: makeEl('html'),
+  getElementById: getEl,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  createElement: tag => makeEl(tag),
+};
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+global.URL = { createObjectURL: () => 'blob:mock' };
+global.Blob = class Blob { constructor(parts) { this.parts = parts; } };
+function closeMenus() {}
+function render() {}
+function jumpToLine() {}
+
+function makeHandle(name, text) {
+  const writes = [];
+  return {
+    name,
+    writes,
+    async getFile() { return { name, async text() { return text; } }; },
+    async createWritable() { return { async write(c) { writes.push(c); }, async close() {} }; },
+  };
+}
+
+async function runBrowserSuite() {
+  global.window = {};
+  const tauriCalls = [];
+  const fetchCalls = [];
+  global.fetch = async (url, opts) => { fetchCalls.push({ url, opts }); return { ok: true, async text() { return '# Server'; } }; };
+  __MODULES__
+
+  // (a) Picker opens A -> Drop B -> Save must NOT write to A's handle
+  const handleA = makeHandle('a.md', '# File A');
+  window.showOpenFilePicker = async () => [handleA];
+  await openFile();
+  assert.strictEqual(appState.fileHandle, handleA);
+  loadIncomingText('b.md', '# File B');
+  assert.strictEqual(appState.fileHandle, null);
+  assert.strictEqual(appState.currentPath, null);
+  window.showSaveFilePicker = undefined;
+  await saveFile();
+  assert.deepStrictEqual(handleA.writes, [], 'dropped file must not overwrite previous picker handle');
+
+  // (b) Picker opens Confluence .html -> Save must NOT overwrite .html handle
+  const handleHtml = makeHandle('page.html', '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>Hi</p></ac:rich-text-body></ac:structured-macro>');
+  window.showOpenFilePicker = async () => [handleHtml];
+  await openFile();
+  assert.strictEqual(appState.fileHandle, null);
+  assert.strictEqual(appState.currentName, 'page.md');
+  assert.strictEqual(appState.isDirty, true);
+  await saveFile();
+  assert.deepStrictEqual(handleHtml.writes, [], 'Confluence import must not overwrite original .html');
+
+  // (M-A) Event-object argument (e.g. click handler) must trigger normal save, not Save As
+  const handleEvt = makeHandle('evt.md', '# Evt');
+  window.showOpenFilePicker = async () => [handleEvt];
+  await openFile();
+  window.showSaveFilePicker = async () => { throw new Error('must not open save picker'); };
+  await saveFile({ type: 'click' });
+  assert.strictEqual(handleEvt.writes.length, 1, 'saveFile(MouseEvent) must save to existing handle');
+
+  // (N1) Cancelling Save As picker preserves existing fileHandle
+  const handleKeep = makeHandle('keep.md', '# Keep');
+  window.showOpenFilePicker = async () => [handleKeep];
+  await openFile();
+  window.showSaveFilePicker = async () => { throw new Error('AbortError'); };
+  await saveFileAs();
+  assert.strictEqual(appState.fileHandle, handleKeep, 'cancelling Save As must keep existing fileHandle');
+
+  // (c-studio) Studio server: loadPreset clears currentPath & undo restores text without old path; saveFileAs skips POST
+  appState.isStudioServer = true;
+  await openByPath('/work/doc.md', 'doc.md');
+  assert.strictEqual(appState.currentPath, '/work/doc.md');
+  ed.value = '# Unsaved edit';
+  pushHistory(true);
+  loadPreset('runbook', 'Runbook loaded');
+  assert.strictEqual(appState.currentPath, null);
+  assert.strictEqual(appState.fileHandle, null);
+  assert.strictEqual(appState.currentName, 'untitled.md');
+  assert.strictEqual(appState.isDirty, false);
+  doUndo();
+  assert.strictEqual(ed.value, '# Unsaved edit', 'undo must restore pre-preset text');
+  assert.strictEqual(appState.currentPath, null, 'undo must not restore old currentPath');
+  fetchCalls.length = 0;
+  window.showSaveFilePicker = undefined;
+  await saveFile();
+  assert.strictEqual(fetchCalls.filter(c => c.opts && c.opts.method === 'POST').length, 0, 'save after preset+undo must not POST to old path');
+
+  // Studio server Save As must not POST to existing currentPath
+  await openByPath('/work/doc.md', 'doc.md');
+  fetchCalls.length = 0;
+  await saveFileAs();
+  assert.strictEqual(fetchCalls.filter(c => c.opts && c.opts.method === 'POST').length, 0, 'Save As in studio server must not POST to existing path');
+}
+
+async function runTauriSuite() {
+  const tauriCalls = [];
+  global.window = {
+    __TAURI_INTERNALS__: {
+      async invoke(cmd, args) {
+        tauriCalls.push({ cmd, args });
+        if (cmd === 'read_text_file') return '# Desktop file';
+        if (cmd === 'pick_save_file') return { name: 'saved.md', path: '/work/saved.md' };
+        return null;
+      },
+    },
+  };
+  __MODULES__
+
+  // (c-tauri + M1) Open desktop path -> edit -> loadPreset -> undo -> save calls pick_save_file, never write_text_file
+  await openByPath('/work/orig.md', 'orig.md');
+  assert.strictEqual(appState.currentPath, '/work/orig.md');
+  ed.value = '# Important edit';
+  pushHistory(true);
+  loadPreset('ja', 'Welcome');
+  assert.strictEqual(appState.currentPath, null);
+  doUndo();
+  assert.strictEqual(ed.value, '# Important edit');
+  assert.strictEqual(appState.currentPath, null);
+  tauriCalls.length = 0;
+  await saveFile();
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'write_text_file'), false, 'must not overwrite orig.md');
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'pick_save_file'), true, 'must prompt pick_save_file');
+
+  // (M-A-tauri) Event-object argument must call write_text_file, not pick_save_file
+  await openByPath('/work/orig.md', 'orig.md');
+  tauriCalls.length = 0;
+  await saveFile({ type: 'click' });
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'write_text_file'), true, 'Tauri saveFile(MouseEvent) must write_text_file');
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'pick_save_file'), false, 'Tauri saveFile(MouseEvent) must not pick_save_file');
+
+  // (b-native) Native openFile on Confluence .html clears currentPath and never overwrites .html
+  await openByPath('/work/orig.md', 'orig.md');
+  loadIncomingText('export.html', '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>X</p></ac:rich-text-body></ac:structured-macro>');
+  assert.strictEqual(appState.currentPath, null);
+  assert.strictEqual(appState.currentName, 'export.md');
+  tauriCalls.length = 0;
+  await saveFile();
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'write_text_file'), false, 'native Confluence import must not overwrite previous or html path');
+  assert.strictEqual(tauriCalls.some(c => c.cmd === 'pick_save_file'), true);
+}
+
+(async () => {
+  await runBrowserSuite();
+  await runTauriSuite();
+  process.stdout.write('SAVE_TARGET_OK');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+        script = harness.replace("__MODULES__", modules_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_save_targets.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "SAVE_TARGET_OK")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
