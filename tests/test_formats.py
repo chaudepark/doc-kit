@@ -1262,6 +1262,126 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_shared_compiler_spec_corpus(self):
+        spec_dir = REPO / "tests" / "spec"
+        md_files = sorted(spec_dir.glob("*.md"))
+        self.assertTrue(md_files, "tests/spec/ must contain at least one .md spec case")
+
+        # Verify no orphan expectation files exist without a matching .md case
+        valid_stems = {p.stem for p in md_files}
+        for extra in sorted(spec_dir.iterdir()):
+            if not extra.is_file() or extra.suffix == ".md":
+                continue
+            name = extra.name
+            if name.endswith(".studio.html"):
+                stem = name[: -len(".studio.html")]
+            elif name.endswith(".meta.json"):
+                stem = name[: -len(".meta.json")]
+            elif name.endswith(".html"):
+                stem = name[: -len(".html")]
+            else:
+                self.fail(f"unexpected file in tests/spec/: {name}")
+            self.assertIn(stem, valid_stems, f"orphan spec file without matching .md: {name}")
+
+        # Guard that the BOM + CRLF fixture preserves its raw bytes
+        bom_fixture = spec_dir / "06-bom-and-crlf.md"
+        bom_bytes = bom_fixture.read_bytes()
+        self.assertTrue(bom_bytes.startswith(b"\xef\xbb\xbf"), "06-bom-and-crlf.md must keep leading UTF-8 BOM")
+        self.assertIn(b"\r\n", bom_bytes, "06-bom-and-crlf.md must keep CRLF line endings")
+        bom_decoded = bom_bytes.decode("utf-8")
+        self.assertIn("\r\n", bom_decoded, "decoded 06-bom-and-crlf.md must retain CRLF for compiler input")
+
+        def norm_tags(html_fragment: str) -> str:
+            # Only normalize whitespace between tags; never hide attribute or markup differences.
+            return re.sub(r">\s+<", "><", html_fragment.strip())
+
+        inputs = {}
+        py_titles = {}
+        expected_py = {}
+        for md_path in md_files:
+            stem = md_path.stem
+            exp_path = spec_dir / f"{stem}.html"
+            self.assertTrue(exp_path.is_file(), f"missing canonical expected output: {exp_path.name}")
+            md_text = md_path.read_bytes().decode("utf-8")
+            inputs[stem] = md_text
+            exp_html = norm_tags(exp_path.read_text(encoding="utf-8"))
+            expected_py[stem] = exp_html
+
+            comp = dockit.MarkdownCompiler(spec_dir)
+            meta, py_body = comp.compile(md_text)
+            py_titles[stem] = meta.get("title") or comp.h1_text or stem
+            self.assertEqual(
+                norm_tags(py_body),
+                exp_html,
+                f"Python MarkdownCompiler output diverged from tests/spec/{exp_path.name}",
+            )
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required for Studio JS spec corpus verification")
+
+        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + compiler_src
+            + "\nconst SPEC_INPUTS = "
+            + json.dumps(inputs)
+            + ";\nconst out = {};\n"
+            + "for (const [k, md] of Object.entries(SPEC_INPUTS)) {\n"
+            + "  const res = compileMd(md);\n"
+            + "  out[k] = { body: res.bodyHtml, title: res.title };\n"
+            + "}\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "run_spec_corpus.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js_results = json.loads(r.stdout)
+
+        for md_path in md_files:
+            stem = md_path.stem
+            js_body = norm_tags(js_results[stem]["body"])
+            js_title = js_results[stem]["title"]
+            studio_override = spec_dir / f"{stem}.studio.html"
+            if studio_override.is_file():
+                self.assertNotEqual(
+                    js_body,
+                    expected_py[stem],
+                    f"stale override tests/spec/{studio_override.name}: Studio JS now matches canonical .html — delete the override",
+                )
+                self.assertEqual(
+                    js_body,
+                    norm_tags(studio_override.read_text(encoding="utf-8")),
+                    f"Studio JS output diverged from tests/spec/{studio_override.name}",
+                )
+            else:
+                self.assertEqual(
+                    js_body,
+                    expected_py[stem],
+                    f"Studio JS output diverged from canonical tests/spec/{stem}.html",
+                )
+
+            meta_path = spec_dir / f"{stem}.meta.json"
+            if meta_path.is_file():
+                spec_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                self.assertEqual(py_titles[stem], spec_meta["python_title"], f"Python title mismatch in {meta_path.name}")
+                if "studio_title" in spec_meta:
+                    self.assertNotEqual(
+                        spec_meta["studio_title"],
+                        spec_meta["python_title"],
+                        f"stale studio_title diff in {meta_path.name}",
+                    )
+                    self.assertNotEqual(
+                        js_title,
+                        spec_meta["python_title"],
+                        f"Studio JS title now matches Python in {meta_path.name} — remove studio_title override",
+                    )
+                    self.assertEqual(js_title, spec_meta["studio_title"], f"Studio JS title mismatch in {meta_path.name}")
+                else:
+                    self.assertEqual(js_title, spec_meta["python_title"], f"Studio JS title mismatch in {meta_path.name}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

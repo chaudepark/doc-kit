@@ -1,1 +1,2 @@
 * text=auto eol=lf
+tests/spec/06-bom-and-crlf.md -text

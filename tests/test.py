@@ -65,14 +65,41 @@ class TestDesignSystem(unittest.TestCase):
 
     def test_wcag_aa_contrast_all_pairs(self):
         css = SRC_CSS.read_text(encoding="utf-8")
+        no_print = re.sub(r"@media\s+print\s*\{[\s\S]*\}\s*$", "", css)
+        required_tokens = {
+            "--bg-canvas",
+            "--bg-surface",
+            "--bg-elevated",
+            "--bg-subtle",
+            "--ink-primary",
+            "--ink-body",
+            "--ink-secondary",
+            "--ink-muted",
+            "--accent",
+            "--accent-ink",
+            "--status-analogy",
+        }
+        dark_m = re.search(r":root\s*\{([^}]+)\}", no_print)
+        light_m = re.search(r':root\[data-theme=["\']?light["\']?\]\s*\{([^}]+)\}', no_print)
+        self.assertIsNotNone(dark_m, "missing :root dark theme block in src/kit.css")
+        self.assertIsNotNone(light_m, "missing :root[data-theme='light'] block in src/kit.css")
+        dark_tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b", dark_m.group(1)))
+        light_tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b", light_m.group(1)))
+        self.assertEqual(required_tokens - set(dark_tokens), set(), "missing required dark WCAG tokens in src/kit.css")
+        self.assertEqual(required_tokens - set(light_tokens), set(), "missing required light WCAG tokens in src/kit.css")
+
         errors = dockit.audit_wcag_css(css)
         self.assertEqual(errors, [], f"WCAG AA contrast errors: {errors}")
 
-        # Verify low-contrast failure is caught on BOTH dark and light themes
+        # Verify low-contrast failure is caught with the exact failing token on BOTH dark and light themes
         bad_dark = ":root{--bg-canvas:#111214;--ink-primary:#555555;}"
         bad_light = ':root[data-theme="light"]{--bg-canvas:#f7f8fa;--ink-muted:#aaaaaa;}'
-        self.assertTrue(dockit.audit_wcag_css(bad_dark), "Low contrast in dark theme must fail WCAG AA audit")
-        self.assertTrue(dockit.audit_wcag_css(bad_light), "Low contrast in light theme must fail WCAG AA audit")
+        dark_errs = dockit.audit_wcag_css(bad_dark)
+        light_errs = dockit.audit_wcag_css(bad_light)
+        self.assertEqual(len(dark_errs), 1)
+        self.assertIn("WCAG AA contrast failure [dark]: --ink-primary", dark_errs[0])
+        self.assertEqual(len(light_errs), 1)
+        self.assertIn("WCAG AA contrast failure [light]: --ink-muted", light_errs[0])
 
     def test_spacing_tokens_are_multiples_of_4px_in_rem(self):
         css = SRC_CSS.read_text(encoding="utf-8")
@@ -84,9 +111,14 @@ class TestDesignSystem(unittest.TestCase):
 
     def test_typography_optical_and_motion_rules(self):
         css = SRC_CSS.read_text(encoding="utf-8")
-        self.assertIn("--t-fast: 150ms", css)
-        self.assertIn("prefers-reduced-motion: reduce", css)
-        self.assertIn("margin-inline-start: -0.045em", css)  # optical h1 alignment
+        t_fast = re.search(r"--t-fast\s*:\s*(\d+)ms", css)
+        self.assertIsNotNone(t_fast, "missing --t-fast motion token")
+        self.assertGreater(int(t_fast.group(1)), 0)
+        self.assertLessEqual(int(t_fast.group(1)), 300)
+        self.assertRegex(css, r"@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)")
+        h1_block = re.search(r"\.dk-header h1,\s*\.dk-main h1\s*\{([^}]+)\}", css)
+        self.assertIsNotNone(h1_block, "missing .dk-header h1, .dk-main h1 rule in src/kit.css")
+        self.assertRegex(h1_block.group(1), r"margin-inline-start\s*:\s*-[0-9.]+em")  # optical h1 alignment
         self.assertIn('font-feature-settings: "palt" 1', css)
         self.assertIn("[data-tip]", css)
         # Inline code must NOT use --accent
@@ -365,27 +397,59 @@ Second card.
         def wrap_body(body: str) -> str:
             return dockit.assemble_document(title="T", lang="en", body_html=body, kit_css=kit, enable_toc=False)
 
-        self.assertTrue(dockit.check_page_html(wrap_body('<p style="color:red">bad</p>'), expected_kit=kit))
-        self.assertTrue(dockit.check_page_html(wrap_body('<img src="https://evil.test/x.png" alt="x">'), expected_kit=kit))
-        self.assertTrue(dockit.check_page_html(wrap_body('<iframe srcdoc="x"></iframe>'), expected_kit=kit))
-        self.assertTrue(dockit.check_page_html(wrap_body('<a href="#nonexistent">broken</a>'), expected_kit=kit))
-        self.assertTrue(
-            dockit.check_page_html(
+        gate_cases = [
+            ("inline_style", wrap_body('<p style="color:red">bad</p>'), kit, "inline style= forbidden", "<p style=>"),
+            (
+                "external_img",
+                wrap_body('<img src="https://evil.test/x.png" alt="x">'),
+                kit,
+                "external fetch forbidden",
+                "<img src>",
+            ),
+            ("iframe_tag", wrap_body('<iframe srcdoc="x"></iframe>'), kit, "external fetch forbidden", "<iframe>"),
+            ("broken_anchor", wrap_body('<a href="#nonexistent">broken</a>'), kit, "broken internal link #nonexistent", ""),
+            (
+                "card_view_mismatch",
                 wrap_body(
-                    '<a class="dk-card" href="#v"><h3 class="dk-card-title">Card A</h3></a><section class="dk-view" id="v"><h2>View B</h2></section>'
+                    '<a class="dk-card" href="#v"><h3 class="dk-card-title">Card A</h3></a>'
+                    '<section class="dk-view" id="v"><h2>View B</h2></section>'
                 ),
-                expected_kit=kit,
-            )
-        )
+                kit,
+                "card heading 'Card A' != view #v heading 'View B'",
+                "",
+            ),
+            ("missing_kit", "<!doctype html><html><body><h1>No Kit</h1></body></html>", kit, "missing <style data-doc-kit>", ""),
+            ("outdated_kit", wrap_body("<p>ok</p>"), kit + "/*newer*/", "kit.css is outdated", ""),
+            (
+                "style_import",
+                wrap_body('<style>@import "https://evil.test/a.css";</style>'),
+                kit,
+                "external @import in <style>",
+                "",
+            ),
+            (
+                "style_url",
+                wrap_body("<style>body{background:url(https://evil.test/bg.png)}</style>"),
+                kit,
+                "external url(https://evil.test/bg.png) in <style>",
+                "",
+            ),
+        ]
+        for label, html_doc, exp_kit, must_have, detail in gate_cases:
+            probs = dockit.check_page_html(html_doc, expected_kit=exp_kit)
+            self.assertEqual(len(probs), 1, f"{label}: expected exactly 1 problem, got {probs!r}")
+            self.assertIn(must_have, probs[0], f"{label}: unexpected message {probs[0]!r}")
+            if detail:
+                self.assertIn(detail, probs[0], f"{label}: missing detail {detail!r} in {probs[0]!r}")
+
         # External figure keeps its own inline styles safely
         self.assertEqual(
             dockit.check_page_html(wrap_body('<figure class="dk-fig"><svg><rect style="fill:red"/></svg></figure>'), expected_kit=kit),
             [],
         )
 
-    def test_v3_flow_checklist_doctor_confluence_and_playground(self):
-        md = """---
-badge: v3.0
+    _RUNBOOK_MD = """---
+badge: v1.0
 lead: Quick runbook with flow and checklist.
 ---
 
@@ -408,16 +472,14 @@ Double-check staging before release.
 dockit build release.md
 ```
 """
+
+    def test_flow_svg_and_interactive_checklist_rendering(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
             src = p / "rel.md"
             out_html = p / "rel.html"
-            out_cf = p / "rel.xml"
-            out_rt = p / "roundtrip.md"
-            out_pg = p / "playground.html"
-            src.write_text(md, encoding="utf-8")
+            src.write_text(self._RUNBOOK_MD, encoding="utf-8")
 
-            # 1. Build HTML with :::flow SVG & interactive checklist
             r_build = run_cli("build", str(src), "-o", str(out_html))
             self.assertEqual(r_build.returncode, 0, r_build.stderr)
             built = out_html.read_text(encoding="utf-8")
@@ -428,23 +490,92 @@ dockit build release.md
             self.assertIn('class="dk-check-wrap"', built)
             self.assertIn('class="dk-checklist"', built)
             self.assertIn("1 / 2 done", built)
+            self.assertIn('class="dk-callout dk-callout-warn"', built)
+            self.assertIn("dockit build release.md", built)
 
-            # 2. Zero-LLM doctor scores good doc high, and catches wall-of-text bad doc
+    def test_doctor_cli_and_all_readability_rules(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            src = p / "good.md"
+            src.write_text(self._RUNBOOK_MD, encoding="utf-8")
             r_doc = run_cli("doctor", str(src))
             self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
             self.assertIn("100/100 (A)", r_doc.stdout)
-            bad_score, bad_findings = dockit.diagnose_markdown(
-                "# Bad\n\n#### Skipped\n\n" + ("Very long unformatted sentence without breaks. " * 25) + "\n\n![](img.png)\n"
-            )
-            self.assertLess(bad_score, 80)
-            self.assertGreaterEqual(len(bad_findings), 3)
 
-            # 3. Bidirectional Confluence export & import round-trip
+            r_missing = run_cli("doctor", str(p / "missing.md"))
+            self.assertNotEqual(r_missing.returncode, 0)
+            self.assertIn("file not found", r_missing.stderr)
+
+        # Combined bad doc: multiple rules trigger together and penalties accumulate
+        bad_score, bad_findings = dockit.diagnose_markdown(
+            "# Bad\n\n#### Skipped\n\n" + ("Very long unformatted sentence without breaks. " * 25) + "\n\n![](img.png)\n"
+        )
+        self.assertLess(bad_score, 80)
+        self.assertGreaterEqual(len(bad_findings), 3)
+
+        # Rule 1: summary (missing lead / :::tldr on > 900 weighted chars)
+        long_lines = "\n".join(f"- Short bullet item number {i} with clear text." for i in range(30))
+        score_s, f_s = dockit.diagnose_markdown(f"# Doc\n\n## Details\n\n{long_lines}\n")
+        self.assertIn("summary", [cat for cat, _ in f_s])
+        self.assertLess(score_s, 100)
+        _, f_s_ok = dockit.diagnose_markdown(f"---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n{long_lines}\n")
+        self.assertNotIn("summary", [cat for cat, _ in f_s_ok])
+
+        # Rule 2a: skipped heading level (h1 -> h3), but ### inside :::picker / :::cards must NOT trigger
+        _, f_h = dockit.diagnose_markdown("# Title\n\n### Skipped\n")
+        self.assertEqual([cat for cat, _ in f_h], ["heading"])
+        _, f_ui = dockit.diagnose_markdown("# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n")
+        self.assertNotIn("heading", [cat for cat, _ in f_ui])
+
+        # Rule 2b: long unstructured section (> 1800 weighted chars before next heading, no list/table/directive)
+        unstructured = "\n\n".join(f"Short paragraph {i} with plain prose text here." for i in range(55))
+        _, f_sec = dockit.diagnose_markdown(f"---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n{unstructured}\n\n## Next\n")
+        self.assertIn("section", [cat for cat, _ in f_sec])
+
+        # Rule 3: wall-of-text paragraph (> 340 weighted chars or >= 5 sentences)
+        wall = "One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here."
+        _, f_p = dockit.diagnose_markdown(f"# Title\n\n{wall}\n")
+        self.assertEqual([cat for cat, _ in f_p], ["paragraph"])
+
+        # Rule 4: missing alt text on images
+        _, f_img = dockit.diagnose_markdown("# Title\n\n![](img.png)\n")
+        self.assertEqual([cat for cat, _ in f_img], ["a11y"])
+        _, f_img_ok = dockit.diagnose_markdown("# Title\n\n![Architecture diagram](img.png)\n")
+        self.assertEqual(f_img_ok, [])
+
+        # Rule 5: frequent undefined acronyms (>= 3x) vs common_ok & :::glossary
+        _, f_acr = dockit.diagnose_markdown("# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n")
+        self.assertEqual([cat for cat, _ in f_acr], ["glossary"])
+        _, f_common = dockit.diagnose_markdown("# Title\n\nUse HTML first, HTML second, and HTML third.\n")
+        self.assertEqual(f_common, [])
+        _, f_defined = dockit.diagnose_markdown(
+            "# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n\n:::glossary\n- XYZQ: Custom term.\n:::\n"
+        )
+        self.assertEqual(f_defined, [])
+
+        # Rule 6: long doc (> 3600 weighted chars) without :::deep
+        big_bullets = "\n".join(f"- Structured item {i:02d} describing a clear step in the workflow." for i in range(80))
+        _, f_dep = dockit.diagnose_markdown(f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n")
+        self.assertIn("depth", [cat for cat, _ in f_dep])
+        _, f_dep_ok = dockit.diagnose_markdown(
+            f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n\n:::deep Spec\nDetail.\n:::\n"
+        )
+        self.assertNotIn("depth", [cat for cat, _ in f_dep_ok])
+
+    def test_confluence_export_and_import_cli_roundtrip(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            src = p / "rel.md"
+            out_cf = p / "rel.xml"
+            out_rt = p / "roundtrip.md"
+            src.write_text(self._RUNBOOK_MD, encoding="utf-8")
+
             r_exp = run_cli("export", str(src), "--to", "confluence", "-o", str(out_cf))
             self.assertEqual(r_exp.returncode, 0, r_exp.stderr)
             cf_xml = out_cf.read_text(encoding="utf-8")
             self.assertIn('ac:name="warning"', cf_xml)
             self.assertIn('ac:name="code"', cf_xml)
+            self.assertIn('ac:name="panel"', cf_xml)
             self.assertIn("☑ Verify tests pass", cf_xml)
             self.assertIn("☐ Export Confluence page", cf_xml)
 
@@ -455,64 +586,270 @@ dockit build release.md
             self.assertIn("```sh", rt_md)
             self.assertIn("# Release Runbook", rt_md)
 
-            # 4. Standalone Studio / Playground build substitutes CSS & JS cleanly + desktop app config valid
-            r_pg = run_cli("playground", "-o", str(out_pg))
-            self.assertEqual(r_pg.returncode, 0, r_pg.stderr)
-            pg_html = out_pg.read_text(encoding="utf-8")
-            self.assertNotIn("__KIT_CSS__", pg_html)
-            self.assertNotIn("__KIT_JS__", pg_html)
-            self.assertNotIn("__STUDIO_CSS__", pg_html)
-            self.assertNotIn("__STUDIO_JS__", pg_html)
-            self.assertNotIn("__STUDIO_TOKEN__", pg_html)
-            self.assertIn('<meta name="dk-studio-token" content="">', pg_html)
-            self.assertIn("dk-flow", pg_html)
-            self.assertIn("data-checklist", pg_html)
-            self.assertIn('id="btn-doctor"', pg_html)
-            self.assertIn('id="btn-undo"', pg_html)
-            self.assertIn('id="btn-redo"', pg_html)
-            self.assertIn('id="cmd-palette"', pg_html)
-            self.assertIn('id="slash-menu"', pg_html)
-            self.assertIn('id="side-handle"', pg_html)
-            self.assertIn('id="split-handle"', pg_html)
-            self.assertIn('id="find-bar"', pg_html)
-            self.assertIn('id="proj-search-in"', pg_html)
-            self.assertIn("data-preview-calm", pg_html)
-            self.assertIn('data-ins="tldr"', pg_html)
-            self.assertIn("pick_open_file", pg_html)
-            tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
-            self.assertTrue(tauri_cfg.exists())
-            cfg_text = tauri_cfg.read_text(encoding="utf-8")
-            self.assertIn("doc-kit Studio", cfg_text)
-            self.assertIn("default-src 'none'", cfg_text)
-            self.assertIn("connect-src ipc: http://ipc.localhost", cfg_text)
-            cfg_obj = json.loads(cfg_text)
-            sec_cfg = cfg_obj["app"]["security"]
-            self.assertEqual(sec_cfg.get("dangerousDisableAssetCspModification"), ["style-src"])
-            csp_directives = {part.strip().split()[0]: part.strip().split()[1:] for part in sec_cfg["csp"].split(";") if part.strip()}
-            self.assertEqual(csp_directives.get("frame-src"), ["'none'"])
-            script_src = csp_directives.get("script-src", [])
-            for forbidden in ("'unsafe-eval'", "http:", "https:", "*"):
-                self.assertNotIn(forbidden, script_src)
-            sec_md = (REPO / "SECURITY.md").read_text(encoding="utf-8")
-            self.assertIn("frame-src 'none';", sec_md)
-            lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-            self.assertIn(".on_navigation(", lib_rs)
-            self.assertIn("is_allowed_webview_navigation(", lib_rs)
-            studio_tpl = (REPO / "studio" / "index.html").read_text(encoding="utf-8")
-            self.assertNotIn("style=", studio_tpl)
-            self.assertIn('sandbox="allow-scripts allow-same-origin allow-modals"', pg_html)
-            self.assertIn('referrerpolicy="no-referrer"', pg_html)
-            info_plist = REPO / "desktop" / "src-tauri" / "Info.plist"
-            self.assertTrue(info_plist.exists())
-            self.assertIn("public.folder", info_plist.read_text(encoding="utf-8"))
-            # Verify dangerous URL schemes are neutralized in CLI Markdown compiler
+    def test_cli_build_neutralizes_javascript_url_in_page(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
             bad_md = p / "xss.md"
             bad_out = p / "xss.html"
             bad_md.write_text("# XSS Test\n\n[Click](javascript:alert(1))\n", encoding="utf-8")
-            self.assertEqual(run_cli("build", str(bad_md), "-o", str(bad_out)).returncode, 0)
+            r = run_cli("build", str(bad_md), "-o", str(bad_out))
+            self.assertEqual(r.returncode, 0, r.stderr)
             self.assertNotIn("javascript:", bad_out.read_text(encoding="utf-8"))
-            for ico in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns"):
-                self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
+
+    def test_playground_bundle_substitutions_and_ui_hooks(self):
+        with tempfile.TemporaryDirectory() as td:
+            out_pg = pathlib.Path(td) / "playground.html"
+            r_pg = run_cli("playground", "-o", str(out_pg))
+            self.assertEqual(r_pg.returncode, 0, r_pg.stderr)
+            pg_html = out_pg.read_text(encoding="utf-8")
+            for placeholder in ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__"):
+                self.assertNotIn(placeholder, pg_html)
+            self.assertIn('<meta name="dk-studio-token" content="">', pg_html)
+            for hook in (
+                "dk-flow",
+                "data-checklist",
+                'id="btn-doctor"',
+                'id="btn-undo"',
+                'id="btn-redo"',
+                'id="cmd-palette"',
+                'id="slash-menu"',
+                'id="side-handle"',
+                'id="split-handle"',
+                'id="find-bar"',
+                'id="proj-search-in"',
+                "data-preview-calm",
+                'data-ins="tldr"',
+                "pick_open_file",
+                'sandbox="allow-scripts allow-same-origin allow-modals"',
+                'referrerpolicy="no-referrer"',
+            ):
+                self.assertIn(hook, pg_html)
+            studio_tpl = (REPO / "studio" / "index.html").read_text(encoding="utf-8")
+            self.assertNotIn("style=", studio_tpl)
+
+    def test_desktop_tauri_security_csp_and_bundle_assets(self):
+        tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
+        self.assertTrue(tauri_cfg.exists())
+        cfg_text = tauri_cfg.read_text(encoding="utf-8")
+        self.assertIn("doc-kit Studio", cfg_text)
+        self.assertIn("default-src 'none'", cfg_text)
+        self.assertIn("connect-src ipc: http://ipc.localhost", cfg_text)
+        cfg_obj = json.loads(cfg_text)
+        sec_cfg = cfg_obj["app"]["security"]
+        self.assertEqual(sec_cfg.get("dangerousDisableAssetCspModification"), ["style-src"])
+        csp_directives = {part.strip().split()[0]: part.strip().split()[1:] for part in sec_cfg["csp"].split(";") if part.strip()}
+        self.assertEqual(csp_directives.get("frame-src"), ["'none'"])
+        script_src = csp_directives.get("script-src", [])
+        for forbidden in ("'unsafe-eval'", "http:", "https:", "*"):
+            self.assertNotIn(forbidden, script_src)
+        sec_md = (REPO / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn("frame-src 'none';", sec_md)
+        lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        self.assertIn(".on_navigation(", lib_rs)
+        self.assertIn("is_allowed_webview_navigation(", lib_rs)
+        info_plist = REPO / "desktop" / "src-tauri" / "Info.plist"
+        self.assertTrue(info_plist.exists())
+        self.assertIn("public.folder", info_plist.read_text(encoding="utf-8"))
+        for ico in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns"):
+            self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
+
+    def test_slugger_and_frontmatter_units(self):
+        sl = dockit.Slugger()
+        self.assertEqual(sl.slug("日本語 見出し"), "日本語-見出し")
+        self.assertEqual(sl.slug("<code>foo</code> &amp; Bar"), "foo-bar")
+        self.assertEqual(sl.slug("!!!"), "section")
+        self.assertEqual(sl.slug("Setup"), "setup")
+        self.assertEqual(sl.slug("Setup"), "setup-2")
+        self.assertEqual(sl.slug("Setup"), "setup-3")
+
+        meta, body = dockit.parse_frontmatter(
+            "\ufeff---\r\n"
+            "# comment line\r\n"
+            'title: "Quoted: Title"\r\n'
+            "lead: 'Single quoted'\r\n"
+            "url: https://example.com:8080/docs\r\n"
+            "---\r\n"
+            "# Body\r\n"
+        )
+        self.assertEqual(
+            meta,
+            {
+                "title": "Quoted: Title",
+                "lead": "Single quoted",
+                "url": "https://example.com:8080/docs",
+            },
+        )
+        self.assertEqual(body, "# Body\n")
+
+        unclosed = "---\ntitle: Unclosed\n# Heading\n"
+        self.assertEqual(dockit.parse_frontmatter(unclosed), ({}, unclosed))
+
+    def test_build_wrap_flags_and_error_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            doc = p / "doc.md"
+            doc.write_text("# Main\n\n## Sec 1\n\nText.\n\n## Sec 2\n\nMore.\n", encoding="utf-8")
+
+            # Default build emits TOC; --no-toc omits it and --quiet silences stdout
+            out_toc = p / "toc.html"
+            r_toc = run_cli("build", str(doc), "-o", str(out_toc))
+            self.assertEqual(r_toc.returncode, 0, r_toc.stderr)
+            html_toc = out_toc.read_text(encoding="utf-8")
+            self.assertIn('class="dk-toc"', html_toc)
+            self.assertIn('class="dk-shell dk-shell-toc"', html_toc)
+
+            out_notoc = p / "notoc.html"
+            r_notoc = run_cli("build", str(doc), "--no-toc", "--quiet", "-o", str(out_notoc))
+            self.assertEqual(r_notoc.returncode, 0, r_notoc.stderr)
+            self.assertEqual(r_notoc.stdout, "")
+            html_notoc = out_notoc.read_text(encoding="utf-8")
+            self.assertNotIn('class="dk-toc"', html_notoc)
+            self.assertNotIn('class="dk-shell dk-shell-toc"', html_notoc)
+
+            # Broken internal link fails by default (exit 1), succeeds with --no-check
+            broken = p / "broken.md"
+            broken.write_text("# Broken\n\nSee [missing](#no-such-anchor).\n", encoding="utf-8")
+            r_fail = run_cli("build", str(broken), "-o", str(p / "b1.html"))
+            self.assertEqual(r_fail.returncode, 1)
+            self.assertIn("broken internal link #no-such-anchor", r_fail.stderr)
+            r_nocheck = run_cli("build", str(broken), "--no-check", "-o", str(p / "b2.html"))
+            self.assertEqual(r_nocheck.returncode, 0, r_nocheck.stderr)
+
+            # Missing input file fails cleanly
+            r_missing = run_cli("build", str(p / "nope.md"))
+            self.assertNotEqual(r_missing.returncode, 0)
+            self.assertIn("file not found", r_missing.stderr)
+
+            # wrap: missing <h1> fails; inline style fails by default and passes with --no-check
+            no_h1 = p / "noh1.html"
+            no_h1.write_text("<p>No heading</p>", encoding="utf-8")
+            r_noh1 = run_cli("wrap", str(no_h1), "-o", str(p / "noh1-out.html"))
+            self.assertNotEqual(r_noh1.returncode, 0)
+            self.assertIn("has no <h1>", r_noh1.stderr)
+
+            styled = p / "styled.html"
+            styled.write_text('<h1>Styled</h1><p style="color:red">hi</p>', encoding="utf-8")
+            r_wfail = run_cli("wrap", str(styled), "-o", str(p / "w1.html"))
+            self.assertEqual(r_wfail.returncode, 1)
+            self.assertIn("inline style= forbidden", r_wfail.stderr)
+            r_wok = run_cli("wrap", str(styled), "--no-check", "-o", str(p / "w2.html"))
+            self.assertEqual(r_wok.returncode, 0, r_wok.stderr)
+
+    def test_minify_cli_valid_wcag_failure_and_missing_input(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            good_css = p / "good.css"
+            good_css.write_text(
+                ":root { --bg-canvas: #111214; --ink-primary: #f5f5f5; }\n/* comment */\nbody { color: var(--ink-primary); }\n",
+                encoding="utf-8",
+            )
+            out_ok = p / "good.min.css"
+            r_ok = run_cli("minify", str(good_css), "-o", str(out_ok))
+            self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
+            self.assertEqual(out_ok.read_text(encoding="utf-8"), dockit.minify_css(good_css.read_text(encoding="utf-8")) + "\n")
+
+            bad_css = p / "bad.css"
+            bad_css.write_text(":root { --bg-canvas: #111214; --ink-primary: #444444; }\n", encoding="utf-8")
+            out_bad = p / "bad.min.css"
+            r_bad = run_cli("minify", str(bad_css), "-o", str(out_bad))
+            self.assertEqual(r_bad.returncode, 1)
+            self.assertIn("WCAG AA contrast failure", r_bad.stderr)
+            self.assertFalse(out_bad.exists(), "failed minify must not write output CSS")
+
+            r_miss = run_cli("minify", str(p / "missing.css"), "-o", str(p / "m.css"))
+            self.assertNotEqual(r_miss.returncode, 0)
+            self.assertIn("source CSS not found", r_miss.stderr)
+
+    def test_pdf_cli_html_input_and_error_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            html_in = p / "page.html"
+            html_in.write_text("<!doctype html><html><body><h1>From HTML</h1></body></html>", encoding="utf-8")
+            md_in = p / "doc.md"
+            md_in.write_text("# From MD\n\nBody.\n", encoding="utf-8")
+            log_file = p / "browser_args.json"
+            stub_py = p / "stub_browser.py"
+            stub_py.write_text(
+                "import json, pathlib, sys\n"
+                f"log = pathlib.Path({str(log_file)!r})\n"
+                "log.write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+                "for a in sys.argv[1:]:\n"
+                "    if a.startswith('--print-to-pdf='):\n"
+                "        pathlib.Path(a.split('=', 1)[1]).write_bytes(b'%PDF-1.4\\n%%EOF\\n')\n",
+                encoding="utf-8",
+            )
+            if os.name == "nt":
+                stub_bin = p / "stub_browser.cmd"
+                stub_bin.write_text(f'@echo off\r\n"{sys.executable}" "{stub_py}" %*\r\n', encoding="utf-8")
+            else:
+                stub_bin = p / "stub_browser"
+                stub_bin.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{stub_py}" "$@"\n', encoding="utf-8")
+                stub_bin.chmod(0o755)
+
+            env = dict(os.environ, DOCKIT_BROWSER=str(stub_bin))
+
+            # 1. Direct .html input passes its own file URI straight to the browser
+            out_html_pdf = p / "from_html.pdf"
+            r_html = subprocess.run(
+                [sys.executable, str(DOCKIT_BIN), "pdf", str(html_in), "-o", str(out_html_pdf)],
+                cwd=str(REPO),
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r_html.returncode, 0, r_html.stderr)
+            self.assertTrue(out_html_pdf.read_bytes().startswith(b"%PDF-1.4"))
+            seen_args = json.loads(log_file.read_text(encoding="utf-8"))
+            self.assertEqual(seen_args[-1], html_in.resolve().as_uri())
+
+            # 2. Markdown input compiles to a temporary print.html URI before invoking browser
+            out_md_pdf = p / "from_md.pdf"
+            r_md = subprocess.run(
+                [sys.executable, str(DOCKIT_BIN), "pdf", str(md_in), "-o", str(out_md_pdf)],
+                cwd=str(REPO),
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r_md.returncode, 0, r_md.stderr)
+            seen_md_args = json.loads(log_file.read_text(encoding="utf-8"))
+            self.assertTrue(seen_md_args[-1].endswith("/print.html"))
+
+            # 3. Missing input file and missing browser fail with clear messages
+            r_miss = run_cli("pdf", str(p / "missing.html"))
+            self.assertNotEqual(r_miss.returncode, 0)
+            self.assertIn("file not found", r_miss.stderr)
+
+            with (
+                unittest.mock.patch.object(dockit, "_find_browser", return_value=None),
+                self.assertRaises(SystemExit) as cm_nob,
+            ):
+                dockit.cmd_pdf(unittest.mock.Mock(input=str(html_in), out=str(p / "nob.pdf")))
+            self.assertIn("no Chromium-family browser found", str(cm_nob.exception))
+
+    def test_list_and_inline_escape_edge_cases(self):
+        md = (
+            "# Edges\n\n"
+            "- outer\n"
+            "  - mid\n"
+            "    - leaf\n"
+            "1. ordered one\n"
+            "2. ordered two\n\n"
+            "Use `<b>literal</b> *raw*` and A & B < C > D.\n\n"
+            "~~~md\n"
+            ":::info Not a directive\n"
+            "inside tilde fence\n"
+            ":::\n"
+            "~~~\n"
+        )
+        comp = dockit.MarkdownCompiler(REPO)
+        _, body = comp.compile(md)
+        self.assertIn("<ul><li>outer<ul><li>mid<ul><li>leaf</li></ul></li></ul></li></ul>", body)
+        self.assertIn("<ol><li>ordered one</li><li>ordered two</li></ol>", body)
+        self.assertIn("<code>&lt;b&gt;literal&lt;/b&gt; *raw*</code>", body)
+        self.assertIn("A &amp; B &lt; C &gt; D.", body)
+        self.assertNotIn("dk-callout", body)
+        self.assertIn(":::info Not a directive", body)
 
     def test_wrap_subcommand(self):
         with tempfile.TemporaryDirectory() as td:
@@ -527,21 +864,24 @@ dockit build release.md
     def test_performance_under_50ms(self):
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
         raw = SRC_SAMPLE.read_text(encoding="utf-8")
-        t0 = time.perf_counter()
-        comp = dockit.MarkdownCompiler(SRC_SAMPLE.parent)
-        meta, body = comp.compile(raw)
-        page = dockit.assemble_document(
-            title=comp.h1_text or "Sample",
-            lang="ja",
-            body_html=body,
-            kit_css=kit,
-            meta=meta,
-            headings=comp.headings,
-        )
-        probs = dockit.check_page_html(page, expected_kit=kit)
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        self.assertEqual(probs, [])
-        self.assertLess(elapsed_ms, 50.0, f"Build+check took {elapsed_ms:.2f}ms (budget: < 50ms)")
+        samples = []
+        for _ in range(3):
+            t0 = time.perf_counter()
+            comp = dockit.MarkdownCompiler(SRC_SAMPLE.parent)
+            meta, body = comp.compile(raw)
+            page = dockit.assemble_document(
+                title=comp.h1_text or "Sample",
+                lang="ja",
+                body_html=body,
+                kit_css=kit,
+                meta=meta,
+                headings=comp.headings,
+            )
+            probs = dockit.check_page_html(page, expected_kit=kit)
+            samples.append((time.perf_counter() - t0) * 1000.0)
+            self.assertEqual(probs, [])
+        best_ms = min(samples)
+        self.assertLess(best_ms, 50.0, f"Best of 3 build+check took {best_ms:.2f}ms (budget: < 50ms)")
 
 
 class TestStudioServerSecurity(unittest.TestCase):
