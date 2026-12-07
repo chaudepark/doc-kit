@@ -68,16 +68,27 @@ function render() {
       appState.pvLoaded = true;
       const doc = pv.contentDocument;
       const d = doc?.documentElement;
-      if (doc) {
-        doc.addEventListener('click', ev => {
+      if (doc && !doc.__dkNavGuarded) {
+        doc.__dkNavGuarded = true;
+        const onPreviewLink = ev => {
+          if (ev.type === 'auxclick' && ev.button !== 1) return;
           const a = ev.target?.closest?.('a[href]');
           if (!a) return;
-          const href = a.getAttribute('href') || '';
-          if (/^https?:/i.test(href)) {
-            ev.preventDefault();
-            showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました');
+          const href = (a.getAttribute('href') || '').trim();
+          ev.preventDefault();
+          if (href === '#') return;
+          if (href.startsWith('#')) {
+            if (pv.contentWindow) pv.contentWindow.location.hash = href;
+            return;
           }
-        });
+          if (/^https?:/i.test(href)) {
+            showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました');
+          } else {
+            showToast('プレビュー内リンクの画面遷移をブロックしました');
+          }
+        };
+        doc.addEventListener('click', onPreviewLink, true);
+        doc.addEventListener('auxclick', onPreviewLink, true);
       }
       if (d) {
         if (prevTheme) d.setAttribute('data-theme', prevTheme);

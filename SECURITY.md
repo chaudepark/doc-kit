@@ -14,7 +14,7 @@
   img-src 'self' data: blob:;
   font-src 'self' data:;
   connect-src ipc: http://ipc.localhost;
-  frame-src 'self' blob: data:;
+  frame-src 'none';
   object-src 'none';
   media-src 'none';
   base-uri 'none';
@@ -24,7 +24,7 @@
   - `dangerousDisableAssetCspModification` is explicitly scoped to `["style-src"]` (never `true` or `"script-src"`): Tauri's automatic `style-src` nonce injection is disabled so dynamically generated `<style>` blocks inside the `srcdoc` live preview inherit `style-src 'self' 'unsafe-inline'`, while Tauri's automatic `script-src` SHA-256 hash protection remains active so arbitrary inline event handlers stay blocked.
 - **Sandboxed Live Preview `<iframe>`**:
   - Enforces `sandbox="allow-scripts allow-same-origin allow-modals"`, `referrerpolicy="no-referrer"`, and its own `<meta http-equiv="Content-Security-Policy">` with `connect-src 'none'` and `img-src data:`.
-  - Clicking external `http://` / `https://` links inside the preview is intercepted and blocked so confidential sessions never navigate onto the internet.
+  - Clicking or middle-clicking any link inside the preview is intercepted in capture phase: `#fragment` links scroll in-place via `location.hash` without navigating the iframe, while external (`http(s):`) and relative links are blocked so confidential sessions never navigate onto the internet or load nested Studio instances. Tauri desktop additionally enforces `frame-src 'none'` and a main-frame `on_navigation` allowlist.
 
 ### 2. Zero Credentials & Local-Only Confluence Conversion
 - `doc-kit` **never** connects to Atlassian Confluence APIs and **never** requests, stores, or transmits Atlassian API tokens, passwords, cookies, or OAuth credentials.

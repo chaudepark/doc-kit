@@ -3,7 +3,8 @@ mod menu;
 
 use commands::{DirtyState, PendingOpen, ScopeState};
 use dockit_core::{
-    build_folder_payload, file_name_of, js_json, read_verified, CloseDecision, FilePayload,
+    build_folder_payload, file_name_of, is_allowed_webview_navigation, js_json, read_verified,
+    CloseDecision, FilePayload,
 };
 use std::path::Path;
 use tauri::Manager;
@@ -123,6 +124,12 @@ pub fn run() {
         .manage(ScopeState::default())
         .manage(DirtyState::default())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            // Main-frame navigation guard (iframe isolation is enforced via CSP `frame-src 'none'`).
+            tauri::plugin::Builder::<tauri::Wry>::new("nav-guard")
+                .on_navigation(|_webview, url| is_allowed_webview_navigation(url.as_str()))
+                .build(),
+        )
         .setup(|app| {
             let app_menu = menu::build_app_menu(app)?;
             app.set_menu(app_menu)?;

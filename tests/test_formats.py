@@ -925,6 +925,124 @@ setTimeout(() => {
                 self.fail(f"{label} produced invalid dk-data JSON (unescaped </script>?): {exc}")
             self.assertIn("closes </script> safely", json.dumps(parsed, ensure_ascii=False), f"{label} lost glossary text")
 
+    def test_studio_preview_link_navigation_guard(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        preview_src = (REPO / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
+        harness = (
+            "const assert = require('assert');\n"
+            + STUDIO_JS_PREAMBLE
+            + r"""
+const toasts = [];
+function showToast(msg) { toasts.push(msg); }
+function refreshFindMatches() {}
+const IS_TAURI = true;
+global.performance = { now: () => 0 };
+global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
+global.requestAnimationFrame = () => 1;
+global.cancelAnimationFrame = () => {};
+const ed = { value: '# Title\n\n## Features\n\nBody', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
+const stat = { textContent: '' };
+const statPos = { textContent: '' };
+const statCount = { textContent: '' };
+const docBtn = { textContent: '', classList: { toggle() {} } };
+const docTitle = { textContent: '' };
+const docBody = { innerHTML: '' };
+const findBar = { classList: { contains: () => false } };
+const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
+const appState = { lastHtml: '', syncScroll: false, scrollRaf: 0, pvLoaded: false, pvSig: '', currentName: 'README.md' };
+
+const listeners = [];
+const mockDoc = {
+  documentElement: { getAttribute: () => '', setAttribute() {}, scrollTop: 0, scrollHeight: 400 },
+  addEventListener(type, fn, capture) { listeners.push({ type, fn, capture }); },
+  querySelector: () => null,
+};
+const mockWin = { location: { hash: '' } };
+const pv = { contentDocument: mockDoc, contentWindow: mockWin, srcdoc: '', onload: null, clientHeight: 100 };
+
+__COMPILER_SRC__
+__PREVIEW_SRC__
+
+render();
+assert.strictEqual(typeof pv.onload, 'function');
+pv.onload();
+// Calling pv.onload a second time on the same document must NOT attach duplicate listeners
+pv.onload();
+assert.strictEqual(listeners.length, 2, 'must attach click + auxclick exactly once per document');
+assert.deepStrictEqual(
+  listeners.map(l => [l.type, l.capture]),
+  [['click', true], ['auxclick', true]],
+  'must register click and auxclick in capture phase'
+);
+
+function dispatch(type, href, button = 0) {
+  const anchor = { getAttribute: (k) => (k === 'href' ? href : null) };
+  const ev = {
+    type,
+    button,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+    target: { closest: (sel) => (sel === 'a[href]' ? anchor : null) },
+  };
+  for (const l of listeners) {
+    if (l.type === type) l.fn(ev);
+  }
+  return ev;
+}
+
+// 1. TOC / internal #fragment click scrolls in-place via location.hash without toast
+let ev = dispatch('click', '#features', 0);
+assert.strictEqual(ev.defaultPrevented, true);
+assert.strictEqual(mockWin.location.hash, '#features');
+assert.strictEqual(toasts.length, 0);
+
+// 2. Middle-click (auxclick button === 1) on #fragment also prevented and handled cleanly
+ev = dispatch('auxclick', '#install', 1);
+assert.strictEqual(ev.defaultPrevented, true);
+assert.strictEqual(mockWin.location.hash, '#install');
+assert.strictEqual(toasts.length, 0);
+
+// 2b. Right-click (auxclick button === 2) must be ignored by JS handler (CSP frame-src 'none' handles context-menu open)
+ev = dispatch('auxclick', 'other.md', 2);
+assert.strictEqual(ev.defaultPrevented, false);
+assert.strictEqual(toasts.length, 0);
+
+// 3. Bare '#' (e.g. .dk-balloon-more) prevented without mutating hash or showing toast
+ev = dispatch('click', '#', 0);
+assert.strictEqual(ev.defaultPrevented, true);
+assert.strictEqual(mockWin.location.hash, '#install');
+assert.strictEqual(toasts.length, 0);
+
+// 4. Relative links (other.md and /) prevented with relative-link toast (single toast only)
+ev = dispatch('click', 'other.md', 0);
+assert.strictEqual(ev.defaultPrevented, true);
+assert.strictEqual(toasts.length, 1);
+assert.ok(toasts[0].includes('画面遷移'), 'expected relative-link toast, got: ' + toasts[0]);
+
+ev = dispatch('auxclick', '/', 1);
+assert.strictEqual(ev.defaultPrevented, true);
+assert.strictEqual(toasts.length, 2);
+
+// 5. External http(s) links prevented with offline protection toast
+ev = dispatch('click', 'https://example.com', 0);
+assert.strictEqual(ev.defaultPrevented, true);
+assert.strictEqual(toasts.length, 3);
+assert.ok(toasts[2].includes('オフライン保護'), 'expected offline toast, got: ' + toasts[2]);
+
+process.stdout.write('PREVIEW_NAV_GUARD_OK');
+"""
+        )
+        script = harness.replace("__COMPILER_SRC__", compiler_src).replace("__PREVIEW_SRC__", preview_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_preview_nav.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "PREVIEW_NAV_GUARD_OK")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

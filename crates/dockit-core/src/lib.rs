@@ -5,10 +5,12 @@
 //! unit-tested in milliseconds via `cargo test -p dockit-core`.
 
 pub mod dirty;
+pub mod navigation;
 pub mod scope;
 pub mod workspace;
 
 pub use dirty::{CloseDecision, DirtyGuard};
+pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
     read_verified, write_explicit_atomic, write_verified, AuthorizedPath, AuthorizedScope,
     ScopeError,
