@@ -148,10 +148,12 @@ def get_previous_tag(repo: pathlib.Path) -> Optional[str]:
 
 
 def collect_commits_since(repo: pathlib.Path, since_rev: Optional[str]) -> List[Tuple[str, str]]:
+    if since_rev:
+        verify = _git(repo, "rev-parse", "--verify", f"{since_rev}^{{commit}}", check=False)
+        if verify.returncode != 0:
+            raise ValueError(f"invalid --since revision {since_rev!r}: {verify.stderr.strip() or 'not found'}")
     rev_range = f"{since_rev}..HEAD" if since_rev else "HEAD"
-    r = _git(repo, "log", rev_range, "--no-merges", "--pretty=format:%h%x09%s", check=False)
-    if r.returncode != 0:
-        return []
+    r = _git(repo, "log", rev_range, "--no-merges", "--pretty=format:%h%x09%s", check=True)
     items: List[Tuple[str, str]] = []
     for line in r.stdout.splitlines():
         if "\t" not in line:
@@ -161,6 +163,16 @@ def collect_commits_since(repo: pathlib.Path, since_rev: Optional[str]) -> List[
             continue
         items.append((sha.strip(), subj.strip()))
     return items
+
+
+def refresh_cargo_lock(repo: pathlib.Path) -> None:
+    """Update workspace crate versions in Cargo.lock offline."""
+    subprocess.run(
+        ["cargo", "update", "--workspace", "--offline"],
+        cwd=str(repo),
+        env=_sanitized_git_env(),
+        check=True,
+    )
 
 
 def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str, str]]) -> str:
@@ -294,12 +306,7 @@ def run_release(
         plugin_path.write_text(new_plugin, encoding="utf-8")
         changelog_path.write_text(new_changelog, encoding="utf-8")
 
-        subprocess.run(
-            ["cargo", "update", "--workspace", "--offline"],
-            cwd=str(repo),
-            env=_sanitized_git_env(),
-            check=True,
-        )
+        refresh_cargo_lock(repo)
         if not skip_ci:
             subprocess.run(["make", "ci"], cwd=str(repo), env=_sanitized_git_env(), check=True)
 

@@ -1394,17 +1394,6 @@ class TestReleaseAutomation(unittest.TestCase):
                 "pyproject.toml",
                 ".claude-plugin/plugin.json",
                 "CHANGELOG.md",
-                "crates/dockit-core/Cargo.toml",
-                "crates/dockit-core/src/lib.rs",
-                "crates/dockit-core/src/dirty.rs",
-                "crates/dockit-core/src/scope.rs",
-                "crates/dockit-core/src/workspace.rs",
-                "desktop/src-tauri/Cargo.toml",
-                "desktop/src-tauri/build.rs",
-                "desktop/src-tauri/src/lib.rs",
-                "desktop/src-tauri/src/main.rs",
-                "desktop/src-tauri/src/commands.rs",
-                "desktop/src-tauri/src/menu.rs",
             ):
                 src = REPO / rel
                 out = dst / rel
@@ -1420,10 +1409,16 @@ class TestReleaseAutomation(unittest.TestCase):
 
             before_bytes = {rel: (dst / rel).read_bytes() for rel in mod.RELEASE_FILES}
 
-            # 0. Rejects downgrades and same-version bumps
+            def fake_refresh_lock(repo_dir: pathlib.Path) -> None:
+                lock = repo_dir / "Cargo.lock"
+                lock.write_text(lock.read_text(encoding="utf-8") + "\n# lock-refreshed\n", encoding="utf-8")
+
+            # 0. Rejects downgrades, same-version bumps, and invalid --since revisions
             for non_bump in ("0.1.0", "0.9.0"):
                 with self.assertRaises(ValueError):
                     mod.run_release(dst, non_bump, dry_run=True, skip_fetch=True, date_str="2026-12-07")
+            with self.assertRaises(ValueError):
+                mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, since_rev="nosuchrev", date_str="2026-12-07")
 
             # 1. --dry-run modifies zero files (works with 0 prior tags)
             mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, date_str="2026-12-07")
@@ -1431,13 +1426,16 @@ class TestReleaseAutomation(unittest.TestCase):
                 self.assertEqual((dst / rel).read_bytes(), data)
             self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
 
-            # 2. Failed `make ci` restores all 5 files with zero commits and zero tags
+            # 2. Failed `make ci` restores all 5 files (including Cargo.lock) with zero commits and zero tags
             (dst / "Makefile").write_text("ci:\n\texit 1\n", encoding="utf-8")
             subprocess.run(["git", "add", "Makefile"], cwd=dst, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "chore: failing ci"], cwd=dst, check=True)
             head_before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dst, text=True).strip()
 
-            with self.assertRaises(subprocess.CalledProcessError):
+            with (
+                unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
                 mod.run_release(dst, "1.0.0", skip_fetch=True, date_str="2026-12-07")
             for rel, data in before_bytes.items():
                 self.assertEqual((dst / rel).read_bytes(), data, f"{rel} was not restored on CI failure")
@@ -1448,10 +1446,14 @@ class TestReleaseAutomation(unittest.TestCase):
             # 3. Successful release updates all manifests + Cargo.lock + CHANGELOG, commits, tags,
             #    and ignores an outer GIT_INDEX_FILE (simulating pre-commit hook environment).
             sentinel_index = pathlib.Path(td) / "outer-git-index"
-            with unittest.mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(sentinel_index)}):
+            with (
+                unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
+                unittest.mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(sentinel_index)}),
+            ):
                 mod.run_release(dst, "1.0.0", skip_fetch=True, skip_ci=True, date_str="2026-12-07")
             self.assertFalse(sentinel_index.exists(), "release.py must not write to outer GIT_INDEX_FILE")
             self.assertIn('version = "1.0.0"', (dst / "Cargo.toml").read_text(encoding="utf-8"))
+            self.assertIn("# lock-refreshed", (dst / "Cargo.lock").read_text(encoding="utf-8"))
             self.assertIn('version = "1.0.0"', (dst / "pyproject.toml").read_text(encoding="utf-8"))
             self.assertEqual(json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"], "1.0.0")
             self.assertIn("## [1.0.0] - 2026-12-07", (dst / "CHANGELOG.md").read_text(encoding="utf-8"))

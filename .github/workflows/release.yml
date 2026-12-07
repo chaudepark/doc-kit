@@ -373,23 +373,22 @@ jobs:
 
   verify-published-release:
     if: github.event_name == 'release' && github.event.release.draft == false && startsWith(github.event.release.tag_name, 'v')
+    permissions:
+      contents: read
+      attestations: read
     runs-on: ubuntu-latest
-    outputs:
-      tag_sha: ${{ steps.verify-tag.outputs.tag_sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Verify published tag is on main
-        id: verify-tag
         env:
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
           git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main "refs/tags/${TAG_NAME}:refs/tags/${TAG_NAME}"
           tag_sha="$(git rev-list -n 1 "refs/tags/${TAG_NAME}")"
           git merge-base --is-ancestor "$tag_sha" origin/main
-          echo "tag_sha=${tag_sha}" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify wheel/sdist checksums and SLSA provenance
         env:
