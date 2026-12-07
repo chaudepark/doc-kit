@@ -52,6 +52,8 @@ jobs:
                   "Cargo.toml",
                   "Cargo.lock",
                   "rust-toolchain.toml",
+                  "rustfmt.toml",
+                  ".gitattributes",
                   "Makefile",
                   ".github/workflows/test.yml",
                   "skills/doc-kit/scripts/dockit",
