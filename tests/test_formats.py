@@ -354,6 +354,7 @@ class TestAllDocumentFormats(unittest.TestCase):
 
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
         cases = [":::", ":::123", ":::日本語", ":::`code`", ":::info\ntext\n:::"]
+        expected = [":::", ":::123", ":::日本語", ":::<code>code</code>", "text"]
         harness = (
             STUDIO_JS_PREAMBLE
             + compiler_src
@@ -376,9 +377,9 @@ class TestAllDocumentFormats(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         outputs = json.loads(result.stdout)
         self.assertEqual(len(outputs), len(cases))
-        for html, confluence in outputs:
-            self.assertTrue(html)
-            self.assertTrue(confluence)
+        for fragment, (html, confluence) in zip(expected, outputs):
+            self.assertIn(fragment, html)
+            self.assertIn(fragment, confluence)
 
     def test_studio_js_save_target_isolation(self):
         node_bin = shutil.which("node")
