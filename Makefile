@@ -1,7 +1,10 @@
 .PHONY: setup fmt lint lint-py lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app panes
 
+PYTHON ?= python3
 RUFF_VERSION := 0.17.6
 STUDIO_SRCS := $(wildcard studio/index.html studio/js/*.js studio/styles/*.css) src/kit.css skills/doc-kit/kit.css skills/doc-kit/scripts/dockit
+SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
+SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
 define run_ruff
 	@if command -v ruff >/dev/null 2>&1 && [ "$$(ruff --version)" = "ruff $(RUFF_VERSION)" ]; then \
@@ -18,7 +21,7 @@ define run_ruff
 endef
 
 desktop/dist/index.html: $(STUDIO_SRCS)
-	python3 skills/doc-kit/scripts/dockit playground -o $@
+	$(PYTHON) skills/doc-kit/scripts/dockit playground -o $@
 
 setup:
 	chmod +x .githooks/pre-commit .githooks/commit-msg
@@ -39,7 +42,7 @@ lint-rust: desktop/dist/index.html
 
 lint-commit:
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
-		python3 .githooks/commit-msg --message "$$(git log -1 --pretty=%B)"; \
+		$(PYTHON) .githooks/commit-msg --message "$$(git log -1 --pretty=%B)"; \
 	else \
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi
@@ -50,18 +53,18 @@ test-rust:
 	cargo test -p dockit-core
 
 test-py:
-	python3 tests/test.py
-	python3 tests/test_formats.py
-	python3 tools/dev/msg_test.py
+	$(PYTHON) tests/test.py
+	$(PYTHON) tests/test_formats.py
+	$(PYTHON) tools/dev/msg_test.py
 
 test: test-rust test-py
 
 test-formats:
-	python3 tests/test_formats.py
+	$(PYTHON) tests/test_formats.py
 
 build:
-	python3 skills/doc-kit/scripts/dockit minify
-	python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+	$(PYTHON) skills/doc-kit/scripts/dockit minify
+	$(PYTHON) skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 
 check-drift:
 	@set -eu; \
@@ -76,13 +79,14 @@ check-drift:
 	fi
 
 site:
+	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
 	mkdir -p _site/showcase
-	python3 skills/doc-kit/scripts/dockit build src/sample.md -o _site/index.html
-	python3 skills/doc-kit/scripts/dockit build docs/syntax.en.md -o _site/syntax.en.html
-	python3 skills/doc-kit/scripts/dockit build docs/syntax.md -o _site/syntax.html
-	python3 skills/doc-kit/scripts/dockit playground -o _site/playground.html
-	python3 skills/doc-kit/scripts/dockit build showcase/index.md showcase/ipod-classic.md showcase/git-rebase.md showcase/dashi-miso-soup.md -o _site/showcase
-	python3 skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html _site/showcase/index.html _site/showcase/ipod-classic.html _site/showcase/git-rebase.html _site/showcase/dashi-miso-soup.html
+	$(PYTHON) skills/doc-kit/scripts/dockit build src/sample.md -o _site/index.html
+	$(PYTHON) skills/doc-kit/scripts/dockit build docs/syntax.en.md -o _site/syntax.en.html
+	$(PYTHON) skills/doc-kit/scripts/dockit build docs/syntax.md -o _site/syntax.html
+	$(PYTHON) skills/doc-kit/scripts/dockit playground -o _site/playground.html
+	$(PYTHON) skills/doc-kit/scripts/dockit build $(SHOWCASE_SRCS) -o _site/showcase
+	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 
 ci: lint test check-drift site
 
@@ -91,7 +95,7 @@ studio: desktop/dist/index.html
 
 app: desktop/dist/index.html
 	cargo build --release -p doc-kit-studio
-	python3 desktop/scripts/bundle-macos-app.py
+	$(PYTHON) desktop/scripts/bundle-macos-app.py
 
 panes:
 	./tools/dev/dockit-dev

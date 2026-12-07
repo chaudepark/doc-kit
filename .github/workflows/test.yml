@@ -4,15 +4,72 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: test-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect Rust / Studio / CI path changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 -c '
+          import os, subprocess
+
+          event = os.environ["EVENT_NAME"]
+          head = os.environ["HEAD_SHA"]
+          base = os.environ["PR_BASE"] if event == "pull_request" else os.environ["PUSH_BEFORE"]
+          zero = "0" * 40
+
+          def should_run() -> bool:
+              if event == "workflow_dispatch" or not base or base == zero:
+                  return True
+              r = subprocess.run(
+                  ["git", "diff", "--name-only", f"{base}..{head}"],
+                  capture_output=True,
+                  text=True,
+              )
+              if r.returncode != 0:
+                  return True
+              exact = {
+                  "Cargo.toml",
+                  "Cargo.lock",
+                  "rust-toolchain.toml",
+                  "Makefile",
+                  ".github/workflows/test.yml",
+                  "skills/doc-kit/scripts/dockit",
+                  "skills/doc-kit/kit.css",
+                  "src/kit.css",
+              }
+              prefixes = ("crates/", "desktop/", "studio/")
+              for path in r.stdout.splitlines():
+                  if path in exact or path.startswith(prefixes):
+                      return True
+              return False
+
+          val = "true" if should_run() else "false"
+          print(f"rust={val}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
+              f.write(f"rust={val}\n")
+          '
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -100,7 +157,13 @@ jobs:
         run: python3 skills/doc-kit/scripts/dockit bench src/sample.md -n 50
 
   rust-lint:
-    runs-on: ubuntu-22.04
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -108,8 +171,9 @@ jobs:
           python-version: "3.12"
       - name: Read Rust toolchain version
         id: rust-toolchain
+        shell: bash
         run: |
-          python3 -c '
+          python -c '
           import os, pathlib, re
           m = re.search(r"^channel\s*=\s*\"([^\"]+)\"", pathlib.Path("rust-toolchain.toml").read_text(encoding="utf-8"), re.M)
           assert m, "missing channel in rust-toolchain.toml"
@@ -117,6 +181,7 @@ jobs:
               f.write(f"channel={m.group(1)}\n")
           '
       - name: Install Linux WebKitGTK dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
@@ -128,6 +193,79 @@ jobs:
       - name: Cache Cargo artifacts
         uses: swatinem/rust-cache@v2
       - name: Lint Rust workspace (rustfmt + clippy -D warnings)
-        run: make lint-rust
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            make lint-rust PYTHON=python
+          else
+            make lint-rust
+          fi
       - name: Run pure-Rust domain unit tests (dockit-core)
+        shell: bash
         run: make test-rust
+
+  ci-status:
+    needs: [changes, test, rust-lint]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all required CI jobs succeeded
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          RUST_RESULT: ${{ needs.rust-lint.result }}
+        run: |
+          echo "changes=$CHANGES_RESULT test=$TEST_RESULT rust-lint=$RUST_RESULT"
+          test "$CHANGES_RESULT" = "success"
+          test "$TEST_RESULT" = "success"
+          test "$RUST_RESULT" = "success" -o "$RUST_RESULT" = "skipped"
+
+  deploy-pages:
+    needs: [ci-status]
+    if: ${{ always() && needs.ci-status.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify commit is still main HEAD
+        id: fresh
+        run: |
+          remote_head="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [ -n "$remote_head" ] && [ "$remote_head" != "${{ github.sha }}" ]; then
+            echo "Skipping Pages deploy: main has advanced to $remote_head (this run is ${{ github.sha }})"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.fresh.outputs.stale != 'true'
+        with:
+          python-version: "3.12"
+      - name: Build and verify live showcase site
+        if: steps.fresh.outputs.stale != 'true'
+        run: make site
+      - uses: actions/configure-pages@v5
+        if: steps.fresh.outputs.stale != 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.fresh.outputs.stale != 'true'
+        with:
+          path: _site
+      - id: deployment
+        if: steps.fresh.outputs.stale != 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Wait before retrying Pages deployment
+        if: steps.fresh.outputs.stale != 'true' && steps.deployment.outcome == 'failure'
+        run: sleep 15
+      - id: deployment_retry
+        if: steps.fresh.outputs.stale != 'true' && steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
