@@ -1,7 +1,10 @@
 // Zero-LLM Doctor, Markdown + :::directives compiler, SVG flow renderer, and Confluence I/O
 const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/;
+function _normalizeInput(raw) {
+  return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
 function diagnoseMd(raw) {
-  let meta = {}, body = raw.replace(/\r\n/g, '\n');
+  let meta = {}, body = _normalizeInput(raw);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => { const i = l.indexOf(':'); if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); });
@@ -117,7 +120,7 @@ function _plainPhText(s, ph, tag) {
 }
 
 function compileMd(raw) {
-  let meta = {}, body = raw.replace(/\x00/g, '').replace(/\r\n/g, '\n');
+  let meta = {}, body = _normalizeInput(raw);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => {
@@ -397,7 +400,7 @@ function compileMd(raw) {
 }
 
 function toConfluence(md) {
-  let meta = {}, body = md.replace(/\x00/g, '').replace(/\r\n/g, '\n');
+  let meta = {}, body = _normalizeInput(md);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => {
@@ -532,7 +535,7 @@ function toConfluence(md) {
 }
 
 function fromConfluence(raw) {
-  let s = raw.replace(/\r\n/g, '\n');
+  let s = _normalizeInput(raw);
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (bm) s = bm[1];
   s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');

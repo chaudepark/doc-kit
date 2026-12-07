@@ -193,13 +193,19 @@ class Slugger:
         return base if count == 1 else f"{base}-{count}"
 
 
+def _normalize_text_input(src: str) -> str:
+    """Strip NUL bytes, leading UTF-8 BOMs, and normalize CRLF/CR line endings at compile time."""
+    return src.replace("\x00", "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
 # ---------------------------------------------------------------------------
 # Frontmatter Parser (YAML-lite)
 # ---------------------------------------------------------------------------
 def parse_frontmatter(src: str) -> Tuple[Dict[str, str], str]:
-    if not src.startswith("---\n") and not src.startswith("---\r\n"):
+    src = _normalize_text_input(src)
+    if not src.startswith("---\n"):
         return {}, src
-    m = re.match(r"^---\r?\n([\s\S]*?)\r?\n---\r?\n?", src)
+    m = re.match(r"^---\n([\s\S]*?)\n---\n?", src)
     if not m:
         return {}, src
     meta: Dict[str, str] = {}
@@ -302,10 +308,9 @@ class MarkdownCompiler:
         self._pending_search_idx: Optional[int] = None
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
-        src = src.replace("\x00", "")
         meta, body = parse_frontmatter(src)
         self.ja = is_japanese(body)
-        lines = body.replace("\r\n", "\n").split("\n")
+        lines = body.split("\n")
         self.glossary_entries, self.glossary_by_word = _extract_glossary(lines)
         for item in self.glossary_entries:
             gid = str(item["id"])
@@ -2258,7 +2263,7 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     """Analyze a Markdown document for cognitive load & readability issues."""
     meta, body = parse_frontmatter(src)
     ja = is_japanese(body)
-    lines = body.replace("\r\n", "\n").split("\n")
+    lines = body.split("\n")
     findings: List[Tuple[str, str]] = []
     score = 100
 
@@ -2519,10 +2524,9 @@ def cmd_pdf(args) -> int:
 # ---------------------------------------------------------------------------
 def markdown_to_confluence(src: str) -> str:
     """Convert doc-kit Markdown into Atlassian Confluence Storage Format (XHTML + native macros)."""
-    src = src.replace("\x00", "")
     meta, body = parse_frontmatter(src)
     ja = is_japanese(body)
-    lines = body.replace("\r\n", "\n").split("\n")
+    lines = body.split("\n")
 
     def safe_cf_url(url: str) -> str:
         if "\x00" in url:
@@ -2721,7 +2725,7 @@ def markdown_to_confluence(src: str) -> str:
 
 def confluence_to_markdown(raw: str) -> str:
     """Convert Atlassian Confluence Storage Format (XHTML) or exported HTML into clean doc-kit Markdown."""
-    s = raw.replace("\r\n", "\n")
+    s = _normalize_text_input(raw)
     # Extract <body> if full HTML export
     bm = re.search(r"(?is)<body\b[^>]*>([\s\S]*?)</body>", s)
     if bm:

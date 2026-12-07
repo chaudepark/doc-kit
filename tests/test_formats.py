@@ -1133,6 +1133,135 @@ process.stdout.write(JSON.stringify(parityOut));
                 f"Python CLI and Studio JS diverged on {md!r}",
             )
 
+    def test_bom_crlf_and_cr_normalization_parity_without_mutating_source(self):
+        base_md = (
+            "---\ntitle: BOM Title\nlead: Summary line.\n---\n\n# Heading\n\nBody paragraph.\n\n:::warn Heads up\nCheck details.\n:::\n"
+        )
+        sample_md = (REPO / "src" / "sample.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+        base_cf = dockit.markdown_to_confluence("# T\n\npara one\nline two\n\n```js\nlet a = 1;\nlet b = 2;\n```\n\n- x\n- y\n")
+
+        def make_variants(txt: str) -> dict:
+            return {
+                "lf": txt,
+                "crlf": txt.replace("\n", "\r\n"),
+                "cr": txt.replace("\n", "\r"),
+                "bom_lf": "\ufeff" + txt,
+                "bom_crlf": "\ufeff" + txt.replace("\n", "\r\n"),
+                "bom_cr": "\ufeff" + txt.replace("\n", "\r"),
+            }
+
+        variants = make_variants(base_md)
+        diag_variants = make_variants(sample_md)
+        cf_variants = make_variants(base_cf)
+        edge_nul_bom = "\x00\ufeff---\ntitle: Edge\n---\n# H\n"
+        edge_double_bom = "\ufeff\ufeff# H\n"
+
+        # 1. Python CLI: all entrypoints normalize BOM, CRLF, and standalone CR identically
+        ref_meta, ref_body = dockit.MarkdownCompiler(REPO).compile(variants["lf"])
+        ref_cf = dockit.markdown_to_confluence(variants["lf"])
+        ref_doc = dockit.diagnose_markdown(diag_variants["lf"])
+        ref_imp = dockit.confluence_to_markdown(cf_variants["lf"])
+        self.assertEqual(ref_meta.get("title"), "BOM Title")
+        self.assertEqual(ref_meta.get("lead"), "Summary line.")
+
+        for name, text in variants.items():
+            meta, body = dockit.MarkdownCompiler(REPO).compile(text)
+            self.assertEqual(meta, ref_meta, f"Python frontmatter mismatch for {name}")
+            self.assertEqual(body, ref_body, f"Python HTML body mismatch for {name}")
+            self.assertNotIn("\ufeff", body, f"BOM leaked into HTML for {name}")
+            self.assertNotIn("\r", body, f"CR leaked into HTML for {name}")
+            self.assertEqual(dockit.markdown_to_confluence(text), ref_cf, f"Python Confluence mismatch for {name}")
+        for name, text in diag_variants.items():
+            self.assertEqual(dockit.diagnose_markdown(text), ref_doc, f"Python doctor mismatch for {name}")
+        for name, raw_cf in cf_variants.items():
+            imp = dockit.confluence_to_markdown(raw_cf)
+            self.assertEqual(imp, ref_imp, f"Python confluence_to_markdown mismatch for {name}")
+            self.assertNotIn("\ufeff", imp)
+            self.assertNotIn("\r", imp)
+
+        # Edge cases: NUL before BOM and repeated leading BOMs
+        edge_meta, edge_body = dockit.MarkdownCompiler(REPO).compile(edge_nul_bom)
+        self.assertEqual(edge_meta.get("title"), "Edge")
+        self.assertNotIn("title: Edge", edge_body)
+        _, dbl_body = dockit.MarkdownCompiler(REPO).compile(edge_double_bom)
+        self.assertNotIn("\ufeff", dbl_body)
+        self.assertIn("<h1", dbl_body)
+
+        # Compiling a BOM-prefixed file on disk must preserve the original file bytes untouched
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "bom.md"
+            out = pathlib.Path(td) / "bom.html"
+            raw_bytes = variants["bom_crlf"].encode("utf-8")
+            self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
+            src.write_bytes(raw_bytes)
+            r_build = run_cli("build", str(src), "-o", str(out))
+            self.assertEqual(r_build.returncode, 0, r_build.stderr)
+            built = out.read_text(encoding="utf-8")
+            self.assertIn("<title>BOM Title</title>", built)
+            self.assertNotIn("\ufeff", built)
+            self.assertEqual(src.read_bytes(), raw_bytes, "dockit build must not modify source BOM bytes on disk")
+
+        # 2. Studio JS: all 4 entrypoints normalize BOM, CRLF, and standalone CR identically
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required for Studio JS BOM/CR parity test")
+
+        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        harness = (
+            "const assert = require('assert');\n"
+            + STUDIO_JS_PREAMBLE
+            + compiler_src
+            + "\nconst VARIANTS = "
+            + json.dumps(variants)
+            + ";\nconst DIAG_VARIANTS = "
+            + json.dumps(diag_variants)
+            + ";\nconst CF_VARIANTS = "
+            + json.dumps(cf_variants)
+            + ";\nconst EDGE_NUL_BOM = "
+            + json.dumps(edge_nul_bom)
+            + ";\nconst EDGE_DOUBLE_BOM = "
+            + json.dumps(edge_double_bom)
+            + ";\n"
+            + r"""
+const refCompile = compileMd(VARIANTS.lf);
+const refCf = toConfluence(VARIANTS.lf);
+const refDiag = diagnoseMd(DIAG_VARIANTS.lf);
+const refImp = fromConfluence(CF_VARIANTS.lf);
+
+for (const [name, text] of Object.entries(VARIANTS)) {
+  const before = text;
+  const c = compileMd(text);
+  assert.strictEqual(text, before, `compileMd must not alter input string (${name})`);
+  assert.strictEqual(c.bodyHtml, refCompile.bodyHtml, `JS bodyHtml mismatch for ${name}`);
+  assert.strictEqual(c.header, refCompile.header, `JS header mismatch for ${name}`);
+  assert.ok(!c.bodyHtml.includes('\ufeff') && !c.bodyHtml.includes('\r'), `BOM/CR leaked in bodyHtml (${name})`);
+  assert.ok(!c.bodyHtml.includes('title: BOM Title'), `frontmatter leaked in bodyHtml (${name})`);
+  const cf = toConfluence(text);
+  assert.strictEqual(cf, refCf, `JS toConfluence mismatch for ${name}`);
+  assert.ok(!cf.includes('\ufeff') && !cf.includes('\r'), `BOM/CR leaked in Confluence (${name})`);
+}
+for (const [name, text] of Object.entries(DIAG_VARIANTS)) {
+  assert.deepStrictEqual(diagnoseMd(text), refDiag, `JS diagnoseMd mismatch for ${name}`);
+}
+for (const [name, rawCf] of Object.entries(CF_VARIANTS)) {
+  const imp = fromConfluence(rawCf);
+  assert.strictEqual(imp, refImp, `JS fromConfluence mismatch for ${name}`);
+  assert.ok(!imp.includes('\ufeff') && !imp.includes('\r'), `BOM/CR leaked in fromConfluence (${name})`);
+}
+const edgeC = compileMd(EDGE_NUL_BOM);
+assert.ok(!edgeC.bodyHtml.includes('title: Edge'), 'NUL+BOM frontmatter must not leak in JS');
+const dblC = compileMd(EDGE_DOUBLE_BOM);
+assert.strictEqual(dblC.title, 'H', 'repeated BOM must be stripped before H1 in JS');
+assert.ok(!dblC.header.includes('\ufeff') && !dblC.bodyHtml.includes('\ufeff'), 'repeated BOM must not leak in JS');
+assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remain intact');
+"""
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_bom_cr.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
