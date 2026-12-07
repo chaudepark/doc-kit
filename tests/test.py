@@ -1790,5 +1790,263 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertIn("std::env::remove_var", clippy_toml)
 
 
+class TestDesktopIpcContracts(unittest.TestCase):
+    @staticmethod
+    def _extract_balanced(text: str, open_idx: int, open_ch: str, close_ch: str, quotes: str = "'\"`") -> str:
+        assert text[open_idx] == open_ch
+        depth = 0
+        i = open_idx
+        n = len(text)
+        quote = None
+        while i < n:
+            ch = text[i]
+            if quote is not None:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+                i += 1
+                continue
+            if ch in quotes:
+                quote = ch
+                i += 1
+                continue
+            if ch == "/" and i + 1 < n and text[i + 1] == "/":
+                nl = text.find("\n", i + 2)
+                i = n if nl == -1 else nl + 1
+                continue
+            if ch == "/" and i + 1 < n and text[i + 1] == "*":
+                end = text.find("*/", i + 2)
+                i = n if end == -1 else end + 2
+                continue
+            if ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return text[open_idx + 1 : i]
+            i += 1
+        raise AssertionError(f"unbalanced {open_ch}{close_ch} starting at {open_idx}")
+
+    @staticmethod
+    def _split_top_level(text: str, quotes: str = "'\"`") -> list:
+        parts = []
+        buf = []
+        depth = 0
+        i = 0
+        n = len(text)
+        quote = None
+        while i < n:
+            ch = text[i]
+            if quote is not None:
+                buf.append(ch)
+                if ch == "\\" and i + 1 < n:
+                    buf.append(text[i + 1])
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+                i += 1
+                continue
+            if ch in quotes:
+                quote = ch
+                buf.append(ch)
+                i += 1
+                continue
+            if ch in "({[<":
+                depth += 1
+                buf.append(ch)
+            elif ch in ")}]>":
+                depth = max(0, depth - 1)
+                buf.append(ch)
+            elif ch == "," and depth == 0:
+                item = "".join(buf).strip()
+                if item:
+                    parts.append(item)
+                buf = []
+            else:
+                buf.append(ch)
+            i += 1
+        tail = "".join(buf).strip()
+        if tail:
+            parts.append(tail)
+        return parts
+
+    @staticmethod
+    def _snake_to_camel(name: str) -> str:
+        parts = name.split("_")
+        return parts[0] + "".join(p.capitalize() for p in parts[1:])
+
+    def _parse_js_object_keys(self, obj_literal: str) -> set:
+        s = obj_literal.strip()
+        self.assertTrue(s.startswith("{") and s.endswith("}"), f"expected JS object literal, got {s!r}")
+        inner = self._extract_balanced(s, 0, "{", "}")
+        keys = set()
+        for entry in self._split_top_level(inner):
+            # Find top-level ':' if present; otherwise treat as ES6 shorthand identifier
+            colon_idx = -1
+            depth = 0
+            quote = None
+            for idx, ch in enumerate(entry):
+                if quote is not None:
+                    if ch == quote and (idx == 0 or entry[idx - 1] != "\\"):
+                        quote = None
+                    continue
+                if ch in ("'", '"', "`"):
+                    quote = ch
+                elif ch in "({[":
+                    depth += 1
+                elif ch in ")}]":
+                    depth = max(0, depth - 1)
+                elif ch == ":" and depth == 0:
+                    colon_idx = idx
+                    break
+            raw_key = entry[:colon_idx].strip() if colon_idx != -1 else entry.strip()
+            raw_key = raw_key.strip("'\"")
+            self.assertRegex(raw_key, r"^[A-Za-z_$][\w$]*$", f"unexpected JS object key {raw_key!r} in {entry!r}")
+            keys.add(raw_key)
+        return keys
+
+    def _parse_js_object_top_level_members(self, obj_body: str) -> set:
+        members = set()
+        depth = 0
+        i = 0
+        n = len(obj_body)
+        quote = None
+        while i < n:
+            ch = obj_body[i]
+            if quote is not None:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+                i += 1
+                continue
+            if ch in ("'", '"', "`"):
+                quote = ch
+                i += 1
+                continue
+            if ch == "/" and i + 1 < n and obj_body[i + 1] == "/":
+                nl = obj_body.find("\n", i + 2)
+                i = n if nl == -1 else nl + 1
+                continue
+            if ch == "/" and i + 1 < n and obj_body[i + 1] == "*":
+                end = obj_body.find("*/", i + 2)
+                i = n if end == -1 else end + 2
+                continue
+            if depth == 0:
+                m = re.match(r"(?:async\s+)?([A-Za-z_$][\w$]*)\s*(?:\(|:)", obj_body[i:])
+                if m:
+                    members.add(m.group(1))
+                    i += m.end() - 1
+                    continue
+            if ch in "({[":
+                depth += 1
+            elif ch in ")}]":
+                depth = max(0, depth - 1)
+            i += 1
+        return members
+
+    def test_tauri_commands_and_camelcase_arguments_match_studio_js(self):
+        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+
+        # 1. Extract registered handlers from tauri::generate_handler![...]
+        hm = re.search(r"tauri::generate_handler!\s*\[", lib_src)
+        self.assertIsNotNone(hm, "missing tauri::generate_handler![] in desktop/src-tauri/src/lib.rs")
+        handler_body = self._extract_balanced(lib_src, hm.end() - 1, "[", "]", quotes='"')
+        registered = set(re.findall(r"commands::([a-z_][a-z0-9_]*)", handler_body))
+        self.assertTrue(registered, "expected at least one registered Tauri command")
+
+        # 2. Extract #[tauri::command] signatures and expected camelCase IPC argument keys
+        rust_params: dict = {}
+        for m in re.finditer(r"#\[tauri::command\]\s*pub\s+(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*\(", cmd_src):
+            fn_name = m.group(1)
+            param_text = self._extract_balanced(cmd_src, m.end() - 1, "(", ")", quotes='"')
+            ipc_keys = set()
+            for param in self._split_top_level(param_text, quotes='"'):
+                self.assertIn(":", param, f"unexpected Rust param syntax {param!r} in {fn_name}")
+                pname, ptype = [s.strip() for s in param.split(":", 1)]
+                if any(tok in ptype for tok in ("tauri::State", "tauri::AppHandle", "tauri::Window", "tauri::WebviewWindow")):
+                    continue
+                ipc_keys.add(self._snake_to_camel(pname))
+            rust_params[fn_name] = ipc_keys
+
+        self.assertEqual(
+            set(rust_params.keys()),
+            registered,
+            "#[tauri::command] definitions in commands.rs must match generate_handler![] in lib.rs",
+        )
+
+        # 3. Extract every tauriInvoke('cmd', { ... }) call across studio/js/*.js
+        js_calls: dict = {}
+        for js_file in sorted((REPO / "studio" / "js").glob("*.js")):
+            src = js_file.read_text(encoding="utf-8")
+            for m in re.finditer(r"\btauriInvoke\s*\(", src):
+                args_text = self._extract_balanced(src, m.end() - 1, "(", ")")
+                args = self._split_top_level(args_text)
+                if not args:
+                    continue
+                cm = re.fullmatch(r"['\"]([a-z_][a-z0-9_]*)['\"]", args[0])
+                if not cm:
+                    # Skip the helper declaration `const tauriInvoke = (cmd, args = {}) => ...`
+                    continue
+                cmd_name = cm.group(1)
+                arg_keys = self._parse_js_object_keys(args[1]) if len(args) >= 2 else set()
+                js_calls.setdefault(cmd_name, []).append((js_file.name, arg_keys))
+
+        self.assertEqual(
+            set(js_calls.keys()),
+            registered,
+            f"Studio JS tauriInvoke commands {sorted(js_calls)} != Rust handlers {sorted(registered)}",
+        )
+        for cmd_name, calls in sorted(js_calls.items()):
+            expected = rust_params[cmd_name]
+            for fname, actual in calls:
+                self.assertEqual(
+                    actual,
+                    expected,
+                    f"IPC arg mismatch for {cmd_name!r} in {fname}: JS passed {sorted(actual)}, Rust expects {sorted(expected)}",
+                )
+
+    def test_native_menu_ids_and_dk_native_bridge_match_studio_js(self):
+        menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        app_js = (REPO / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+
+        # 1. Menu item IDs (excluding app-quit handled natively in Rust) match __dkNative.action switch cases
+        menu_ids = set(re.findall(r'menu_item\s*\(\s*app\s*,\s*"([^"]+)"', menu_src))
+        self.assertIn("app-quit", menu_ids)
+        self.assertIsNotNone(re.search(r'id\s*==\s*"app-quit"', lib_src), "lib.rs must handle app-quit natively")
+        expected_js_menu_ids = menu_ids - {"app-quit"}
+        self.assertTrue(expected_js_menu_ids, "expected at least one JS-handled menu ID")
+
+        nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
+        self.assertIsNotNone(nm, "missing window.__dkNative definition in studio/js/app.js")
+        bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
+
+        am = re.search(r"\baction\s*\([^)]*\)\s*\{", bridge_body)
+        self.assertIsNotNone(am, "missing action(id) handler in window.__dkNative")
+        action_body = self._extract_balanced(bridge_body, am.end() - 1, "{", "}")
+        js_menu_ids = set(re.findall(r"case\s+['\"]([^'\"]+)['\"]\s*:", action_body))
+        self.assertEqual(
+            js_menu_ids,
+            expected_js_menu_ids,
+            f"menu ID mismatch: JS-only={sorted(js_menu_ids - expected_js_menu_ids)}, Rust-only={sorted(expected_js_menu_ids - js_menu_ids)}",
+        )
+
+        # 2. Every window.__dkNative.<method>(...) called by Rust matches defined methods in app.js
+        rust_bridge_calls = set(re.findall(r"window\.__dkNative\.([A-Za-z_$][\w$]*)\s*\(", lib_src))
+        self.assertTrue(rust_bridge_calls, "expected at least one Rust->JS __dkNative call")
+        js_bridge_methods = self._parse_js_object_top_level_members(bridge_body)
+        self.assertEqual(
+            rust_bridge_calls,
+            js_bridge_methods,
+            f"__dkNative bridge mismatch: Rust calls {sorted(rust_bridge_calls)}, JS defines {sorted(js_bridge_methods)}",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

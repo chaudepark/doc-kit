@@ -428,6 +428,15 @@ impl AuthorizedScope {
         Some(canon)
     }
 
+    /// Authorize either an existing directory or an explicitly selected file path.
+    pub fn allow_path(&mut self, path: &Path) -> Option<PathBuf> {
+        if path.is_dir() {
+            self.allow_dir(path)
+        } else {
+            self.allow_file(path)
+        }
+    }
+
     #[must_use]
     pub fn authorize_dir(&self, dir: &Path) -> Option<AuthorizedPath> {
         let canon = canonicalize_existing(dir)?;
@@ -516,16 +525,10 @@ impl AuthorizedScope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use crate::test_util::TempDirGuard;
 
-    fn temp_dir(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let dir =
-            std::env::temp_dir().join(format!("dockit-scope-{tag}-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+    fn temp_dir(tag: &str) -> TempDirGuard {
+        TempDirGuard::new(tag)
     }
 
     #[test]
@@ -581,9 +584,6 @@ mod tests {
             .write_authorized(&canon_secret, "updated secret")
             .unwrap();
         assert_eq!(fs::read_to_string(&secret).unwrap(), "updated secret");
-
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&outside);
     }
 
     #[cfg(unix)]
@@ -666,9 +666,6 @@ mod tests {
             fs::read_to_string(&outside_existing).unwrap(),
             "# Saved via canonical"
         );
-
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&outside);
     }
 
     #[cfg(unix)]
@@ -718,9 +715,6 @@ mod tests {
             !outside_new.exists(),
             "parent swap before atomic write must not create outside file"
         );
-
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&outside);
     }
 
     #[test]
@@ -747,8 +741,6 @@ mod tests {
             })
             .collect();
         assert_eq!(leftovers, Vec::<String>::new());
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[cfg(unix)]
@@ -827,8 +819,6 @@ mod tests {
                 "do-not-overwrite"
             );
         }
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -873,8 +863,6 @@ mod tests {
         let actual_created = fs::metadata(&doc).unwrap().created().unwrap();
         assert_eq!(actual_created, expected_created);
         assert_eq!(fs::read_to_string(&doc).unwrap(), "v2 updated");
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -908,7 +896,114 @@ mod tests {
         assert!(explicit_scope.authorize_dir(&hidden_root).is_some());
         assert!(explicit_scope.authorize_dir(&hidden_root_visible).is_some());
         assert!(explicit_scope.authorize_dir(&hidden_root_nested).is_none());
+    }
 
-        let _ = fs::remove_dir_all(&base);
+    #[cfg(unix)]
+    #[test]
+    fn authorize_read_allows_inside_symlink_and_denies_outside_dotfile_or_dangling() {
+        use std::os::unix::fs::symlink;
+
+        let root = temp_dir("read-sym-root");
+        let outside = temp_dir("read-sym-out");
+        let real = root.join("real.md");
+        let dotfile = root.join(".env");
+        let secret = outside.join("secret.md");
+        fs::write(&real, "# Real").unwrap();
+        fs::write(&dotfile, "SECRET=1").unwrap();
+        fs::write(&secret, "# Outside").unwrap();
+
+        let link_in = root.join("link-in.md");
+        let link_out = root.join("link-out.md");
+        let link_dot = root.join("link-dot.md");
+        let dangling = root.join("dangling.md");
+        symlink(&real, &link_in).unwrap();
+        symlink(&secret, &link_out).unwrap();
+        symlink(&dotfile, &link_dot).unwrap();
+        symlink(root.join("missing.md"), &dangling).unwrap();
+
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+
+        let auth_in = scope
+            .authorize_read(&link_in)
+            .expect("symlink pointing inside authorized root should be readable");
+        assert_eq!(auth_in.as_path(), fs::canonicalize(&real).unwrap());
+        assert_eq!(read_verified(&auth_in).unwrap(), "# Real");
+
+        assert!(scope.authorize_read(&link_out).is_none());
+        assert!(scope.authorize_read(&link_dot).is_none());
+        assert!(scope.authorize_read(&dangling).is_none());
+    }
+
+    #[test]
+    fn allow_file_and_allow_path_handle_new_files_missing_parents_and_dirs() {
+        let root = temp_dir("allow-file-new");
+        let mut scope = AuthorizedScope::default();
+
+        // Directory is rejected by allow_file, but accepted by allow_path (via allow_dir)
+        assert!(scope.allow_file(&root).is_none());
+        let canon_root = fs::canonicalize(&root).unwrap();
+
+        // Non-existent file in an existing parent directory succeeds for write (not read)
+        let new_file = root.join("draft.md");
+        let canon_new = scope
+            .allow_file(&new_file)
+            .expect("new file in existing parent should be authorized");
+        assert_eq!(canon_new, canon_root.join("draft.md"));
+        assert!(scope.is_file_allowed_write(&new_file));
+        assert!(!scope.is_file_allowed_read(&new_file));
+
+        // Non-existent file whose parent directory does not exist is rejected
+        let missing_parent = root.join("no-such-dir").join("draft.md");
+        assert!(scope.allow_file(&missing_parent).is_none());
+        assert!(scope.allow_path(&missing_parent).is_none());
+
+        // allow_path dispatches directories to allow_dir and files to allow_file
+        let mut path_scope = AuthorizedScope::default();
+        assert_eq!(path_scope.allow_path(&root), Some(canon_root.clone()));
+        assert!(path_scope.is_dir_allowed(&root));
+
+        let existing = root.join("existing.md");
+        fs::write(&existing, "# Existing").unwrap();
+        let mut file_scope = AuthorizedScope::default();
+        let expected_existing = fs::canonicalize(&existing).unwrap();
+        assert_eq!(file_scope.allow_path(&existing), Some(expected_existing));
+        assert!(file_scope.is_file_allowed_read(&existing));
+        assert!(!file_scope.is_dir_allowed(&root));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn is_hidden_name_handles_non_utf8_unix_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+
+        assert!(is_hidden_name(OsStr::from_bytes(b".\xff.md")));
+        assert!(is_hidden_name(OsStr::from_bytes(b".env")));
+        assert!(!is_hidden_name(OsStr::from_bytes(b"a\xff.md")));
+        assert!(!is_hidden_name(OsStr::from_bytes(b"")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn denies_non_utf8_hidden_file_on_linux_filesystem() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let root = temp_dir("non-utf8-linux");
+        let hidden = root.join(OsStr::from_bytes(b".\xff.md"));
+        let visible = root.join(OsStr::from_bytes(b"a\xff.md"));
+        fs::write(&hidden, "SECRET").unwrap();
+        fs::write(&visible, "# Visible").unwrap();
+
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+
+        assert!(scope.authorize_read(&hidden).is_none());
+        assert!(scope.authorize_write(&hidden).is_none());
+        assert!(scope.authorize_read(&visible).is_some());
+        assert!(scope.authorize_write(&visible).is_some());
+
+        let payload = crate::workspace::build_folder_payload(&root);
+        assert_eq!(payload.files.len(), 1);
+        assert!(payload.files[0].name.starts_with('a'));
     }
 }
