@@ -51,6 +51,13 @@
 - `dockit studio` binds strictly to `127.0.0.1`, generates a per-launch random `X-Dockit-Token`, enforces `Host` (`127.0.0.1:<port>` / `localhost:<port>`) and `Origin` checks on every request, sets `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on HTML responses, requires `Content-Type: application/json` on writes, and restricts both reads and writes to existing non-hidden, non-symlink `.md` / `.markdown` files under the launched root.
 - **Residual risk**: The threat model for `dockit studio` is cross-origin web attackers (CSRF, DNS rebinding, clickjacking). Another local process or user on the same machine with loopback access can fetch `GET /` directly and read the embedded token; use the native **doc-kit Studio** desktop app when local multi-user isolation is required.
 
+### 7. Release Integrity, Checksums & Build Provenance
+- **Zero-Node, crates.io-verified bundler**: `.github/workflows/release-desktop.yml` compiles pinned `tauri-cli` from crates.io source (`cargo install tauri-cli --version 2.13.0 --locked`) on cache miss and restores the cached binary (keyed by `tauri-cli` version, OS, arch, and Rust toolchain, populated on `main`) on cache hit, with zero Node.js or third-party binary installers.
+- **Least-privilege & SHA-pinned release workflow**: All GitHub Actions in `release-desktop.yml` are pinned to immutable 40-character commit SHAs, top-level permissions are `contents: read`, and only the tag-gated `publish` job receives `contents: write`, `id-token: write`, and `attestations: write`. (SHA-pinning of non-release workflows is tracked in [#46](https://github.com/chaudepark/doc-kit/issues/46).)
+- **Tag & immutability gates**: Tag builds verify that the tagged commit is an ancestor of `origin/main` and matches `Cargo.toml`, `pyproject.toml`, `.claude-plugin/plugin.json`, and `Cargo.lock`, run the test suite before building, and never pass `--clobber` when uploading release assets.
+- **Checksums & SLSA provenance**: Tag releases generate `SHA256SUMS.txt` and attach GitHub SLSA Build Provenance attestations (`actions/attest-build-provenance`), verifiable offline via `shasum -a 256 -c SHA256SUMS.txt` and online via `gh attestation verify <file> --owner chaudepark`.
+- **Signing status**: macOS release bundles use ad-hoc signing (`signingIdentity: "-"`) and are not notarized with an Apple Developer ID (and Windows `.exe` installers are unsigned); verify downloaded binaries with `SHA256SUMS.txt` / `gh attestation verify` before opening.
+
 ## Self-Audit & Verification Commands
 
 Security reviewers can verify all guarantees directly from source:

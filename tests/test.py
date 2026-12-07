@@ -1290,6 +1290,47 @@ class TestDesktopBundleMetadata(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertIn("--features tauri/custom-protocol", m.group(0))
 
+    def test_tauri_bundle_targets_and_adhoc_signing(self):
+        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        bundle = tauri_conf["bundle"]
+        self.assertEqual(bundle.get("targets"), ["dmg", "nsis", "deb", "rpm"])
+        # Intentional tripwire: update this assertion and docs if switching from ad-hoc signing to Developer ID.
+        self.assertEqual(bundle.get("macOS", {}).get("signingIdentity"), "-")
+
+    def test_collect_release_assets_sanitizes_names_and_checks_host_path(self):
+        script_path = REPO / "desktop" / "scripts" / "collect-release-assets.py"
+        spec = importlib.util.spec_from_file_location("collect_release_assets", str(script_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        self.assertEqual(
+            mod.sanitize_asset_name("doc-kit Studio_0.9.0_aarch64.dmg"),
+            "doc-kit-studio_0.9.0_aarch64.dmg",
+        )
+        self.assertEqual(
+            mod.sanitize_asset_name("doc-kit Studio_0.9.0_x64-setup.exe"),
+            "doc-kit-studio_0.9.0_x64-setup.exe",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bundle_root = root / "target" / "release" / "bundle"
+            (bundle_root / "dmg").mkdir(parents=True)
+            (bundle_root / "dmg" / "doc-kit Studio_0.9.0_aarch64.dmg").write_bytes(b"dmg-payload")
+            out_dir = root / "out"
+            collected = mod.collect_bundles(bundle_root, ["dmg"], out_dir)
+            self.assertEqual([p.name for p in collected], ["doc-kit-studio_0.9.0_aarch64.dmg"])
+            self.assertEqual(collected[0].read_bytes(), b"dmg-payload")
+
+            clean_bin = root / "clean-bin"
+            clean_bin.write_bytes(b"\x00safe-release-binary\x00")
+            mod.verify_no_host_path_embedded(clean_bin, root)
+
+            dirty_bin = root / "dirty-bin"
+            dirty_bin.write_bytes(b"\x00" + str(root.resolve()).encode("utf-8") + b"\x00")
+            with self.assertRaises(SystemExit):
+                mod.verify_no_host_path_embedded(dirty_bin, root)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

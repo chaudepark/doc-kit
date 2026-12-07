@@ -9,15 +9,30 @@ A tiny (**~1.5 MB installer**), zero-Node, zero-Electron, **100% air-gapped** na
 - **Native workspace drag-and-drop**: Drop any project folder directly from Finder / Windows Explorer / Linux Files onto the window — or onto the macOS Dock icon — to open the grouped Markdown file tree.
 - **Air-gapped security**: Zero outbound network requests (strict WebView CSP), least-privilege Rust `AuthorizedScope` filesystem sandbox (blocking outside paths and hidden dotfiles like `.env` / `.ssh`), zero credentials, and zero plaintext `localStorage` draft storage. See [SECURITY.md](../SECURITY.md).
 
-## macOS First Launch (Unsigned Open-Source Build)
+## macOS First Launch (Ad-Hoc Signed, Unnotarized Open-Source Build)
 
-If you downloaded the `.dmg` from GitHub Releases and macOS Gatekeeper says `"doc-kit Studio.app" is damaged`, copy the app to `/Applications` and clear the browser quarantine flag once:
+CI-built macOS `.dmg` bundles use **ad-hoc signing** (`signingIdentity: "-"`) and are **not notarized** with a paid Apple Developer ID. On first launch after copying **doc-kit Studio.app** to `/Applications`, macOS Gatekeeper may show `"Apple cannot check it for malicious software"`:
+
+1. Right-click (or Control-click) `doc-kit Studio.app` in `/Applications` and select **Open**, or open **System Settings → Privacy & Security** and click **Open Anyway**.
+2. If Gatekeeper still reports the app cannot be opened due to browser download quarantine, clear the quarantine attribute once:
 
 ```sh
 xattr -cr "/Applications/doc-kit Studio.app"
 ```
 
-(Local builds made with `make app` are ad-hoc signed with zero quarantine flag and launch immediately.)
+(Local builds made with `make app` are ad-hoc signed locally with zero quarantine flag and launch immediately.)
+
+## Verifying Official Downloads
+
+Every GitHub Release attaches `SHA256SUMS.txt` and GitHub SLSA Build Provenance attestations:
+
+```sh
+# 1. Verify SHA-256 checksum (confirm output shows "<filename>: OK")
+grep -F "  <downloaded-installer>" SHA256SUMS.txt | shasum -a 256 -c -
+
+# 2. Verify SLSA build provenance (requires GitHub CLI)
+gh attestation verify <downloaded-installer> --owner chaudepark
+```
 
 ## Architecture (Cargo Workspace + Thin Tauri v2 Adapter)
 
@@ -42,16 +57,17 @@ make studio
 # Run Rust domain tests + clippy + rustfmt + Python tests
 make lint && make test
 
-# Build official cross-platform installers (.dmg / .msi / .deb) via Tauri CLI
-cargo install tauri-cli --version "^2"
+# Build official cross-platform installers (.dmg / .exe NSIS / .deb / .rpm) via Tauri CLI
+cargo install tauri-cli --version 2.13.0 --locked
 python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 cd desktop/src-tauri && cargo tauri build
 ```
 
-> **Local helper vs. release installers**: `make app` (`desktop/scripts/bundle-macos-app.py`) is a zero-`tauri-cli` local macOS development helper; official release packages are always produced by `cargo tauri build`. Cross-platform `fileAssociations` in `tauri.conf.json` stay scoped to Markdown (`.md` / `.markdown`) so Windows and Linux installers do not register `.html` / `.xml` handlers, while macOS `Info.plist` additionally registers `public.folder` (Dock folder drops) and `Alternate`-rank Confluence HTML/XML import handlers.
+> **Local helper vs. release installers**: `make app` (`desktop/scripts/bundle-macos-app.py`) is a zero-`tauri-cli` local macOS development helper; official release packages are always produced by `cargo tauri build` (**macOS `.dmg`** for Apple Silicon & Intel, **Windows `.exe`** NSIS installer, and **Linux `.deb` + `.rpm`**). Cross-platform `fileAssociations` in `tauri.conf.json` stay scoped to Markdown (`.md` / `.markdown`) so Windows and Linux installers do not register `.html` / `.xml` handlers, while macOS `Info.plist` additionally registers `public.folder` (Dock folder drops) and `Alternate`-rank Confluence HTML/XML import handlers.
 
 ## Automated Multi-OS Releases
-Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) or manually triggering the `release-desktop` workflow builds and attaches native installers for **macOS (Apple Silicon & Intel), Windows, and Linux** to a GitHub Release draft.
+- Pushing a version tag on `main` (e.g. `git tag v1.0.0 && git push origin v1.0.0`) verifies tag-to-manifest consistency and tests, builds native installers for **macOS (Apple Silicon & Intel `.dmg`), Windows (`.exe` NSIS), and Linux (`.deb` + `.rpm`)**, generates `SHA256SUMS.txt` + SLSA build provenance attestations, and attaches them to a GitHub Release draft (never overwriting existing assets).
+- Manually triggering `release-desktop` via `workflow_dispatch` runs a read-only dry-run build and uploads the installers + `SHA256SUMS.txt` as workflow artifacts without creating or modifying any GitHub Release.
 
 ## Known Limitations
 - **Unsaved changes on macOS Dock Quit / OS shutdown & WebView reload**: Closing the window (`⌘W` / close button), menu **Quit** (`⌘Q`), opening/dropping files, switching sidebar files, or loading templates all prompt before discarding unsaved edits. However, quitting directly from the macOS Dock menu, OS logout/restart (which invoke `terminate:` directly), or manually reloading the desktop WebView cannot be intercepted.

@@ -4,35 +4,154 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - main
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "crates/**"
+      - "desktop/**"
+      - ".github/workflows/release-desktop.yml"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  TAURI_CLI_VERSION: "2.13.0"
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify release tag is on main and matches manifests
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$HEAD_SHA" origin/main
+          python3 -c '
+          import json, os, pathlib, re
+
+          tag = os.environ["TAG_NAME"]
+          assert tag.startswith("v"), f"unexpected tag: {tag}"
+          expected = tag[1:]
+
+          def read_section_version(path: str, section: str) -> str:
+              in_sec = False
+              for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
+                  st = line.strip()
+                  if st.startswith("["):
+                      in_sec = st == section
+                      continue
+                  if in_sec:
+                      m = re.match(r"^version\s*=\s*\"([^\"]+)\"", st)
+                      if m:
+                          return m.group(1)
+              raise AssertionError(f"missing {section}.version in {path}")
+
+          cargo_ver = read_section_version("Cargo.toml", "[workspace.package]")
+          py_ver = read_section_version("pyproject.toml", "[project]")
+          plugin_ver = json.loads(pathlib.Path(".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+
+          lock_vers = {}
+          cur = None
+          for line in pathlib.Path("Cargo.lock").read_text(encoding="utf-8").splitlines():
+              st = line.strip()
+              if st == "[[package]]":
+                  cur = None
+              elif st.startswith("name = "):
+                  m = re.match(r"^name\s*=\s*\"([^\"]+)\"", st)
+                  cur = m.group(1) if m else None
+              elif cur in {"dockit-core", "doc-kit-studio"} and st.startswith("version = "):
+                  m = re.match(r"^version\s*=\s*\"([^\"]+)\"", st)
+                  if m:
+                      lock_vers[cur] = m.group(1)
+
+          for label, actual in [
+              ("Cargo.toml", cargo_ver),
+              ("pyproject.toml", py_ver),
+              (".claude-plugin/plugin.json", plugin_ver),
+              ("Cargo.lock (dockit-core)", lock_vers.get("dockit-core")),
+              ("Cargo.lock (doc-kit-studio)", lock_vers.get("doc-kit-studio")),
+          ]:
+              assert actual == expected, f"tag {tag} does not match {label}: {actual!r}"
+          print(f"Verified tag {tag} matches all manifests and Cargo.lock on main")
+          '
+
+      - name: Read Rust toolchain version
+        id: rust-toolchain
+        run: |
+          python3 -c '
+          import os, pathlib, re
+          m = re.search(r"^channel\s*=\s*\"([^\"]+)\"", pathlib.Path("rust-toolchain.toml").read_text(encoding="utf-8"), re.M)
+          assert m, "missing channel in rust-toolchain.toml"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
+              f.write(f"channel={m.group(1)}\n")
+          '
+
+      - name: Install Rust toolchain (rustfmt)
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+          components: rustfmt
+
+      - name: Cache Cargo artifacts
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Run Python tests, drift check, site build, and Rust domain tests
+        run: |
+          make test-py
+          make check-drift
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          make site
+          cargo fmt --all -- --check
+          make test-rust
+
   build-desktop:
+    needs: [verify]
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
             rust_target: aarch64-apple-darwin
+            bundles: dmg
+            artifact: desktop-macos-arm64
           - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
             rust_target: x86_64-apple-darwin
+            bundles: dmg
+            artifact: desktop-macos-x64
           - platform: windows-latest
-            args: ""
             rust_target: ""
+            bundles: nsis
+            artifact: desktop-windows-x64
           - platform: ubuntu-22.04
-            args: ""
             rust_target: ""
+            bundles: deb,rpm
+            artifact: desktop-linux-x64
 
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
@@ -41,7 +160,7 @@ jobs:
         run: python skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 
       - name: Install Linux WebKitGTK dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
@@ -59,36 +178,140 @@ jobs:
           '
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.channel }}
           targets: ${{ matrix.rust_target }}
 
-      - name: Cache Cargo artifacts
-        uses: swatinem/rust-cache@v2
+      - name: Cache Cargo workspace artifacts
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: desktop-release-${{ matrix.artifact }}
+
+      - name: Cache pinned tauri-cli binary
+        id: tauri-cli-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+            ~/.cargo/bin/cargo-tauri.exe
+          key: tauri-cli-${{ env.TAURI_CLI_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.channel }}
+
+      - name: Install pinned tauri-cli from crates.io source (zero Node.js)
+        if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+
+      - name: Verify pinned tauri-cli version
+        shell: bash
+        run: |
+          ver="$(cargo tauri --version)"
+          echo "Installed: $ver"
+          echo "$ver" | grep -Fq "${TAURI_CLI_VERSION}"
 
       - name: Build Tauri v2 desktop bundle
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: desktop/src-tauri
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.rust_target }}" ]; then
+            cargo tauri build --target "${{ matrix.rust_target }}" --bundles "${{ matrix.bundles }}"
+          else
+            cargo tauri build --bundles "${{ matrix.bundles }}"
+          fi
+
+      - name: Collect and verify release bundle artifacts
+        shell: bash
+        run: |
+          python desktop/scripts/collect-release-assets.py \
+            --bundles "${{ matrix.bundles }}" \
+            --rust-target "${{ matrix.rust_target }}" \
+            --runner-os "${{ runner.os }}" \
+            --out-dir release-assets
+
+      - name: Upload bundle artifact (tag or workflow_dispatch dry-run)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          projectPath: desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: "doc-kit Studio ${{ github.ref_name }}"
-          releaseBody: |
-            Cross-platform **doc-kit Studio** desktop Markdown / PDF / Confluence editor for macOS (Apple Silicon & Intel), Windows, and Linux (~1.5 MB native Tauri v2 bundle, zero Electron bloat).
+          name: ${{ matrix.artifact }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
 
-            ### Features
-            - Drag & drop any **project folder** or `.md` / Confluence HTML file straight from Finder / Explorer into the window
-            - One-click insert toolbar (`:::tldr`, `:::analogy`, `:::steps`, `:::flow`, checklists, `:::deep`, `:::glossary`)
-            - Live zero-LLM `Doctor` readability score + standalone HTML / PDF / Confluence export
+  dry-run-checksums:
+    needs: [build-desktop]
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform bundles
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: desktop-*
+          path: dist-release
+          merge-multiple: true
 
-            ### macOS First Launch Note (Unsigned Open-Source Build)
-            Because this open-source release is not notarized with a paid Apple Developer ID, macOS Gatekeeper may show `"doc-kit Studio.app" is damaged`. After dragging the app to `/Applications`, clear the browser quarantine flag once:
+      - name: Generate SHA256SUMS.txt
+        run: |
+          ls -la dist-release
+          (cd dist-release && LC_ALL=C sha256sum * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt dist-release/SHA256SUMS.txt
+          cat dist-release/SHA256SUMS.txt
 
-            ```sh
-            xattr -cr "/Applications/doc-kit Studio.app"
-            ```
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
+      - name: Upload combined dry-run release bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-release-dry-run
+          path: dist-release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [build-desktop]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform bundles
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: desktop-*
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          ls -la dist-release
+          (cd dist-release && LC_ALL=C sha256sum * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt dist-release/SHA256SUMS.txt
+          cat dist-release/SHA256SUMS.txt
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist-release/*
+
+      - name: Create draft release or upload assets (no overwrite)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set +e
+          view_err="$(gh release view "$TAG_NAME" 2>&1 >/dev/null)"
+          view_rc=$?
+          set -e
+          if [ "$view_rc" -eq 0 ]; then
+            gh release upload "$TAG_NAME" dist-release/*
+          elif printf '%s' "$view_err" | grep -qi "release not found"; then
+            gh release create "$TAG_NAME" dist-release/* \
+              --draft \
+              --title "doc-kit $TAG_NAME" \
+              --generate-notes
+          else
+            printf '%s\n' "$view_err" >&2
+            exit "$view_rc"
+          fi
