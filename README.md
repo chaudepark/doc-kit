@@ -27,13 +27,15 @@ English | [日本語](README.ja.md)
 ## Desktop App & Quick Start
 
 ### 1. Native Desktop App (`doc-kit Studio` — macOS / Windows / Linux)
-- Download installers (`.dmg` ~1.5 MB / `.exe` ~1.2 MB / `.deb` ~1.6 MB) from [GitHub Releases](https://github.com/chaudepark/doc-kit/releases), or build locally in one command (`make app` on macOS, `make studio` on all OSes).
-- Full build & macOS first-launch instructions: [desktop/README.md](desktop/README.md).
+- Download installers (`.dmg` ~1.5 MB / `.exe` ~1.2 MB / `.deb` & `.rpm` ~1.7 MB) from [GitHub Releases](https://github.com/chaudepark/doc-kit/releases), or build locally in one command (`make app` on macOS, `make studio` on all OSes).
+- Full build, download verification (`SHA256SUMS.txt` / SLSA provenance), and macOS first-launch instructions: [desktop/README.md](desktop/README.md).
 
 ### 2. Browser Studio (Zero Install)
 - Try immediately in your browser at **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
 
 ### 3. CLI Install (Python 3.9+)
+
+> **Pre-release (`0.9.0`)**: Before `v1.0.0` is published on PyPI as `doc-kit`, install directly from Git (once tagged, pin `@v1.0.0` or use `uv tool install doc-kit` — note that PyPI's `dockit` package is an unrelated third-party project).
 
 ```sh
 uv tool install git+https://github.com/chaudepark/doc-kit
@@ -53,7 +55,7 @@ dockit export guide.md --to confluence -o out.xml  # Atlassian Confluence Storag
 dockit import confluence-export.html -o guide.md   # import Confluence HTML/XML -> Markdown (--force to overwrite)
 ```
 
-Or install directly as a **Claude Code plugin**:
+Or install directly as a **Claude Code plugin** (currently pre-release `0.9.0`; if upgrading from an older pre-v1 install does not auto-refresh, reinstall with `claude plugin uninstall doc-kit@doc-kit` first):
 
 ```sh
 claude plugin marketplace add chaudepark/doc-kit

@@ -51,4 +51,5 @@ make site     # Build and verify static Pages site into _site/
 make ci       # Run full local CI suite (lint + test + check-drift + site)
 make studio   # Build Studio frontend and launch Tauri desktop app in dev mode
 make app      # Build and ad-hoc sign local macOS release app bundle
+make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and tag v1.0.0
 ```

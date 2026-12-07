@@ -65,6 +65,7 @@ include = [
   "skills/doc-kit/*.py",
   "skills/doc-kit/scripts/dockit",
   "desktop/scripts/*.py",
+  "scripts/*.py",
   ".githooks/commit-msg",
   "tools/dev/*.py",
   ".claude/hooks/*.py",

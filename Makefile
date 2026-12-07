@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint lint-py lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app panes
+.PHONY: setup fmt lint lint-py lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release panes
 
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
@@ -96,6 +96,10 @@ studio: desktop/dist/index.html
 app: desktop/dist/index.html
 	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
 	$(PYTHON) desktop/scripts/bundle-macos-app.py
+
+release:
+	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
+	$(PYTHON) scripts/release.py "$(V)"
 
 panes:
 	./tools/dev/dockit-dev

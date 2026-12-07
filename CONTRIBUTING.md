@@ -37,7 +37,19 @@ make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/d
 make ci      # Run the full local CI suite (lint + test + check-drift + site)
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
+make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and create annotated tag v1.0.0
 ```
+
+### Release & PyPI Trusted Publishing Setup (Maintainers)
+
+1. Run `make release V=X.Y.Z` (or `python3 scripts/release.py X.Y.Z --since <rev>` for the initial tag) on clean `main` synced with `origin/main`, inspect `git show --stat HEAD`, then run `git push origin main --follow-tags`.
+2. `.github/workflows/release.yml` verifies tests and creates a **draft** GitHub Release with all 5 desktop installers, Python `.whl` / `.tar.gz`, `SHA256SUMS.txt`, and SLSA provenance.
+3. Publishing that draft release triggers `verify-published-release` (checking `SHA256SUMS.txt` and `gh attestation verify`) → `publish-pypi` (when `vars.ENABLE_PYPI_PUBLISH == 'true'`).
+4. After publishing a non-prerelease version, fast-forward the `stable` branch used by the Claude Code plugin marketplace (maintainer push avoids `GITHUB_TOKEN` workflow-file push restrictions and requires no PAT):
+   ```sh
+   git push origin "vX.Y.Z^{commit}:refs/heads/stable"
+   ```
+5. **One-time PyPI Trusted Publishing setup**: register package `doc-kit` (not `dockit`) on PyPI with owner `chaudepark`, repository `doc-kit`, workflow **`release.yml`**, and environment **`pypi`** (configure required reviewers on the GitHub `pypi` environment; do not rename `release.yml` or `pypi` afterwards or OIDC publishing will fail), then set repository variable `ENABLE_PYPI_PUBLISH=true`.
 
 ### Commit Message Convention
 

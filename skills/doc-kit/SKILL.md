@@ -20,32 +20,34 @@ Write clean Markdown for any reader (regardless of expertise or age). Build a si
 
 ## Commands
 
+Run via `${CLAUDE_SKILL_DIR}/scripts/dockit` from any working directory (or simply `dockit` if the CLI is installed on `PATH`):
+
 ```sh
 # Open a folder or file in the local Studio editor
-python3 scripts/dockit studio [file_or_dir]
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
 
 # Build a single Markdown file (runs dark+light WCAG AA + integrity checks in ~3ms)
-python3 scripts/dockit build <doc.md> -o <out.html>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build <doc.md> -o <out.html>
 
 # Build a multi-chapter book (auto prev/next/TOC + .md -> .html links)
-python3 scripts/dockit build README.md 01-intro.md 02-guide.md -o dist/
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build README.md 01-intro.md 02-guide.md -o dist/
 
 # Live preview while editing (< 10ms rebuild on save)
-python3 scripts/dockit dev <doc.md>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" dev <doc.md>
 
 # Zero-LLM cognitive-load readability diagnosis (< 5ms)
-python3 scripts/dockit doctor <doc.md>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" doctor <doc.md>
 
 # Export executive-ready PDF (uses local Chromium/Chrome, zero PDF libraries)
-python3 scripts/dockit pdf <doc.md> -o <out.pdf>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md> -o <out.pdf>
 
 # Bidirectional Atlassian Confluence conversion
-python3 scripts/dockit export <doc.md> --to confluence -o <out.xml>
-python3 scripts/dockit import <confluence.html|xml> [-o <out.md>] [-f]
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" export <doc.md> --to confluence -o <out.xml>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" import <confluence.html|xml> [-o <out.md>] [-f]
 
 # Standalone check / benchmark
-python3 scripts/dockit check <page.html>
-python3 scripts/dockit bench <doc.md>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" bench <doc.md>
 ```
 
 ## Authoring Syntax

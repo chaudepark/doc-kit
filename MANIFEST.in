@@ -1,0 +1,10 @@
+include LICENSE README.md README.ja.md SECURITY.md CHANGELOG.md
+recursive-include tests/fixtures *
+prune .claude
+prune .agents
+prune .githooks
+prune tools
+prune docs
+prune showcase
+prune desktop
+prune crates

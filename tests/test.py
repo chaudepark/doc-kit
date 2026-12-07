@@ -1332,5 +1332,148 @@ class TestDesktopBundleMetadata(unittest.TestCase):
                 mod.verify_no_host_path_embedded(dirty_bin, root)
 
 
+class TestReleaseAutomation(unittest.TestCase):
+    def setUp(self):
+        self._saved_git_env = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("GIT_")}
+
+    def tearDown(self):
+        for k in list(os.environ):
+            if k.startswith("GIT_"):
+                os.environ.pop(k, None)
+        os.environ.update(self._saved_git_env)
+
+    @staticmethod
+    def _load_release_script():
+        script_path = REPO / "scripts" / "release.py"
+        spec = importlib.util.spec_from_file_location("release_script_mod", str(script_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_version_validation_pyproject_classifier_and_changelog(self):
+        mod = self._load_release_script()
+        self.assertEqual(mod.validate_version("1.0.0"), (1, 0, 0))
+        for bad in ("v1.0.0", "1.0", "1.0.0-beta.1", "abc"):
+            with self.assertRaises(ValueError):
+                mod.validate_version(bad)
+
+        py_src = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        py_100 = mod.update_pyproject_text(py_src, "1.0.0", 1)
+        self.assertIn('version = "1.0.0"', py_100)
+        self.assertIn("Development Status :: 5 - Production/Stable", py_100)
+        self.assertNotIn("Development Status :: 4 - Beta", py_100)
+
+        sec = mod.build_changelog_section(
+            "1.0.0",
+            "2026-12-07",
+            [
+                ("abc1234", "feat(studio): add new widget"),
+                ("def5678", "fix(core): prevent crash"),
+                ("9990001", "feat!: drop legacy format"),
+            ],
+        )
+        self.assertIn("## [1.0.0] - 2026-12-07", sec)
+        self.assertIn("### Breaking Changes", sec)
+        self.assertIn("### Features", sec)
+        self.assertIn("### Fixes", sec)
+
+        existing = "# Changelog\n\n## [0.9.0] - 2026-12-07\n\nBaseline.\n"
+        merged = mod.prepend_changelog(existing, sec, "1.0.0")
+        self.assertLess(merged.index("## [1.0.0]"), merged.index("## [0.9.0]"))
+        with self.assertRaises(ValueError):
+            mod.prepend_changelog(merged, sec, "1.0.0")
+
+    def test_release_dry_run_rollback_on_ci_failure_and_success(self):
+        mod = self._load_release_script()
+        with tempfile.TemporaryDirectory() as td:
+            dst = pathlib.Path(td) / "repo"
+            dst.mkdir()
+            for rel in (
+                "Cargo.toml",
+                "Cargo.lock",
+                "pyproject.toml",
+                ".claude-plugin/plugin.json",
+                "CHANGELOG.md",
+                "crates/dockit-core/Cargo.toml",
+                "crates/dockit-core/src/lib.rs",
+                "crates/dockit-core/src/dirty.rs",
+                "crates/dockit-core/src/scope.rs",
+                "crates/dockit-core/src/workspace.rs",
+                "desktop/src-tauri/Cargo.toml",
+                "desktop/src-tauri/build.rs",
+                "desktop/src-tauri/src/lib.rs",
+                "desktop/src-tauri/src/main.rs",
+                "desktop/src-tauri/src/commands.rs",
+                "desktop/src-tauri/src/menu.rs",
+            ):
+                src = REPO / rel
+                out = dst / rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(src.read_bytes())
+
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.email", "t@t"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "commit.gpgsign", "false"], cwd=dst, check=True)
+            subprocess.run(["git", "add", "."], cwd=dst, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "feat(core): initial commit"], cwd=dst, check=True)
+
+            before_bytes = {rel: (dst / rel).read_bytes() for rel in mod.RELEASE_FILES}
+
+            # 0. Rejects downgrades and same-version bumps
+            for non_bump in ("0.1.0", "0.9.0"):
+                with self.assertRaises(ValueError):
+                    mod.run_release(dst, non_bump, dry_run=True, skip_fetch=True, date_str="2026-12-07")
+
+            # 1. --dry-run modifies zero files (works with 0 prior tags)
+            mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, date_str="2026-12-07")
+            for rel, data in before_bytes.items():
+                self.assertEqual((dst / rel).read_bytes(), data)
+            self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
+
+            # 2. Failed `make ci` restores all 5 files with zero commits and zero tags
+            (dst / "Makefile").write_text("ci:\n\texit 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "Makefile"], cwd=dst, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "chore: failing ci"], cwd=dst, check=True)
+            head_before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dst, text=True).strip()
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                mod.run_release(dst, "1.0.0", skip_fetch=True, date_str="2026-12-07")
+            for rel, data in before_bytes.items():
+                self.assertEqual((dst / rel).read_bytes(), data, f"{rel} was not restored on CI failure")
+            self.assertEqual(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dst, text=True).strip(), head_before)
+            self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
+            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=dst, text=True).strip(), "")
+
+            # 3. Successful release updates all manifests + Cargo.lock + CHANGELOG, commits, tags,
+            #    and ignores an outer GIT_INDEX_FILE (simulating pre-commit hook environment).
+            sentinel_index = pathlib.Path(td) / "outer-git-index"
+            with unittest.mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(sentinel_index)}):
+                mod.run_release(dst, "1.0.0", skip_fetch=True, skip_ci=True, date_str="2026-12-07")
+            self.assertFalse(sentinel_index.exists(), "release.py must not write to outer GIT_INDEX_FILE")
+            self.assertIn('version = "1.0.0"', (dst / "Cargo.toml").read_text(encoding="utf-8"))
+            self.assertIn('version = "1.0.0"', (dst / "pyproject.toml").read_text(encoding="utf-8"))
+            self.assertEqual(json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"], "1.0.0")
+            self.assertIn("## [1.0.0] - 2026-12-07", (dst / "CHANGELOG.md").read_text(encoding="utf-8"))
+            self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "v1.0.0")
+            self.assertEqual(
+                subprocess.check_output(["git", "log", "-1", "--pretty=%s"], cwd=dst, text=True).strip(),
+                "chore(release): v1.0.0",
+            )
+
+    def test_release_workflow_gates_pypi_and_skill_dir(self):
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("--clobber", wf)
+        self.assertIn("types: [published]", wf)
+        self.assertIn("github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", wf)
+        self.assertIn("vars.ENABLE_PYPI_PUBLISH == 'true'", wf)
+        self.assertIn("gh attestation verify", wf)
+        self.assertIn("pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086", wf)
+        self.assertFalse((REPO / ".github" / "workflows" / "release-desktop.yml").exists())
+        skill_md = (REPO / "skills" / "doc-kit" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("${CLAUDE_SKILL_DIR}/scripts/dockit", skill_md)
+        self.assertNotIn("python3 scripts/dockit", skill_md)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

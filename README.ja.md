@@ -27,13 +27,15 @@
 ## デスクトップアプリ ＆ クイックスタート
 
 ### 1. デスクトップアプリ（`doc-kit Studio` — macOS / Windows / Linux）
-- [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) からインストーラ（`.dmg` 約 1.5 MB / `.exe` 約 1.2 MB / `.deb` 約 1.6 MB）を入手するか、手元でワンコマンドビルド（macOS: `make app` / 各 OS 開発起動: `make studio`）できます。
-- 詳しい使い方・macOS 初回起動ガイドは [desktop/README.md](desktop/README.md) をご覧ください。
+- [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) からインストーラ（`.dmg` 約 1.5 MB / `.exe` 約 1.2 MB / `.deb`・`.rpm` 約 1.7 MB）を入手するか、手元でワンコマンドビルド（macOS: `make app` / 各 OS 開発起動: `make studio`）できます。
+- 詳しい使い方・ダウンロード検証（`SHA256SUMS.txt` / SLSA 来歴）・macOS 初回起動ガイドは [desktop/README.md](desktop/README.md) をご覧ください。
 
 ### 2. ブラウザ版 Studio（インストール不要）
 - **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)** でそのまま試せます。
 
 ### 3. CLI 導入（Python 3.9+）
+
+> **準備版（`0.9.0`）**: `v1.0.0` を PyPI（パッケージ名 `doc-kit`）へ公開するまでは Git から直接導入します（公開後は `uv tool install doc-kit` または `@v1.0.0` 固定を利用してください。PyPI の `dockit` は無関係の別パッケージです）。
 
 ```sh
 uv tool install git+https://github.com/chaudepark/doc-kit
@@ -53,7 +55,7 @@ dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format �
 dockit import confluence-export.html -o guide.md   # Confluence HTML / XML から取込（既存上書きは --force）
 ```
 
-**Claude Code プラグイン**としてもそのまま使えます：
+**Claude Code プラグイン**としてもそのまま使えます（現在は準備版 `0.9.0` が入ります。旧版からの更新が反映されない場合は一度 `claude plugin uninstall doc-kit@doc-kit` してから入れ直してください）：
 
 ```sh
 claude plugin marketplace add chaudepark/doc-kit
