@@ -1043,6 +1043,96 @@ process.stdout.write('PREVIEW_NAV_GUARD_OK');
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "PREVIEW_NAV_GUARD_OK")
 
+    def test_studio_js_compiler_terminates_and_matches_cli_on_stray_colons(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+
+        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        presets_src = (REPO / "studio" / "js" / "presets.js").read_text(encoding="utf-8")
+        palette_src = (REPO / "studio" / "js" / "palette.js").read_text(encoding="utf-8")
+        sn_match = re.search(r"const SNIPPETS = \{[\s\S]*?\n\};", palette_src)
+        self.assertIsNotNone(sn_match)
+
+        # 1. Verify Studio JS terminates cleanly (< 250ms per case via Node vm timeout) across all 4 functions
+        #    for stray/malformed ::: lines and every preset + toolbar snippet at EOF.
+        harness = (
+            "const assert = require('assert');\n"
+            "const vm = require('vm');\n"
+            + STUDIO_JS_PREAMBLE
+            + presets_src
+            + "\n"
+            + sn_match.group(0)
+            + "\n"
+            + r"""
+const ctx = vm.createContext({ KIT_CSS, KIT_JS, esc, visW });
+vm.runInContext(__COMPILER_SRC_JSON__, ctx, { timeout: 1000 });
+
+const cases = [
+  ['stray_colons', ':::'],
+  ['colons_space', '::: '],
+  ['four_colons', '::::'],
+  ['colons_num', ':::123'],
+  ['colons_jp', ':::日本語'],
+  ['colons_code', ':::`code`'],
+  ['colons_dash', ':::-'],
+  ['colons_bang', ':::!'],
+  ['colons_brace', ':::{'],
+  ['colons_colon_name', ':::tldr:'],
+  ['para_stray_para', 'para\n:::\npara'],
+  ['jp_stray_block', ':::日本語\nx\n:::'],
+  ['extra_close', ':::info\nhello\n:::\n:::'],
+  ['fence_swallows_open', '```\n:::info\n```\n:::\n'],
+];
+
+// Also verify every preset ends with a newline and never hangs when any toolbar snippet is inserted at EOF or on :::
+for (const [pk, md] of Object.entries(PRESETS)) {
+  assert.ok(md.endsWith('\n'), `preset ${pk} must end with a trailing newline`);
+  for (const [sk, sn] of Object.entries(SNIPPETS)) {
+    const rep = sn[0] + sn[1] + sn[2];
+    cases.push([`preset_${pk}_eof_${sk}`, md + rep]);
+    cases.push([`preset_${pk}_on_close_${sk}`, md.trimEnd() + rep]);
+  }
+}
+
+for (const [name, input] of cases) {
+  ctx.__IN__ = input;
+  for (const fn of ['diagnoseMd', 'compileMd', 'toConfluence', 'fromConfluence']) {
+    try {
+      vm.runInContext(`${fn}(__IN__)`, ctx, { timeout: 250 });
+    } catch (err) {
+      throw new Error(`Studio JS ${fn} failed/hung on case "${name}": ${err.message}`);
+    }
+  }
+}
+
+// Return rendered bodyHtml for CLI parity checks
+ctx.__P1__ = 'para\n:::\npara';
+ctx.__P2__ = ':::日本語\nx\n:::';
+const parityOut = {
+  p1: vm.runInContext('compileMd(__P1__).bodyHtml', ctx, { timeout: 250 }),
+  p2: vm.runInContext('compileMd(__P2__).bodyHtml', ctx, { timeout: 250 }),
+};
+process.stdout.write(JSON.stringify(parityOut));
+"""
+        )
+        script = harness.replace("__COMPILER_SRC_JSON__", json.dumps(compiler_src))
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_termination.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js_res = json.loads(r.stdout)
+
+        # 2. Verify Python CLI and Studio JS match on stray/non-directive ::: paragraphs
+        for key, md in (("p1", "para\n:::\npara"), ("p2", ":::日本語\nx\n:::")):
+            _, py_body = dockit.MarkdownCompiler(REPO).compile(md)
+            self.assertEqual(
+                js_res[key].strip(),
+                py_body.strip(),
+                f"Python CLI and Studio JS diverged on {md!r}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

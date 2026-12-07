@@ -1,4 +1,5 @@
 // Zero-LLM Doctor, Markdown + :::directives compiler, SVG flow renderer, and Confluence I/O
+const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/;
 function diagnoseMd(raw) {
   let meta = {}, body = raw.replace(/\r\n/g, '\n');
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
@@ -249,7 +250,7 @@ function compileMd(raw) {
     for (let i = 0; i < ls.length;) {
       const st = ls[i].trim();
       if (!st) { i++; continue; }
-      const dm = st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
+      const dm = st.match(_DIR_OPEN_RE);
       if (dm) {
         const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
         let d = 1; i++;
@@ -360,7 +361,15 @@ function compileMd(raw) {
         continue;
       }
       const pl = [];
-      while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
+      do {
+        pl.push(ls[i].trim());
+        i++;
+      } while (
+        i < ls.length &&
+        ls[i].trim() &&
+        !_DIR_OPEN_RE.test(ls[i].trim()) &&
+        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())
+      );
       out.push(`<p>${inline(pl.join(' '))}</p>`);
     }
     return out.join('\n');
@@ -434,7 +443,7 @@ function toConfluence(md) {
     for (let i = 0; i < ls.length;) {
       const st = ls[i].trim();
       if (!st) { i++; continue; }
-      const dm = st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
+      const dm = st.match(_DIR_OPEN_RE);
       if (dm) {
         const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
         let d = 1; i++;
@@ -505,7 +514,15 @@ function toConfluence(md) {
         continue;
       }
       const pl = [];
-      while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
+      do {
+        pl.push(ls[i].trim());
+        i++;
+      } while (
+        i < ls.length &&
+        ls[i].trim() &&
+        !_DIR_OPEN_RE.test(ls[i].trim()) &&
+        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())
+      );
       out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
     }
     return out.join('\n');
