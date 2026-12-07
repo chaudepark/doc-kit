@@ -113,14 +113,14 @@ dockit import exported-confluence.html -o imported.md
 右上の `聴く` ボタン（または各見出し `h2` にホバーすると現れる `聴く` ボタン）を押すと、ブラウザ標準の Web Speech API だけで段落を順番に読み上げます。外部サーバーへの通信は一切なく、読み上げ中の段落だけが静かにハイライトされ、コードブロックや `?` 記号・ルビの重複読み上げは自動で除外されます。[[Esc]] キーでいつでも停止できます。
 :::
 
-:::ba 旧デザイン (v1) | 新デザイン (v2.1)
-<svg viewBox="0 0 220 76" role="img" aria-label="v1: 紫の装飾が多く見出しと本文の余白が均等"><rect class="dk-svg-bg" width="220" height="76" rx="6"/><rect x="14" y="12" width="84" height="8" rx="2" fill="#605dff"/><rect x="14" y="30" width="188" height="6" rx="2" class="dk-svg-dim"/><rect x="14" y="46" width="160" height="6" rx="2" fill="#605dff"/><rect x="14" y="62" width="130" height="6" rx="2" class="dk-svg-dim"/></svg>
+:::ba 旧デザイン | 新デザイン
+<svg viewBox="0 0 220 76" role="img" aria-label="旧デザイン: 紫の装飾が多く見出しと本文の余白が均等"><rect class="dk-svg-bg" width="220" height="76" rx="6"/><rect x="14" y="12" width="84" height="8" rx="2" fill="#605dff"/><rect x="14" y="30" width="188" height="6" rx="2" class="dk-svg-dim"/><rect x="14" y="46" width="160" height="6" rx="2" fill="#605dff"/><rect x="14" y="62" width="130" height="6" rx="2" class="dk-svg-dim"/></svg>
 
 紫が非操作要素に散在し、専門用語の補助や拡大機能もない。
 
 ---
 
-<svg viewBox="0 0 220 76" role="img" aria-label="v2.1: 無彩色グレー基調で明確な塊と操作アクセント"><rect class="dk-svg-bg" width="220" height="76" rx="6"/><rect x="14" y="10" width="96" height="8" rx="2" fill="#f4f6f9"/><rect x="14" y="23" width="188" height="5" rx="2" fill="#939aa8"/><rect x="14" y="32" width="154" height="5" rx="2" fill="#939aa8"/><rect x="14" y="52" width="68" height="14" rx="4" class="dk-svg-hi"/></svg>
+<svg viewBox="0 0 220 76" role="img" aria-label="新デザイン: 無彩色グレー基調で明確な塊と操作アクセント"><rect class="dk-svg-bg" width="220" height="76" rx="6"/><rect x="14" y="10" width="96" height="8" rx="2" fill="#f4f6f9"/><rect x="14" y="23" width="188" height="5" rx="2" fill="#939aa8"/><rect x="14" y="32" width="154" height="5" rx="2" fill="#939aa8"/><rect x="14" y="52" width="68" height="14" rx="4" class="dk-svg-hi"/></svg>
 
 無彩色で情報階層を組み、アクション要素のみアクセント表示。Optical Alignment と 同心角丸、150ms ease-out で手触りを統一。
 :::

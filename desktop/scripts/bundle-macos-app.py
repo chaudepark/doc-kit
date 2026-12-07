@@ -7,6 +7,7 @@ cleanly with zero browser quarantine flag.
 """
 import pathlib
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,21 @@ REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 SRC_TAURI = REPO / "desktop" / "src-tauri"
 BIN = REPO / "target" / "release" / "doc-kit-studio"
 APP = REPO / "target" / "release" / "bundle" / "macos" / "doc-kit Studio.app"
+
+
+def read_workspace_version(cargo_toml: pathlib.Path = REPO / "Cargo.toml") -> str:
+    """Read [workspace.package].version from root Cargo.toml using stdlib only."""
+    in_ws_pkg = False
+    for line in cargo_toml.read_text(encoding="utf-8").splitlines():
+        st = line.strip()
+        if st.startswith("["):
+            in_ws_pkg = st == "[workspace.package]"
+            continue
+        if in_ws_pkg:
+            m = re.match(r'^version\s*=\s*"([^"]+)"', st)
+            if m:
+                return m.group(1)
+    raise ValueError(f"missing [workspace.package].version in {cargo_toml}")
 
 
 def main() -> int:
@@ -35,13 +51,14 @@ def main() -> int:
     with (SRC_TAURI / "Info.plist").open("rb") as f:
         plist = plistlib.load(f)
 
+    version = read_workspace_version()
     plist.update(
         {
             "CFBundleName": "doc-kit Studio",
             "CFBundleDisplayName": "doc-kit Studio",
             "CFBundleIdentifier": "io.github.chaudepark.dockit",
-            "CFBundleVersion": "3.0.0",
-            "CFBundleShortVersionString": "3.0.0",
+            "CFBundleVersion": version,
+            "CFBundleShortVersionString": version,
             "CFBundlePackageType": "APPL",
             "CFBundleExecutable": "doc-kit-studio",
             "CFBundleIconFile": "icon.icns",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""doc-kit v2 test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
+"""doc-kit test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
 import html.parser
 import http.client
 import importlib.machinery
@@ -1128,6 +1128,92 @@ class TestInstalledPackagingPaths(unittest.TestCase):
                 with self.assertRaises(SystemExit) as cm_min_no_out:
                     dockit.cmd_minify(unittest.mock.Mock(src=str(sample_css), out=None))
                 self.assertIn("-o", str(cm_min_no_out.exception))
+
+
+class TestVersionConsistency(unittest.TestCase):
+    @staticmethod
+    def _read_cargo_workspace_version() -> str:
+        in_ws_pkg = False
+        for line in (REPO / "Cargo.toml").read_text(encoding="utf-8").splitlines():
+            st = line.strip()
+            if st.startswith("["):
+                in_ws_pkg = st == "[workspace.package]"
+                continue
+            if in_ws_pkg:
+                m = re.match(r'^version\s*=\s*"([^"]+)"', st)
+                if m:
+                    return m.group(1)
+        raise AssertionError("missing [workspace.package].version in Cargo.toml")
+
+    @staticmethod
+    def _read_cargo_lock_versions(names: set) -> dict:
+        found = {}
+        cur_name = None
+        for line in (REPO / "Cargo.lock").read_text(encoding="utf-8").splitlines():
+            st = line.strip()
+            if st == "[[package]]":
+                cur_name = None
+            elif st.startswith("name = "):
+                m = re.match(r'^name\s*=\s*"([^"]+)"', st)
+                cur_name = m.group(1) if m else None
+            elif cur_name in names and st.startswith("version = "):
+                m = re.match(r'^version\s*=\s*"([^"]+)"', st)
+                if m:
+                    found[cur_name] = m.group(1)
+        return found
+
+    def test_manifests_and_lockfile_match(self):
+        cargo_ver = self._read_cargo_workspace_version()
+        self.assertRegex(cargo_ver, r"^\d+\.\d+\.\d+$")
+
+        py_ver = dockit._read_pyproject_version(REPO / "pyproject.toml")
+        self.assertEqual(py_ver, cargo_ver)
+
+        plugin_data = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(plugin_data.get("version"), cargo_ver)
+
+        lock_vers = self._read_cargo_lock_versions({"dockit-core", "doc-kit-studio"})
+        self.assertEqual(lock_vers, {"dockit-core": cargo_ver, "doc-kit-studio": cargo_ver})
+
+    def test_tauri_conf_omits_version_and_bundle_script_reads_workspace(self):
+        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        self.assertNotIn("version", tauri_conf)
+
+        bundle_path = REPO / "desktop" / "scripts" / "bundle-macos-app.py"
+        spec = importlib.util.spec_from_file_location("bundle_macos_app", str(bundle_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.read_workspace_version(), self._read_cargo_workspace_version())
+
+    def test_cli_version_flags(self):
+        expected = f"dockit {self._read_cargo_workspace_version()}"
+        for flag in ("--version", "-V"):
+            r = run_cli(flag)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), expected)
+
+    def test_get_version_precedence(self):
+        expected = self._read_cargo_workspace_version()
+        with unittest.mock.patch.object(dockit.importlib.metadata, "version", return_value="9.9.9"):
+            self.assertEqual(dockit._get_version(), expected)
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = pathlib.Path(td)
+            with (
+                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
+                unittest.mock.patch.object(dockit.importlib.metadata, "version", return_value="1.2.3"),
+            ):
+                self.assertEqual(dockit._get_version(), "1.2.3")
+
+            with (
+                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
+                unittest.mock.patch.object(
+                    dockit.importlib.metadata,
+                    "version",
+                    side_effect=dockit.importlib.metadata.PackageNotFoundError("doc-kit"),
+                ),
+            ):
+                self.assertEqual(dockit._get_version(), "0.0.0+unknown")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""dockit v3.0 — Ultra-fast, zero-dependency universal document platform & WCAG checker.
+"""dockit — Ultra-fast, zero-dependency universal document platform & WCAG checker.
 
 Commands:
   dockit init [<doc.md>] [--ja]
-      Create a ready-to-edit Markdown starter template demonstrating doc-kit v3 features.
+      Create a ready-to-edit Markdown starter template demonstrating doc-kit features.
   dockit build <src.md...> -o <out.html|dir> [--no-check] [--no-toc]
       Compile Markdown (+ :::directives, :::flow SVGs, :::glossary, checklists) into HTML in ms.
   dockit pdf <src.md|page.html> -o <out.pdf>
@@ -15,7 +15,7 @@ Commands:
   dockit doctor <src.md>
       Zero-LLM cognitive-load & readability coach (< 5ms): score + concrete improvements.
   dockit wrap <body.html> -o <page.html> [--no-check]
-      Wrap an HTML fragment with the v2 design system into a self-contained HTML page.
+      Wrap an HTML fragment with the doc-kit design system into a self-contained HTML page.
   dockit check <page.html...>
       Deterministic gate (< 15ms): mathematical WCAG AA contrast (>= 4.5:1) on BOTH dark and
       light themes, self-contained assets, zero inline styles, valid anchors, current kit.css.
@@ -38,6 +38,7 @@ import hmac
 import html
 import html.parser
 import http.server
+import importlib.metadata
 import json
 import math
 import mimetypes
@@ -62,6 +63,51 @@ SKILL_DIR = SCRIPT_DIR.parent
 REPO_ROOT = SKILL_DIR.parent.parent
 KIT_CSS_PATH = SKILL_DIR / "kit.css"
 SRC_CSS_PATH = REPO_ROOT / "src" / "kit.css"
+
+
+def _read_pyproject_version(pyproject: pathlib.Path) -> Optional[str]:
+    if not pyproject.is_file():
+        return None
+    in_project = False
+    is_dockit = False
+    version: Optional[str] = None
+    try:
+        lines = pyproject.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        st = line.strip()
+        if st.startswith("["):
+            in_project = st == "[project]"
+            continue
+        if in_project:
+            if re.match(r'^name\s*=\s*"doc-kit"\s*$', st):
+                is_dockit = True
+            else:
+                m = re.match(r'^version\s*=\s*"([^"]+)"', st)
+                if m:
+                    version = m.group(1)
+    return version if (is_dockit and version) else None
+
+
+def _get_version() -> str:
+    # Prefer the checkout's pyproject.toml over any globally installed package metadata.
+    v = _read_pyproject_version(REPO_ROOT / "pyproject.toml")
+    if v:
+        return v
+    try:
+        return importlib.metadata.version("doc-kit")
+    except importlib.metadata.PackageNotFoundError:
+        pass
+    plugin_json = REPO_ROOT / ".claude-plugin" / "plugin.json"
+    if plugin_json.is_file():
+        try:
+            data = json.loads(plugin_json.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("version"), str) and data["version"]:
+                return data["version"]
+        except (OSError, json.JSONDecodeError):
+            pass
+    return "0.0.0+unknown"
 
 # ---------------------------------------------------------------------------
 # Language Detection & Reading Time Estimation
@@ -3229,7 +3275,7 @@ def cmd_bench(args) -> int:
     med_ms = statistics.median(times)
     p95_ms = sorted(times)[int(len(times) * 0.95) - 1]
     print(
-        f"dockit v3.0 benchmark ({args.iterations} runs on {src.name})\n"
+        f"dockit {_get_version()} benchmark ({args.iterations} runs on {src.name})\n"
         f"  build + WCAG check : mean {mean_ms:.2f}ms | median {med_ms:.2f}ms | p95 {p95_ms:.2f}ms\n"
         f"  throughput         : {1000.0 / mean_ms:.0f} pages/sec\n"
         f"  css payload        : {len(kit_css.encode('utf-8')) / 1024:.2f} KB\n"
@@ -3239,7 +3285,8 @@ def cmd_bench(args) -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="dockit", description="doc-kit v3.0 — fast, universal HTML/PDF/Confluence doc platform")
+    parser = argparse.ArgumentParser(prog="dockit", description="doc-kit — fast, universal HTML/PDF/Confluence doc platform")
+    parser.add_argument("-V", "--version", action="version", version=f"dockit {_get_version()}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     i_cmd = sub.add_parser("init", help="Create a ready-to-edit Markdown starter file")
