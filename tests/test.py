@@ -809,6 +809,92 @@ class TestStudioServerSecurity(unittest.TestCase):
             finally:
                 outside.unlink(missing_ok=True)
 
+    def test_dev_server_enforces_host_origin_and_streams_reload(self):
+        with tempfile.TemporaryDirectory() as td:
+            md_path = pathlib.Path(td) / "live.md"
+            md_path.write_text("# Dev v1\n\nInitial body.\n", encoding="utf-8")
+            server, stop_event, watcher = dockit.make_dev_server(md_path, port=0, poll_interval=0.02, quiet=True)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                # 1. Valid loopback request returns rendered HTML with live-reload script and framing guards
+                st, hdrs, body = self._raw_request(
+                    port,
+                    f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(hdrs.get("x-frame-options"), "DENY")
+                self.assertEqual(hdrs.get("content-security-policy"), "frame-ancestors 'none'")
+                html_v1 = body.decode("utf-8")
+                self.assertIn("Dev v1", html_v1)
+                self.assertIn("/__events", html_v1)
+
+                # 2. DNS rebinding / non-loopback Host or Origin must be rejected on both / and /__events
+                for req in (
+                    b"GET / HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n",
+                    b"GET / HTTP/1.1\r\nConnection: close\r\n\r\n",
+                    f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n".encode(
+                        "ascii"
+                    ),
+                    b"GET /__events HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n",
+                    f"GET /__events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n".encode(
+                        "ascii"
+                    ),
+                ):
+                    st_bad, _, body_bad = self._raw_request(port, req)
+                    self.assertEqual(st_bad, 403, f"expected 403 for {req!r}")
+                    self.assertNotIn(b"Dev v1", body_bad)
+
+                st_opt, _, _ = self._raw_request(
+                    port,
+                    f"OPTIONS / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
+                )
+                self.assertEqual(st_opt, 405)
+
+                # 3. Valid SSE client receives `data: reload` upon file edit (bounded wait, no fixed sleep)
+                with socket.create_connection(("127.0.0.1", port), timeout=5) as sse:
+                    sse.sendall(
+                        f"GET /__events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\n\r\n".encode("ascii")
+                    )
+                    buf = b""
+                    deadline = time.monotonic() + 5.0
+                    while b"\r\n\r\n" not in buf:
+                        self.assertLess(time.monotonic(), deadline, "timed out waiting for SSE headers")
+                        chunk = sse.recv(4096)
+                        self.assertTrue(chunk, "SSE connection closed before headers")
+                        buf += chunk
+                    head_part, _, rest = buf.partition(b"\r\n\r\n")
+                    head_text = head_part.decode("latin-1")
+                    self.assertIn("200", head_text.splitlines()[0])
+                    self.assertIn("text/event-stream", head_text.lower())
+
+                    md_path.write_text("# Dev v2 Updated\n\nReloaded body.\n", encoding="utf-8")
+                    st_stat = md_path.stat()
+                    os.utime(md_path, ns=(st_stat.st_atime_ns, st_stat.st_mtime_ns + 1_000_000_000))
+
+                    ev_buf = rest
+                    while b"data: reload\n\n" not in ev_buf:
+                        self.assertLess(time.monotonic(), deadline, "timed out waiting for SSE reload event")
+                        chunk = sse.recv(4096)
+                        self.assertTrue(chunk, "SSE connection closed before reload event")
+                        ev_buf += chunk
+
+                st2, _, body2 = self._raw_request(
+                    port,
+                    f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
+                )
+                self.assertEqual(st2, 200)
+                self.assertIn("Dev v2 Updated", body2.decode("utf-8"))
+            finally:
+                stop_event.set()
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+                watcher.join(timeout=5)
+            self.assertFalse(thread.is_alive())
+            self.assertFalse(watcher.is_alive())
+
 
 class TestPlaceholderInjectionDefense(unittest.TestCase):
     def _assert_safe_html(self, html_text: str):
