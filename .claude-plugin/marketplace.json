@@ -8,7 +8,11 @@
   "plugins": [
     {
       "name": "doc-kit",
-      "source": "./",
+      "source": {
+        "source": "github",
+        "repo": "chaudepark/doc-kit",
+        "ref": "stable"
+      },
       "description": "Zero-dependency Markdown-to-HTML document engine & editorial design system (neutral dark gray, WCAG AA verified, 4/8px relative rhythm, optical alignment, 150ms micro-interactions).",
       "category": "documentation"
     }

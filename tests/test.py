@@ -1475,6 +1475,13 @@ class TestReleaseAutomation(unittest.TestCase):
         skill_md = (REPO / "skills" / "doc-kit" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("${CLAUDE_SKILL_DIR}/scripts/dockit", skill_md)
         self.assertNotIn("python3 scripts/dockit", skill_md)
+        marketplace = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        plugins = marketplace.get("plugins", [])
+        self.assertEqual(len(plugins), 1)
+        self.assertEqual(
+            plugins[0].get("source"),
+            {"source": "github", "repo": "chaudepark/doc-kit", "ref": "stable"},
+        )
 
 
 if __name__ == "__main__":
