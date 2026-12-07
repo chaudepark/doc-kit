@@ -347,6 +347,39 @@ class TestAllDocumentFormats(unittest.TestCase):
                 _, py_html = comp.compile(md_src)
                 self.assertEqual(js_lists[name].strip(), py_html.strip(), f"CLI vs Studio JS mismatch for {name} task list")
 
+    def test_studio_compilers_terminate_on_malformed_directives(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+
+        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        cases = [":::", ":::123", ":::日本語", ":::`code`", ":::info\ntext\n:::"]
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + compiler_src
+            + "\nconst cases = "
+            + json.dumps(cases, ensure_ascii=False)
+            + ";\nconst outputs = cases.map(md => [compileMd(md).bodyHtml, toConfluence(md)]);\n"
+            + "process.stdout.write(JSON.stringify(outputs));\n"
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            script_path = pathlib.Path(td) / "test_malformed_directives.js"
+            script_path.write_text(harness, encoding="utf-8")
+            result = subprocess.run(
+                [node_bin, str(script_path)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        outputs = json.loads(result.stdout)
+        self.assertEqual(len(outputs), len(cases))
+        for html, confluence in outputs:
+            self.assertTrue(html)
+            self.assertTrue(confluence)
+
     def test_studio_js_save_target_isolation(self):
         node_bin = shutil.which("node")
         if not node_bin:
