@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """doc-kit test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
+
 import html.parser
 import http.client
 import importlib.machinery
@@ -200,9 +201,9 @@ New way with [[⌘]] [[K]] and [tip]{tip="Helpful explanation"}
             self.assertIn('<dl class="dk-glossary">', built)
             self.assertIn('class="dk-progress"', built)
             self.assertIn('data-set-scale="xl"', built)
-            self.assertIn('data-toggle-theme', built)
-            self.assertIn('data-speak-page', built)
-            self.assertIn('data-speak-section', built)
+            self.assertIn("data-toggle-theme", built)
+            self.assertIn("data-speak-page", built)
+            self.assertIn("data-speak-section", built)
             # Without :::deep blocks, the depth toggle button stays cleanly absent
             self.assertNotIn('data-set-depth="simple"', built)
             # First occurrence in Section 1 + first occurrence in Section 2 = exactly 2 auto-balloons!
@@ -241,8 +242,8 @@ Complex binary format internals.
             self.assertIn('class="dk-simple"', built)
             self.assertIn('class="dk-deep"', built)
             self.assertIn('data-set-depth="simple"', built)
-            self.assertIn('data-deep-peek', built)
-            self.assertIn('data-mins-simple=', built)
+            self.assertIn("data-deep-peek", built)
+            self.assertIn("data-mins-simple=", built)
 
     def test_prose_table_assigns_fill_column_and_allows_wrapping(self):
         md = """# Table Test
@@ -316,11 +317,11 @@ Second card.
             self.assertIn('id="dk-search"', built)
             self.assertIn('id="dk-balloon"', built)
             self.assertIn('id="dk-drawer"', built)
-            self.assertIn('data-open-glossary', built)
+            self.assertIn("data-open-glossary", built)
             self.assertIn('id="dk-data"', built)
             self.assertIn('id="glossary-optical-alignment"', built)
             self.assertIn('class="dk-sec-num"', built)
-            self.assertIn('data-picker', built)
+            self.assertIn("data-picker", built)
             self.assertIn('data-filter="Basic"', built)
             self.assertIn('data-filter="Pro"', built)
             # Both alias and canonical term map to the same glossary ID -> linked once in Section 1!
@@ -367,7 +368,9 @@ Second card.
         self.assertTrue(dockit.check_page_html(wrap_body('<a href="#nonexistent">broken</a>'), expected_kit=kit))
         self.assertTrue(
             dockit.check_page_html(
-                wrap_body('<a class="dk-card" href="#v"><h3 class="dk-card-title">Card A</h3></a><section class="dk-view" id="v"><h2>View B</h2></section>'),
+                wrap_body(
+                    '<a class="dk-card" href="#v"><h3 class="dk-card-title">Card A</h3></a><section class="dk-view" id="v"><h2>View B</h2></section>'
+                ),
                 expected_kit=kit,
             )
         )
@@ -482,11 +485,7 @@ dockit build release.md
             cfg_obj = json.loads(cfg_text)
             sec_cfg = cfg_obj["app"]["security"]
             self.assertEqual(sec_cfg.get("dangerousDisableAssetCspModification"), ["style-src"])
-            csp_directives = {
-                part.strip().split()[0]: part.strip().split()[1:]
-                for part in sec_cfg["csp"].split(";")
-                if part.strip()
-            }
+            csp_directives = {part.strip().split()[0]: part.strip().split()[1:] for part in sec_cfg["csp"].split(";") if part.strip()}
             script_src = csp_directives.get("script-src", [])
             for forbidden in ("'unsafe-eval'", "http:", "https:", "*"):
                 self.assertNotIn(forbidden, script_src)
@@ -679,14 +678,26 @@ class TestStudioServerSecurity(unittest.TestCase):
                     st, _, _ = req(
                         "POST",
                         "/__api/file",
-                        {"Host": good_host, "Origin": "https://evil.example", "X-Dockit-Token": token, "Content-Type": "application/json", "Content-Length": str(len(payload))},
+                        {
+                            "Host": good_host,
+                            "Origin": "https://evil.example",
+                            "X-Dockit-Token": token,
+                            "Content-Type": "application/json",
+                            "Content-Length": str(len(payload)),
+                        },
                         payload,
                     )
                     self.assertEqual(st, 403)
                     st, _, _ = req(
                         "POST",
                         "/__api/file",
-                        {"Host": good_host, "Origin": "null", "X-Dockit-Token": token, "Content-Type": "application/json", "Content-Length": str(len(payload))},
+                        {
+                            "Host": good_host,
+                            "Origin": "null",
+                            "X-Dockit-Token": token,
+                            "Content-Type": "application/json",
+                            "Content-Length": str(len(payload)),
+                        },
                         payload,
                     )
                     self.assertEqual(st, 403)
@@ -818,7 +829,7 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             base = pathlib.Path(td)
             # Local SVG containing a forged placeholder with NUL bytes (N1)
-            (base / "nul.svg").write_text('<svg><text>\x00INL0\x00</text></svg>', encoding="utf-8")
+            (base / "nul.svg").write_text("<svg><text>\x00INL0\x00</text></svg>", encoding="utf-8")
 
             cases = [
                 # Forged NUL placeholder targeting preceding link (M5)
@@ -873,7 +884,7 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             self.assertNotIn("<kbd", comp_m3.terms_payload["tip-1"]["desc"])
             self.assertIn("a onmouseover=1", comp_m3.terms_payload["tip-1"]["title"])
             self.assertIn("d k", comp_m3.terms_payload["tip-1"]["desc"])
-            self.assertIn("<kbd class=\"dk-kbd\">a</kbd>", body_m3)
+            self.assertIn('<kbd class="dk-kbd">a</kbd>', body_m3)
 
             comp_n2 = dockit.MarkdownCompiler(base)
             _, body_n2 = comp_n2.compile("[docs](https://e.com/`a`/b)")
@@ -919,7 +930,10 @@ class TestTaskListRendering(unittest.TestCase):
             _, html_nest = comp_nest.compile("- [ ] parent\n  - [x] child\n")
             self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_nest)
             self.assertIn("</label><ul>", html_nest)
-            self.assertIn('<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" checked><span>child</span></label></li>', html_nest)
+            self.assertIn(
+                '<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" checked><span>child</span></label></li>',
+                html_nest,
+            )
             self.assertNotIn('data-chk="cl-1-1"', html_nest)
 
             # 4. Ordered list with tasks preserves numbering container and persists top-level tasks

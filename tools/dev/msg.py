@@ -13,13 +13,7 @@ from typing import Any
 VALID_PANES = ("0", "1")
 HAS_KQUEUE = hasattr(select, "kqueue")
 if HAS_KQUEUE:
-    VNODE_FLAGS = (
-        select.KQ_NOTE_WRITE
-        | select.KQ_NOTE_EXTEND
-        | select.KQ_NOTE_RENAME
-        | select.KQ_NOTE_DELETE
-        | select.KQ_NOTE_ATTRIB
-    )
+    VNODE_FLAGS = select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_RENAME | select.KQ_NOTE_DELETE | select.KQ_NOTE_ATTRIB
 else:
     VNODE_FLAGS = 0
 
@@ -155,10 +149,7 @@ def consume_unread(pane: str) -> list[dict[str, str]]:
 
 
 def format_messages(items: list[dict[str, str]]) -> str:
-    blocks = [
-        f"[from pane {item.get('from', '?')} @ {item.get('ts', '')}]\n{item.get('text', '')}"
-        for item in items
-    ]
+    blocks = [f"[from pane {item.get('from', '?')} @ {item.get('ts', '')}]\n{item.get('text', '')}" for item in items]
     return "\n\n".join(blocks) + "\n"
 
 
@@ -212,9 +203,7 @@ def _stat_sig(path: Path) -> tuple[int, int]:
         return (0, 0)
 
 
-def _watch_loop_kqueue(
-    pane: str, *, my_conv: str, one_shot: bool, deadline: float | None
-) -> int:
+def _watch_loop_kqueue(pane: str, *, my_conv: str, one_shot: bool, deadline: float | None) -> int:
     inbox = inbox_path(pane)
     cpath = conv_path(pane)
     while True:
@@ -269,9 +258,7 @@ def _watch_loop_kqueue(
                 os.close(conv_fd)
 
 
-def _watch_loop_fallback(
-    pane: str, *, my_conv: str, one_shot: bool, deadline: float | None
-) -> int:
+def _watch_loop_fallback(pane: str, *, my_conv: str, one_shot: bool, deadline: float | None) -> int:
     inbox = inbox_path(pane)
     cpath = conv_path(pane)
     while True:
@@ -319,12 +306,8 @@ def _watch_loop(pane: str, *, one_shot: bool, timeout: float | None) -> int:
     deadline = None if timeout is None else time.monotonic() + timeout
     try:
         if HAS_KQUEUE:
-            return _watch_loop_kqueue(
-                pane, my_conv=my_conv, one_shot=one_shot, deadline=deadline
-            )
-        return _watch_loop_fallback(
-            pane, my_conv=my_conv, one_shot=one_shot, deadline=deadline
-        )
+            return _watch_loop_kqueue(pane, my_conv=my_conv, one_shot=one_shot, deadline=deadline)
+        return _watch_loop_fallback(pane, my_conv=my_conv, one_shot=one_shot, deadline=deadline)
     except KeyboardInterrupt:
         return 0
     finally:
@@ -446,10 +429,7 @@ def cmd_hook_stop_claude() -> int:
     if pane not in VALID_PANES or bool(payload.get("stop_hook_active")) or is_watcher_alive(pane):
         return 0
 
-    reason = (
-        "dockit-msg の着信監視が止まっています。"
-        f"Monitor ツールで `tools/dev/msg watch {pane}` を起動してから終了してください。"
-    )
+    reason = f"dockit-msg の着信監視が止まっています。Monitor ツールで `tools/dev/msg watch {pane}` を起動してから終了してください。"
     sys.stdout.write(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False) + "\n")
     return 0
 

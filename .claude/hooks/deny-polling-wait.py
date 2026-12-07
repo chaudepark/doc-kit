@@ -13,9 +13,7 @@ SEP = r"(?:^|[\s;&|()])"
 
 HEREDOC_RE = re.compile(r"^<<(?!<)(-?)\s*(['\"]?)([^\s'\"<>;&|()]+)\2")
 TAIL_RE = re.compile(SEP + r"tail\b([^;&|\n]*)")
-LOOP_RE = re.compile(
-    SEP + r"(?:while|until)\s([\s\S]*?)[;\n]\s*do\s([\s\S]*?)[;\n]\s*done(?=$|[\s;&|)])"
-)
+LOOP_RE = re.compile(SEP + r"(?:while|until)\s([\s\S]*?)[;\n]\s*do\s([\s\S]*?)[;\n]\s*done(?=$|[\s;&|)])")
 SLEEP_RE = re.compile(SEP + r"sleep\s")
 TEST_FLAG_RE = re.compile(r"\s-[efsrdN](?:\s|$)")
 

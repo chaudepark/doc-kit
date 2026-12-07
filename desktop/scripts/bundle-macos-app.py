@@ -5,6 +5,7 @@ Merges desktop/src-tauri/Info.plist (including public.folder UTI for macOS Dock 
 with standard bundle metadata, copies icon.icns, and ad-hoc signs the bundle so it launches
 cleanly with zero browser quarantine flag.
 """
+
 import pathlib
 import plistlib
 import re

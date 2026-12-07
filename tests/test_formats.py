@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Multi-format rendering verification suite (HTML, strict Confluence XHTML, Import, PDF, Studio)."""
+
 import html.parser
 import importlib.machinery
 import importlib.util
@@ -41,12 +42,7 @@ def run_cli(*args: str) -> subprocess.CompletedProcess:
 
 def assert_strict_confluence_xhtml(xml_fragment: str) -> ET.Element:
     """Wrap fragment with Atlassian namespaces and parse strictly as XML (same gate as Confluence)."""
-    wrapped = (
-        '<root xmlns:ac="http://atlassian.com/content" '
-        'xmlns:ri="http://atlassian.com/resource/identifier">'
-        f"{xml_fragment}"
-        "</root>"
-    )
+    wrapped = f'<root xmlns:ac="http://atlassian.com/content" xmlns:ri="http://atlassian.com/resource/identifier">{xml_fragment}</root>'
     return ET.fromstring(wrapped)
 
 
@@ -217,7 +213,15 @@ class TestAllDocumentFormats(unittest.TestCase):
         res = json.loads(r.stdout)
 
         # 1. Studio live HTML compiler output
-        for expected in ('class="dk-tldr"', 'class="dk-flow"', "<svg ", 'class="dk-callout dk-callout-ok"', 'class="dk-check-wrap"', 'class="dk-glossary"', "<ruby>漢字"):
+        for expected in (
+            'class="dk-tldr"',
+            'class="dk-flow"',
+            "<svg ",
+            'class="dk-callout dk-callout-ok"',
+            'class="dk-check-wrap"',
+            'class="dk-glossary"',
+            "<ruby>漢字",
+        ):
             self.assertIn(expected, res["html"], f"Studio JS HTML missing: {expected}")
         self.assertNotIn("javascript:", res["html"])
 

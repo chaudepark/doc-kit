@@ -5,6 +5,7 @@ Usage:
   .githooks/commit-msg <path-to-commit-msg-file>
   .githooks/commit-msg --message "feat(desktop): add file tree"
 """
+
 import pathlib
 import re
 import sys
@@ -22,9 +23,7 @@ TYPES = (
     "chore",
     "revert",
 )
-PATTERN = re.compile(
-    rf"^({'|'.join(TYPES)})(\([a-z0-9._/-]+\))?(!)?:\s+(\S.*)$"
-)
+PATTERN = re.compile(rf"^({'|'.join(TYPES)})(\([a-z0-9._/-]+\))?(!)?:\s+(\S.*)$")
 EXEMPT = re.compile(r"^(Merge |Revert |fixup! |squash! )")
 
 

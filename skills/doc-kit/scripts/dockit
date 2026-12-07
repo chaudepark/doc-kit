@@ -32,6 +32,7 @@ Commands:
 
 Python 3.9+, standard library only.
 """
+
 import argparse
 import base64
 import hmac
@@ -108,6 +109,7 @@ def _get_version() -> str:
         except (OSError, json.JSONDecodeError):
             pass
     return "0.0.0+unknown"
+
 
 # ---------------------------------------------------------------------------
 # Language Detection & Reading Time Estimation
@@ -439,6 +441,7 @@ class MarkdownCompiler:
 
         # 11. Auto-attach ? balloons for :::glossary terms (including aliases; once per section)
         if allow_glossary and self._glossary_re is not None:
+
             def repl_gloss(m: re.Match) -> str:
                 word = m.group(0)
                 item = self.glossary_by_word[word]
@@ -557,7 +560,7 @@ class MarkdownCompiler:
                     f'<div class="dk-code">'
                     f'<div class="dk-code-bar">{lang_html}'
                     f'<button type="button" class="dk-btn dk-btn-xs" data-copy>{copy_label}</button>'
-                    f'</div><pre><code>{code_text}</code></pre></div>'
+                    f"</div><pre><code>{code_text}</code></pre></div>"
                 )
                 continue
 
@@ -600,12 +603,14 @@ class MarkdownCompiler:
                     slug = self.slugger.slug(plain_title)
                     if top_level and level in (2, 3):
                         self.headings.append((level, slug, plain_title))
-                        self.search_items.append({
-                            "title": plain_title,
-                            "sub": "",
-                            "href": f"#{slug}",
-                            "q": plain_title.lower(),
-                        })
+                        self.search_items.append(
+                            {
+                                "title": plain_title,
+                                "sub": "",
+                                "href": f"#{slug}",
+                                "q": plain_title.lower(),
+                            }
+                        )
                         self._pending_search_idx = len(self.search_items) - 1
                     num_html = ""
                     if level == 2 and top_level and not re.match(r"^\d+[.)\s]", plain_title):
@@ -619,7 +624,11 @@ class MarkdownCompiler:
                     speak_btn = ""
                     if level == 2 and top_level:
                         sp_lbl = "聴く" if self.ja else "Listen"
-                        sp_aria = f"{html.escape(plain_title, quote=True)}を読み上げる" if self.ja else f"Read {html.escape(plain_title, quote=True)} aloud"
+                        sp_aria = (
+                            f"{html.escape(plain_title, quote=True)}を読み上げる"
+                            if self.ja
+                            else f"Read {html.escape(plain_title, quote=True)} aloud"
+                        )
                         speak_btn = f'<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="{sp_aria}">{sp_lbl}</button>'
                     out.append(f'<h{level} id="{slug}">{num_html}{rendered_title}{anchor}{speak_btn}</h{level}>')
                 i += 1
@@ -660,7 +669,7 @@ class MarkdownCompiler:
                 cls_attr = f' class="{table_cls}"' if table_cls else ""
                 out.append(
                     f'<div class="dk-table-wrap"><table{cls_attr}>{colgroup}<thead><tr>{thead}</tr></thead>'
-                    f'<tbody>{"".join(tbody_rows)}</tbody></table></div>'
+                    f"<tbody>{''.join(tbody_rows)}</tbody></table></div>"
                 )
                 continue
 
@@ -752,9 +761,7 @@ class MarkdownCompiler:
             if widest is None:
                 break
             assigned[widest] -= 1
-        cols_html = "".join(
-            f'<col class="{"dk-col-fill" if t < 0 else tiers[t][0]}">' for t in assigned
-        )
+        cols_html = "".join(f'<col class="{"dk-col-fill" if t < 0 else tiers[t][0]}">' for t in assigned)
         return "dk-table-prose", f"<colgroup>{cols_html}</colgroup>"
 
     def _parse_list(self, lines: List[str], start: int, allow_glossary: bool = True) -> Tuple[str, int]:
@@ -782,9 +789,7 @@ class MarkdownCompiler:
                     nested, i = self._parse_list(lines, i, allow_glossary=allow_glossary)
                     sub_html += nested
                     continue
-                if (next_ul and len(next_ul.group(1)) <= base_indent) or (
-                    next_ol and len(next_ol.group(1)) <= base_indent
-                ):
+                if (next_ul and len(next_ul.group(1)) <= base_indent) or (next_ol and len(next_ol.group(1)) <= base_indent):
                     break
                 if lines[i].startswith(" " * (base_indent + 2)):
                     item_text.append(lines[i].strip())
@@ -812,7 +817,7 @@ class MarkdownCompiler:
                 li_html.append(
                     f'<li><label class="dk-check-item">'
                     f'<input type="checkbox" data-chk="{cid}-{idx}"{chk}>'
-                    f'<span>{content}</span></label>{sub_html}</li>'
+                    f"<span>{content}</span></label>{sub_html}</li>"
                 )
             return (
                 f'<div class="dk-check-wrap" data-checklist="{cid}">'
@@ -836,7 +841,7 @@ class MarkdownCompiler:
                 li_html.append(
                     f'<li class="dk-task-li"><label class="dk-check-item">'
                     f'<input type="checkbox"{chk_attr}{chk}>'
-                    f'<span>{content}</span></label>{sub_html}</li>'
+                    f"<span>{content}</span></label>{sub_html}</li>"
                 )
             else:
                 li_html.append(f"<li>{content}{sub_html}</li>")
@@ -918,15 +923,11 @@ class MarkdownCompiler:
                 if names and desc:
                     item = self.glossary_by_word.get(names[0])
                     gid = str(item["id"]) if item else ("glossary-" + self.slugger.slug(names[0]))
-                    alias_html = (
-                        ' <span class="dk-note">(' + html.escape(" / ".join(names[1:])) + ")</span>"
-                        if len(names) > 1
-                        else ""
-                    )
+                    alias_html = ' <span class="dk-note">(' + html.escape(" / ".join(names[1:])) + ")</span>" if len(names) > 1 else ""
                     rows.append(
                         f'<div class="dk-glossary-item" id="{html.escape(gid, quote=True)}">'
-                        f'<dt>{html.escape(names[0])}{alias_html}</dt>'
-                        f'<dd>{self._inline(desc, allow_glossary=False)}</dd></div>'
+                        f"<dt>{html.escape(names[0])}{alias_html}</dt>"
+                        f"<dd>{self._inline(desc, allow_glossary=False)}</dd></div>"
                     )
             return f'<dl class="dk-glossary">{"".join(rows)}</dl>'
 
@@ -953,17 +954,16 @@ class MarkdownCompiler:
                 hid = "" if idx == 0 else " hidden"
                 btns.append(
                     f'<button type="button" class="dk-picker-btn" role="tab" data-pick="{idx}" aria-selected="{sel}">'
-                    f'{self._inline(label, allow_glossary=False)}</button>'
+                    f"{self._inline(label, allow_glossary=False)}</button>"
                 )
                 panels.append(
-                    f'<div class="dk-picker-panel" role="tabpanel" data-panel="{idx}"{hid}>'
-                    f'{self._render_blocks(body_lines)}</div>'
+                    f'<div class="dk-picker-panel" role="tabpanel" data-panel="{idx}"{hid}>{self._render_blocks(body_lines)}</div>'
                 )
             return (
                 f'<section class="dk-picker" data-picker aria-label="{html.escape(title, quote=True)}">'
                 f'<p class="dk-picker-title">{self._inline(title, allow_glossary=False)}</p>'
                 f'<div class="dk-picker-tabs" role="tablist">{"".join(btns)}</div>'
-                f'{"".join(panels)}</section>'
+                f"{''.join(panels)}</section>"
             )
 
         # Zero-Dependency Auto SVG Flow Diagram (:::flow [caption])
@@ -1002,7 +1002,7 @@ class MarkdownCompiler:
                 f'<div class="dk-ba-side"><span class="dk-ba-label">{html.escape(labels[0])}</span>{l_html}</div>'
                 f'<span class="dk-ba-to" aria-hidden="true">→</span>'
                 f'<div class="dk-ba-side"><span class="dk-ba-label">{html.escape(labels[1])}</span>{r_html}</div>'
-                f'</div>'
+                f"</div>"
             )
 
         # Card Grid (supports :::cards [2] [filter] and trailing [Tag] on ### headings)
@@ -1048,7 +1048,7 @@ class MarkdownCompiler:
                         f'<a class="dk-card"{grp_attr} href="{html.escape(href, quote=True)}">'
                         f'<h3 class="dk-card-title"><span>{self._inline(title_str, allow_glossary=False)}</span>'
                         f'<span class="dk-card-arrow" aria-hidden="true">→</span></h3>'
-                        f'{tag_pill}{body_rendered}</a>'
+                        f"{tag_pill}{body_rendered}</a>"
                     )
                 else:
                     step_m = re.match(r"^(\d+)\.\s+(.+)$", head)
@@ -1064,8 +1064,12 @@ class MarkdownCompiler:
                 all_lbl = "すべて" if self.ja else "All"
                 f_btns = [f'<button type="button" class="dk-filter-btn" data-filter="all" aria-pressed="true">{all_lbl}</button>']
                 for g in groups:
-                    f_btns.append(f'<button type="button" class="dk-filter-btn" data-filter="{html.escape(g, quote=True)}" aria-pressed="false">{html.escape(g)}</button>')
-                filter_html = f'<div class="dk-filters" role="group" aria-label="{"絞り込み" if self.ja else "Filter"}">{"".join(f_btns)}</div>'
+                    f_btns.append(
+                        f'<button type="button" class="dk-filter-btn" data-filter="{html.escape(g, quote=True)}" aria-pressed="false">{html.escape(g)}</button>'
+                    )
+                filter_html = (
+                    f'<div class="dk-filters" role="group" aria-label="{"絞り込み" if self.ja else "Filter"}">{"".join(f_btns)}</div>'
+                )
             if filter_html:
                 return f'<div data-filter-scope>{filter_html}<div class="{cls}">{"".join(card_html)}</div></div>'
             return f'<div class="{cls}">{"".join(card_html)}</div>'
@@ -1092,7 +1096,7 @@ class MarkdownCompiler:
             return (
                 f'<section class="dk-view" id="{html.escape(vid, quote=True)}">'
                 f'<a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>{back_label}</span></a>'
-                f'{body}</section>'
+                f"{body}</section>"
             )
 
         if kind == "section":
@@ -1155,9 +1159,13 @@ class MarkdownCompiler:
                     x1, x2 = x + bw, x + bw + eg
                     cy = y + box_h / 2
                     svg_els.append(f'<line class="dk-flow-edge" x1="{x1}" y1="{cy:.1f}" x2="{x2 - 8}" y2="{cy:.1f}"/>')
-                    svg_els.append(f'<polygon class="dk-flow-arrow" points="{x2 - 8},{cy - 4.5:.1f} {x2},{cy:.1f} {x2 - 8},{cy + 4.5:.1f}"/>')
+                    svg_els.append(
+                        f'<polygon class="dk-flow-arrow" points="{x2 - 8},{cy - 4.5:.1f} {x2},{cy:.1f} {x2 - 8},{cy + 4.5:.1f}"/>'
+                    )
                     if elbl:
-                        svg_els.append(f'<text class="dk-flow-edge-lbl" x="{(x1 + x2 - 4) / 2:.1f}" y="{cy - 8:.1f}" text-anchor="middle">{html.escape(elbl)}</text>')
+                        svg_els.append(
+                            f'<text class="dk-flow-edge-lbl" x="{(x1 + x2 - 4) / 2:.1f}" y="{cy - 8:.1f}" text-anchor="middle">{html.escape(elbl)}</text>'
+                        )
                     x = x2
                 else:
                     x += bw
@@ -1169,7 +1177,7 @@ class MarkdownCompiler:
         return (
             f'<figure class="dk-flow" role="img" aria-label="{aria}">'
             f'<svg viewBox="0 0 {max_w} {total_h}" width="{max_w}" height="{total_h}">'
-            f'{"".join(svg_els)}</svg>{cap_html}</figure>'
+            f"{''.join(svg_els)}</svg>{cap_html}</figure>"
         )
 
 
@@ -1538,9 +1546,7 @@ def assemble_document(
     eyebrow_items = []
     if meta.get("badge"):
         eyebrow_items.append(f'<span class="dk-badge">{html.escape(meta["badge"])}</span>')
-    eyebrow_items.append(
-        f'<span class="dk-readtime" data-mins-full="{mins_full}" data-mins-simple="{mins_simple}">{read_label}</span>'
-    )
+    eyebrow_items.append(f'<span class="dk-readtime" data-mins-full="{mins_full}" data-mins-simple="{mins_simple}">{read_label}</span>')
 
     depth_ctrl = ""
     if has_deep:
@@ -1551,13 +1557,15 @@ def assemble_document(
             f'<div class="dk-seg" role="group" aria-label="{depth_aria}">'
             f'<button type="button" data-set-depth="simple" aria-pressed="{"true" if default_simple else "false"}">{lbl_simple}</button>'
             f'<button type="button" data-set-depth="full" aria-pressed="{"false" if default_simple else "true"}">{lbl_full}</button>'
-            f'</div>'
+            f"</div>"
         )
 
     gloss_ctrl = ""
     if glossary_entries:
         g_lbl = "用語" if lang == "ja" else "Terms"
-        g_aria = f"用語集を開く（{len(glossary_entries)}語・gキー）" if lang == "ja" else f"Open glossary ({len(glossary_entries)} terms, key g)"
+        g_aria = (
+            f"用語集を開く（{len(glossary_entries)}語・gキー）" if lang == "ja" else f"Open glossary ({len(glossary_entries)} terms, key g)"
+        )
         gloss_ctrl = (
             f'<div class="dk-seg">'
             f'<button type="button" data-open-glossary aria-expanded="false" aria-controls="dk-drawer" aria-label="{g_aria}" title="g">'
@@ -1571,25 +1579,23 @@ def assemble_document(
     size_aria = "文字サイズ" if lang == "ja" else "Text size"
     controls_html = (
         f'<div class="dk-controls">'
-        f'{depth_ctrl}'
-        f'{gloss_ctrl}'
+        f"{depth_ctrl}"
+        f"{gloss_ctrl}"
         f'<div class="dk-seg" role="group" aria-label="{size_aria}">'
         f'<button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button>'
         f'<button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button>'
         f'<button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button>'
-        f'</div>'
+        f"</div>"
         f'<div class="dk-seg">'
         f'<button type="button" data-speak-page aria-pressed="false" aria-label="{speak_aria}">{speak_lbl}</button>'
-        f'</div>'
+        f"</div>"
         f'<div class="dk-seg">'
         f'<button type="button" data-toggle-theme aria-pressed="false" aria-label="{theme_aria}">{theme_lbl}</button>'
-        f'</div>'
-        f'</div>'
+        f"</div>"
+        f"</div>"
     )
 
-    header_parts: List[str] = [
-        f'<div class="dk-topbar"><div class="dk-eyebrow">{"".join(eyebrow_items)}</div>{controls_html}</div>'
-    ]
+    header_parts: List[str] = [f'<div class="dk-topbar"><div class="dk-eyebrow">{"".join(eyebrow_items)}</div>{controls_html}</div>']
 
     h1_match = re.match(r"^\s*(<h1\b[^>]*>[\s\S]*?</h1>)\s*", body_html)
     if h1_match:
@@ -1617,9 +1623,7 @@ def assemble_document(
 
     toc_setting = meta.get("toc", "auto").lower()
     h2_count = sum(1 for lvl, _, _ in headings if lvl == 2)
-    show_toc = enable_toc and not views and (
-        toc_setting == "true" or (toc_setting == "auto" and h2_count >= 2)
-    )
+    show_toc = enable_toc and not views and (toc_setting == "true" or (toc_setting == "auto" and h2_count >= 2))
     search_placeholder = "ページ内検索（/）" if lang == "ja" else "Search page (/)"
     search_html = (
         f'<div class="dk-search-wrap">'
@@ -1627,7 +1631,7 @@ def assemble_document(
         f'<circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg>'
         f'<input id="dk-search" class="dk-search" type="search" placeholder="{search_placeholder}" autocomplete="off" aria-label="{search_placeholder}">'
         f'<div id="dk-search-res" class="dk-search-results" role="region" aria-label="{"検索結果" if lang == "ja" else "Search results"}"></div>'
-        f'</div>'
+        f"</div>"
         if search_items
         else ""
     )
@@ -1640,7 +1644,7 @@ def assemble_document(
             items.append(f'<li><a{sub_cls} href="#{html.escape(slug, quote=True)}">{html.escape(text)}</a></li>')
         toc_gloss_btn = (
             f'<button type="button" class="dk-toc-gloss" data-open-glossary aria-expanded="false" aria-controls="dk-drawer">'
-            f'<span>{"用語一覧（g）" if lang == "ja" else "Glossary (g)"}</span>'
+            f"<span>{'用語一覧（g）' if lang == 'ja' else 'Glossary (g)'}</span>"
             f'<span class="dk-count">{len(glossary_entries)}</span></button>'
             if glossary_entries
             else ""
@@ -1654,14 +1658,18 @@ def assemble_document(
         f'<span class="dk-balloon-term" id="dk-balloon-t"></span>'
         f'<div id="dk-balloon-b"></div>'
         f'<a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>{more_lbl}</a>'
-        f'</div>'
+        f"</div>"
         if terms_payload
         else ""
     )
     drawer_html = ""
     if glossary_entries:
         d_title = f"用語集（{len(glossary_entries)} 語）" if lang == "ja" else f"Glossary ({len(glossary_entries)})"
-        d_sub = "読む前の予習にも、途中の確認にも使えます（Esc で閉じる）" if lang == "ja" else "Preview terms before reading or review anytime (Esc to close)"
+        d_sub = (
+            "読む前の予習にも、途中の確認にも使えます（Esc で閉じる）"
+            if lang == "ja"
+            else "Preview terms before reading or review anytime (Esc to close)"
+        )
         d_ph = "用語を絞り込む…" if lang == "ja" else "Filter terms…"
         d_close = "閉じる" if lang == "ja" else "Close"
         drawer_html = (
@@ -1678,41 +1686,41 @@ def assemble_document(
         ensure_ascii=False,
         separators=(",", ":"),
     ).replace("</", "<\\/")
-    data_tag = f'<script id="dk-data" type="application/json">{payload_json}</script>\n' if (terms_payload or search_items or glossary_entries) else ""
-    dev_js = (
-        "\n<script>new EventSource('/__events').onmessage=()=>location.reload();</script>"
-        if dev_reload
+    data_tag = (
+        f'<script id="dk-data" type="application/json">{payload_json}</script>\n'
+        if (terms_payload or search_items or glossary_entries)
         else ""
     )
+    dev_js = "\n<script>new EventSource('/__events').onmessage=()=>location.reload();</script>" if dev_reload else ""
 
     book_top = book_nav.replace('class="dk-book"', 'class="dk-book dk-book-top"') if book_nav else ""
     book_bottom = book_nav.replace('class="dk-book"', 'class="dk-book dk-book-bottom"') if book_nav else ""
     depth_attr = ' data-depth="simple"' if default_simple else ""
     return (
-        f'<!doctype html>\n'
+        f"<!doctype html>\n"
         f'<html lang="{html.escape(lang)}"{depth_attr}>\n'
-        f'<head>\n'
+        f"<head>\n"
         f'<meta charset="utf-8">\n'
         f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f'<title>{html.escape(title)}</title>\n'
-        f'<style data-doc-kit>{kit_css}</style>\n'
-        f'</head>\n'
-        f'<body>\n'
+        f"<title>{html.escape(title)}</title>\n"
+        f"<style data-doc-kit>{kit_css}</style>\n"
+        f"</head>\n"
+        f"<body>\n"
         f'<div class="dk-progress" aria-hidden="true"></div>\n'
         f'<div class="{shell_cls}">\n'
-        f'{book_top}\n'
-        f'{header_html}\n'
-        f'{toc_html}\n'
+        f"{book_top}\n"
+        f"{header_html}\n"
+        f"{toc_html}\n"
         f'<main class="dk-main" id="all">\n'
-        f'{body_html}\n'
-        f'</main>\n'
-        f'{book_bottom}\n'
-        f'</div>\n'
-        f'{balloon_html}\n'
-        f'{drawer_html}\n'
-        f'{data_tag}<script>{_ENHANCE_JS}</script>{dev_js}\n'
-        f'</body>\n'
-        f'</html>\n'
+        f"{body_html}\n"
+        f"</main>\n"
+        f"{book_bottom}\n"
+        f"</div>\n"
+        f"{balloon_html}\n"
+        f"{drawer_html}\n"
+        f"{data_tag}<script>{_ENHANCE_JS}</script>{dev_js}\n"
+        f"</body>\n"
+        f"</html>\n"
     )
 
 
@@ -1755,9 +1763,7 @@ def _audit_token_map(label: str, tokens: Dict[str, str]) -> List[str]:
                 continue
             cr = contrast_ratio(tokens[ink], tokens[bg])
             if cr is not None and cr < 4.5:
-                errors.append(
-                    f"WCAG AA contrast failure [{label}]: {ink} ({tokens[ink]}) on {bg} ({tokens[bg]}) = {cr:.2f}:1 (< 4.5:1)"
-                )
+                errors.append(f"WCAG AA contrast failure [{label}]: {ink} ({tokens[ink]}) on {bg} ({tokens[bg]}) = {cr:.2f}:1 (< 4.5:1)")
     if "--accent-ink" in tokens and "--accent" in tokens:
         cr = contrast_ratio(tokens["--accent-ink"], tokens["--accent"])
         if cr is not None and cr < 4.5:
@@ -2088,11 +2094,7 @@ def _resolve_output_path(
     if not raw_out:
         out_path = default_path
     else:
-        wants_dir = (
-            raw_out.endswith("/")
-            or raw_out.endswith(os.sep)
-            or (os.altsep is not None and raw_out.endswith(os.altsep))
-        )
+        wants_dir = raw_out.endswith("/") or raw_out.endswith(os.sep) or (os.altsep is not None and raw_out.endswith(os.altsep))
         cand = pathlib.Path(raw_out)
         if wants_dir or cand.is_dir():
             if cand.exists() and not cand.is_dir():
@@ -2175,7 +2177,9 @@ def cmd_build(args) -> int:
             ja = is_japanese(src.read_text(encoding="utf-8"))
             prev_html = f'<a href="{_out_name(inputs[idx - 1])}">← {html.escape(titles[idx - 1])}</a>' if idx > 0 else "<span></span>"
             toc_html = f'<a href="{_out_name(inputs[0])}">{"目次" if ja else "Contents"}</a>' if idx > 0 else ""
-            next_html = f'<a href="{_out_name(inputs[idx + 1])}">{html.escape(titles[idx + 1])} →</a>' if idx < len(inputs) - 1 else "<span></span>"
+            next_html = (
+                f'<a href="{_out_name(inputs[idx + 1])}">{html.escape(titles[idx + 1])} →</a>' if idx < len(inputs) - 1 else "<span></span>"
+            )
             book_nav = f'<nav class="dk-book" aria-label="{"章の移動" if ja else "Chapters"}">{prev_html}{toc_html}{next_html}</nav>'
 
         page = build_markdown_file(
@@ -2285,7 +2289,14 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     has_tldr = bool(re.search(r"^:{3,}\s*(?:tldr|summary)\b", body, re.M))
     if prose_len > 900 and not meta.get("lead") and not has_tldr:
         score -= 12
-        findings.append(("summary", "冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。" if ja else "Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds."))
+        findings.append(
+            (
+                "summary",
+                "冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。"
+                if ja
+                else "Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.",
+            )
+        )
 
     # 2. Skipped heading levels & long sections
     prev_lvl = 0
@@ -2298,10 +2309,24 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
             lvl = len(hm.group(1))
             if prev_lvl and lvl > prev_lvl + 1:
                 score -= 6
-                findings.append(("heading", f"見出し階層が飛んでいます（h{prev_lvl} → h{lvl}: {hm.group(2)}）" if ja else f"Skipped heading level h{prev_lvl} -> h{lvl}: {hm.group(2)}"))
+                findings.append(
+                    (
+                        "heading",
+                        f"見出し階層が飛んでいます（h{prev_lvl} → h{lvl}: {hm.group(2)}）"
+                        if ja
+                        else f"Skipped heading level h{prev_lvl} -> h{lvl}: {hm.group(2)}",
+                    )
+                )
             if sec_title and sec_chars > 1800 and not sec_has_struct:
                 score -= 8
-                findings.append(("section", f"「{sec_title}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）" if ja else f"Section '{sec_title}' is very long without lists, tables, or subheadings."))
+                findings.append(
+                    (
+                        "section",
+                        f"「{sec_title}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）"
+                        if ja
+                        else f"Section '{sec_title}' is very long without lists, tables, or subheadings.",
+                    )
+                )
             prev_lvl = lvl
             sec_title = hm.group(2).strip()
             sec_chars = 0
@@ -2329,7 +2354,14 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
             cur_p.append(st)
     if long_paras:
         score -= min(20, long_paras * 6)
-        findings.append(("paragraph", f"長すぎる段落が {long_paras} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）" if ja else f"{long_paras} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph)."))
+        findings.append(
+            (
+                "paragraph",
+                f"長すぎる段落が {long_paras} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）"
+                if ja
+                else f"{long_paras} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).",
+            )
+        )
 
     # 4. Missing alt text on images
     no_alt = len(re.findall(r"!\[\s*\]\([^)]+\)", prose_text))
@@ -2341,7 +2373,25 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     gloss_entries, gloss_map = _extract_glossary(lines)
     known = {k.lower() for k in gloss_map}
     acronyms = re.findall(r"\b[A-Z][A-Z0-9]{2,}\b", re.sub(r"`[^`]+`", " ", prose_text))
-    common_ok = {"HTML", "CSS", "URL", "CLI", "PDF", "PNG", "SVG", "JPG", "API", "JSON", "YAML", "HTTP", "HTTPS", "UTF", "FAQ", "README", "MIT"}
+    common_ok = {
+        "HTML",
+        "CSS",
+        "URL",
+        "CLI",
+        "PDF",
+        "PNG",
+        "SVG",
+        "JPG",
+        "API",
+        "JSON",
+        "YAML",
+        "HTTP",
+        "HTTPS",
+        "UTF",
+        "FAQ",
+        "README",
+        "MIT",
+    }
     counts: Dict[str, int] = {}
     for a in acronyms:
         al = a.lower()
@@ -2351,12 +2401,26 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     if unexplained:
         score -= 8
         joined = ", ".join(unexplained)
-        findings.append(("glossary", f"頻出する略語・専門語が用語集に未登録です: {joined}（:::glossary に追加すると自動で ? バルーンが付きます）" if ja else f"Frequent unexplained acronyms: {joined} (add to :::glossary for automatic ? balloons)."))
+        findings.append(
+            (
+                "glossary",
+                f"頻出する略語・専門語が用語集に未登録です: {joined}（:::glossary に追加すると自動で ? バルーンが付きます）"
+                if ja
+                else f"Frequent unexplained acronyms: {joined} (add to :::glossary for automatic ? balloons).",
+            )
+        )
 
     # 6. Long doc without :::deep
     if prose_len > 3600 and not re.search(r"^:{3,}\s*deep\b", body, re.M):
         score -= 8
-        findings.append(("depth", "文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。" if ja else "Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle."))
+        findings.append(
+            (
+                "depth",
+                "文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。"
+                if ja
+                else "Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.",
+            )
+        )
 
     return max(0, score), findings
 
@@ -2485,7 +2549,9 @@ def markdown_to_confluence(src: str) -> str:
         text = re.sub(r"\[\[([^\]]+)\]\]", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
         text = re.sub(
             r"\[([^\]]+)\]\{\.badge\}",
-            lambda m: hold(f'<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">{html.escape(m.group(1))}</ac:parameter></ac:structured-macro>'),
+            lambda m: hold(
+                f'<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">{html.escape(m.group(1))}</ac:parameter></ac:structured-macro>'
+            ),
             text,
         )
         text = re.sub(
@@ -2526,10 +2592,12 @@ def markdown_to_confluence(src: str) -> str:
                 while i < n and depth > 0:
                     s = blk_lines[i].strip()
                     if _DIRECTIVE_OPEN.match(s):
-                        depth += 1; inner.append(blk_lines[i])
+                        depth += 1
+                        inner.append(blk_lines[i])
                     elif re.fullmatch(r":{3,}", s):
                         depth -= 1
-                        if depth > 0: inner.append(blk_lines[i])
+                        if depth > 0:
+                            inner.append(blk_lines[i])
                     else:
                         inner.append(blk_lines[i])
                     i += 1
@@ -2551,7 +2619,9 @@ def markdown_to_confluence(src: str) -> str:
                         if sep:
                             t, dsc = e.split(sep, 1)
                             rows.append(f"<tr><th>{html.escape(t.strip())}</th><td>{inline_cf(dsc.strip())}</td></tr>")
-                    out.append(f'<table><thead><tr><th>{"用語" if ja else "Term"}</th><th>{"説明" if ja else "Definition"}</th></tr></thead><tbody>{"".join(rows)}</tbody></table>')
+                    out.append(
+                        f"<table><thead><tr><th>{'用語' if ja else 'Term'}</th><th>{'説明' if ja else 'Definition'}</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
+                    )
                 elif kind == "flow":
                     flow_lines = [html.escape(l.strip()) for l in inner if l.strip()]
                     out.append(macro("panel", f"<p><code>{' / '.join(flow_lines)}</code></p>", arg or ("フロー" if ja else "Flow")))
@@ -2566,36 +2636,48 @@ def markdown_to_confluence(src: str) -> str:
                 i += 1
                 while i < n:
                     if re.match(rf"^\s*{re.escape(fc)}{{{flen},}}\s*$", blk_lines[i]):
-                        i += 1; break
-                    code_l.append(blk_lines[i]); i += 1
+                        i += 1
+                        break
+                    code_l.append(blk_lines[i])
+                    i += 1
                 lp = f'<ac:parameter ac:name="language">{html.escape(lang)}</ac:parameter>' if lang else ""
                 cdata = "\n".join(code_l).replace("]]>", "]]]]><![CDATA[>")
-                out.append(f'<ac:structured-macro ac:name="code">{lp}<ac:plain-text-body><![CDATA[{cdata}]]></ac:plain-text-body></ac:structured-macro>')
+                out.append(
+                    f'<ac:structured-macro ac:name="code">{lp}<ac:plain-text-body><![CDATA[{cdata}]]></ac:plain-text-body></ac:structured-macro>'
+                )
                 continue
 
             hm = _HEADING_RE.match(st)
             if hm:
                 lvl = len(hm.group(1))
                 out.append(f"<h{lvl}>{inline_cf(hm.group(2).strip())}</h{lvl}>")
-                i += 1; continue
+                i += 1
+                continue
 
             if _HR_RE.match(st):
-                out.append("<hr />"); i += 1; continue
+                out.append("<hr />")
+                i += 1
+                continue
 
             if st.startswith(">"):
                 ql = []
                 while i < n and blk_lines[i].strip().startswith(">"):
-                    ql.append(re.sub(r"^\s*>\s?", "", blk_lines[i])); i += 1
-                out.append(f"<blockquote>{render_cf(ql)}</blockquote>"); continue
+                    ql.append(re.sub(r"^\s*>\s?", "", blk_lines[i]))
+                    i += 1
+                out.append(f"<blockquote>{render_cf(ql)}</blockquote>")
+                continue
 
             if "|" in st and i + 1 < n and _TABLE_SEP_RE.match(blk_lines[i + 1].strip()):
                 hdr = MarkdownCompiler._split_table_row(st)
-                i += 2; rows = []
+                i += 2
+                rows = []
                 while i < n and blk_lines[i].strip() and "|" in blk_lines[i]:
-                    rows.append(MarkdownCompiler._split_table_row(blk_lines[i].strip())); i += 1
+                    rows.append(MarkdownCompiler._split_table_row(blk_lines[i].strip()))
+                    i += 1
                 th = "".join(f"<th>{inline_cf(c)}</th>" for c in hdr)
                 tb = "".join("<tr>" + "".join(f"<td>{inline_cf(c)}</td>" for c in r) + "</tr>" for r in rows)
-                out.append(f"<table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table>"); continue
+                out.append(f"<table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table>")
+                continue
 
             if _UL_RE.match(blk_lines[i]) or _OL_RE.match(blk_lines[i]):
                 is_ol = bool(_OL_RE.match(blk_lines[i]))
@@ -2603,18 +2685,29 @@ def markdown_to_confluence(src: str) -> str:
                 lis = []
                 while i < n and pat.match(blk_lines[i]):
                     txt = pat.match(blk_lines[i]).group(2).strip()
-                    txt = re.sub(r"^\[([ xX])\]\s+", lambda m: ("☑ " if m.group(1).lower() == "x" else "☐ "), txt)
-                    lis.append(f"<li>{inline_cf(txt)}</li>"); i += 1
+                    txt = re.sub(r"^\[([ xX])\]\s+", lambda m: "☑ " if m.group(1).lower() == "x" else "☐ ", txt)
+                    lis.append(f"<li>{inline_cf(txt)}</li>")
+                    i += 1
                 tag = "ol" if is_ol else "ul"
-                out.append(f"<{tag}>{''.join(lis)}</{tag}>"); continue
+                out.append(f"<{tag}>{''.join(lis)}</{tag}>")
+                continue
 
             pl = []
-            while i < n and blk_lines[i].strip() and not (
-                _DIRECTIVE_OPEN.match(blk_lines[i].strip()) or _FENCE_RE.match(blk_lines[i].strip())
-                or _HEADING_RE.match(blk_lines[i].strip()) or _HR_RE.match(blk_lines[i].strip())
-                or blk_lines[i].strip().startswith(">") or _UL_RE.match(blk_lines[i]) or _OL_RE.match(blk_lines[i])
+            while (
+                i < n
+                and blk_lines[i].strip()
+                and not (
+                    _DIRECTIVE_OPEN.match(blk_lines[i].strip())
+                    or _FENCE_RE.match(blk_lines[i].strip())
+                    or _HEADING_RE.match(blk_lines[i].strip())
+                    or _HR_RE.match(blk_lines[i].strip())
+                    or blk_lines[i].strip().startswith(">")
+                    or _UL_RE.match(blk_lines[i])
+                    or _OL_RE.match(blk_lines[i])
+                )
             ):
-                pl.append(blk_lines[i].strip()); i += 1
+                pl.append(blk_lines[i].strip())
+                i += 1
             out.append(f"<p>{inline_cf(' '.join(pl))}</p>")
         return "\n".join(out)
 
@@ -2706,13 +2799,25 @@ def confluence_to_markdown(raw: str) -> str:
             lambda m, lv=lvl: f"\n\n{'#' * lv} {re.sub(r'<[^>]+>', '', html.unescape(m.group(1))).strip()}\n\n",
             s,
         )
-    s = re.sub(r"(?is)<pre\b[^>]*>([\s\S]*?)</pre>", lambda m: f"\n\n```\n{html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip()}\n```\n\n", s)
-    s = re.sub(r"(?is)<blockquote\b[^>]*>([\s\S]*?)</blockquote>", lambda m: "\n\n" + "\n".join("> " + l for l in confluence_to_markdown(m.group(1)).strip().splitlines()) + "\n\n", s)
-    s = re.sub(r"(?is)<a\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)</a>", lambda m: f"[{re.sub(r'<[^>]+>', '', m.group(2)).strip()}]({m.group(1)})", s)
+    s = re.sub(
+        r"(?is)<pre\b[^>]*>([\s\S]*?)</pre>", lambda m: f"\n\n```\n{html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip()}\n```\n\n", s
+    )
+    s = re.sub(
+        r"(?is)<blockquote\b[^>]*>([\s\S]*?)</blockquote>",
+        lambda m: "\n\n" + "\n".join("> " + l for l in confluence_to_markdown(m.group(1)).strip().splitlines()) + "\n\n",
+        s,
+    )
+    s = re.sub(
+        r"(?is)<a\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)</a>",
+        lambda m: f"[{re.sub(r'<[^>]+>', '', m.group(2)).strip()}]({m.group(1)})",
+        s,
+    )
     s = re.sub(r"(?is)<(strong|b)\b[^>]*>([\s\S]*?)</\1>", r"**\2**", s)
     s = re.sub(r"(?is)<(em|i)\b[^>]*>([\s\S]*?)</\1>", r"*\2*", s)
     s = re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: f"`{html.unescape(m.group(1))}`", s)
-    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + " ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).split()), s)
+    s = re.sub(
+        r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + " ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).split()), s
+    )
     s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
     s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
     s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)
@@ -2934,9 +3039,7 @@ def make_studio_server(
             dirnames[:] = sorted(
                 d
                 for d in dirnames
-                if not d.startswith(".")
-                and d.casefold() not in _STUDIO_EXCLUDED_DIRS
-                and not (pathlib.Path(dirpath) / d).is_symlink()
+                if not d.startswith(".") and d.casefold() not in _STUDIO_EXCLUDED_DIRS and not (pathlib.Path(dirpath) / d).is_symlink()
             )
             for fname in sorted(filenames):
                 if os.path.splitext(fname)[1].lower() not in _STUDIO_MD_EXTS:

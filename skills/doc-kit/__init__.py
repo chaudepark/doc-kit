@@ -1,4 +1,5 @@
 """Python package entry point for pip / pipx / uv tool install."""
+
 import importlib.machinery
 import importlib.util
 import pathlib
