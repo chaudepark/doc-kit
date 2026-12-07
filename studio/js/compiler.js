@@ -359,7 +359,8 @@ function compileMd(raw) {
         out.push(`<div class="dk-table-wrap"><table><thead><tr>${hdr.map(c => `<th>${inline(c, false)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map((c, ci) => ci === 0 ? `<th>${inline(c, false)}</th>` : `<td>${inline(c, false)}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`);
         continue;
       }
-      const pl = [];
+      const pl = [ls[i].trim()];
+      i++;
       while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
       out.push(`<p>${inline(pl.join(' '))}</p>`);
     }
@@ -504,7 +505,8 @@ function toConfluence(md) {
         out.push(`<${isOl ? 'ol' : 'ul'}>${lis.join('')}</${isOl ? 'ol' : 'ul'}>`);
         continue;
       }
-      const pl = [];
+      const pl = [ls[i].trim()];
+      i++;
       while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
       out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
     }
