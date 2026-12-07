@@ -1,7 +1,7 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, read_verified, search_folder, write_explicit_atomic,
-    write_verified, AuthorizedScope, DirtyGuard, FilePayload, FolderPayload, InitialTarget,
-    SavedFile, SearchHit,
+    build_folder_payload, file_name_of, initial_target_from_path, read_verified, search_folder,
+    write_explicit_atomic, write_verified, AuthorizedScope, DirtyGuard, FilePayload, FolderPayload,
+    InitialTarget, SavedFile, SearchHit,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -24,31 +24,13 @@ pub struct ScopeState(pub Mutex<AuthorizedScope>);
 
 impl ScopeState {
     pub fn authorize_path(&self, path: &Path) -> Option<PathBuf> {
-        let mut guard = self.0.lock().ok()?;
-        if path.is_dir() {
-            guard.allow_dir(path)
-        } else {
-            guard.allow_file(path)
-        }
+        self.0.lock().ok()?.allow_path(path)
     }
 }
 
 fn target_from_path(p: &Path, scope: &ScopeState) -> Option<InitialTarget> {
-    if p.is_dir() {
-        let canon = scope.authorize_path(p)?;
-        return Some(InitialTarget::Folder(build_folder_payload(&canon)));
-    }
-    if p.is_file() {
-        let canon = scope.authorize_path(p)?;
-        let auth = scope.0.lock().ok()?.authorize_read(&canon)?;
-        let content = read_verified(&auth).ok()?;
-        return Some(InitialTarget::File(FilePayload {
-            name: file_name_of(p),
-            path: canon.to_string_lossy().into_owned(),
-            content,
-        }));
-    }
-    None
+    let mut guard = scope.0.lock().ok()?;
+    initial_target_from_path(p, &mut guard)
 }
 
 #[tauri::command]

@@ -39,7 +39,8 @@ Markdown執筆 (行頭 / で挿入) -> *doc-kit Studio* (約 3ms) -> HTML / PDF 
 :::glossary
 - WCAG AA: 通常テキストで 4.5:1 以上のコントラスト比を求めるアクセシビリティ基準。
 - Optical Alignment | 光学揃え: 数学的な座標ではなく、人間の目の見え方に合わせて微調整する配置手法。
-:::`,
+:::
+`,
   en: `---
 badge: doc-kit Studio
 lead: Write clean Markdown on the left to preview a live, WCAG AA verified page on the right — with / slash blocks, ⌘K command palette, full Undo/Redo, PDF, and Confluence export.
@@ -74,7 +75,8 @@ Toggle **Simple** in the top-right bar to fold technical blocks into a one-line 
 
 :::glossary
 - WCAG AA: International accessibility standard requiring at least 4.5:1 contrast for body text.
-:::`,
+:::
+`,
   runbook: `---
 badge: Runbook
 lead: 障害発生時の初動対応マニュアル。チェックリストで実施状況を管理しながら進められます。
@@ -117,7 +119,8 @@ kubectl rollout status deployment/api-server
 
 :::glossary
 - ポストモーテム: 障害後に「人を責めず、仕組みを改善する」目的で書く振り返り記録。
-:::`,
+:::
+`,
   blank: `---
 badge: Draft
 lead: このドキュメントで伝えたい結論を 1〜2 文で書きます。

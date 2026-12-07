@@ -1,6 +1,10 @@
 // Zero-LLM Doctor, Markdown + :::directives compiler, SVG flow renderer, and Confluence I/O
+const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/;
+function _normalizeInput(raw) {
+  return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
 function diagnoseMd(raw) {
-  let meta = {}, body = raw.replace(/\r\n/g, '\n');
+  let meta = {}, body = _normalizeInput(raw);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => { const i = l.indexOf(':'); if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); });
@@ -116,7 +120,7 @@ function _plainPhText(s, ph, tag) {
 }
 
 function compileMd(raw) {
-  let meta = {}, body = raw.replace(/\x00/g, '').replace(/\r\n/g, '\n');
+  let meta = {}, body = _normalizeInput(raw);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => {
@@ -249,7 +253,7 @@ function compileMd(raw) {
     for (let i = 0; i < ls.length;) {
       const st = ls[i].trim();
       if (!st) { i++; continue; }
-      const dm = st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
+      const dm = st.match(_DIR_OPEN_RE);
       if (dm) {
         const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
         let d = 1; i++;
@@ -359,9 +363,16 @@ function compileMd(raw) {
         out.push(`<div class="dk-table-wrap"><table><thead><tr>${hdr.map(c => `<th>${inline(c, false)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map((c, ci) => ci === 0 ? `<th>${inline(c, false)}</th>` : `<td>${inline(c, false)}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`);
         continue;
       }
-      const pl = [ls[i].trim()];
-      i++;
-      while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
+      const pl = [];
+      do {
+        pl.push(ls[i].trim());
+        i++;
+      } while (
+        i < ls.length &&
+        ls[i].trim() &&
+        !_DIR_OPEN_RE.test(ls[i].trim()) &&
+        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())
+      );
       out.push(`<p>${inline(pl.join(' '))}</p>`);
     }
     return out.join('\n');
@@ -389,7 +400,7 @@ function compileMd(raw) {
 }
 
 function toConfluence(md) {
-  let meta = {}, body = md.replace(/\x00/g, '').replace(/\r\n/g, '\n');
+  let meta = {}, body = _normalizeInput(md);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
     fm[1].split('\n').forEach(l => {
@@ -435,7 +446,7 @@ function toConfluence(md) {
     for (let i = 0; i < ls.length;) {
       const st = ls[i].trim();
       if (!st) { i++; continue; }
-      const dm = st.match(/^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/);
+      const dm = st.match(_DIR_OPEN_RE);
       if (dm) {
         const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
         let d = 1; i++;
@@ -505,9 +516,16 @@ function toConfluence(md) {
         out.push(`<${isOl ? 'ol' : 'ul'}>${lis.join('')}</${isOl ? 'ol' : 'ul'}>`);
         continue;
       }
-      const pl = [ls[i].trim()];
-      i++;
-      while (i < ls.length && ls[i].trim() && !/^(#{1,4}\s|:{3,}|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())) { pl.push(ls[i].trim()); i++; }
+      const pl = [];
+      do {
+        pl.push(ls[i].trim());
+        i++;
+      } while (
+        i < ls.length &&
+        ls[i].trim() &&
+        !_DIR_OPEN_RE.test(ls[i].trim()) &&
+        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())
+      );
       out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
     }
     return out.join('\n');
@@ -517,7 +535,7 @@ function toConfluence(md) {
 }
 
 function fromConfluence(raw) {
-  let s = raw.replace(/\r\n/g, '\n');
+  let s = _normalizeInput(raw);
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (bm) s = bm[1];
   s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');

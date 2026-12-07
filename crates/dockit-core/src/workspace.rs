@@ -1,4 +1,4 @@
-use crate::scope::is_hidden_name;
+use crate::scope::{is_hidden_name, read_verified, AuthorizedScope};
 use serde::Serialize;
 use std::ffi::OsString;
 use std::fs;
@@ -164,6 +164,25 @@ pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
     hits
 }
 
+/// Authorize an initial CLI or OS-opened path and build its [`InitialTarget`] payload.
+pub fn initial_target_from_path(path: &Path, scope: &mut AuthorizedScope) -> Option<InitialTarget> {
+    if path.is_dir() {
+        let canon = scope.allow_dir(path)?;
+        return Some(InitialTarget::Folder(build_folder_payload(&canon)));
+    }
+    if path.is_file() {
+        let canon = scope.allow_file(path)?;
+        let auth = scope.authorize_read(&canon)?;
+        let content = read_verified(&auth).ok()?;
+        return Some(InitialTarget::File(FilePayload {
+            name: file_name_of(path),
+            path: canon.to_string_lossy().into_owned(),
+            content,
+        }));
+    }
+    None
+}
+
 pub fn js_json<T: Serialize>(value: &T) -> Option<String> {
     serde_json::to_string(value).ok().map(|s| {
         s.replace('\u{2028}', "\\u2028")
@@ -174,15 +193,10 @@ pub fn js_json<T: Serialize>(value: &T) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use crate::test_util::TempDirGuard;
 
-    fn temp_dir(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let dir = std::env::temp_dir().join(format!("dockit-core-{tag}-{nanos}"));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+    fn temp_dir(tag: &str) -> TempDirGuard {
+        TempDirGuard::new(tag)
     }
 
     #[test]
@@ -200,8 +214,6 @@ mod tests {
         let payload = build_folder_payload(&root);
         let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["README.md", "docs/guide.markdown"]);
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -215,8 +227,6 @@ mod tests {
         assert_eq!(hits[0].name, "a.md");
         assert_eq!(hits[0].line, 2);
         assert!(hits[0].preview.contains("WCAG AA"));
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -251,8 +261,112 @@ mod tests {
         let safe_hits = search_folder(&root, "safeneedle");
         assert_eq!(safe_hits.len(), 1);
         assert_eq!(safe_hits[0].name, "ok.md");
+    }
 
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&outside);
+    #[test]
+    fn collect_md_enforces_max_files_cap() {
+        let root = temp_dir("max-files");
+        for idx in 0..(MAX_FILES + 20) {
+            fs::write(root.join(format!("f{idx:03}.md")), "# Doc\n").unwrap();
+        }
+
+        let payload = build_folder_payload(&root);
+        assert_eq!(payload.files.len(), MAX_FILES);
+        assert_eq!(payload.files.first().unwrap().name, "f000.md");
+        assert_eq!(
+            payload.files.last().unwrap().name,
+            format!("f{:03}.md", MAX_FILES - 1)
+        );
+    }
+
+    #[test]
+    fn search_folder_enforces_max_hits_cap_and_empty_inputs() {
+        let root = temp_dir("max-hits");
+        let lines = "match needle line\n".repeat(MAX_HITS / 2 + 15);
+        fs::write(root.join("a.md"), &lines).unwrap();
+        fs::write(root.join("b.md"), &lines).unwrap();
+
+        let hits = search_folder(&root, "needle");
+        assert_eq!(hits.len(), MAX_HITS);
+        assert_eq!(search_folder(&root, "   "), Vec::new());
+        assert_eq!(search_folder(&root.join("a.md"), "needle"), Vec::new());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn collect_and_search_terminate_on_symlink_directory_cycle() {
+        use std::os::unix::fs::symlink;
+
+        let root = temp_dir("sym-cycle");
+        let sub = root.join("a");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(sub.join("doc.md"), "# Cycle\ncycleneedle\n").unwrap();
+        symlink(&sub, sub.join("loop")).unwrap();
+        symlink(root.as_ref(), root.join("self_loop")).unwrap();
+
+        let payload = build_folder_payload(&root);
+        let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["a/doc.md"]);
+
+        let hits = search_folder(&root, "cycleneedle");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, "a/doc.md");
+    }
+
+    #[test]
+    fn initial_target_from_path_handles_files_folders_dotfiles_and_missing() {
+        let root = temp_dir("init-target");
+        let doc = root.join("guide.md");
+        let dot = root.join(".env.md");
+        let missing = root.join("missing.md");
+        fs::write(&doc, "# Guide\n").unwrap();
+        fs::write(&dot, "# Explicit Dot\n").unwrap();
+
+        let mut dir_scope = AuthorizedScope::default();
+        let folder_target = initial_target_from_path(&root, &mut dir_scope)
+            .expect("existing directory should yield InitialTarget::Folder");
+        match folder_target {
+            InitialTarget::Folder(payload) => {
+                assert_eq!(
+                    payload.root,
+                    fs::canonicalize(&root).unwrap().to_string_lossy()
+                );
+                let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
+                assert_eq!(names, vec!["guide.md"]);
+            }
+            InitialTarget::File(_) => panic!("expected InitialTarget::Folder"),
+        }
+        assert!(dir_scope.is_dir_allowed(&root));
+
+        let mut file_scope = AuthorizedScope::default();
+        let file_target = initial_target_from_path(&doc, &mut file_scope)
+            .expect("existing file should yield InitialTarget::File");
+        match file_target {
+            InitialTarget::File(payload) => {
+                assert_eq!(payload.name, "guide.md");
+                assert_eq!(
+                    payload.path,
+                    fs::canonicalize(&doc).unwrap().to_string_lossy()
+                );
+                assert_eq!(payload.content, "# Guide\n");
+            }
+            InitialTarget::Folder(_) => panic!("expected InitialTarget::File"),
+        }
+        assert!(file_scope.is_file_allowed_read(&doc));
+        assert!(!file_scope.is_dir_allowed(&root));
+
+        // Explicitly opened dotfile is authorized as an individual file
+        let mut dot_scope = AuthorizedScope::default();
+        let dot_target = initial_target_from_path(&dot, &mut dot_scope)
+            .expect("explicitly opened dotfile should yield InitialTarget::File");
+        assert!(
+            matches!(dot_target, InitialTarget::File(ref f) if f.content == "# Explicit Dot\n")
+        );
+        assert!(dot_scope.is_file_allowed_read(&dot));
+
+        // Non-existent path returns None without authorizing anything
+        let mut missing_scope = AuthorizedScope::default();
+        assert!(initial_target_from_path(&missing, &mut missing_scope).is_none());
+        assert!(!missing_scope.is_file_allowed_write(&missing));
     }
 }

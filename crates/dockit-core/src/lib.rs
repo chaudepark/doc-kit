@@ -16,6 +16,54 @@ pub use scope::{
     ScopeError,
 };
 pub use workspace::{
-    build_folder_payload, collect_md, file_name_of, js_json, search_folder, FileEntry, FilePayload,
-    FolderPayload, InitialTarget, SavedFile, SearchHit,
+    build_folder_payload, collect_md, file_name_of, initial_target_from_path, js_json,
+    search_folder, FileEntry, FilePayload, FolderPayload, InitialTarget, SavedFile, SearchHit,
 };
+
+#[cfg(test)]
+pub(crate) mod test_util {
+    use std::fs;
+    use std::ops::Deref;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
+    pub(crate) struct TempDirGuard(PathBuf);
+
+    impl TempDirGuard {
+        pub(crate) fn new(tag: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let seq = DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "dockit-core-{tag}-{}-{seq}-{nanos}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&dir).expect("create temp dir");
+            Self(dir)
+        }
+    }
+
+    impl Deref for TempDirGuard {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for TempDirGuard {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
