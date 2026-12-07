@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "std::env::set_var", reason = "Mutating process-global environment variables races under parallel cargo test and is unsafe in Rust 2024; pass explicit paths or config instead." },
+    { path = "std::env::remove_var", reason = "Mutating process-global environment variables races under parallel cargo test and is unsafe in Rust 2024; pass explicit paths or config instead." },
+]

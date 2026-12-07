@@ -1684,6 +1684,105 @@ class TestArchitectureInvariants(unittest.TestCase):
             for bad in ("javascript:", "vbscript:", "data:", "file:"):
                 self.assertFalse(low.startswith(bad), f"dangerous link scheme leaked: {href!r}")
 
+    def test_cli_options_documented_in_usage_docstring(self):
+        tree = ast.parse(DOCKIT_BIN.read_text(encoding="utf-8"), filename=str(DOCKIT_BIN))
+        doc = ast.get_docstring(tree) or ""
+        self.assertTrue(doc, "dockit CLI must have a top-level usage docstring")
+
+        parser_vars = {}
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
+                continue
+            var_name = node.targets[0].id
+            call = node.value
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+                continue
+            if call.func.attr == "ArgumentParser":
+                parser_vars[var_name] = ""
+            elif (
+                call.func.attr == "add_parser"
+                and call.args
+                and isinstance(call.args[0], ast.Constant)
+                and isinstance(call.args[0].value, str)
+            ):
+                parser_vars[var_name] = call.args[0].value
+
+        parser_opts: dict = {cmd: [] for cmd in parser_vars.values()}
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_argument"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in parser_vars
+            ):
+                flags = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.startswith("-")]
+                if flags:
+                    parser_opts[parser_vars[node.func.value.id]].append(flags)
+
+        flag_re = re.compile(r"(?<![\w-])-{1,2}[A-Za-z][\w-]*")
+        doc_flags: dict = {}
+        for line in doc.splitlines():
+            m = re.match(r"^\s{2}dockit\s+(.*)$", line)
+            if not m:
+                continue
+            rest = m.group(1).strip()
+            first = rest.split()[0]
+            cmd = "" if first.startswith(("[", "-")) else first
+            doc_flags[cmd] = set(flag_re.findall(rest))
+
+        self.assertEqual(
+            set(doc_flags.keys()),
+            set(parser_opts.keys()),
+            f"subcommands in docstring {sorted(doc_flags)} != argparse {sorted(parser_opts)}",
+        )
+
+        for cmd, opt_groups in sorted(parser_opts.items()):
+            documented = doc_flags[cmd]
+            valid_flags = {f for grp in opt_groups for f in grp}
+            for grp in opt_groups:
+                self.assertTrue(
+                    any(f in documented for f in grp),
+                    f"CLI option {grp} for subcommand {cmd!r} missing from its usage docstring line (found {sorted(documented)})",
+                )
+            ghost_flags = sorted(documented - valid_flags)
+            self.assertEqual(
+                ghost_flags,
+                [],
+                f"docstring lists non-existent flag(s) {ghost_flags} for subcommand {cmd!r} (valid: {sorted(valid_flags)})",
+            )
+
+    def test_airgap_dep_checker_script_and_clippy_env_guard(self):
+        script_path = REPO / "desktop" / "scripts" / "check-airgap-deps.py"
+        loader = importlib.machinery.SourceFileLoader("check_airgap_deps", str(script_path))
+        spec = importlib.util.spec_from_loader("check_airgap_deps", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+
+        clean_tree = "doc-kit-studio v0.9.0\ntokio v1.54.1 bytes,default,fs,io-util,rt,rt-multi-thread,sync\ntauri v2.13.0 default\n"
+        self.assertEqual(mod.find_forbidden_deps(clean_tree, "aarch64-apple-darwin"), [])
+
+        bad_tree = "doc-kit-studio v0.9.0\nsocket2 v0.5.7 all\ntokio v1.54.1 bytes,net,rt\nreqwest v0.12.0 default\n"
+        self.assertEqual(
+            mod.find_forbidden_deps(bad_tree, "x86_64-pc-windows-msvc"),
+            [
+                "x86_64-pc-windows-msvc:reqwest",
+                "x86_64-pc-windows-msvc:socket2",
+                "x86_64-pc-windows-msvc:tokio[net]",
+            ],
+        )
+
+        makefile_text = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(
+            makefile_text,
+            r"(?m)^lint-rust:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*desktop/scripts/check-airgap-deps\.py",
+            "Makefile lint-rust target must invoke desktop/scripts/check-airgap-deps.py",
+        )
+
+        clippy_toml = (REPO / "clippy.toml").read_text(encoding="utf-8")
+        self.assertIn("std::env::set_var", clippy_toml)
+        self.assertIn("std::env::remove_var", clippy_toml)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

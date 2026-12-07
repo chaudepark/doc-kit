@@ -24,7 +24,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    *.rs|Cargo.toml|Cargo.lock|rust-toolchain.toml|crates/*/Cargo.toml|desktop/src-tauri/Cargo.toml|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist)
+    *.rs|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|crates/*/Cargo.toml|desktop/src-tauri/Cargo.toml|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist)
       HAS_RS=1
       ;;
   esac

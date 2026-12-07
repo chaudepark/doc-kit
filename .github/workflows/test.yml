@@ -53,6 +53,7 @@ jobs:
                   "Cargo.lock",
                   "rust-toolchain.toml",
                   "rustfmt.toml",
+                  "clippy.toml",
                   ".gitattributes",
                   "Makefile",
                   ".github/workflows/test.yml",

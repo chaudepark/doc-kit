@@ -17,6 +17,12 @@ import xml.etree.ElementTree as ET
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
 STUDIO_COMPILER_JS = REPO / "studio" / "js" / "compiler.js"
+STUDIO_JS_PREAMBLE = (
+    "const KIT_CSS = ''; const KIT_JS = '';\n"
+    "const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
+    r"const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);"
+    "\n"
+)
 KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
 CF_HTML_FIXTURE = REPO / "tests" / "fixtures" / "confluence_export.html"
 
@@ -184,12 +190,7 @@ class TestAllDocumentFormats(unittest.TestCase):
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
         md_json = json.dumps(KITCHEN_SINK.read_text(encoding="utf-8"))
         cf_html_json = json.dumps(CF_HTML_FIXTURE.read_text(encoding="utf-8"))
-        prelude = (
-            'const KIT_CSS = ""; const KIT_JS = "";\n'
-            "const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
-            r"const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);"
-            "\n"
-        )
+        prelude = STUDIO_JS_PREAMBLE
         epilogue = (
             f"\nconst _md = {md_json};\n"
             f"const _cfHtml = {cf_html_json};\n"
@@ -767,9 +768,7 @@ process.stdout.write('IME_GUARD_OK');
             "![ifl](file:///etc/shadow)\n"
         )
         harness = (
-            "const KIT_CSS = ''; const KIT_JS = '';\n"
-            "const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
-            "const visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n"
+            STUDIO_JS_PREAMBLE
             + compiler_src
             + "\nconst res = compileMd("
             + json.dumps(md)
@@ -798,12 +797,10 @@ process.stdout.write('IME_GUARD_OK');
         app_src = (REPO / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         boot_idx = app_src.index("// Startup runtime bootstrap")
         boot_src = app_src[boot_idx:]
-        harness = r"""
-const assert = require('assert');
-const KIT_CSS = '';
-const KIT_JS = '';
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+        harness = (
+            "const assert = require('assert');\n"
+            + STUDIO_JS_PREAMBLE
+            + r"""
 const store = new Map([
   ['dk-studio-draft', 'LEGACY CONFIDENTIAL DRAFT'],
   ['dk-last-folder', '/secret/client/folder'],
@@ -871,6 +868,7 @@ setTimeout(() => {
   process.stdout.write('DESKTOP_STORAGE_OK');
 }, 20);
 """
+        )
         script = harness.replace("__COMPILER_SRC__", compiler_src).replace("__PREVIEW_SRC__", preview_src).replace("__BOOT_SRC__", boot_src)
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_desktop_storage.js"
@@ -878,6 +876,54 @@ setTimeout(() => {
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "DESKTOP_STORAGE_OK")
+
+    def test_python_and_studio_js_shared_sanitization_parity(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+
+        shared_md = (
+            "# Parity Check\n\n"
+            ":::glossary\n"
+            "- ParityTerm: closes </script> safely\n"
+            ":::\n\n"
+            "Use ParityTerm and links: "
+            "[a](javascript:alert(1)) "
+            "[b](  JaVaScRiPt:alert(2)) "
+            "[c](vbscript:msgbox(1)) "
+            "[d](data:text/html,<script>1</script>) "
+            "[e](file:///etc/passwd) "
+            "[ok](https://example.com)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "parity.md"
+            src.write_text(shared_md, encoding="utf-8")
+            kit_css = (REPO / "skills" / "doc-kit" / "kit.css").read_text(encoding="utf-8").strip()
+            py_html = dockit.build_markdown_file(src, kit_css=kit_css)
+
+            compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            js_harness = STUDIO_JS_PREAMBLE + compiler_src + "\nprocess.stdout.write(compileMd(" + json.dumps(shared_md) + ").fullHtml);\n"
+            js_path = pathlib.Path(td) / "parity.js"
+            js_path.write_text(js_harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(js_path)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js_html = r.stdout
+
+        for label, html_out in (("python", py_html), ("studio_js", js_html)):
+            hrefs = re.findall(r'<a[^>]*\bhref="([^"]*)"', html_out, flags=re.I)
+            self.assertIn("https://example.com", hrefs, f"{label} dropped legitimate link")
+            for href in hrefs:
+                low = re.sub(r"[\x00-\x20]+", "", href).lower()
+                for bad in ("javascript:", "vbscript:", "data:", "file:"):
+                    self.assertFalse(low.startswith(bad), f"{label} leaked dangerous link scheme: {href!r}")
+            m = re.search(r'<script\s+id="dk-data"\s+type="application/json">([\s\S]*?)</script>', html_out)
+            self.assertIsNotNone(m, f"{label} missing dk-data island")
+            raw_island = m.group(1)
+            try:
+                parsed = json.loads(raw_island)
+            except json.JSONDecodeError as exc:
+                self.fail(f"{label} produced invalid dk-data JSON (unescaped </script>?): {exc}")
+            self.assertIn("closes </script> safely", json.dumps(parsed, ensure_ascii=False), f"{label} lost glossary text")
 
 
 if __name__ == "__main__":

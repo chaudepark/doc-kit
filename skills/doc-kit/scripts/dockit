@@ -2,26 +2,28 @@
 """dockit — Ultra-fast, zero-dependency universal document platform & WCAG checker.
 
 Commands:
-  dockit init [<doc.md>] [--ja]
+  dockit [-V|--version]
+      Print the installed doc-kit version.
+  dockit init [<doc.md>] [--ja] [-f|--force]
       Create a ready-to-edit Markdown starter template demonstrating doc-kit features.
-  dockit build <src.md...> -o <out.html|dir> [--no-check] [--no-toc]
+  dockit build <src.md...> -o <out.html|dir> [-f|--force] [--no-check] [--no-toc] [-q|--quiet]
       Compile Markdown (+ :::directives, :::flow SVGs, :::glossary, checklists) into HTML in ms.
   dockit pdf <src.md|page.html> -o <out.pdf>
       Export an executive-ready, high-contrast PDF using local Chromium + @media print rules.
-  dockit export <src.md> --to confluence -o <out.xml>
+  dockit export <src.md> --to confluence -o <out.xml> [-f|--force]
       Export doc-kit Markdown into Atlassian Confluence Storage Format (native macros).
   dockit import <confluence.html|xml> [-o <out.md>] [-f|--force]
       Import Atlassian Confluence HTML / Storage Format XHTML into clean doc-kit Markdown.
   dockit doctor <src.md>
       Zero-LLM cognitive-load & readability coach (< 5ms): score + concrete improvements.
-  dockit wrap <body.html> -o <page.html> [--no-check]
+  dockit wrap <body.html> -o <page.html> [-f|--force] [--no-check]
       Wrap an HTML fragment with the doc-kit design system into a self-contained HTML page.
-  dockit check <page.html...>
+  dockit check <page.html...> [-q|--quiet]
       Deterministic gate (< 15ms): mathematical WCAG AA contrast (>= 4.5:1) on BOTH dark and
       light themes, self-contained assets, zero inline styles, valid anchors, current kit.css.
-  dockit studio [<file_or_dir>] [--port 4174]
+  dockit studio [<file_or_dir>] [--port 4174] [--no-open]
       Launch local doc-kit Studio Markdown editor with real disk save & live preview.
-  dockit playground [-o <docs/playground.html>]
+  dockit playground [-o <docs/playground.html>] [--template <name>]
       Build standalone zero-install browser Playground / Studio HTML.
   dockit dev <src.md> [--port 4173]
       Zero-dependency live-reload preview server (rebuilds in < 10ms on save).

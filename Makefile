@@ -43,7 +43,7 @@ lint-py: ## Run pinned ruff check and format --check across all Python files
 lint-rust: desktop/dist/index.html ## Run rustfmt --check, clippy -D warnings, and desktop air-gap crate check
 	cargo fmt --all -- --check
 	cargo clippy --workspace --all-targets -- -D warnings
-	@$(PYTHON) -c 'import subprocess, sys; banned = {"socket2", "mio", "rustls", "native-tls", "openssl", "openssl-sys", "schannel", "h2", "httparse", "curl", "curl-sys", "hyper", "reqwest", "ureq", "tauri-plugin-http", "tauri-plugin-updater", "tauri-plugin-shell"}; targets = ("aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"); hits = []; [hits.append(f"{t}:{parts[0]}") if parts[0] in banned else (hits.append(f"{t}:tokio[net]") if parts[0] == "tokio" and len(parts) >= 3 and "net" in parts[-1].split(",") else None) for t in targets for line in subprocess.check_output(["cargo", "tree", "-p", "doc-kit-studio", "-e", "normal,build", "--target", t, "-f", "{p} {f}", "--prefix", "none"], text=True).splitlines() for parts in [line.split()] if parts]; sys.exit(f"error: forbidden network/TLS crate or tokio/net feature in desktop dependency tree: {sorted(set(hits))}") if hits else None'
+	$(PYTHON) desktop/scripts/check-airgap-deps.py
 
 lint-commit: ## Validate latest commit message against Conventional Commits
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
