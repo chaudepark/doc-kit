@@ -32,12 +32,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    },
     "fileAssociations": [
       {
         "ext": ["md", "markdown"],
         "name": "Markdown Document",
         "description": "Markdown file edited with doc-kit Studio",
-        "role": "Editor"
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["net.daringfireball.markdown", "public.plain-text"]
       }
     ]
   }

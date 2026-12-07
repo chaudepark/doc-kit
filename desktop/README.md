@@ -29,10 +29,11 @@ xattr -cr "/Applications/doc-kit Studio.app"
 
 ## Local Build & Run
 
-Requires **Python 3.9+** and **Rust** (`cargo`) — no Node.js or `npm` required.
+Requires **Python 3.9+** and **Rust** (`cargo`) — no Node.js or `npm` required. Minimum supported macOS version is **macOS 10.15 (Catalina)**.
 
 ```sh
-# Build a local signed macOS .app bundle (target/release/bundle/macos/doc-kit Studio.app)
+# Build a local signed macOS .app bundle for development testing
+# (compiles with --features tauri/custom-protocol and reads metadata from tauri.conf.json + Cargo.toml)
 make app
 
 # Run immediately in dev mode (macOS / Windows / Linux)
@@ -41,11 +42,13 @@ make studio
 # Run Rust domain tests + clippy + rustfmt + Python tests
 make lint && make test
 
-# Build cross-platform installer (.dmg / .msi / .AppImage / .deb) via Tauri CLI
+# Build official cross-platform installers (.dmg / .msi / .deb) via Tauri CLI
 cargo install tauri-cli --version "^2"
 python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 cd desktop/src-tauri && cargo tauri build
 ```
+
+> **Local helper vs. release installers**: `make app` (`desktop/scripts/bundle-macos-app.py`) is a zero-`tauri-cli` local macOS development helper; official release packages are always produced by `cargo tauri build`. Cross-platform `fileAssociations` in `tauri.conf.json` stay scoped to Markdown (`.md` / `.markdown`) so Windows and Linux installers do not register `.html` / `.xml` handlers, while macOS `Info.plist` additionally registers `public.folder` (Dock folder drops) and `Alternate`-rank Confluence HTML/XML import handlers.
 
 ## Automated Multi-OS Releases
 Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) or manually triggering the `release-desktop` workflow builds and attaches native installers for **macOS (Apple Silicon & Intel), Windows, and Linux** to a GitHub Release draft.

@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import plistlib
 import re
 import socket
 import subprocess
@@ -1225,6 +1226,69 @@ class TestVersionConsistency(unittest.TestCase):
                 ),
             ):
                 self.assertEqual(dockit._get_version(), "0.0.0+unknown")
+
+
+class TestDesktopBundleMetadata(unittest.TestCase):
+    @staticmethod
+    def _load_bundle_script():
+        bundle_path = REPO / "desktop" / "scripts" / "bundle-macos-app.py"
+        spec = importlib.util.spec_from_file_location("bundle_macos_app_meta", str(bundle_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_bundle_script_reads_tauri_conf_and_checks_host_path(self):
+        mod = self._load_bundle_script()
+        tauri_conf = mod.read_tauri_config()
+        version = mod.read_workspace_version()
+        with (REPO / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
+            base_plist = plistlib.load(f)
+
+        merged = mod.build_info_plist(base_plist, tauri_conf, version)
+        self.assertEqual(merged["CFBundleName"], tauri_conf["productName"])
+        self.assertEqual(merged["CFBundleDisplayName"], tauri_conf["productName"])
+        self.assertEqual(merged["CFBundleIdentifier"], tauri_conf["identifier"])
+        self.assertEqual(merged["CFBundleVersion"], version)
+        self.assertEqual(merged["CFBundleShortVersionString"], version)
+        self.assertEqual(
+            merged["LSMinimumSystemVersion"],
+            tauri_conf["bundle"]["macOS"]["minimumSystemVersion"],
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            clean_bin = pathlib.Path(td) / "clean"
+            clean_bin.write_bytes(b"\x00binary-without-host-path\x00")
+            mod.verify_no_host_path_embedded(clean_bin, REPO)
+
+            dirty_bin = pathlib.Path(td) / "dirty"
+            dirty_bin.write_bytes(b"\x00" + str(REPO.resolve()).encode("utf-8") + b"\x00")
+            with self.assertRaises(SystemExit):
+                mod.verify_no_host_path_embedded(dirty_bin, REPO)
+
+    def test_info_plist_matches_tauri_file_associations_and_retains_folder(self):
+        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        with (REPO / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
+            plist = plistlib.load(f)
+
+        doc_types = plist.get("CFBundleDocumentTypes", [])
+        by_name = {entry.get("CFBundleTypeName"): entry for entry in doc_types}
+        self.assertIn("Folder", by_name)
+        self.assertIn("public.folder", by_name["Folder"].get("LSItemContentTypes", []))
+
+        for assoc in tauri_conf["bundle"]["fileAssociations"]:
+            name = assoc["name"]
+            self.assertIn(name, by_name, f"Info.plist missing CFBundleDocumentTypes entry for {name}")
+            entry = by_name[name]
+            self.assertEqual(entry.get("CFBundleTypeRole"), assoc["role"])
+            self.assertEqual(entry.get("LSHandlerRank"), assoc["rank"])
+            self.assertEqual(entry.get("CFBundleTypeExtensions"), assoc["ext"])
+            self.assertEqual(entry.get("LSItemContentTypes"), assoc["contentTypes"])
+
+    def test_makefile_app_target_uses_custom_protocol(self):
+        mk = (REPO / "Makefile").read_text(encoding="utf-8")
+        m = re.search(r"^app:.*(?:\n\t.*)+", mk, re.M)
+        self.assertIsNotNone(m)
+        self.assertIn("--features tauri/custom-protocol", m.group(0))
 
 
 if __name__ == "__main__":

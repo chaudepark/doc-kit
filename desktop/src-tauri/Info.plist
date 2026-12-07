@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
+<!-- macOS-specific document/folder associations.
+     Cross-platform fileAssociations in tauri.conf.json stay scoped to Markdown so Windows/Linux
+     installers do not register .html/.xml handlers; macOS adds public.folder (Dock folder drops)
+     and Alternate-rank Confluence HTML/XML import handlers alongside the matching Markdown entry. -->
 <dict>
   <key>CFBundleDocumentTypes</key>
   <array>

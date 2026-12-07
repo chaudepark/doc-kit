@@ -94,7 +94,7 @@ studio: desktop/dist/index.html
 	cargo run -p doc-kit-studio
 
 app: desktop/dist/index.html
-	cargo build --release -p doc-kit-studio
+	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
 	$(PYTHON) desktop/scripts/bundle-macos-app.py
 
 panes:
