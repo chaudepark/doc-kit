@@ -436,7 +436,11 @@ impl AuthorizedScope {
         }
         self.roots
             .iter()
-            .any(|r| canon.starts_with(r))
+            .any(|r| {
+                canon
+                    .strip_prefix(r)
+                    .is_ok_and(|rel| !has_hidden_component(rel))
+            })
             .then_some(AuthorizedPath(canon))
     }
 
@@ -871,5 +875,40 @@ mod tests {
         assert_eq!(fs::read_to_string(&doc).unwrap(), "v2 updated");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn denies_hidden_subdirectories_in_authorize_dir_while_allowing_explicit_hidden_root() {
+        let base = temp_dir("auth-dir-hidden");
+        let root = base.join("ws");
+        let visible = root.join("docs");
+        let hidden = root.join(".private");
+        let hidden_sub = hidden.join("notes");
+        fs::create_dir_all(&visible).unwrap();
+        fs::create_dir_all(&hidden_sub).unwrap();
+        fs::write(hidden_sub.join("secret.md"), "TOPSECRET token line").unwrap();
+
+        let mut scope = AuthorizedScope::default();
+        assert!(scope.allow_dir(&root).is_some());
+        assert!(scope.authorize_dir(&root).is_some());
+        assert!(scope.authorize_dir(&visible).is_some());
+        assert!(scope.authorize_dir(&hidden).is_none());
+        assert!(scope.authorize_dir(&hidden_sub).is_none());
+
+        // An explicitly selected hidden root remains authorized itself, while hidden
+        // subdirectories beneath it are still denied.
+        let hidden_root = base.join(".explicit-root");
+        let hidden_root_visible = hidden_root.join("notes");
+        let hidden_root_nested = hidden_root.join(".nested");
+        fs::create_dir_all(&hidden_root_visible).unwrap();
+        fs::create_dir_all(&hidden_root_nested).unwrap();
+
+        let mut explicit_scope = AuthorizedScope::default();
+        assert!(explicit_scope.allow_dir(&hidden_root).is_some());
+        assert!(explicit_scope.authorize_dir(&hidden_root).is_some());
+        assert!(explicit_scope.authorize_dir(&hidden_root_visible).is_some());
+        assert!(explicit_scope.authorize_dir(&hidden_root_nested).is_none());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
