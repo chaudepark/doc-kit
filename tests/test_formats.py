@@ -6,6 +6,7 @@ import importlib.machinery
 import importlib.util
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -747,6 +748,136 @@ process.stdout.write('IME_GUARD_OK');
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "IME_GUARD_OK")
+
+    def test_studio_js_blocks_all_dangerous_uri_schemes(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        compiler_src = (REPO / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
+        md = (
+            "# URI Check\n\n"
+            "[js](javascript:alert(1))\n"
+            "[JS](  JaVaScRiPt:alert(1))\n"
+            "[vb](vbscript:msgbox(1))\n"
+            "[dt](data:text/html,<script>alert(1)</script>)\n"
+            "[fl](file:///etc/passwd)\n"
+            "![ijs](javascript:alert(2))\n"
+            "![ivb](vbscript:msgbox(2))\n"
+            "![idt](data:text/html,<svg onload=alert(1)>)\n"
+            "![ifl](file:///etc/shadow)\n"
+        )
+        harness = (
+            "const KIT_CSS = ''; const KIT_JS = '';\n"
+            "const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
+            "const visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n"
+            + compiler_src
+            + "\nconst res = compileMd("
+            + json.dumps(md)
+            + ");\n"
+            + "process.stdout.write(res.bodyHtml);\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_uri.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        attrs = re.findall(r'(?:href|src)="([^"]*)"', out, flags=re.I)
+        self.assertGreaterEqual(len(attrs), 9)
+        for attr in attrs:
+            low = attr.strip().lower()
+            for bad in ("javascript:", "vbscript:", "data:", "file:"):
+                self.assertFalse(low.startswith(bad), f"Studio JS leaked dangerous URI scheme: {attr!r}")
+
+    def test_desktop_localstorage_never_stores_drafts_or_paths(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        compiler_src = (REPO / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
+        preview_src = (REPO / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
+        app_src = (REPO / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        boot_idx = app_src.index("// Startup runtime bootstrap")
+        boot_src = app_src[boot_idx:]
+        harness = r"""
+const assert = require('assert');
+const KIT_CSS = '';
+const KIT_JS = '';
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+const store = new Map([
+  ['dk-studio-draft', 'LEGACY CONFIDENTIAL DRAFT'],
+  ['dk-last-folder', '/secret/client/folder'],
+]);
+const setCalls = [];
+global.localStorage = {
+  getItem(k) { return store.has(k) ? store.get(k) : null; },
+  setItem(k, v) { setCalls.push([k, v]); store.set(k, String(v)); },
+  removeItem(k) { store.delete(k); },
+};
+global.window = { __TAURI_INTERNALS__: { invoke: async () => null } };
+global.location = { protocol: 'tauri:' };
+global.performance = { now: () => 0 };
+global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
+global.requestAnimationFrame = () => 1;
+global.cancelAnimationFrame = () => {};
+const IS_TAURI = true;
+const STUDIO_TOKEN = '';
+const PRESETS = { ja: '# Default' };
+const ed = { value: '# Secret M&A memo', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
+const pv = { contentDocument: null, srcdoc: '', onload: null, clientHeight: 100 };
+const stat = { textContent: '' };
+const statPos = { textContent: '' };
+const statCount = { textContent: '' };
+const docBtn = { textContent: '', classList: { toggle() {} } };
+const docTitle = { textContent: '' };
+const docBody = { innerHTML: '' };
+const findBar = { classList: { contains: () => false } };
+const envBadge = { textContent: '' };
+const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
+const secEl = { hidden: true };
+global.document = { getElementById: (id) => (id === 'stat-sec' ? secEl : null) };
+const appState = {
+  lastHtml: '',
+  syncScroll: false,
+  scrollRaf: 0,
+  pvLoaded: false,
+  pvSig: '',
+  currentName: 'secret.md',
+  currentPath: '/secret/client/repo/memo.md',
+  workspaceRoot: '/secret/client/repo',
+};
+function refreshFindMatches() {}
+function showToast() {}
+function setDocument(opts) { ed.value = opts.text; render(); }
+async function tauriInvoke() { return null; }
+async function applyOpenedFolder() {}
+__COMPILER_SRC__
+__PREVIEW_SRC__
+__BOOT_SRC__
+setTimeout(() => {
+  assert.strictEqual(store.has('dk-studio-draft'), false, 'desktop startup must purge dk-studio-draft');
+  assert.strictEqual(store.has('dk-last-folder'), false, 'desktop startup must purge dk-last-folder');
+  ed.value = '# Top-Secret Confidential Board Memo';
+  render();
+  assert.strictEqual(store.has('dk-studio-draft'), false, 'desktop render must never write dk-studio-draft');
+  for (const [k, v] of setCalls) {
+    const sv = String(v);
+    assert.notStrictEqual(k, 'dk-studio-draft', 'must not write dk-studio-draft');
+    assert.notStrictEqual(k, 'dk-last-folder', 'must not write dk-last-folder');
+    assert.strictEqual(sv.includes('Confidential'), false, 'draft content leaked into localStorage: ' + k);
+    assert.strictEqual(sv.includes('/secret/client'), false, 'filesystem path leaked into localStorage: ' + k);
+    assert.strictEqual(sv.includes('memo.md'), false, 'document path leaked into localStorage: ' + k);
+  }
+  process.stdout.write('DESKTOP_STORAGE_OK');
+}, 20);
+"""
+        script = harness.replace("__COMPILER_SRC__", compiler_src).replace("__PREVIEW_SRC__", preview_src).replace("__BOOT_SRC__", boot_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_desktop_storage.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "DESKTOP_STORAGE_OK")
 
 
 if __name__ == "__main__":

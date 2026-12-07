@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """doc-kit test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
 
+import ast
 import html.parser
 import http.client
 import importlib.machinery
@@ -20,6 +21,7 @@ import unicodedata
 import unittest
 import unittest.mock
 import urllib.parse
+import warnings
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
@@ -1482,6 +1484,205 @@ class TestReleaseAutomation(unittest.TestCase):
             plugins[0].get("source"),
             {"source": "github", "repo": "chaudepark/doc-kit", "ref": "stable"},
         )
+
+
+class TestArchitectureInvariants(unittest.TestCase):
+    def test_python_zero_external_dependencies_and_cli_no_outbound_net(self):
+        pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        # No runtime [project].dependencies declared
+        in_project = False
+        for line in pyproject.splitlines():
+            st = line.strip()
+            if st.startswith("["):
+                in_project = st == "[project]"
+            elif in_project:
+                self.assertFalse(
+                    re.match(r"^dependencies\s*=", st),
+                    "pyproject.toml must not declare third-party runtime dependencies",
+                )
+
+        m = re.search(r"(?ms)^\[tool\.ruff\].*?^include\s*=\s*\[(.*?)\]", pyproject)
+        self.assertIsNotNone(m, "missing [tool.ruff].include in pyproject.toml")
+        patterns = re.findall(r'"([^"]+)"', m.group(1))
+        py_files = sorted({p for pat in patterns for p in REPO.glob(pat) if p.is_file()})
+        self.assertGreaterEqual(len(py_files), 9)
+
+        stdlib = getattr(sys, "stdlib_module_names", None)
+        if stdlib is None:
+            warnings.warn(
+                "Python < 3.10 lacks sys.stdlib_module_names; stdlib-only import check skipped (CI enforces on 3.12)",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        forbidden_cli_net = {
+            "urllib.request",
+            "http.client",
+            "socket",
+            "ssl",
+            "ftplib",
+            "smtplib",
+            "poplib",
+            "imaplib",
+            "telnetlib",
+            "xmlrpc",
+            "importlib.import_module",
+        }
+        forbidden_script_loader = {"importlib.util", "importlib.machinery"}
+        wildcard_banned_parents = {"urllib", "http", "xmlrpc", "importlib"}
+        forbidden_dynamic_import_names = {"__import__", "import_module"}
+        for py_file in py_files:
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            rel = py_file.relative_to(REPO).as_posix()
+            is_shipped_cli = rel.startswith("skills/doc-kit/")
+            file_forbidden = (
+                forbidden_cli_net | forbidden_script_loader if is_shipped_cli and rel != "skills/doc-kit/__init__.py" else forbidden_cli_net
+            )
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        top = alias.name.split(".")[0]
+                        if stdlib is not None and not (rel == "tools/dev/msg_test.py" and top == "msg"):
+                            self.assertIn(top, stdlib, f"non-stdlib import {alias.name!r} in {rel}")
+                        if is_shipped_cli:
+                            self.assertNotEqual(alias.name, "importlib", f"bare importlib import in {rel}")
+                            self.assertNotIn(alias.name, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
+                            self.assertNotIn(top, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    top = node.module.split(".")[0]
+                    if stdlib is not None and not (rel == "tools/dev/msg_test.py" and top == "msg"):
+                        self.assertIn(top, stdlib, f"non-stdlib import {node.module!r} in {rel}")
+                    if is_shipped_cli:
+                        self.assertNotIn(node.module, file_forbidden, f"outbound net import {node.module!r} in {rel}")
+                        self.assertNotIn(top, file_forbidden, f"outbound net import {node.module!r} in {rel}")
+                        for alias in node.names:
+                            if alias.name == "*":
+                                self.assertNotIn(
+                                    top,
+                                    wildcard_banned_parents,
+                                    f"wildcard import from {node.module!r} in {rel}",
+                                )
+                            full = f"{node.module}.{alias.name}"
+                            self.assertNotIn(full, file_forbidden, f"outbound net import {full!r} in {rel}")
+                elif is_shipped_cli and isinstance(node, ast.Name):
+                    self.assertNotIn(
+                        node.id,
+                        forbidden_dynamic_import_names,
+                        f"dynamic import reference {node.id!r} in {rel}",
+                    )
+                elif is_shipped_cli and isinstance(node, ast.Attribute):
+                    self.assertNotIn(
+                        node.attr,
+                        forbidden_dynamic_import_names,
+                        f"dynamic import attribute {node.attr!r} in {rel}",
+                    )
+
+    def test_zero_node_or_electron_bloat(self):
+        forbidden_files = {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb"}
+        skip_dirs = {".git", "target", "_site", ".venv", "__pycache__"}
+        for dirpath, dirnames, filenames in os.walk(REPO):
+            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+            rel_dir = pathlib.Path(dirpath).relative_to(REPO).as_posix()
+            self.assertNotIn("node_modules", dirnames, f"unexpected node_modules in {rel_dir}")
+            hits = forbidden_files.intersection(filenames)
+            self.assertEqual(hits, set(), f"unexpected Node/JS manifest(s) {sorted(hits)} in {rel_dir}")
+
+    @staticmethod
+    def _parse_cargo_tables(cargo_toml: pathlib.Path) -> dict:
+        tables = {}
+        current = None
+        for line in cargo_toml.read_text(encoding="utf-8").splitlines():
+            st = line.strip()
+            if not st or st.startswith("#"):
+                continue
+            if st.startswith("["):
+                current = st
+                tables.setdefault(current, set())
+                continue
+            if current is not None and "=" in st:
+                tables[current].add(st.split("=", 1)[0].strip())
+        return tables
+
+    @classmethod
+    def _dep_tables(cls, cargo_toml: pathlib.Path) -> dict:
+        tables = cls._parse_cargo_tables(cargo_toml)
+        return {hdr: keys for hdr, keys in tables.items() if "dependencies" in hdr.lower() or hdr.lower().startswith("[target.")}
+
+    def test_rust_direct_dependencies_capabilities_and_forbid_unsafe(self):
+        root_toml_path = REPO / "Cargo.toml"
+        root_toml = root_toml_path.read_text(encoding="utf-8")
+        self.assertRegex(root_toml, r'(?ms)^\[workspace\.lints\.rust\].*?^unsafe_code\s*=\s*"forbid"')
+        self.assertEqual(self._dep_tables(root_toml_path), {})
+
+        core_toml = REPO / "crates" / "dockit-core" / "Cargo.toml"
+        self.assertRegex(core_toml.read_text(encoding="utf-8"), r"(?ms)^\[lints\]\s*\nworkspace\s*=\s*true\b")
+        self.assertEqual(
+            self._dep_tables(core_toml),
+            {"[dependencies]": {"serde", "serde_json"}},
+        )
+
+        studio_toml = REPO / "desktop" / "src-tauri" / "Cargo.toml"
+        studio_text = studio_toml.read_text(encoding="utf-8")
+        self.assertRegex(studio_text, r"(?ms)^\[lints\]\s*\nworkspace\s*=\s*true\b")
+        self.assertEqual(
+            self._dep_tables(studio_toml),
+            {
+                "[build-dependencies]": {"tauri-build"},
+                "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog", "serde", "serde_json"},
+            },
+        )
+        self.assertRegex(studio_text, r'(?m)^tauri\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
+        self.assertRegex(studio_text, r'(?m)^tauri-build\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
+
+        cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
+        self.assertEqual(cap.get("permissions"), ["core:default", "dialog:default"])
+
+        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        self.assertFalse(tauri_conf.get("app", {}).get("withGlobalTauri", False))
+
+    def test_studio_js_airgap_network_and_storage_static_contract(self):
+        allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft"}
+        studio_sources = [REPO / "studio" / "index.html", *sorted((REPO / "studio" / "js").glob("*.js"))]
+        for src_file in studio_sources:
+            text = src_file.read_text(encoding="utf-8")
+            rel = src_file.relative_to(REPO).as_posix()
+            for forbidden in ("XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"):
+                self.assertNotIn(forbidden, text, f"forbidden network API {forbidden} in {rel}")
+            for m in re.finditer(r"\bfetch\s*\(\s*([^,\n)]+)", text):
+                arg = m.group(1).strip()
+                self.assertTrue(
+                    arg.startswith("'/__api/") or arg.startswith('"/__api/'),
+                    f"non-loopback fetch() in {rel}: {arg}",
+                )
+            self.assertIsNone(
+                re.search(r"\.src\s*=\s*[^;\n]*(?:https?:|//)", text, flags=re.I),
+                f"external .src assignment in {rel}",
+            )
+            for m in re.finditer(r"localStorage\.setItem\s*\(\s*([^,\n)]+)", text):
+                raw_key = m.group(1).strip()
+                km = re.fullmatch(r"['\"]([^'\"]+)['\"]", raw_key)
+                self.assertIsNotNone(km, f"non-literal localStorage.setItem key {raw_key!r} in {rel}")
+                key = km.group(1)
+                self.assertIn(key, allowed_storage_keys, f"unexpected localStorage key {key!r} in {rel}")
+
+    def test_python_links_neutralize_all_dangerous_uri_schemes(self):
+        md = (
+            "# URI Check\n\n"
+            "[js](javascript:alert(1))\n"
+            "[JS](  JaVaScRiPt:alert(1))\n"
+            "[vb](vbscript:msgbox(1))\n"
+            "[dt](data:text/html,<script>alert(1)</script>)\n"
+            "[fl](file:///etc/passwd)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "uri.md"
+            src.write_text(md, encoding="utf-8")
+            out = dockit.build_markdown_file(src, kit_css=BUILT_CSS.read_text(encoding="utf-8").strip())
+        hrefs = re.findall(r'href="([^"]*)"', out, flags=re.I)
+        self.assertGreaterEqual(len(hrefs), 5)
+        for href in hrefs:
+            low = href.strip().lower()
+            for bad in ("javascript:", "vbscript:", "data:", "file:"):
+                self.assertFalse(low.startswith(bad), f"dangerous link scheme leaked: {href!r}")
 
 
 if __name__ == "__main__":
