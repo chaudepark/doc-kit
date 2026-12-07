@@ -179,7 +179,7 @@ Mermaid 等の重い外部ライブラリなしで、`A -> B -> C` と書くだ�
 ```
 
 ### 可読性診断・PDF 出力・Confluence 相互変換・Playground
-CLI から 1 つの Markdown を PDF や Atlassian Confluence へそのまま変換・取り込みできます。インストール不要の [オンライン Playground](playground.html) でも同じ変換がブラウザだけで完結します。
+CLI から 1 つの Markdown を PDF や Atlassian Confluence へそのまま変換・取り込みできます。インストール不要の [オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) でも同じ変換がブラウザだけで完結します。
 
 ```sh
 dockit doctor guide.md                             # 認知負荷・可読性を 5ms 未満で診断

@@ -25,14 +25,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build live showcase site
-        run: |
-          mkdir -p _site/showcase
-          python3 skills/doc-kit/scripts/dockit build src/sample.md -o _site/index.html
-          python3 skills/doc-kit/scripts/dockit build docs/syntax.en.md -o _site/syntax.en.html
-          python3 skills/doc-kit/scripts/dockit build docs/syntax.md -o _site/syntax.html
-          python3 skills/doc-kit/scripts/dockit playground -o _site/playground.html
-          python3 skills/doc-kit/scripts/dockit build showcase/index.md showcase/ipod-classic.md showcase/git-rebase.md showcase/dashi-miso-soup.md -o _site/showcase
+      - name: Build and verify live showcase site
+        run: make site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

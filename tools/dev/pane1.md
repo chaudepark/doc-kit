@@ -24,8 +24,8 @@ You are **Pane 1 (Claude Code — Reviewer)** in the 2-pane `doc-kit` session (`
      - **Design system & accessibility**: WCAG AA (≥ 4.5:1) contrast on dark & light themes, neutral surfaces +
        action-only accent, `0.25rem` (4px) spacing multiples.
      - **Correctness, tests & build artifacts**: edge cases, regressions, test coverage, and whether generated bundles
-       (`skills/doc-kit/kit.css`, `skills/doc-kit/sample.html`, `docs/playground.html`, `desktop/dist/index.html`) were
-       rebuilt when source files changed.
+       (`skills/doc-kit/kit.css` tracked; gitignored `desktop/dist/index.html` rebuildable) stay in sync when source
+       files change.
 - **Finding quality bar**:
   - Report only verified defects grounded in actual code or command output — never speculation.
   - Format each finding with: `file:line`, severity (`Blocker` | `Major` | `Nit`), exact code path or reproduction, and

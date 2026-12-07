@@ -151,7 +151,7 @@ Detailed specs, tables, or code live here without overwhelming first-time reader
 - **Automatic offline assets**: Local `![caption](diagram.svg)` and `![shot](img.png)` files are automatically embedded inline (SVG or `data:` URI) so your built HTML has zero external dependencies.
 - **Multi-chapter book mode**: Pass multiple Markdown files to `dockit build` to rewrite `.md` links to `.html` and generate Prev / Contents / Next chapter navigation automatically.
 - **Auto SVG Flow Diagrams (`:::flow`) & Persistent Checklists (`- [ ]`)**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams with zero Mermaid JS. Top-level `- [ ]` / `- [x]` tasks persist state in `localStorage` (including mixed and ordered top-level lists, with a progress bar on pure task checklists; nested task items remain interactive but are not persisted).
-- **Readability Coach, PDF & Confluence**: Diagnose cognitive load, export print-ready PDFs, convert bidirectionally with Atlassian Confluence, or try everything zero-install in the [Online Playground](playground.html):
+- **Readability Coach, PDF & Confluence**: Diagnose cognitive load, export print-ready PDFs, convert bidirectionally with Atlassian Confluence, or try everything zero-install in the [Online Playground](https://chaudepark.github.io/doc-kit/playground.html):
 
 ```sh
 dockit doctor guide.md                             # readability score (< 5ms)

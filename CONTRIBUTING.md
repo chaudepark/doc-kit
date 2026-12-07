@@ -25,7 +25,8 @@ make setup
 ```sh
 make fmt     # Format Rust workspace (rustfmt) & Python (ruff format, if installed)
 make lint    # Run rustfmt --check, cargo clippy --workspace -D warnings, ruff check, and commit-lint
-make build   # Rebuild minified kit.css, sample.html, and Studio / Playground bundles
+make build   # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
+make site    # Build and verify static Pages site into _site/
 make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security test suite
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)

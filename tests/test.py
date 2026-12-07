@@ -24,7 +24,6 @@ DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
 SRC_CSS = REPO / "src" / "kit.css"
 BUILT_CSS = REPO / "skills" / "doc-kit" / "kit.css"
 SRC_SAMPLE = REPO / "src" / "sample.md"
-BUILT_SAMPLE = REPO / "skills" / "doc-kit" / "sample.html"
 
 
 def _load_dockit():
@@ -52,12 +51,6 @@ class TestDesignSystem(unittest.TestCase):
         expected = dockit.minify_css(SRC_CSS.read_text(encoding="utf-8")) + "\n"
         actual = BUILT_CSS.read_text(encoding="utf-8")
         self.assertEqual(actual, expected, "skills/doc-kit/kit.css is behind src/kit.css — run dockit minify")
-
-    def test_built_sample_matches_src(self):
-        kit_css = BUILT_CSS.read_text(encoding="utf-8").strip()
-        expected = dockit.build_markdown_file(SRC_SAMPLE, kit_css=kit_css)
-        actual = BUILT_SAMPLE.read_text(encoding="utf-8")
-        self.assertEqual(actual, expected, "skills/doc-kit/sample.html is behind src/sample.md — run dockit build")
 
     def test_zero_purple_and_zero_framework_bloat(self):
         css = BUILT_CSS.read_text(encoding="utf-8")
@@ -109,8 +102,12 @@ class TestDesignSystem(unittest.TestCase):
 
 class TestCompilerAndGates(unittest.TestCase):
     def test_sample_passes_check_cli(self):
-        r = run_cli("check", str(BUILT_SAMPLE))
-        self.assertEqual(r.returncode, 0, r.stderr)
+        with tempfile.TemporaryDirectory() as td:
+            out_html = pathlib.Path(td) / "sample.html"
+            r_build = run_cli("build", str(SRC_SAMPLE), "-o", str(out_html))
+            self.assertEqual(r_build.returncode, 0, r_build.stderr)
+            r_check = run_cli("check", str(out_html))
+            self.assertEqual(r_check.returncode, 0, r_check.stderr)
 
     def test_language_detection_ignores_code(self):
         self.assertFalse(dockit.is_japanese("<p>English prose</p><pre><code>日本語コード</code></pre>"))

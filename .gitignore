@@ -17,5 +17,11 @@ target/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/dist/
+_site/
+docs/syntax.html
+docs/syntax.en.html
+docs/playground.html
+showcase/dist/
+skills/doc-kit/sample.html
 *.egg-info/
 /dist/

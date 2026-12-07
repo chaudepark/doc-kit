@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint test test-formats build studio app panes
+.PHONY: setup fmt lint test test-formats build site studio app panes
 
 setup:
 	chmod +x .githooks/pre-commit .githooks/commit-msg
@@ -26,9 +26,16 @@ test-formats:
 
 build:
 	python3 skills/doc-kit/scripts/dockit minify
-	python3 skills/doc-kit/scripts/dockit build src/sample.md -o skills/doc-kit/sample.html
-	python3 skills/doc-kit/scripts/dockit playground -o docs/playground.html
 	python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+
+site:
+	mkdir -p _site/showcase
+	python3 skills/doc-kit/scripts/dockit build src/sample.md -o _site/index.html
+	python3 skills/doc-kit/scripts/dockit build docs/syntax.en.md -o _site/syntax.en.html
+	python3 skills/doc-kit/scripts/dockit build docs/syntax.md -o _site/syntax.html
+	python3 skills/doc-kit/scripts/dockit playground -o _site/playground.html
+	python3 skills/doc-kit/scripts/dockit build showcase/index.md showcase/ipod-classic.md showcase/git-rebase.md showcase/dashi-miso-soup.md -o _site/showcase
+	python3 skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html _site/showcase/index.html _site/showcase/ipod-classic.html _site/showcase/git-rebase.html _site/showcase/dashi-miso-soup.html
 
 studio:
 	python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
