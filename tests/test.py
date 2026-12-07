@@ -1541,7 +1541,7 @@ class TestArchitectureInvariants(unittest.TestCase):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         top = alias.name.split(".")[0]
-                        if stdlib is not None and not (rel == "tools/dev/msg_test.py" and top == "msg"):
+                        if stdlib is not None:
                             self.assertIn(top, stdlib, f"non-stdlib import {alias.name!r} in {rel}")
                         if is_shipped_cli:
                             self.assertNotEqual(alias.name, "importlib", f"bare importlib import in {rel}")
@@ -1549,7 +1549,7 @@ class TestArchitectureInvariants(unittest.TestCase):
                             self.assertNotIn(top, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
                 elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                     top = node.module.split(".")[0]
-                    if stdlib is not None and not (rel == "tools/dev/msg_test.py" and top == "msg"):
+                    if stdlib is not None:
                         self.assertIn(top, stdlib, f"non-stdlib import {node.module!r} in {rel}")
                     if is_shipped_cli:
                         self.assertNotIn(node.module, file_forbidden, f"outbound net import {node.module!r} in {rel}")

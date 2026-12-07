@@ -9,15 +9,10 @@ HAS_PY=0
 HAS_RS=0
 HAS_CORE=0
 HAS_SITE=0
-HAS_DEV=0
 
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
-    tools/dev/*|.claude/hooks/*)
-      HAS_PY=1
-      HAS_DEV=1
-      ;;
     *.py|skills/doc-kit/scripts/dockit|.githooks/commit-msg|pyproject.toml)
       HAS_PY=1
       HAS_CORE=1
@@ -62,9 +57,4 @@ fi
 if [ "$HAS_SITE" -eq 1 ]; then
   echo "[pre-commit] make site..."
   make site
-fi
-
-if [ "$HAS_DEV" -eq 1 ]; then
-  echo "[pre-commit] python3 tools/dev/msg_test.py..."
-  python3 tools/dev/msg_test.py
 fi

@@ -1,4 +1,4 @@
-.PHONY: help setup fmt lint lint-py lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release panes
+.PHONY: help setup fmt lint lint-py lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release
 
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
@@ -57,10 +57,9 @@ lint: lint-rust lint-py lint-commit ## Run all Rust, Python, and commit-message 
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core
 
-test-py: ## Run Python WCAG/compiler/security, multi-format, and dev-messaging tests
+test-py: ## Run Python WCAG/compiler/security and multi-format test suites
 	$(PYTHON) tests/test.py
 	$(PYTHON) tests/test_formats.py
-	$(PYTHON) tools/dev/msg_test.py
 
 test: test-rust test-py ## Run all Rust and Python test suites
 
@@ -105,6 +104,3 @@ app: desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app b
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
 	$(PYTHON) scripts/release.py "$(V)"
-
-panes: ## Start or attach to the 2-pane tmux workflow
-	./tools/dev/dockit-dev

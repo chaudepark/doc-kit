@@ -1,4 +1,0 @@
-#!/bin/bash
-# msg: mailbox and event-driven watcher between the 2 doc-kit tmux panes (0: Gemini impl, 1: Claude review).
-# Usage: tools/dev/msg <send|read|wait|watch|alive|hook-stop-agy|hook-stop-claude> ...
-exec python3 "$(dirname "$0")/msg.py" "$@"

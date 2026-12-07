@@ -91,7 +91,7 @@ jobs:
           args: "--version"
       - name: Lint and check Python formatting
         run: make lint-py
-      - name: Run Python tests (unit, WCAG AA, multi-format, dev messaging)
+      - name: Run Python tests (unit, WCAG AA, multi-format)
         run: make test-py
       - name: Verify generated artifacts have no drift
         run: |

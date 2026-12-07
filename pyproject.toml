@@ -67,8 +67,6 @@ include = [
   "desktop/scripts/*.py",
   "scripts/*.py",
   ".githooks/commit-msg",
-  "tools/dev/*.py",
-  ".claude/hooks/*.py",
 ]
 
 [tool.ruff.lint]
