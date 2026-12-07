@@ -1,0 +1,3 @@
+# Formatting-only commits (AST-identical)
+# style(py): format Python files with ruff 0.17.6
+56a79ec43a9010b80543f2915fcc1923c4befda8

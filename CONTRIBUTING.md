@@ -14,6 +14,12 @@ Before changing `src/kit.css`, `skills/doc-kit/scripts/dockit`, `studio/`, `crat
 
 ## Developer Setup (Hooks, Linters, Formatters)
 
+### Prerequisites
+
+- **Python 3.9+** (standard library only for runtime/tests)
+- **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (periodic toolchain bumps are tracked in [#46](https://github.com/chaudepark/doc-kit/issues/46)).
+- **[`uv`](https://docs.astral.sh/uv/)** (recommended) or **`ruff==0.17.6`** — `Makefile` runs `uvx ruff@0.17.6` (or a matching `ruff` on `PATH`) for Python linting and format checks. `uvx` fetches Ruff from PyPI on first run; pre-warm it or install `ruff==0.17.6` before working offline.
+
 Enable the zero-dependency Git hooks (`pre-commit` + Conventional Commits `commit-msg`) once after cloning:
 
 ```sh
@@ -23,11 +29,12 @@ make setup
 ### Everyday Commands
 
 ```sh
-make fmt     # Format Rust workspace (rustfmt) & Python (ruff format, if installed)
-make lint    # Run rustfmt --check, cargo clippy --workspace -D warnings, ruff check, and commit-lint
+make fmt     # Format Rust workspace (rustfmt) & Python (ruff 0.17.6 format)
+make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + format --check, and commit-lint
 make build   # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/
-make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security test suite
+make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites
+make ci      # Run the full local CI suite (lint + test + check-drift + site)
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
 ```

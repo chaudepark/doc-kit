@@ -43,11 +43,12 @@ Development runs in a 2-pane tmux session (`doc-kit`) with clear role separation
 make setup    # Enable local pre-commit and commit-msg hooks
 make panes    # Start or attach to the 2-pane tmux workflow (tools/dev/dockit-dev)
 tools/dev/kill-dockit  # Stop the 2-pane tmux session and clean up /tmp/dockit-msg
-make fmt      # Format Rust (rustfmt) & Python (ruff format, if installed)
-make lint     # rustfmt --check, cargo clippy -D warnings, ruff check, commit-lint
+make fmt      # Format Rust (rustfmt) & Python (ruff 0.17.6 format)
+make lint     # rustfmt --check, cargo clippy -D warnings, ruff check + format --check, commit-lint
 make test     # cargo test -p dockit-core + Python test suites + tools/dev/msg_test.py
 make build    # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 make site     # Build and verify static Pages site into _site/
+make ci       # Run full local CI suite (lint + test + check-drift + site)
 make studio   # Build Studio frontend and launch Tauri desktop app in dev mode
 make app      # Build and ad-hoc sign local macOS release app bundle
 ```
