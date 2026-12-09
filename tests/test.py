@@ -608,6 +608,30 @@ Second card.
             self.assertIn(alt_path, r.stderr, f"a refused image is named on stderr: {alt_path}")
         self.assertIn("warning", r.stderr)
 
+    def test_text_is_escaped_exactly_once_on_every_path(self):
+        """#61: title, TOC, anchors, search, tips and body text are escaped once; entity references pass through."""
+        md = (
+            "# Q&A <Guide> &amp; more\n\n"
+            "## R&D plans\n\nAT&amp;T &copy; and a bare & here.\n\n"
+            '## Two\n\n[R&D]{tip="A & B <c>"} [q](https://example.com/s?a=1&b=2)\n'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "esc.md"
+            src.write_text(md, encoding="utf-8")
+            out = doc_kit.page.build_markdown_file(src, kit_css=BUILT_CSS.read_text(encoding="utf-8").strip())
+        self.assertNotIn("&amp;amp;", out)
+        self.assertNotIn("&amp;lt;", out)
+        self.assertNotIn("&amp;copy;", out)
+        self.assertIn("<title>Q&amp;A &lt;Guide&gt; &amp; more</title>", out)
+        self.assertIn('<a href="#r-d-plans">R&amp;D plans</a>', out, "the TOC entry")
+        self.assertIn('aria-label="Link to R&amp;D plans"', out)
+        self.assertIn("<p>AT&amp;T &copy; and a bare &amp; here.</p>", out)
+        self.assertIn('href="https://example.com/s?a=1&amp;b=2"', out)
+        data = json.loads(re.search(r'<script id="dk-data" type="application/json">(.*?)</script>', out).group(1))
+        self.assertEqual(data["search"][0]["title"], "R&D plans")
+        self.assertEqual(data["search"][0]["sub"], "AT&T © and a bare & here.")
+        self.assertEqual(data["terms"]["tip-1"], {"title": "R&D", "desc": "A & B <c>", "href": ""})
+
     _RUNBOOK_MD = """---
 badge: v1.0
 lead: Quick runbook with flow and checklist.

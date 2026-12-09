@@ -21,6 +21,20 @@ _TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
 _RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b", re.I)
 
 
+# '&' that does not start a character reference (&amp; &copy; &#169; &#x2014;): references pass through
+_BARE_AMP = re.compile(r"&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
+
+
+def escape_text(text: str) -> str:
+    """Escape document text for HTML once: '<' and '>' always, '&' unless it already starts a character reference."""
+    return _BARE_AMP.sub("&amp;", text).replace("<", "&lt;").replace(">", "&gt;")
+
+
+def plain_text(markup: str) -> str:
+    """The text a reader sees in compiled inline markup: tags dropped, character references decoded."""
+    return html.unescape(re.sub(r"<[^>]+>", "", markup))
+
+
 _RAW_SCRIPT_TAG = re.compile(
     r"<\s*/?\s*(?:script|iframe|frame|frameset|object|embed|applet|base|meta|link|form|portal|noscript|template|math)\b", re.I
 )
@@ -238,8 +252,8 @@ class MarkdownCompiler:
             text,
         )
 
-        # 3. Escape remaining raw HTML
-        text = html.escape(text, quote=False)
+        # 3. Escape remaining raw HTML (character references the author wrote pass through: AT&amp;T, &copy;)
+        text = escape_text(text)
 
         # 4. Japanese Ruby (ふりがな): {漢字|かんじ}
         text = re.sub(
@@ -472,7 +486,7 @@ class MarkdownCompiler:
             # 4. Standalone Image Block
             im = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", stripped)
             if im:
-                out.append(self._embed_image(im.group(1), im.group(2).strip(), block=True))
+                out.append(self._embed_image(html.unescape(im.group(1)), html.unescape(im.group(2).strip()), block=True))
                 i += 1
                 continue
 
@@ -484,7 +498,7 @@ class MarkdownCompiler:
                     self._seen_in_section.clear()
                 raw_title = hd.group(2).strip()
                 rendered_title = self._inline(raw_title, allow_glossary=False)
-                plain_title = re.sub(r"<[^>]+>", "", rendered_title).strip()
+                plain_title = plain_text(rendered_title).strip()
                 if level == 1 and self.h1_text is None:
                     self.h1_text = plain_title
                     out.append(f"<h1>{rendered_title}</h1>")
@@ -505,8 +519,7 @@ class MarkdownCompiler:
                     if level == 2 and top_level and not re.match(r"^\d+[.)\s]", plain_title):
                         self._sec_num += 1
                         num_html = f'<span class="dk-sec-num" aria-hidden="true">{self._sec_num:02d}</span>'
-                    # plain_title is still HTML-escaped text: unescape once so "Q&A" is not read as "Q&amp;A"
-                    aria_title = html.escape(html.unescape(plain_title), quote=True)
+                    aria_title = html.escape(plain_title, quote=True)
                     anchor = f'<a class="dk-anchor" href="#{slug}" aria-label="Link to {aria_title}">#</a>' if level in (2, 3) else ""
                     speak_btn = ""
                     if level == 2 and top_level:
@@ -585,7 +598,7 @@ class MarkdownCompiler:
                 i += 1
             para_raw = " ".join(p_lines)
             if self._pending_search_idx is not None:
-                snip = re.sub(r"[`*~\[\]{}|]+", "", para_raw).strip()
+                snip = html.unescape(re.sub(r"[`*~\[\]{}|]+", "", para_raw)).strip()
                 item = self.search_items[self._pending_search_idx]
                 item["sub"] = snip[:96]
                 item["q"] = f"{item['q']} {snip.lower()}"
@@ -974,7 +987,7 @@ class MarkdownCompiler:
             self._seen_in_section.clear()
             body = self._render_blocks(inner)
             h2_m = re.search(r"<h2\b[^>]*>(.*?)</h2>", body, re.S)
-            v_title = re.sub(r"<[^>]+>", "", h2_m.group(1)).replace("#", "").strip() if h2_m else vid
+            v_title = plain_text(h2_m.group(1)).replace("#", "").strip() if h2_m else vid
             self.views.append((vid, v_title))
             return (
                 f'<section class="dk-view" id="{html.escape(vid, quote=True)}">'

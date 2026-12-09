@@ -74,6 +74,8 @@ function _safeUrl(u) {
 // Python's html.escape(s) (quote=True) and html.escape(s, quote=False)
 const _escAttr = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const _escText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// The CLI's escape_text: document text escaped once, character references the author wrote (&amp; &copy; &#169;) kept
+const _escDocText = s => String(s).replace(/&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // Named references a document or a Confluence export realistically holds (names are case-sensitive, as in HTML)
 const _NAMED_ENT = {
   amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'", nbsp: '\u00a0', colon: ':', Tab: '\t', NewLine: '\n',
@@ -330,7 +332,7 @@ function compileMd(raw) {
     txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
     // Inline svg / kbd / span / ruby / br pass through, unless they could run script in the preview
     txt = txt.replace(/<(svg\b[\s\S]*?<\/svg>|kbd\b[^>]*>.*?<\/kbd>|span\b[^>]*>.*?<\/span>|ruby\b[^>]*>.*?<\/ruby>|br\s*\/?>)/g, m => (_rawHtmlSafe(m) ? hold(m) : m));
-    txt = _escText(txt);
+    txt = _escDocText(txt);
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
     txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(balloon(l, _plainPhText(a || b, ph, 'I'), null, '', _plainPhText(l, ph, 'I'))));
@@ -593,13 +595,13 @@ function compileMd(raw) {
         continue;
       }
       const im = st.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-      if (im) { out.push(_imageHtml(im[1], im[2].trim(), true)); i++; continue; }
+      if (im) { out.push(_imageHtml(_unescapeHtml(im[1]), _unescapeHtml(im[2].trim()), true)); i++; continue; }
       const hm = st.match(_HEADING_RE);
       if (hm) {
         const lv = hm[1].length;
         if (lv === 2) seenSec.clear();
         const rendered = inline(hm[2].trim(), false);
-        const plain = rendered.replace(/<[^>]+>/g, '').trim();
+        const plain = _unescapeHtml(rendered.replace(/<[^>]+>/g, '')).trim();
         if (lv === 1 && !h1) { h1 = plain; out.push(`<h1>${rendered}</h1>`); }
         else {
           const sl = slug(plain);
@@ -609,7 +611,7 @@ function compileMd(raw) {
             pendingSearch = search[search.length - 1];
           }
           const num = lv === 2 && top && !/^\d+[.)\s]/.test(plain) ? `<span class="dk-sec-num" aria-hidden="true">${String(++secNum).padStart(2, '0')}</span>` : '';
-          const aria = _escAttr(_unescapeHtml(plain));
+          const aria = _escAttr(plain);
           const anchor = lv === 2 || lv === 3 ? `<a class="dk-anchor" href="#${sl}" aria-label="Link to ${aria}">#</a>` : '';
           const speak = lv === 2 && top
             ? `<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="${ja ? `${aria}を読み上げる` : `Read ${aria} aloud`}">${ja ? '聴く' : 'Listen'}</button>`
@@ -658,7 +660,7 @@ function compileMd(raw) {
       );
       const paraRaw = pl.join(' ');
       if (pendingSearch) {
-        const snip = paraRaw.replace(/[`*~\[\]{}|]+/g, '').trim();
+        const snip = _unescapeHtml(paraRaw.replace(/[`*~\[\]{}|]+/g, '')).trim();
         pendingSearch.sub = snip.slice(0, 96);
         pendingSearch.q = `${pendingSearch.q} ${snip.toLowerCase()}`;
         pendingSearch = null;
