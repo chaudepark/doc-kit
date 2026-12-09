@@ -1,302 +1,534 @@
 (()=>{
-const R=document.documentElement,JA=R.lang==='ja';
-// The theme shown: the reader's choice (data-theme), else the OS, which kit.css follows without script
-const OS_LIGHT=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):{matches:false};
-const isLight=()=>{const t=R.getAttribute('data-theme');return t?t==='light':OS_LIGHT.matches;};
-const showTheme=()=>{const th=document.querySelector('[data-toggle-theme]');if(!th)return;const l=isLight();
-th.setAttribute('aria-pressed',String(l));th.textContent=JA?(l?'暗':'明'):(l?'Dark':'Light');};
-const dataEl=document.getElementById('dk-data');
-// Page data is read again whenever its text changes (Studio's live preview updates it in place)
-let dSrc=null,dVal=null,drwBuilt=false;
-const data=()=>{const t=dataEl?dataEl.textContent||'{}':'{}';if(t!==dSrc){dSrc=t;drwBuilt=false;try{dVal=JSON.parse(t);}catch{dVal={};}}return dVal;};
-const bal=document.getElementById('dk-balloon');
-const balT=document.getElementById('dk-balloon-t');
-const balB=document.getElementById('dk-balloon-b');
-const balM=document.getElementById('dk-balloon-m');
-const drw=document.getElementById('dk-drawer');
-const drwBg=document.getElementById('dk-drawer-bg');
-const drwList=document.getElementById('dk-drawer-list');
-const drwIn=document.getElementById('dk-drawer-in');
-let drwOpener=null;
+const rootElement=document.documentElement;
+const UI=rootElement.lang==='ja'?{
+switchToDark:'暗',switchToLight:'明',
+hideDeepBlock:'閉じる',showDeepBlock:'開く',
+readingTime:mins=>`約 ${mins} 分で読めます`,
+simpleViewNotice:foldedCount=>`かんたん表示：技術詳細 ${foldedCount} 件を折りたたみました`,
+fullViewNotice:'くわしく表示：すべての詳細を表示中',
+listen:'聴く',stopListening:'停止',speechLang:'ja-JP',
+noSearchMatches:'見つかりませんでした',
+copied:'コピー済',
+checklistProgress:(done,total)=>`${done} / ${total} 完了`,
+}:{
+switchToDark:'Dark',switchToLight:'Light',
+hideDeepBlock:'Hide',showDeepBlock:'Show',
+readingTime:mins=>`~${mins} min read`,
+simpleViewNotice:foldedCount=>`Simple view: ${foldedCount} technical block(s) folded`,
+fullViewNotice:'Full view: showing all details',
+listen:'Listen',stopListening:'Stop',speechLang:'en-US',
+noSearchMatches:'No matches',
+copied:'Copied',
+checklistProgress:(done,total)=>`${done} / ${total} done`,
+};
+const OS_PREFERS_LIGHT=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):{matches:false};
+const isShownThemeLight=()=>{
+const readerChosenTheme=rootElement.getAttribute('data-theme');
+return readerChosenTheme?readerChosenTheme==='light':OS_PREFERS_LIGHT.matches;
+};
+const showTheme=()=>{
+const themeToggle=document.querySelector('[data-toggle-theme]');if(!themeToggle)return;
+const light=isShownThemeLight();
+themeToggle.setAttribute('aria-pressed',String(light));
+themeToggle.textContent=light?UI.switchToDark:UI.switchToLight;
+};
+const pageDataElement=document.getElementById('dk-data');
+let lastParsedPageDataText=null,lastParsedPageData=null,drawerListBuilt=false;
+const pageDataText=()=>pageDataElement?pageDataElement.textContent||'{}':'{}';
+const parseJsonOrEmptyObject=text=>{try{return JSON.parse(text);}catch{return{};}};
+const pageDataReparsedWhenItsTextChanged=()=>{
+const text=pageDataText();
+if(text===lastParsedPageDataText)return lastParsedPageData;
+lastParsedPageDataText=text;drawerListBuilt=false;
+lastParsedPageData=parseJsonOrEmptyObject(text);
+return lastParsedPageData;
+};
+const balloon=document.getElementById('dk-balloon');
+const balloonTitle=document.getElementById('dk-balloon-t');
+const balloonBody=document.getElementById('dk-balloon-b');
+const balloonMoreLink=document.getElementById('dk-balloon-m');
+const drawer=document.getElementById('dk-drawer');
+const drawerBackdrop=document.getElementById('dk-drawer-bg');
+const drawerList=document.getElementById('dk-drawer-list');
+const drawerSearch=document.getElementById('dk-drawer-in');
+let drawerOpener=null;
+const glossaryEntrySearchText=entry=>[entry.term,...(entry.aliases||[]),entry.desc].join(' ').toLowerCase();
+const glossaryEntryHeading=entry=>entry.aliases?.length?`${entry.term} (${entry.aliases.join(' / ')})`:entry.term;
+const fillGlossaryItem=(item,entry)=>{
+item.dataset.q=glossaryEntrySearchText(entry);
+item.querySelector('dt').textContent=glossaryEntryHeading(entry);
+item.querySelector('dd').textContent=entry.desc;
+};
 const buildDrawer=()=>{
-const D=data();if(drwBuilt||!drwList)return;drwBuilt=true;
-drwList.innerHTML=(D.glossary||[]).map(g=>`<div class="dk-drawer-item" data-gid="${g.id}" data-q=""><dt></dt><dd></dd></div>`).join('');
-[...drwList.children].forEach((node,i)=>{
-const g=D.glossary[i];
-node.dataset.q=[g.term,...(g.aliases||[]),g.desc].join(' ').toLowerCase();
-node.querySelector('dt').textContent=g.aliases?.length?`${g.term} (${g.aliases.join(' / ')})`:g.term;
-node.querySelector('dd').textContent=g.desc;
-});
+const pageData=pageDataReparsedWhenItsTextChanged();if(drawerListBuilt||!drawerList)return;drawerListBuilt=true;
+drawerList.innerHTML=(pageData.glossary||[]).map(g=>`<div class="dk-drawer-item" data-gid="${g.id}" data-q=""><dt></dt><dd></dd></div>`).join('');
+[...drawerList.children].forEach((item,i)=>fillGlossaryItem(item,pageData.glossary[i]));
+};
+const showAllGlossaryItems=()=>drawerList?.querySelectorAll('.dk-drawer-item').forEach(item=>item.hidden=false);
+const clearDrawerSearch=()=>{
+if(!drawerSearch)return;
+drawerSearch.value='';
+showAllGlossaryItems();
+};
+const setGlossaryButtonsExpanded=expanded=>document.querySelectorAll('[data-open-glossary]').forEach(b=>b.setAttribute('aria-expanded',expanded));
+const restartFlash=el=>{el.classList.remove('dk-flash');void el.offsetWidth;el.classList.add('dk-flash');};
+const scrollToAndFlashGlossaryItem=glossaryId=>{
+const item=drawerList.querySelector(`[data-gid="${CSS.escape(glossaryId)}"]`);if(!item)return;
+item.scrollIntoView({behavior:'smooth',block:'center'});
+restartFlash(item);
 };
 const openDrawer=(focusId,opener)=>{
-if(!drw||!drwBg)return;
+if(!drawer||!drawerBackdrop)return;
 buildDrawer();
-drwOpener=opener||document.activeElement;
-if(drwIn){drwIn.value='';drwList?.querySelectorAll('.dk-drawer-item').forEach(x=>x.hidden=false);}
-drw.classList.add('is-open');drwBg.classList.add('is-open');
-document.querySelectorAll('[data-open-glossary]').forEach(b=>b.setAttribute('aria-expanded','true'));
-if(focusId&&drwList){
-const it=drwList.querySelector(`[data-gid="${CSS.escape(focusId)}"]`);
-if(it){it.scrollIntoView({behavior:'smooth',block:'center'});it.classList.remove('dk-flash');void it.offsetWidth;it.classList.add('dk-flash');}
-}else{drwIn?.focus();}
+drawerOpener=opener||document.activeElement;
+clearDrawerSearch();
+drawer.classList.add('is-open');drawerBackdrop.classList.add('is-open');
+setGlossaryButtonsExpanded('true');
+if(focusId&&drawerList){scrollToAndFlashGlossaryItem(focusId);return;}
+drawerSearch?.focus();
 };
+const focusIfFocusable=el=>{if(el&&typeof el.focus==='function')el.focus();};
 const closeDrawer=()=>{
-if(!drw?.classList.contains('is-open'))return;
-drw.classList.remove('is-open');drwBg?.classList.remove('is-open');
-document.querySelectorAll('[data-open-glossary]').forEach(b=>b.setAttribute('aria-expanded','false'));
-if(drwOpener&&typeof drwOpener.focus==='function')drwOpener.focus();
+if(!drawer?.classList.contains('is-open'))return;
+drawer.classList.remove('is-open');drawerBackdrop?.classList.remove('is-open');
+setGlossaryButtonsExpanded('false');
+focusIfFocusable(drawerOpener);
 };
-drwIn?.addEventListener('input',()=>{
-const q=drwIn.value.trim().toLowerCase();
-drwList?.querySelectorAll('.dk-drawer-item').forEach(it=>{it.hidden=!!q&&!it.dataset.q.includes(q);});
-});
-let pinTerm=null,actTerm=null,balAt=0,hideTm=0;
-const posBal=el=>{
-if(!bal)return;
-const r=el.getBoundingClientRect(),bw=bal.offsetWidth||300,bh=bal.offsetHeight||100;
-const left=Math.max(12,Math.min(innerWidth-bw-12,r.left+r.width/2-bw/2));
-const top=r.top-bh-10>8?r.top-bh-10:r.bottom+10;
-bal.style.left=Math.round(left)+'px';bal.style.top=Math.round(top)+'px';
+const toggleDrawer=opener=>{
+if(drawer?.classList.contains('is-open')){closeDrawer();return;}
+openDrawer('',opener);
 };
-const hideBal=()=>{
-if(actTerm)actTerm.setAttribute('aria-expanded','false');
-pinTerm=null;actTerm=null;bal?.classList.remove('is-open');
+const filterGlossaryBySearch=()=>{
+const query=drawerSearch.value.trim().toLowerCase();
+drawerList?.querySelectorAll('.dk-drawer-item').forEach(item=>{item.hidden=!!query&&!item.dataset.q.includes(query);});
 };
-const showBal=(el,pin)=>{
-if(!bal||!balT||!balB||!balM)return;
-const info=data().terms?.[el.dataset.term];if(!info)return;
-clearTimeout(hideTm);
-if(actTerm&&actTerm!==el)actTerm.setAttribute('aria-expanded','false');
-actTerm=el;balAt=performance.now();
-if(pin)pinTerm=el;
-el.setAttribute('aria-expanded','true');
-balT.textContent=info.title||'';balB.textContent=info.desc||'';
-if(info.href){balM.href=info.href;balM.hidden=false;}else{balM.hidden=true;}
-bal.classList.add('is-open');posBal(el);
+const listenToDrawerSearch=()=>drawerSearch?.addEventListener('input',filterGlossaryBySearch);
+listenToDrawerSearch();
+let pinnedTerm=null,activeTerm=null,balloonShownAt=0,balloonHideTimer=0;
+const positionBalloonBy=term=>{
+if(!balloon)return;
+const termBox=term.getBoundingClientRect(),balloonWidth=balloon.offsetWidth||300,balloonHeight=balloon.offsetHeight||100;
+const left=Math.max(12,Math.min(innerWidth-balloonWidth-12,termBox.left+termBox.width/2-balloonWidth/2));
+const topWhenAbove=termBox.top-balloonHeight-10;
+const top=topWhenAbove>8?topWhenAbove:termBox.bottom+10;
+balloon.style.left=Math.round(left)+'px';balloon.style.top=Math.round(top)+'px';
+};
+const hideBalloon=()=>{
+if(activeTerm)activeTerm.setAttribute('aria-expanded','false');
+pinnedTerm=null;activeTerm=null;balloon?.classList.remove('is-open');
+};
+const balloonPartsPresent=()=>balloon&&balloonTitle&&balloonBody&&balloonMoreLink;
+const termInfo=term=>pageDataReparsedWhenItsTextChanged().terms?.[term.dataset.term];
+const collapseActiveTermOtherThan=term=>{if(activeTerm&&activeTerm!==term)activeTerm.setAttribute('aria-expanded','false');};
+const showBalloonMoreLink=href=>{
+if(!href){balloonMoreLink.hidden=true;return;}
+balloonMoreLink.href=href;balloonMoreLink.hidden=false;
+};
+const fillBalloon=info=>{
+balloonTitle.textContent=info.title||'';balloonBody.textContent=info.desc||'';
+showBalloonMoreLink(info.href);
+};
+const showBalloon=(term,pin)=>{
+if(!balloonPartsPresent())return;
+const info=termInfo(term);if(!info)return;
+clearTimeout(balloonHideTimer);
+collapseActiveTermOtherThan(term);
+activeTerm=term;balloonShownAt=performance.now();
+if(pin)pinnedTerm=term;
+term.setAttribute('aria-expanded','true');
+fillBalloon(info);
+balloon.classList.add('is-open');positionBalloonBy(term);
+};
+const isSimpleView=()=>rootElement.getAttribute('data-depth')==='simple';
+const expandDeepBlockFoldedBySimpleView=el=>{
+const deepBlock=el.closest('.dk-deep');
+if(!deepBlock||!isSimpleView())return;
+deepBlock.classList.add('is-expanded');
+const peekButton=deepBlock.querySelector('[data-deep-peek]');if(!peekButton)return;
+peekButton.setAttribute('aria-expanded','true');peekButton.textContent=UI.hideDeepBlock;
 };
 const jumpTo=href=>{
 const id=(href||'').replace(/^#/,'');if(!id)return;
 const el=document.getElementById(id);if(!el)return;
-const deep=el.closest('.dk-deep');
-if(deep&&R.getAttribute('data-depth')==='simple'){
-deep.classList.add('is-expanded');
-const pb=deep.querySelector('[data-deep-peek]');
-if(pb){pb.setAttribute('aria-expanded','true');pb.textContent=JA?'閉じる':'Hide';}
-}
+expandDeepBlockFoldedBySimpleView(el);
 el.scrollIntoView({behavior:'smooth',block:'center'});
-el.classList.remove('dk-flash');void el.offsetWidth;el.classList.add('dk-flash');
+restartFlash(el);
 setTimeout(()=>el.classList.remove('dk-flash'),1500);
 };
 const syncReadTime=()=>{
-const rt=document.querySelector('.dk-readtime');if(!rt)return;
-const mins=R.getAttribute('data-depth')==='simple'?rt.dataset.minsSimple:rt.dataset.minsFull;
-if(mins)rt.textContent=JA?`約 ${mins} 分で読めます`:`~${mins} min read`;
+const readTime=document.querySelector('.dk-readtime');if(!readTime)return;
+const mins=isSimpleView()?readTime.dataset.minsSimple:readTime.dataset.minsFull;
+if(mins)readTime.textContent=UI.readingTime(mins);
 };
 let toastTimer=null;
+const createToast=()=>{
+const toast=document.createElement('div');
+toast.className='dk-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');
+document.body.appendChild(toast);
+return toast;
+};
 const notify=msg=>{
-let t=document.querySelector('.dk-toast');
-if(!t){t=document.createElement('div');t.className='dk-toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');document.body.appendChild(t);}
-t.textContent=msg;t.classList.add('is-visible');
-clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('is-visible'),2000);
+const toast=document.querySelector('.dk-toast')||createToast();
+toast.textContent=msg;toast.classList.add('is-visible');
+clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('is-visible'),2000);
 };
-const setDepth=(v,announce)=>{
-v==='simple'?R.setAttribute('data-depth','simple'):R.removeAttribute('data-depth');
-document.querySelectorAll('.dk-deep.is-expanded').forEach(box=>{
-box.classList.remove('is-expanded');
-const b=box.querySelector('[data-deep-peek]');
-if(b){b.setAttribute('aria-expanded','false');b.textContent=JA?'開く':'Show';}
-});
-document.querySelectorAll('[data-set-depth]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setDepth===v)));
+const applyDepth=depth=>{
+if(depth==='simple'){rootElement.setAttribute('data-depth','simple');return;}
+rootElement.removeAttribute('data-depth');
+};
+const collapseDeepBlock=deepBlock=>{
+deepBlock.classList.remove('is-expanded');
+const peekButton=deepBlock.querySelector('[data-deep-peek]');if(!peekButton)return;
+peekButton.setAttribute('aria-expanded','false');peekButton.textContent=UI.showDeepBlock;
+};
+const announceDepth=depth=>{
+const deepBlockCount=document.querySelectorAll('.dk-deep').length;
+notify(depth==='simple'?UI.simpleViewNotice(deepBlockCount):UI.fullViewNotice);
+};
+const setDepth=(depth,announce)=>{
+applyDepth(depth);
+document.querySelectorAll('.dk-deep.is-expanded').forEach(collapseDeepBlock);
+document.querySelectorAll('[data-set-depth]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.setDepth===depth)));
 syncReadTime();
-if(announce){
-const n=document.querySelectorAll('.dk-deep').length;
-notify(v==='simple'?(JA?`かんたん表示：技術詳細 ${n} 件を折りたたみました`:`Simple view: ${n} technical block(s) folded`):(JA?'くわしく表示：すべての詳細を表示中':'Full view: showing all details'));
-}
+if(announce)announceDepth(depth);
 };
-const synth='speechSynthesis'in window?window.speechSynthesis:null;
-if(!synth)document.querySelectorAll('[data-speak-page],[data-speak-section]').forEach(el=>el.remove());
-let speakBtn=null,speakEl=null,speakQueue=[];
+const speech='speechSynthesis'in window?window.speechSynthesis:null;
+const removeSpeakButtonsWithoutSpeech=()=>{
+if(speech)return;
+document.querySelectorAll('[data-speak-page],[data-speak-section]').forEach(el=>el.remove());
+};
+removeSpeakButtonsWithoutSpeech();
+let speakButton=null,blockBeingRead=null,blocksToRead=[];
+const unmarkBlockBeingRead=()=>{
+if(!blockBeingRead)return;
+blockBeingRead.classList.remove('is-reading');blockBeingRead=null;
+};
+const resetSpeakButton=()=>{
+if(!speakButton)return;
+speakButton.setAttribute('aria-pressed','false');
+speakButton.textContent=UI.listen;speakButton=null;
+};
 const stopSpeak=()=>{
-if(synth)synth.cancel();
-speakQueue=[];
-if(speakEl){speakEl.classList.remove('is-reading');speakEl=null;}
-if(speakBtn){speakBtn.setAttribute('aria-pressed','false');
-speakBtn.textContent=JA?'聴く':'Listen';speakBtn=null;}
+if(speech)speech.cancel();
+blocksToRead=[];
+unmarkBlockBeingRead();
+resetSpeakButton();
 };
-const cleanText=el=>{
-const c=el.cloneNode(true);
-c.querySelectorAll('.dk-help,.dk-sec-num,.dk-anchor,.dk-speak-sec,.dk-code,pre,svg,rt,rp,button:not(.dk-term)').forEach(n=>n.remove());
-return(c.textContent||'').replace(/\s+/g,' ').trim();
+const textToRead=el=>{
+const copy=el.cloneNode(true);
+copy.querySelectorAll('.dk-help,.dk-sec-num,.dk-anchor,.dk-speak-sec,.dk-code,pre,svg,rt,rp,button:not(.dk-term)').forEach(n=>n.remove());
+return(copy.textContent||'').replace(/\s+/g,' ').trim();
 };
-const collectBlocks=startH2=>{
-const root=document.querySelector('.dk-shell');if(!root)return[];
-const all=[...root.querySelectorAll('h1,h2,h3,p,li,blockquote,dt,dd')].filter(el=>{
+const isReadAloudBlock=el=>{
 if(el.closest('.dk-toc,.dk-code,.dk-topbar,.dk-tabs,.dk-book'))return false;
-if(R.getAttribute('data-depth')==='simple'&&el.closest('.dk-deep:not(.is-expanded)'))return false;
+if(isSimpleView()&&el.closest('.dk-deep:not(.is-expanded)'))return false;
 if(el.offsetParent===null)return false;
-return cleanText(el).length>0;
-});
-if(!startH2)return all;
-const idx=all.indexOf(startH2);if(idx<0)return[];
-const slice=[];
-for(let i=idx;i<all.length;i++){if(i>idx&&all[i].tagName==='H2')break;slice.push(all[i]);}
-return slice;
+return textToRead(el).length>0;
+};
+const blocksOfSectionStartingAt=(blocks,sectionHeading)=>{
+const start=blocks.indexOf(sectionHeading);if(start<0)return[];
+const section=[];
+for(let i=start;i<blocks.length;i++){
+if(i>start&&blocks[i].tagName==='H2')break;
+section.push(blocks[i]);
+}
+return section;
+};
+const collectBlocks=sectionHeading=>{
+const shell=document.querySelector('.dk-shell');if(!shell)return[];
+const blocks=[...shell.querySelectorAll('h1,h2,h3,p,li,blockquote,dt,dd')].filter(isReadAloudBlock);
+if(!sectionHeading)return blocks;
+return blocksOfSectionStartingAt(blocks,sectionHeading);
 };
 const speakNext=()=>{
-if(!synth||!speakQueue.length){stopSpeak();return;}
-if(speakEl)speakEl.classList.remove('is-reading');
-speakEl=speakQueue.shift();
-speakEl.classList.add('is-reading');
-speakEl.scrollIntoView({behavior:'smooth',block:'nearest'});
-const u=new SpeechSynthesisUtterance(cleanText(speakEl));
-u.lang=JA?'ja-JP':'en-US';u.rate=1.0;
-u.onend=()=>speakNext();u.onerror=()=>stopSpeak();
-synth.speak(u);
+if(!speech||!blocksToRead.length){stopSpeak();return;}
+if(blockBeingRead)blockBeingRead.classList.remove('is-reading');
+blockBeingRead=blocksToRead.shift();
+blockBeingRead.classList.add('is-reading');
+blockBeingRead.scrollIntoView({behavior:'smooth',block:'nearest'});
+const utterance=new SpeechSynthesisUtterance(textToRead(blockBeingRead));
+utterance.lang=UI.speechLang;utterance.rate=1.0;
+utterance.onend=()=>speakNext();utterance.onerror=()=>stopSpeak();
+speech.speak(utterance);
 };
-const startSpeak=(btn,startH2)=>{
-if(!synth)return;
-const same=speakBtn===btn;stopSpeak();if(same)return;
-speakQueue=collectBlocks(startH2);if(!speakQueue.length)return;
-speakBtn=btn;btn.setAttribute('aria-pressed','true');btn.textContent=JA?'停止':'Stop';
+const startSpeak=(button,sectionHeading)=>{
+if(!speech)return;
+const sameButtonStopsReading=speakButton===button;stopSpeak();if(sameButtonStopsReading)return;
+blocksToRead=collectBlocks(sectionHeading);if(!blocksToRead.length)return;
+speakButton=button;button.setAttribute('aria-pressed','true');button.textContent=UI.stopListening;
 speakNext();
 };
-const sIn=document.getElementById('dk-search');
-const sRes=document.getElementById('dk-search-res');
+const searchInput=document.getElementById('dk-search');
+const searchResults=document.getElementById('dk-search-res');
+const clearSearchResults=()=>{searchResults.classList.remove('is-open');searchResults.innerHTML='';};
+const hideSearchResults=()=>searchResults?.classList.remove('is-open');
+const showNoSearchMatches=()=>{
+searchResults.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${UI.noSearchMatches}</div></div>`;
+searchResults.classList.add('is-open');
+};
+const fillSearchHit=(node,hit)=>{
+node.querySelector('.dk-search-item-title').textContent=hit.title;
+node.querySelector('.dk-search-item-sub').textContent=hit.sub;
+};
+const showSearchHits=hits=>{
+searchResults.innerHTML=hits.map(it=>`<button type="button" class="dk-search-item" data-jump="${it.href}"><div class="dk-search-item-title"></div><div class="dk-search-item-sub"></div></button>`).join('');
+[...searchResults.children].forEach((node,i)=>fillSearchHit(node,hits[i]));
+searchResults.classList.add('is-open');
+};
 const runSearch=()=>{
-if(!sIn||!sRes)return;
-const q=sIn.value.trim().toLowerCase();
-if(!q){sRes.classList.remove('is-open');sRes.innerHTML='';return;}
-const hits=(data().search||[]).filter(it=>it.q.includes(q)).slice(0,12);
-if(!hits.length){
-sRes.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${JA?'見つかりませんでした':'No matches'}</div></div>`;
-sRes.classList.add('is-open');return;
-}
-sRes.innerHTML=hits.map(it=>`<button type="button" class="dk-search-item" data-jump="${it.href}"><div class="dk-search-item-title"></div><div class="dk-search-item-sub"></div></button>`).join('');
-[...sRes.children].forEach((node,i)=>{
-node.querySelector('.dk-search-item-title').textContent=hits[i].title;
-node.querySelector('.dk-search-item-sub').textContent=hits[i].sub;
-});
-sRes.classList.add('is-open');
+if(!searchInput||!searchResults)return;
+const query=searchInput.value.trim().toLowerCase();
+if(!query){clearSearchResults();return;}
+const hits=(pageDataReparsedWhenItsTextChanged().search||[]).filter(it=>it.q.includes(query)).slice(0,12);
+if(!hits.length){showNoSearchMatches();return;}
+showSearchHits(hits);
 };
-sIn?.addEventListener('input',runSearch);
-sIn?.addEventListener('focus',runSearch);
-sIn?.addEventListener('keydown',e=>{if(e.key==='Enter')sRes?.querySelector('[data-jump]')?.click();});
-document.addEventListener('mouseover',e=>{
-const t=e.target.closest?.('.dk-term');if(t)showBal(t,false);
-else if(e.target.closest?.('#dk-balloon'))clearTimeout(hideTm);
-});
-document.addEventListener('mouseout',e=>{
-if(pinTerm)return;
-if(e.target.closest?.('.dk-term')||e.target.closest?.('#dk-balloon'))hideTm=setTimeout(()=>{if(!pinTerm)hideBal();},180);
-});
-document.addEventListener('focusin',e=>{
-const t=e.target.closest?.('.dk-term');if(t)showBal(t,false);
-});
-document.addEventListener('focusout',e=>{
-if(pinTerm)return;
-if(e.target.closest?.('.dk-term'))hideTm=setTimeout(()=>{if(!pinTerm)hideBal();},120);
-});
-document.addEventListener('keydown',e=>{
-if(e.key==='Escape'){hideBal();stopSpeak();closeDrawer();sRes?.classList.remove('is-open');}
-if(e.key==='/'&&sIn&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){e.preventDefault();sIn.focus();}
-if(e.key==='g'&&drw&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){
-e.preventDefault();drw.classList.contains('is-open')?closeDrawer():openDrawer('',null);
-}
-});
-document.addEventListener('click',async e=>{
-const og=e.target.closest('[data-open-glossary]');
-if(og){drw?.classList.contains('is-open')?closeDrawer():openDrawer('',og);return;}
-if(e.target.closest('[data-close-glossary]')||e.target===drwBg){closeDrawer();return;}
-const tm=e.target.closest('.dk-term');
-if(tm){e.stopPropagation();if(pinTerm===tm){hideBal();}else{showBal(tm,true);}return;}
-const bm=e.target.closest('#dk-balloon-m');
-if(bm){e.preventDefault();const id=(bm.getAttribute('href')||'').replace(/^#/,'');hideBal();
-if(drw&&id){openDrawer(id,null);}else{jumpTo('#'+id);}return;}
-if(!e.target.closest('#dk-balloon'))hideBal();
-const jmp=e.target.closest('[data-jump]');
-if(jmp){jumpTo(jmp.dataset.jump);sRes?.classList.remove('is-open');if(sIn)sIn.value='';return;}
-if(!e.target.closest('.dk-search-wrap'))sRes?.classList.remove('is-open');
-const pk=e.target.closest('[data-pick]');
-if(pk){const box=pk.closest('[data-picker]');const idx=pk.dataset.pick;
-box.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pick===idx)));
-box.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==idx);return;}
-const fl=e.target.closest('[data-filter]');
-if(fl){const sc=fl.closest('[data-filter-scope]');const g=fl.dataset.filter;
-sc.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===g)));
-sc.querySelectorAll('.dk-card').forEach(c=>{c.hidden=g!=='all'&&c.dataset.group!==g;});return;}
-const dp=e.target.closest('[data-deep-peek]');
-if(dp){const box=dp.closest('.dk-deep');const exp=box.classList.toggle('is-expanded');
-dp.setAttribute('aria-expanded',String(exp));dp.textContent=JA?(exp?'閉じる':'開く'):(exp?'Hide':'Show');return;}
-const sd=e.target.closest('[data-set-depth]');
-if(sd){setDepth(sd.dataset.setDepth,true);try{localStorage.setItem('dk-depth',sd.dataset.setDepth);}catch{}return;}
-const sp=e.target.closest('[data-speak-page]');
-if(sp){startSpeak(sp,null);return;}
-const ss=e.target.closest('[data-speak-section]');
-if(ss){startSpeak(ss,ss.closest('h2'));return;}
-const sc=e.target.closest('[data-set-scale]');
-if(sc){const v=sc.dataset.setScale;v==='md'?R.removeAttribute('data-scale'):R.setAttribute('data-scale',v);
-document.querySelectorAll('[data-set-scale]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setScale===v)));
-try{localStorage.setItem('dk-scale',v);}catch{}return;}
-const th=e.target.closest('[data-toggle-theme]');
-if(th){const next=isLight()?'dark':'light';R.setAttribute('data-theme',next);showTheme();
-try{localStorage.setItem('dk-theme',next);}catch{}return;}
-const b=e.target.closest('[data-copy]');if(!b)return;
-const pre=b.closest('.dk-code')?.querySelector('pre');if(!pre)return;
-try{await navigator.clipboard.writeText(pre.textContent||'');
-const o=b.textContent;b.textContent=JA?'コピー済':'Copied';
-setTimeout(()=>b.textContent=o,1200);}catch{}
-});
+const jumpToFirstSearchHitOnEnter=e=>{if(e.key==='Enter')searchResults?.querySelector('[data-jump]')?.click();};
+const listenToSearchInput=()=>{
+searchInput?.addEventListener('input',runSearch);
+searchInput?.addEventListener('focus',runSearch);
+searchInput?.addEventListener('keydown',jumpToFirstSearchHitOnEnter);
+};
+listenToSearchInput();
+const hideBalloonUnlessPinned=()=>{if(!pinnedTerm)hideBalloon();};
+const hideBalloonAfter=delayMs=>{balloonHideTimer=setTimeout(hideBalloonUnlessPinned,delayMs);};
+const showBalloonForHoveredTerm=e=>{
+const term=e.target.closest?.('.dk-term');
+if(term){showBalloon(term,false);return;}
+if(e.target.closest?.('#dk-balloon'))clearTimeout(balloonHideTimer);
+};
+const isTermOrBalloon=target=>target.closest?.('.dk-term')||target.closest?.('#dk-balloon');
+const hideBalloonSoonAfterMouseLeaves=e=>{
+if(pinnedTerm)return;
+if(isTermOrBalloon(e.target))hideBalloonAfter(180);
+};
+const showBalloonForFocusedTerm=e=>{
+const term=e.target.closest?.('.dk-term');if(term)showBalloon(term,false);
+};
+const hideBalloonSoonAfterFocusLeaves=e=>{
+if(pinnedTerm)return;
+if(e.target.closest?.('.dk-term'))hideBalloonAfter(120);
+};
+const isTypingInField=()=>['INPUT','TEXTAREA'].includes(document.activeElement?.tagName);
+const hasModifierKey=e=>e.metaKey||e.ctrlKey||e.altKey;
+const closeEverything=()=>{hideBalloon();stopSpeak();closeDrawer();hideSearchResults();};
+const focusSearchOnSlash=e=>{
+if(e.key!=='/'||!searchInput||isTypingInField())return;
+e.preventDefault();searchInput.focus();
+};
+const toggleDrawerOnG=e=>{
+if(e.key!=='g'||!drawer||hasModifierKey(e)||isTypingInField())return;
+e.preventDefault();toggleDrawer(null);
+};
+const handleShortcutKey=e=>{
+if(e.key==='Escape')closeEverything();
+focusSearchOnSlash(e);
+toggleDrawerOnG(e);
+};
+const actOnClickInside=(selector,action)=>e=>{
+const el=e.target.closest(selector);if(!el)return false;
+action(el,e);
+return true;
+};
+const isGlossaryCloser=target=>target.closest('[data-close-glossary]')||target===drawerBackdrop;
+const closeDrawerOnCloserClick=e=>{
+if(!isGlossaryCloser(e.target))return false;
+closeDrawer();
+return true;
+};
+const togglePinnedBalloon=(term,e)=>{
+e.stopPropagation();
+if(pinnedTerm===term){hideBalloon();return;}
+showBalloon(term,true);
+};
+const openGlossaryEntryElseJump=id=>{
+if(drawer&&id){openDrawer(id,null);return;}
+jumpTo('#'+id);
+};
+const followBalloonMoreLink=(moreLink,e)=>{
+e.preventDefault();
+const id=(moreLink.getAttribute('href')||'').replace(/^#/,'');
+hideBalloon();
+openGlossaryEntryElseJump(id);
+};
+const CLICKS_HANDLED_BEFORE_BALLOON_CLOSES=[
+actOnClickInside('[data-open-glossary]',toggleDrawer),
+closeDrawerOnCloserClick,
+actOnClickInside('.dk-term',togglePinnedBalloon),
+actOnClickInside('#dk-balloon-m',followBalloonMoreLink),
+];
+const jumpFromSearchHitOrLink=jumpButton=>{
+jumpTo(jumpButton.dataset.jump);
+hideSearchResults();
+if(searchInput)searchInput.value='';
+};
+const showPickedPanel=pickButton=>{
+const picker=pickButton.closest('[data-picker]');const picked=pickButton.dataset.pick;
+picker.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pick===picked)));
+picker.querySelectorAll('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==picked);
+};
+const filterCards=filterButton=>{
+const scope=filterButton.closest('[data-filter-scope]');const group=filterButton.dataset.filter;
+scope.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===group)));
+scope.querySelectorAll('.dk-card').forEach(card=>{card.hidden=group!=='all'&&card.dataset.group!==group;});
+};
+const toggleDeepBlock=peekButton=>{
+const expanded=peekButton.closest('.dk-deep').classList.toggle('is-expanded');
+peekButton.setAttribute('aria-expanded',String(expanded));
+peekButton.textContent=expanded?UI.hideDeepBlock:UI.showDeepBlock;
+};
+const saveSetting=(key,value)=>{try{localStorage.setItem(key,value);}catch{}};
+const setDepthFromButton=depthButton=>{
+setDepth(depthButton.dataset.setDepth,true);
+saveSetting('dk-depth',depthButton.dataset.setDepth);
+};
+const speakPage=speakPageButton=>startSpeak(speakPageButton,null);
+const speakSection=speakSectionButton=>startSpeak(speakSectionButton,speakSectionButton.closest('h2'));
+const applyScale=scale=>{
+if(scale==='md'){rootElement.removeAttribute('data-scale');return;}
+rootElement.setAttribute('data-scale',scale);
+};
+const markScaleButtons=scale=>document.querySelectorAll('[data-set-scale]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.setScale===scale)));
+const setScaleFromButton=scaleButton=>{
+const scale=scaleButton.dataset.setScale;
+applyScale(scale);
+markScaleButtons(scale);
+saveSetting('dk-scale',scale);
+};
+const toggleTheme=()=>{
+const next=isShownThemeLight()?'dark':'light';
+rootElement.setAttribute('data-theme',next);showTheme();
+saveSetting('dk-theme',next);
+};
+const PAGE_CONTROL_CLICKS=[
+actOnClickInside('[data-pick]',showPickedPanel),
+actOnClickInside('[data-filter]',filterCards),
+actOnClickInside('[data-deep-peek]',toggleDeepBlock),
+actOnClickInside('[data-set-depth]',setDepthFromButton),
+actOnClickInside('[data-speak-page]',speakPage),
+actOnClickInside('[data-speak-section]',speakSection),
+actOnClickInside('[data-set-scale]',setScaleFromButton),
+actOnClickInside('[data-toggle-theme]',toggleTheme),
+];
+const copyCodeFromButton=async target=>{
+const copyButton=target.closest('[data-copy]');if(!copyButton)return;
+const pre=copyButton.closest('.dk-code')?.querySelector('pre');if(!pre)return;
 try{
-const sv=localStorage.getItem('dk-scale');if(sv&&sv!=='md'){R.setAttribute('data-scale',sv);
-document.querySelectorAll('[data-set-scale]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setScale===sv)));}
-const st=localStorage.getItem('dk-theme');if(st==='light'||st==='dark')R.setAttribute('data-theme',st);
-const sd=localStorage.getItem('dk-depth');if(sd&&document.querySelector('[data-set-depth]'))setDepth(sd);
+await navigator.clipboard.writeText(pre.textContent||'');
+const labelBeforeCopy=copyButton.textContent;copyButton.textContent=UI.copied;
+setTimeout(()=>copyButton.textContent=labelBeforeCopy,1200);
 }catch{}
-showTheme();
-try{OS_LIGHT.addEventListener('change',showTheme);}catch{}
-const syncChecklists=()=>{
-const pKey='dk-chk:'+location.pathname+':'+document.title;
-let saved={};try{saved=JSON.parse(localStorage.getItem(pKey)||'{}');}catch{}
-document.querySelectorAll('[data-checklist]').forEach(wrap=>{
-const boxes=[...wrap.querySelectorAll('input[data-chk]')];
-boxes.forEach(b=>{if(b.dataset.chk in saved)b.checked=!!saved[b.dataset.chk];});
-const upd=()=>{
-const done=boxes.filter(b=>b.checked).length,tot=boxes.length;
-const lbl=wrap.querySelector('[data-chk-count]');
-if(lbl)lbl.textContent=JA?`${done} / ${tot} 完了`:`${done} / ${tot} done`;
-wrap.style.setProperty('--dk-check-pct',(tot?Math.round(done*100/tot):0)+'%');
 };
-upd();
-wrap.addEventListener('change',e=>{
-const inp=e.target.closest('input[data-chk]');if(!inp)return;
-saved[inp.dataset.chk]=inp.checked;
-try{localStorage.setItem(pKey,JSON.stringify(saved));}catch{}
-upd();
-});
-});
+const firstClickActionHandles=(clickActions,e)=>clickActions.some(action=>action(e));
+const handleClick=async e=>{
+if(firstClickActionHandles(CLICKS_HANDLED_BEFORE_BALLOON_CLOSES,e))return;
+if(!e.target.closest('#dk-balloon'))hideBalloon();
+if(actOnClickInside('[data-jump]',jumpFromSearchHitOrLink)(e))return;
+if(!e.target.closest('.dk-search-wrap'))hideSearchResults();
+if(firstClickActionHandles(PAGE_CONTROL_CLICKS,e))return;
+await copyCodeFromButton(e.target);
+};
+document.addEventListener('mouseover',showBalloonForHoveredTerm);
+document.addEventListener('mouseout',hideBalloonSoonAfterMouseLeaves);
+document.addEventListener('focusin',showBalloonForFocusedTerm);
+document.addEventListener('focusout',hideBalloonSoonAfterFocusLeaves);
+document.addEventListener('keydown',handleShortcutKey);
+document.addEventListener('click',handleClick);
+const restoreSavedScale=()=>{
+const savedScale=localStorage.getItem('dk-scale');if(!savedScale||savedScale==='md')return;
+rootElement.setAttribute('data-scale',savedScale);
+markScaleButtons(savedScale);
+};
+const restoreSavedTheme=()=>{
+const savedTheme=localStorage.getItem('dk-theme');
+if(savedTheme==='light'||savedTheme==='dark')rootElement.setAttribute('data-theme',savedTheme);
+};
+const restoreSavedDepth=()=>{
+const savedDepth=localStorage.getItem('dk-depth');
+if(savedDepth&&document.querySelector('[data-set-depth]'))setDepth(savedDepth);
+};
+const restoreSavedSettings=()=>{
+try{restoreSavedScale();restoreSavedTheme();restoreSavedDepth();}catch{}
+};
+restoreSavedSettings();
+showTheme();
+const followOsThemeChanges=()=>{try{OS_PREFERS_LIGHT.addEventListener('change',showTheme);}catch{}};
+followOsThemeChanges();
+const loadSavedChecks=storageKey=>{try{return JSON.parse(localStorage.getItem(storageKey)||'{}');}catch{return{};}};
+const saveChecks=(storageKey,savedChecks)=>{try{localStorage.setItem(storageKey,JSON.stringify(savedChecks));}catch{}};
+const restoreChecks=(boxes,savedChecks)=>boxes.forEach(box=>{if(box.dataset.chk in savedChecks)box.checked=!!savedChecks[box.dataset.chk];});
+const showChecklistProgress=(checklist,boxes)=>{
+const done=boxes.filter(box=>box.checked).length,total=boxes.length;
+const progressLabel=checklist.querySelector('[data-chk-count]');
+if(progressLabel)progressLabel.textContent=UI.checklistProgress(done,total);
+checklist.style.setProperty('--dk-check-pct',(total?Math.round(done*100/total):0)+'%');
+};
+const saveCheckChange=(e,checklist,boxes,savedChecks,storageKey)=>{
+const box=e.target.closest('input[data-chk]');if(!box)return;
+savedChecks[box.dataset.chk]=box.checked;
+saveChecks(storageKey,savedChecks);
+showChecklistProgress(checklist,boxes);
+};
+const setUpChecklist=(checklist,savedChecks,storageKey)=>{
+const boxes=[...checklist.querySelectorAll('input[data-chk]')];
+restoreChecks(boxes,savedChecks);
+showChecklistProgress(checklist,boxes);
+checklist.addEventListener('change',e=>saveCheckChange(e,checklist,boxes,savedChecks,storageKey));
+};
+const syncChecklists=()=>{
+const storageKey='dk-chk:'+location.pathname+':'+document.title;
+const savedChecks=loadSavedChecks(storageKey);
+document.querySelectorAll('[data-checklist]').forEach(checklist=>setUpChecklist(checklist,savedChecks,storageKey));
 };
 syncChecklists();
-const toc=[...document.querySelectorAll('.dk-toc a[href^="#"]')];
-if(toc.length&&'IntersectionObserver'in window){
-const map=new Map(toc.map(a=>[a.getAttribute('href').slice(1),a]));
-const obs=new IntersectionObserver(es=>{
-for(const en of es)if(en.isIntersecting){
-toc.forEach(a=>a.removeAttribute('aria-current'));
-map.get(en.target.id)?.setAttribute('aria-current','location');
-}},{rootMargin:'-8% 0px -75% 0px'});
-for(const id of map.keys()){const el=document.getElementById(id);if(el)obs.observe(el);}
+const markCurrentTocLink=(tocLinks,tocLinkByHeadingId,heading)=>{
+tocLinks.forEach(a=>a.removeAttribute('aria-current'));
+tocLinkByHeadingId.get(heading.id)?.setAttribute('aria-current','location');
+};
+const observeIfPresent=(observer,id)=>{const el=document.getElementById(id);if(el)observer.observe(el);};
+const observeTocHeadings=tocLinks=>{
+const tocLinkByHeadingId=new Map(tocLinks.map(a=>[a.getAttribute('href').slice(1),a]));
+const observer=new IntersectionObserver(entries=>{
+for(const entry of entries){
+if(!entry.isIntersecting)continue;
+markCurrentTocLink(tocLinks,tocLinkByHeadingId,entry.target);
 }
-const tabs=[...document.querySelectorAll('.dk-tabs .dk-tab[href^="#"]')];
-if(tabs.length){const sync=()=>{const h=location.hash||'#home';
-tabs.forEach(t=>t.toggleAttribute('aria-current',t.getAttribute('href')===h));
-tabs.forEach(t=>{if(t.getAttribute('href')===h)t.setAttribute('aria-current','page');});};
-addEventListener('hashchange',sync);sync();}
-let ticking=false;const prog=()=>{ticking=false;
+},{rootMargin:'-8% 0px -75% 0px'});
+for(const id of tocLinkByHeadingId.keys())observeIfPresent(observer,id);
+};
+const highlightCurrentTocSection=()=>{
+const tocLinks=[...document.querySelectorAll('.dk-toc a[href^="#"]')];
+if(!tocLinks.length||!('IntersectionObserver'in window))return;
+observeTocHeadings(tocLinks);
+};
+highlightCurrentTocSection();
+const markCurrentTab=tabs=>{
+const currentHash=location.hash||'#home';
+tabs.forEach(tab=>tab.toggleAttribute('aria-current',tab.getAttribute('href')===currentHash));
+tabs.forEach(tab=>{if(tab.getAttribute('href')===currentHash)tab.setAttribute('aria-current','page');});
+};
+const followHashWithTabs=()=>{
+const tabs=[...document.querySelectorAll('.dk-tabs .dk-tab[href^="#"]')];if(!tabs.length)return;
+const syncTabs=()=>markCurrentTab(tabs);
+addEventListener('hashchange',syncTabs);syncTabs();
+};
+followHashWithTabs();
+let progressUpdateScheduled=false;
+const updateReadingProgress=()=>{
+progressUpdateScheduled=false;
 const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
-R.style.setProperty('--dk-progress',Math.min(1,Math.max(0,scrollY/max)).toFixed(4));};
-addEventListener('scroll',()=>{
-if(bal?.classList.contains('is-open')){if(performance.now()-balAt<140&&actTerm)posBal(actTerm);else hideBal();}
-if(!ticking){ticking=true;requestAnimationFrame(prog);}
-},{passive:true});prog();
+rootElement.style.setProperty('--dk-progress',Math.min(1,Math.max(0,scrollY/max)).toFixed(4));
+};
+const followOrHideOpenBalloonOnScroll=()=>{
+if(!balloon?.classList.contains('is-open'))return;
+if(performance.now()-balloonShownAt<140&&activeTerm){positionBalloonBy(activeTerm);return;}
+hideBalloon();
+};
+const scheduleProgressUpdate=()=>{
+if(progressUpdateScheduled)return;
+progressUpdateScheduled=true;requestAnimationFrame(updateReadingProgress);
+};
+addEventListener('scroll',()=>{followOrHideOpenBalloonOnScroll();scheduleProgressUpdate();},{passive:true});
+updateReadingProgress();
 addEventListener('beforeunload',stopSpeak);
 })();
