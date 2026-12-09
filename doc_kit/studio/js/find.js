@@ -1,4 +1,3 @@
-// Zed / VS Code style in-file Find & Replace (⌘F / ⌥⌘F) and line jump
 const findBar = document.getElementById('find-bar');
 const findIn = document.getElementById('find-in');
 const repIn = document.getElementById('rep-in');
@@ -9,32 +8,36 @@ const findTogRep = document.getElementById('find-toggle-rep');
 let findMatches = [];
 let findCur = -1;
 let findCase = false;
+const FIND_MATCH_LIMIT = 2000;
+const EDITOR_LINE_HEIGHT_PER_FONT_SIZE_IN_STUDIO_CSS = 1.8;
 
-const editorLineHeight = () => appState.edFontSize * 1.8; // font: var(--ed-size)/1.8 in studio.css
+const editorLineHeight = () => appState.edFontSize * EDITOR_LINE_HEIGHT_PER_FONT_SIZE_IN_STUDIO_CSS;
 
-// The top of the visual line a text offset is on, measured: long lines wrap, so a line number
-// says little. A hidden copy of the editor (same class, width and scrollbar) holds the text before
-// the offset; its height is where that line ends.
-let edMeasure = null;
+let hiddenEditorCopyMeasuringWrappedLines = null;
 function editorLineTop(pos) {
   const lh = editorLineHeight();
-  const guess = (ed.value.slice(0, pos).split('\n').length - 1) * lh;
+  const topCountingUnwrappedLines = (ed.value.slice(0, pos).split('\n').length - 1) * lh;
   const host = ed.parentNode;
-  if (!host || typeof getComputedStyle !== 'function') return guess;
-  if (!edMeasure) {
-    edMeasure = document.createElement('textarea');
-    edMeasure.className = ed.className;
-    edMeasure.tabIndex = -1;
-    edMeasure.setAttribute('aria-hidden', 'true');
-    Object.assign(edMeasure.style, { position: 'absolute', top: '0', left: '0', height: '0', visibility: 'hidden', pointerEvents: 'none' });
-    host.appendChild(edMeasure);
-  }
-  edMeasure.style.width = ed.offsetWidth + 'px';
-  edMeasure.style.overflowY = ed.scrollHeight > ed.clientHeight ? 'scroll' : 'hidden';
-  edMeasure.value = ed.value.slice(0, pos) + '\u200b';
-  const bottom = edMeasure.scrollHeight - (parseFloat(getComputedStyle(ed).paddingBottom) || 0);
-  edMeasure.value = '';
-  return Number.isFinite(bottom) && bottom > 0 ? bottom - lh : guess;
+  if (!host || typeof getComputedStyle !== 'function') return topCountingUnwrappedLines;
+  const measure = hiddenEditorCopyIn(host);
+  measure.style.width = ed.offsetWidth + 'px';
+  measure.style.overflowY = ed.scrollHeight > ed.clientHeight ? 'scroll' : 'hidden';
+  measure.value = ed.value.slice(0, pos) + '\u200b';
+  const bottomOfLineAtPos = measure.scrollHeight - (parseFloat(getComputedStyle(ed).paddingBottom) || 0);
+  measure.value = '';
+  return Number.isFinite(bottomOfLineAtPos) && bottomOfLineAtPos > 0 ? bottomOfLineAtPos - lh : topCountingUnwrappedLines;
+}
+
+function hiddenEditorCopyIn(host) {
+  if (hiddenEditorCopyMeasuringWrappedLines) return hiddenEditorCopyMeasuringWrappedLines;
+  const copy = document.createElement('textarea');
+  copy.className = ed.className;
+  copy.tabIndex = -1;
+  copy.setAttribute('aria-hidden', 'true');
+  Object.assign(copy.style, { position: 'absolute', top: '0', left: '0', height: '0', visibility: 'hidden', pointerEvents: 'none' });
+  host.appendChild(copy);
+  hiddenEditorCopyMeasuringWrappedLines = copy;
+  return copy;
 }
 
 function scrollTextareaToOffset(pos) {
@@ -54,17 +57,7 @@ function jumpToLine(lineNo) {
 
 function refreshFindMatches(jump = true) {
   const q = findIn.value;
-  findMatches = [];
-  if (q) {
-    const hay = findCase ? ed.value : ed.value.toLowerCase();
-    const ndl = findCase ? q : q.toLowerCase();
-    let idx = 0;
-    while ((idx = hay.indexOf(ndl, idx)) !== -1) {
-      findMatches.push([idx, idx + q.length]);
-      idx += Math.max(1, q.length);
-      if (findMatches.length >= 2000) break;
-    }
-  }
+  findMatches = findMatchRanges(q);
   if (!findMatches.length) {
     findCur = -1;
     findCnt.textContent = q ? '0/0' : '';
@@ -73,6 +66,20 @@ function refreshFindMatches(jump = true) {
   if (findCur < 0 || findCur >= findMatches.length) findCur = 0;
   findCnt.textContent = `${findCur + 1}/${findMatches.length}`;
   if (jump) selectFindMatch(findCur, false);
+}
+
+function findMatchRanges(q) {
+  const ranges = [];
+  if (!q) return ranges;
+  const hay = findCase ? ed.value : ed.value.toLowerCase();
+  const ndl = findCase ? q : q.toLowerCase();
+  let idx = hay.indexOf(ndl, 0);
+  while (idx !== -1) {
+    ranges.push([idx, idx + q.length]);
+    if (ranges.length >= FIND_MATCH_LIMIT) break;
+    idx = hay.indexOf(ndl, idx + Math.max(1, q.length));
+  }
+  return ranges;
 }
 
 function selectFindMatch(i, focusEd = true) {
