@@ -3124,6 +3124,24 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertRegex(pypi, r"(?m)^    environment: pypi$", "PyPI trusted publishing is bound to the `pypi` environment name")
         self.assertRegex(pypi, r"(?m)^      id-token: write$")
 
+    def test_only_publish_draft_and_publish_pypi_get_a_write_scope_in_release_yml(self):
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        jobs = re.split(r"(?m)^  ([a-z][\w-]*):\n", wf[wf.index("\njobs:\n") :])[1:]
+        self.assertGreater(len(jobs) // 2, 5)
+        writes = {}
+        for name, body in zip(jobs[::2], jobs[1::2]):
+            block = re.search(r"(?m)^    permissions:\n((?:      [\w-]+: \w+\n)+)", body)
+            scopes = dict(re.findall(r"([\w-]+): (\w+)", block.group(1))) if block else {}
+            writes.update({name: scopes} if "write" in scopes.values() else {})
+        self.assertEqual(
+            writes,
+            {
+                "publish-draft": {"contents": "write", "id-token": "write", "attestations": "write"},
+                "publish-pypi": {"id-token": "write"},
+            },
+            "a new write scope in release.yml is a security change: say so in SECURITY.md section 7",
+        )
+
     def test_every_workflow_pins_every_action_to_one_commit_sha(self):
         workflows = sorted((REPO / ".github" / "workflows").glob("*.yml"))
         self.assertGreaterEqual(len(workflows), 3)
