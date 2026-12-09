@@ -8,7 +8,8 @@ This table is the one list of the project's rules. A rule with a check is held b
 
 | Rule | Held by |
 | --- | --- |
-| Python CLI and tests use the standard library only (Python 3.9+) | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net` |
+| Python CLI and tests use the standard library only | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net` |
+| Everything runs on Python 3.9 (`requires-python`) | `make test-py-floor`, `test.py::TestRepositoryContracts.test_make_ci_runs_the_suites_on_the_oldest_supported_python` |
 | No `node_modules`, Electron or JS bundler | `test.py::TestArchitectureInvariants.test_zero_node_or_electron_bloat` |
 | Rust forbids `unsafe`; desktop crates carry no network, updater or shell capability | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
 | No outbound network from the CLI or Studio | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
@@ -77,7 +78,7 @@ make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + forma
 make build   # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/
 make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites
-make ci      # Run the full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
+make ci      # Run the full local CI suite (hooks + lint + test + Python 3.9 tests + check-drift + site); pre-push runs it
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
 make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and create annotated tag v1.0.0

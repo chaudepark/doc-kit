@@ -2051,6 +2051,12 @@ class TestRepositoryContracts(unittest.TestCase):
         )
         self.assertNotIn("refs/heads/main' &&", wf, "no job is left waiting for a main push")
 
+    def test_make_ci_runs_the_suites_on_the_oldest_supported_python(self):
+        floor = re.search(r'(?m)^requires-python = ">=(\d+\.\d+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertTrue(re.search(r"(?m)^ci: [^#]*\btest-py-floor\b", make), "make ci runs the suites on the floor Python too")
+        self.assertTrue(f"PYTHON_FLOOR := {floor}" in make, f"Makefile's PYTHON_FLOOR follows requires-python >={floor}")
+
     def test_pinned_tool_versions_agree_everywhere(self):
         read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
         ruff = re.search(r"(?m)^RUFF_VERSION := (\S+)$", read("Makefile")).group(1)

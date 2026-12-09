@@ -1,7 +1,8 @@
-.PHONY: help setup check-hooks fmt lint lint-py lint-js lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release
+.PHONY: help setup check-hooks fmt lint lint-py lint-js lint-rust lint-commit test test-py test-py-floor test-rust test-formats build check-drift site ci studio app release
 
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
+PYTHON_FLOOR := 3.9
 STUDIO_SRCS := $(wildcard studio/index.html studio/js/*.js studio/js/manifest.json studio/styles/*.css) src/kit.css skills/doc-kit/kit.css skills/doc-kit/scripts/dockit
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
@@ -76,6 +77,13 @@ test-py: ## Run Python WCAG/compiler/security and multi-format test suites
 	$(PYTHON) tests/test.py
 	$(PYTHON) tests/test_formats.py
 
+test-py-floor: ## Run the Python suites on the oldest supported Python (PYTHON_FLOOR, found by uv); skipped in CI
+	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: the floor Python runs locally"; exit 0; fi; \
+	py=$$(uv python find $(PYTHON_FLOOR) 2>/dev/null) || { echo "error: Python $(PYTHON_FLOOR) not found; run: uv python install $(PYTHON_FLOOR)" >&2; exit 1; }; \
+	case "$$($$py -c 'import sys; print("%d.%d" % sys.version_info[:2])')" in $(PYTHON_FLOOR)) ;; *) echo "error: $$py is not Python $(PYTHON_FLOOR)" >&2; exit 1;; esac; \
+	echo "Python $(PYTHON_FLOOR): $$py"; \
+	$$py tests/test.py && $$py tests/test_formats.py
+
 test: test-rust test-py ## Run all Rust and Python test suites
 
 test-formats: ## Run multi-format HTML/Confluence/PDF/Studio runtime tests
@@ -107,7 +115,7 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) skills/doc-kit/scripts/dockit build $(SHOWCASE_SRCS) -o _site/showcase
 	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 
-ci: check-hooks lint test check-drift site ## Run full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
+ci: check-hooks lint test test-py-floor check-drift site ## Run full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
 
 studio: desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
 	cargo run -p doc-kit-studio
