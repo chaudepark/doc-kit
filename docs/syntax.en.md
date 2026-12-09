@@ -11,7 +11,7 @@ English | [日本語](syntax.md)
 :::tldr Key takeaways
 - **Plain Markdown works out of the box** --- headings, lists, tables, and code blocks automatically get a sticky TOC, proportional table columns, reading-time estimates, text scaling, and Web Speech read-aloud.
 - **Zero hand-written HTML/CSS** --- add `:::tldr`, `:::analogy`, `:::cards`, `:::deep`, or `:::glossary` directly inside Markdown.
-- **One command, ~3ms** --- `dockit build guide.md -o guide.html` outputs a single offline HTML file with built-in dark + light WCAG AA (≥ 4.5:1) verification.
+- **One command, ~3ms** --- `dockit build guide.md -o guide.html` outputs a single offline HTML file with built-in dark + light WCAG AA (≥ 4.5:1) verification (the desktop **doc-kit Studio** also offers real-time preview editing).
 :::
 
 ## 1. Frontmatter & 3-Point Summary (`:::tldr`)
@@ -55,7 +55,7 @@ Designed so readers never stall on jargon, dense terminology, or visual glare.
 ```markdown
 Jargon like [Optical Alignment]{tip="Adjusting position for how the human eye perceives balance, not raw pixel math."} gets an accessible `?` speech balloon.
 
-Use **bold** for key phrases, *emphasis* for nuance, ==highlights== for conclusions, and [[⌘]] [[K]] for shortcuts.
+Use **bold** for key phrases, *emphasis* for nuance, ==highlights== for conclusions, furigana like {錯視|さくし} for hard-to-read kanji, and [[⌘]] [[K]] for shortcuts.
 ```
 
 ![Inline typography and open speech-balloon UI](images/02-balloon-text.png)
@@ -147,18 +147,66 @@ Detailed specs, tables, or code live here without overwhelming first-time reader
 
 ## 6. Disclosures, Assets & Multi-Chapter Books
 
-- **Collapsible disclosure**: Wrap optional answers or extras in `:::details Summary label ... :::`.
-- **Automatic offline assets**: Local `![caption](diagram.svg)` and `![shot](img.png)` files are automatically embedded inline (SVG or `data:` URI) so your built HTML has zero external dependencies.
-- **Multi-chapter book mode**: Pass multiple Markdown files to `dockit build` to rewrite `.md` links to `.html` and generate Prev / Contents / Next chapter navigation automatically.
-- **Auto SVG Flow Diagrams (`:::flow`) & Persistent Checklists (`- [ ]`)**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams with zero Mermaid JS. Top-level `- [ ]` / `- [x]` tasks persist state in `localStorage` (including mixed and ordered top-level lists, with a progress bar on pure task checklists; nested task items remain interactive but are not persisted).
-- **Readability Coach, PDF & Confluence**: Diagnose cognitive load, export print-ready PDFs, convert bidirectionally with Atlassian Confluence, or try everything zero-install in the [Online Playground](https://chaudepark.github.io/doc-kit/playground.html):
+### Collapsible disclosure (`:::details`)
+Wrap information only some readers want to open --- extra notes, answers to exercises --- in `:::details`.
+
+```markdown
+:::details Click to reveal the answer
+Write the folded content here. Lists and code blocks work too.
+:::
+```
+
+### Automatic image & SVG embedding
+Write plain Markdown such as `![caption](images/chart.png)` or `![diagram](figures/arch.svg)`. At build time PNG/JPEG/WebP files become `data:` URIs and SVG files become inline SVG, so the result is **a single HTML file with no external files**.
+
+### Multi-chapter book mode
+Pass several `.md` files to `dockit build` and the `.md` links between pages are rewritten to `.html`, with "Previous chapter / Contents / Next chapter" navigation added above and below each page.
 
 ```sh
-dockit doctor guide.md                             # readability score (< 5ms)
-dockit pdf guide.md -o guide.pdf                   # executive print-ready PDF
-dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format
-dockit import exported-confluence.html -o guide.md # Confluence -> doc-kit Markdown
+dockit build README.md 01-intro.md 02-guide.md -o dist/
 ```
+
+### Auto SVG flow diagrams (`:::flow`) & persistent checklists (`- [ ]`)
+Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes automatically --- no heavy external library such as Mermaid. Top-level `- [ ]` / `- [x]` task items become an interactive checklist saved automatically to `localStorage`, and a list made only of tasks also gets a progress bar (top-level tasks in lists mixed with ordinary items, and in ordered lists, are saved too; nested task items can be checked on screen but are not persisted).
+
+```markdown
+:::flow From draft to publication
+Write -> Diagnose with dockit doctor -> Export to HTML / PDF / Confluence
+:::
+
+- [x] Write the 3-point summary at the top with `:::tldr`
+- [ ] Confirm a score of 90 or higher with `dockit doctor`
+```
+
+### Readability coach, PDF, Confluence round-trip & Playground
+From the CLI, convert a single Markdown file straight to PDF or Atlassian Confluence, or import it back. The zero-install [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions entirely in the browser.
+
+```sh
+dockit doctor guide.md                             # cognitive load & readability score (< 5ms)
+dockit pdf guide.md -o guide.pdf                   # clean print-ready PDF for handouts
+dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format
+dockit import exported-confluence.html -o guide.md # import Confluence HTML / XML
+```
+
+:::deep Switch screens within one file (:::home / :::view)
+To flip through one screen at a time, like a manual's quick-reference page, use `:::home` and `:::view slug`. A tab bar is generated in the header automatically, and each screen gets a "← Back" button in its top-left corner (pure CSS routing, no JavaScript).
+
+```markdown
+:::home
+:::cards 2
+### [Change the volume](#volume)
+
+Drag the slider to the right.
+:::
+:::
+
+:::view volume
+## Change the volume
+
+Use the same words for the card heading and the `##` heading of the screen it opens.
+:::
+```
+:::
 
 ## 7. Quick Reference
 
@@ -178,6 +226,7 @@ dockit import exported-confluence.html -o guide.md # Confluence -> doc-kit Markd
 | `:::flow Caption` | Auto SVG flow diagram | `A -> B -> C` renders theme-reactive SVG |
 | `- [ ]` / `- [x]` | Persistent checklist | Live progress bar + `localStorage` persistence |
 | `:::details Summary` | Collapsible `<details>` | Keyboard-accessible disclosure |
+| `:::home` / `:::view slug` | Single-screen views in one file | Auto header tab bar + `← Back` on each view (no JS) |
 | `{漢字\|ふりがな}` | Ruby / Furigana | Phonetic reading above kanji |
 | `[term]{tip="..."}` | Single `?` speech balloon | Unified hover, Tab & tap UI |
 | `==mark==` / `[[Key]]` | Highlight / Keycap | Soft AAA highlight & `<kbd>` |
