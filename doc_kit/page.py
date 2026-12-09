@@ -23,6 +23,16 @@ from .text import estimate_reading_minutes
 _ENHANCE_JS = (paths.PKG_DIR / "assets" / "enhance.js").read_text(encoding="utf-8").rstrip("\n")
 
 
+def _page_csp(dev_reload: bool) -> str:
+    """The browser keeps the page offline: only inline styles, the inline scripts and data: images and fonts load.
+
+    A `dockit dev` page may also open its own reload event stream.
+    """
+    policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:"
+    policy += "; base-uri 'none'; form-action 'none'"
+    return policy + ("; connect-src 'self'" if dev_reload else "")
+
+
 def _strip_deep_blocks(markup: str) -> str:
     """Nesting-safe removal of <div class="dk-deep" data-deep>...</div> for simple-mode reading time."""
     out, pos, n = [], 0, len(markup)
@@ -237,6 +247,7 @@ def assemble_document(
         f"<head>\n"
         f'<meta charset="utf-8">\n'
         f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{_page_csp(dev_reload)}">\n'
         f"<title>{html.escape(title)}</title>\n"
         f"<style data-doc-kit>{kit_css}</style>\n"
         f"</head>\n"

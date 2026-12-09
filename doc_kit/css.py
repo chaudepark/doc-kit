@@ -75,37 +75,56 @@ def contrast_ratio(fg_hex: str, bg_hex: str) -> Optional[float]:
     return (hi + 0.05) / (lo + 0.05)
 
 
+_SURFACES = ("--bg-canvas", "--bg-surface", "--bg-elevated", "--bg-subtle")
+_INKS = ("--ink-primary", "--ink-body", "--ink-secondary", "--ink-muted")
+# Coloured text the kit puts on canvas, surface and elevated backgrounds, never on --bg-subtle
+_ACCENT_INKS = ("--accent", "--accent-hover", "--status-info", "--status-warn", "--status-danger", "--status-ok", "--status-analogy")
+_REQUIRED_TOKENS = _SURFACES + _INKS + _ACCENT_INKS + ("--accent-ink",)
+_HEX_TOKEN = re.compile(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})\s*(?:;|$)")
+
+
 def _audit_token_map(label: str, tokens: Dict[str, str]) -> List[str]:
+    missing = [k for k in _REQUIRED_TOKENS if k not in tokens]
+    if missing:
+        return [f"WCAG audit [{label}]: {k} is missing or not a #rgb / #rrggbb color" for k in missing]
     errors: List[str] = []
-    surfaces = [k for k in ("--bg-canvas", "--bg-surface", "--bg-elevated", "--bg-subtle") if k in tokens]
-    inks = [k for k in ("--ink-primary", "--ink-body", "--ink-secondary", "--ink-muted", "--accent", "--status-analogy") if k in tokens]
-    for ink in inks:
-        for bg in surfaces:
-            if ink in ("--accent", "--status-analogy") and bg == "--bg-subtle":
+    for ink in _INKS + _ACCENT_INKS:
+        for bg in _SURFACES:
+            if ink in _ACCENT_INKS and bg == "--bg-subtle":
                 continue
             cr = contrast_ratio(tokens[ink], tokens[bg])
             if cr is not None and cr < 4.5:
                 errors.append(f"WCAG AA contrast failure [{label}]: {ink} ({tokens[ink]}) on {bg} ({tokens[bg]}) = {cr:.2f}:1 (< 4.5:1)")
-    if "--accent-ink" in tokens and "--accent" in tokens:
-        cr = contrast_ratio(tokens["--accent-ink"], tokens["--accent"])
-        if cr is not None and cr < 4.5:
-            errors.append(f"WCAG AA contrast failure [{label}]: --accent-ink on --accent = {cr:.2f}:1 (< 4.5:1)")
+    cr = contrast_ratio(tokens["--accent-ink"], tokens["--accent"])
+    if cr is not None and cr < 4.5:
+        errors.append(f"WCAG AA contrast failure [{label}]: --accent-ink on --accent = {cr:.2f}:1 (< 4.5:1)")
     return errors
 
 
+def _token_block(css: str, selector: str) -> Optional[Dict[str, str]]:
+    m = re.search(selector + r"\s*\{([^}]+)\}", css)
+    return dict(_HEX_TOKEN.findall(m.group(1).replace(";", ";\n"))) if m else None
+
+
 def audit_wcag_css(css: str) -> List[str]:
-    """Verify WCAG AA (>= 4.5:1) on both :root (dark) and :root[data-theme="light"]."""
-    no_print = re.sub(r"@media\s+print\s*\{[\s\S]*\}\s*$", "", css)
-    errors: List[str] = []
+    """Verify WCAG AA (>= 4.5:1) for every text/surface pair of the dark (:root), light and print themes.
 
-    dark_m = re.search(r":root\s*\{([^}]+)\}", no_print)
-    if dark_m:
-        dark_tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b", dark_m.group(1)))
-        errors.extend(_audit_token_map("dark", dark_tokens))
-
-    light_m = re.search(r':root\[data-theme=["\']?light["\']?\]\s*\{([^}]+)\}', no_print)
-    if light_m:
-        light_tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b", light_m.group(1)))
-        errors.extend(_audit_token_map("light", light_tokens))
-
+    Finding nothing to audit is a failure: a missing theme block, or a required token that is missing or is not a
+    plain hex colour, is reported instead of passing silently.
+    """
+    print_m = re.search(r"@media\s+print\s*\{([\s\S]*)\}\s*$", css)
+    screen = css[: print_m.start()] if print_m else css
+    dark = _token_block(screen, r"(?<![\w\]-]):root")
+    if dark is None:
+        return ["WCAG audit: no :root dark theme tokens found"]
+    errors = _audit_token_map("dark", dark)
+    light = _token_block(screen, r':root\[data-theme=["\']?light["\']?\]')
+    if light is None:
+        errors.append("WCAG audit: no :root[data-theme=light] theme tokens found")
+    else:
+        errors.extend(_audit_token_map("light", {**dark, **light}))
+    if print_m:
+        printed = _token_block(print_m.group(1), r":root")
+        if printed:
+            errors.extend(_audit_token_map("print", {**dark, **printed}))
     return errors

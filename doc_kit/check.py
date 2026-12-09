@@ -12,6 +12,11 @@ from .css import audit_wcag_css
 _URL_RE = re.compile(r"""(?is)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""")
 
 
+_NETWORK_JS_RE = re.compile(
+    r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import)\s*\(|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource)\b"
+)
+
+
 def _is_internal_uri(uri: str) -> bool:
     u = uri.strip().lower()
     return not u or u.startswith(("#", "data:"))
@@ -26,6 +31,8 @@ class _PageInspector(html.parser.HTMLParser):
         super().__init__(convert_charrefs=True)
         self.styles: List[Tuple[bool, str]] = []
         self.in_style = False
+        self.in_script = False
+        self.scripts: List[str] = []
         self.in_fig = 0
         self.ids: set = set()
         self.duplicate_ids: List[str] = []
@@ -73,10 +80,15 @@ class _PageInspector(html.parser.HTMLParser):
                 scheme = re.match(r"(?i)(javascript|vbscript|livescript):", re.sub(r"[\x00-\x20]+", "", v))
                 if scheme:
                     self.script_markup.append(self._loc(f"<{tag} {k}={scheme.group(1).lower()}:>"))
+                    continue
             if k in self.FETCH_ATTRS and not _is_internal_uri(v):
                 self.external_fetches.append(self._loc(f"<{tag} {k}>"))
-            elif k == "href" and tag in ("link", "base") and not _is_internal_uri(v):
-                self.external_fetches.append(self._loc(f"<{tag} href>"))
+            elif k in ("href", "xlink:href") and tag in ("link", "base", "image", "use", "feimage") and not _is_internal_uri(v):
+                self.external_fetches.append(self._loc(f"<{tag} {k}>"))
+            elif k == "ping" or (k == "action" and tag == "form" and not _is_internal_uri(v)):
+                self.external_fetches.append(self._loc(f"<{tag} {k}>"))
+            elif k == "style" and any(not _is_internal_uri(m.group(1) or m.group(2) or m.group(3) or "") for m in _URL_RE.finditer(v)):
+                self.external_fetches.append(self._loc(f"<{tag} style=url()>"))
             elif k in ("srcset", "imagesrcset"):
                 for part in v.split(","):
                     tok = part.strip().split()[0] if part.strip() else ""
@@ -103,8 +115,13 @@ class _PageInspector(html.parser.HTMLParser):
         if tag == "style":
             self.styles.append(("data-doc-kit" in ad, ""))
             self.in_style = True
+        if tag == "script":
+            self.in_script = True
+            self.scripts.append("")
 
     def handle_endtag(self, tag: str):
+        if tag == "script":
+            self.in_script = False
         if tag == "style":
             self.in_style = False
         elif tag == "figure" and self.in_fig:
@@ -124,6 +141,8 @@ class _PageInspector(html.parser.HTMLParser):
             self._view_id = None
 
     def handle_data(self, data: str):
+        if self.in_script and self.scripts:
+            self.scripts[-1] += data
         if self.in_style and self.styles:
             is_kit, prev = self.styles[-1]
             self.styles[-1] = (is_kit, prev + data)
@@ -155,6 +174,11 @@ def check_page_html(page_html: str, expected_kit: Optional[str] = None) -> List[
             addr = m.group(1) or m.group(2) or m.group(3) or ""
             if not _is_internal_uri(addr):
                 problems.append(f"external url({addr[:40]}) in <style>")
+
+    for js in insp.scripts:
+        call = _NETWORK_JS_RE.search(js)
+        if call:
+            problems.append(f"network call in <script> forbidden (page must be self-contained): {call.group(0)}")
 
     if insp.inline_styles:
         problems.append("inline style= forbidden (use kit tokens/classes): " + ", ".join(insp.inline_styles[:5]))

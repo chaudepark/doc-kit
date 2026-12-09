@@ -2328,6 +2328,12 @@ a.dk-card:active {
     --ink-muted: #475467;
     --accent: #0b57d0;
     --accent-hover: #0842a0;
+    --accent-ink: #ffffff;
+    --status-info: #0f5cc0;
+    --status-warn: #8a5100;
+    --status-danger: #b42318;
+    --status-ok: #087443;
+    --status-analogy: #0e7466;
     --accent-surface: rgba(11, 87, 208, 0.08);
     --accent-border: rgba(11, 87, 208, 0.4);
   }
