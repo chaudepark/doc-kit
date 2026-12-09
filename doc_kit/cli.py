@@ -37,7 +37,7 @@ from .css import audit_wcag_css, load_kit_css, minify_css
 from .dev import cmd_preview
 from .doctor import report_markdown
 from .files import _guard_output_not_input, _norm_filename_key, _refuse_markdown_output, _resolve_output_path, free_path
-from .interactive import need_file, ui_lang
+from .interactive import is_interactive, need_file, run_menu, ui_lang
 from .markdown import MarkdownCompiler
 from .page import _out_name, assemble_document, build_markdown_file
 from .pdf import cmd_pdf
@@ -201,7 +201,7 @@ def _wrap_fragment(src: pathlib.Path, kit_css: str) -> str:
 def cmd_html(args) -> int:
     t0 = time.perf_counter()
     kit_css = load_kit_css()
-    raw = args.inputs or [need_file("html", _MD_EXTS + _HTML_EXTS, "guide.md")]
+    raw = args.inputs or [need_file("html", _MD_EXTS, "guide.md")]
     inputs, had_dir = _expand_html_inputs(raw)
     md_inputs = [p for p in inputs if p.suffix.lower() not in _HTML_EXTS]
     many = len(inputs) > 1 or had_dir
@@ -488,6 +488,8 @@ def _looks_like_a_path(arg: str) -> bool:
 
 def _main(argv: List[str]) -> int:
     if not argv:
+        if is_interactive():
+            return run_menu(sys.stdin, sys.stdout, dispatch)
         sys.stderr.write(SHORT_USAGE)
         return 2
     first = argv[0]

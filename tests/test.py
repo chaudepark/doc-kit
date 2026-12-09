@@ -39,6 +39,7 @@ import doc_kit.confluence
 import doc_kit.css
 import doc_kit.dev
 import doc_kit.doctor
+import doc_kit.interactive
 import doc_kit.markdown
 import doc_kit.page
 import doc_kit.paths
@@ -2335,6 +2336,160 @@ class TestFriendlyCli(unittest.TestCase):
                         proc.terminate()
                         proc.wait(timeout=5)
                         proc.stdout.close()
+
+
+class TestInteractiveMenu(unittest.TestCase):
+    """#106: plain `dockit` at a terminal is a numbered menu; it re-asks on bad input and never crashes."""
+
+    @staticmethod
+    def _menu(td: pathlib.Path, typed: str, lang: str = "ja"):
+        """Run the menu on fake streams; the commands it starts print to a captured stdout."""
+        import contextlib
+        import io
+
+        inp, out, cmd_out, opened = io.StringIO(typed), io.StringIO(), io.StringIO(), []
+        with contextlib.redirect_stdout(cmd_out), contextlib.redirect_stderr(cmd_out):
+            rc = doc_kit.interactive.run_menu(inp, out, doc_kit.cli.dispatch, cwd=td, lang=lang, open_file=opened.append)
+        return rc, out.getvalue(), cmd_out.getvalue(), opened
+
+    def test_menu_makes_html_of_the_newest_file_and_offers_to_open_it(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td).resolve()
+            (p / "old.md").write_text("# Old\n", encoding="utf-8")
+            os.utime(p / "old.md", (1, 1))
+            (p / "new.md").write_text("# New\n", encoding="utf-8")
+            rc, shown, _, opened = self._menu(p, "2\n1\n\n0\n")
+            self.assertEqual(rc, 0)
+            for item in ("Studio を開く", "HTML にする", "PDF にする", "Confluence と変換する", "新しい文書を作る", "文章をチェックする"):
+                self.assertIn(item, shown)
+            self.assertLess(shown.index("1) new.md"), shown.index("2) old.md"), "newest first")
+            self.assertTrue((p / "new.html").is_file())
+            self.assertFalse((p / "old.html").exists())
+            self.assertEqual(opened, [p / "new.html"], "Enter means yes: open the page")
+            rc, shown, _, opened = self._menu(p, "2\n2\nn\nq\n", lang="en")
+            self.assertIn("Make HTML", shown)
+            self.assertTrue((p / "old.html").is_file())
+            self.assertEqual(opened, [])
+
+    def test_bad_input_is_asked_again_and_end_of_input_quits(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td).resolve()
+            (p / "a.md").write_text("# A\n", encoding="utf-8")
+            rc, shown, _, _ = self._menu(p, "9\nabc\n2\n7\nzzz.md\nnotes.txt\n\n\n")
+            self.assertEqual(rc, 0)
+            self.assertGreaterEqual(shown.count("もう一度"), 2, shown)
+            self.assertFalse((p / "a.html").exists())
+            for typed in ("", "2\n", "2\np\n", "5\n"):
+                with self.subTest(typed=typed):
+                    self.assertEqual(self._menu(p, typed)[0], 0, "Ctrl-D anywhere quits cleanly")
+            self.assertEqual(self._menu(p, "２\n１\nn\n0\n")[0], 0)  # full-width digits from a Japanese IME
+            self.assertTrue((p / "a.html").is_file())
+
+    def test_picker_takes_a_typed_or_dragged_path_and_shows_at_most_twenty(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td).resolve()
+            for i in range(25):
+                (p / f"f{i:02d}.md").write_text(f"# F{i}\n", encoding="utf-8")
+            sub = p / "my docs"
+            sub.mkdir()
+            (sub / "deep.md").write_text("# Deep\n", encoding="utf-8")
+            rc, shown, _, _ = self._menu(
+                p, f"2\np\n{sub / 'nope.md'}\n'{sub / 'deep.md'}'\nn\n2\n{str(sub / 'deep.md').replace(' ', chr(92) + ' ')}\nn\n0\n"
+            )
+            self.assertEqual(rc, 0)
+            self.assertIn("20) ", shown)
+            self.assertNotIn("21) ", shown)
+            self.assertIn("見つかりません", shown)
+            self.assertTrue((sub / "deep.html").is_file())
+
+    def test_menu_converts_confluence_starts_a_document_and_checks(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td).resolve()
+            rc, _, printed, _ = self._menu(p, "5\n\n5\nmemo\n0\n", lang="en")
+            self.assertEqual(rc, 0)
+            self.assertTrue((p / "doc.md").is_file())
+            self.assertTrue((p / "memo.md").is_file())
+            os.utime(p / "memo.md", (1, 1))
+            rc, _, printed, _ = self._menu(p, "4\n1\n6\n1\n0\n")
+            self.assertTrue((p / "doc.confluence.xml").is_file())
+            self.assertIn("Readability Score", printed)
+            rc, _, printed, _ = self._menu(p, "4\n1\n0\n")  # newest is now the XML: back to Markdown, never over doc.md
+            self.assertTrue((p / "doc-2.md").is_file())
+
+    def test_locale_picks_the_language(self):
+        lang = doc_kit.interactive.ui_lang
+        self.assertEqual(lang({"LANG": "ja_JP.UTF-8"}), "ja")
+        self.assertEqual(lang({"LC_ALL": "en_US.UTF-8", "LANG": "ja_JP.UTF-8"}), "en")
+        self.assertEqual(lang({"LC_MESSAGES": "ja_JP", "LANG": "C"}), "ja")
+        self.assertEqual(lang({}), "en")
+
+    @unittest.skipIf(os.name == "nt", "pseudo-terminals are POSIX only")
+    def test_dockit_in_a_real_terminal_makes_html_from_the_menu(self):
+        import pty
+        import select
+        import signal
+
+        def spawn(args, cwd):
+            master, slave = pty.openpty()
+            env = {k: v for k, v in os.environ.items() if k not in ("CI", "LC_ALL", "LC_MESSAGES", "NO_COLOR")}
+            env.update(LANG="ja_JP.UTF-8", BROWSER="true", DOCKIT_BROWSER="true")
+            proc = subprocess.Popen([sys.executable, str(DOCKIT_BIN), *args], cwd=cwd, stdin=slave, stdout=slave, stderr=slave, env=env)
+            os.close(slave)
+            return proc, master
+
+        def expect(master, seen: bytearray, text: str) -> str:
+            deadline = time.monotonic() + 10
+            while text.encode("utf-8") not in seen:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    self.fail(f"never saw {text!r} in:\n{seen.decode('utf-8', 'replace')}")
+                if select.select([master], [], [], left)[0]:
+                    try:
+                        chunk = os.read(master, 4096)
+                    except OSError:
+                        chunk = b""
+                    if not chunk:
+                        self.fail(f"terminal closed before {text!r}:\n{seen.decode('utf-8', 'replace')}")
+                    seen.extend(chunk)
+            return seen.decode("utf-8", "replace")
+
+        with tempfile.TemporaryDirectory() as td:
+            (pathlib.Path(td) / "guide.md").write_text("# Guide\n\nHello.\n", encoding="utf-8")
+            proc, master = spawn([], td)
+            try:
+                seen = bytearray()
+                expect(master, seen, "HTML にする")
+                os.write(master, b"2\n")
+                expect(master, seen, "1) guide.md")
+                os.write(master, b"1\n")
+                expect(master, seen, "[Y/n]")
+                os.write(master, b"n\n")
+                del seen[:]
+                expect(master, seen, "0) ")
+                os.write(master, b"0\n")
+                self.assertEqual(proc.wait(timeout=10), 0)
+            finally:
+                os.close(master)
+            self.assertIn("<title>Guide</title>", (pathlib.Path(td) / "guide.html").read_text(encoding="utf-8"))
+
+            # A command run without its file asks with the same picker; Ctrl-C ends with 130 and no traceback
+            proc, master = spawn(["pdf"], td)
+            try:
+                seen = bytearray()
+                expect(master, seen, ") guide.md")
+                proc.send_signal(signal.SIGINT)
+                self.assertEqual(proc.wait(timeout=10), 130)
+                try:
+                    while select.select([master], [], [], 0.2)[0]:
+                        chunk = os.read(master, 4096)
+                        if not chunk:
+                            break
+                        seen.extend(chunk)
+                except OSError:
+                    pass
+                self.assertNotIn(b"Traceback", bytes(seen))
+            finally:
+                os.close(master)
 
 
 class TestInstalledPackagingPaths(unittest.TestCase):
