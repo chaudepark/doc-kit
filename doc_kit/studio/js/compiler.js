@@ -1,12 +1,9 @@
-// Zero-LLM Doctor, Markdown + :::directives compiler, SVG flow renderer, and Confluence I/O
-// Python's \w is Unicode-aware, so the CLI's _DIRECTIVE_OPEN takes [\p{L}\p{N}_-] after the first letter
 const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}_-]*)(?:\s+(.*))?$/u;
+const _DIRECTIVE_CLOSER_RE = /^:{3,}$/;
+const _languageOf = ja => (ja ? 'ja' : 'en');
 function _normalizeInput(raw) {
   return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
-// Normalize input and split off leading `---` frontmatter like the CLI's parse_frontmatter: keys lowercased,
-// # comment lines and trailing ` # comments` dropped, a quoted value keeps its inside, the closing fence is a whole
-// `---` line, and a block that is not all `key: value` lines is no frontmatter at all
 function _frontmatterValue(v) {
   v = v.trim();
   const q = v.match(/^(["'])(.*)\1(?:\s+#.*)?$/);
@@ -26,88 +23,93 @@ function _splitFrontmatter(raw) {
   }
   return { meta, body: src.slice(fm[0].length) };
 }
-// The CLI's is_japanese: comments, style/script/pre/code elements, Markdown code fences and inline code, tags and
-// entities are not prose
 function _isJa(body) {
   const prose = body.replace(/<!--(?:(?!<!--)[\s\S])*?-->|<(style|script|pre|code)\b(?:(?!<\1\b)[\s\S])*?<\/\1>|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;/gi, ' ');
   const jp = (prose.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
   const lat = (prose.match(/[A-Za-z]/g) || []).length;
   return jp * 10 > jp + lat;
 }
-// `- Term | Alias: description` -> { head: 'Term | Alias', desc }, split at the first ':' or '：' (the CLI's split_glossary_entry)
 function _splitGlossaryEntry(line) {
   const e = line.trim().replace(/^[-*+]\s+/, '');
   const idx = e.search(/[:：]/);
   return idx < 0 ? null : { head: e.slice(0, idx), desc: e.slice(idx + 1).trim() };
 }
-// Every entry of every :::glossary block in the document
-function _glossaryEntries(lines) {
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    const dm = lines[i].trim().match(_DIR_OPEN_RE);
-    if (dm && dm[2].toLowerCase() === 'glossary') {
-      i++;
-      while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
-        const g = _splitGlossaryEntry(lines[i]);
-        if (g) out.push(g);
-        i++;
-      }
-    }
-  }
-  return out;
+const _glossaryNames = head => head.split('|').map(x => x.trim()).filter(Boolean);
+function _isGlossaryOpener(line) {
+  const opener = line.trim().match(_DIR_OPEN_RE);
+  return Boolean(opener) && opener[2].toLowerCase() === 'glossary';
 }
-// Lines inside a directive whose opener is just before `start`, up to its matching `:::` (the CLI's directive_body):
-// a `:::` line inside a code fence is code, not a closer
+function _endOfGlossaryBlock(lines, start) {
+  let end = start;
+  while (end < lines.length && !_DIRECTIVE_CLOSER_RE.test(lines[end].trim())) end++;
+  return end;
+}
+function _glossaryEntries(lines) {
+  const entries = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!_isGlossaryOpener(lines[i])) continue;
+    const end = _endOfGlossaryBlock(lines, i + 1);
+    for (const entry of lines.slice(i + 1, end).map(_splitGlossaryEntry)) entries.push(entry);
+    i = end;
+  }
+  return entries.filter(Boolean);
+}
+function _closesFence(fence, line) {
+  return new RegExp(`^${fence[0] === '`' ? '`' : '~'}{${fence[1]},}$`).test(line);
+}
+function _fenceOpenedBy(line) {
+  const marker = line.match(/^(`{3,}|~{3,})/)[1];
+  return [marker[0], marker.length];
+}
+function _closesDirective(scan, line) {
+  if (scan.fence) {
+    scan.fence = _closesFence(scan.fence, line) ? null : scan.fence;
+    return false;
+  }
+  if (/^(`{3,}|~{3,})([^\s`~]*)(.*)$/.test(line)) {
+    scan.fence = _fenceOpenedBy(line);
+    return false;
+  }
+  if (_DIR_OPEN_RE.test(line)) {
+    scan.depth++;
+    return false;
+  }
+  return _DIRECTIVE_CLOSER_RE.test(line) && --scan.depth === 0;
+}
 function _directiveBody(ls, start) {
-  const inner = [];
-  let d = 1, i = start, fence = null;
+  const inner = [], scan = { depth: 1, fence: null };
+  let i = start;
   for (; i < ls.length; i++) {
-    const s = ls[i].trim();
-    if (fence) {
-      if (new RegExp(`^${fence[0] === '`' ? '`' : '~'}{${fence[1]},}$`).test(s)) fence = null;
-    } else if (/^(`{3,}|~{3,})([^\s`~]*)(.*)$/.test(s)) {
-      const f = s.match(/^(`{3,}|~{3,})/)[1];
-      fence = [f[0], f.length];
-    } else if (_DIR_OPEN_RE.test(s)) d++;
-    else if (/^:{3,}$/.test(s) && --d === 0) return { inner, next: i + 1 };
+    if (_closesDirective(scan, ls[i].trim())) return { inner, next: i + 1 };
     inner.push(ls[i]);
   }
   return { inner, next: i };
 }
-// Confluence link targets like the CLI's safe_cf_url: script-capable schemes become '#', the rest is escaped
 function _safeUrl(u) {
   return _rewriteLink(u) === '#' ? '#' : _escAttr(u.trim());
 }
-// Python's html.escape(s) (quote=True) and html.escape(s, quote=False)
 const _escAttr = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const _escText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-// The CLI's escape_text: document text escaped once, character references the author wrote (&amp; &copy; &#169;) kept
 const _escDocText = s => String(s).replace(/&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-// Named references a document or a Confluence export realistically holds (names are case-sensitive, as in HTML)
 const _NAMED_ENT = {
   amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'", nbsp: '\u00a0', colon: ':', Tab: '\t', NewLine: '\n',
   copy: '©', reg: '®', trade: '™', hellip: '…', mdash: '—', ndash: '–', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»',
   middot: '·', bull: '•', times: '×', divide: '÷', deg: '°', plusmn: '±', para: '¶', sect: '§', euro: '€', yen: '¥', pound: '£', cent: '¢',
   rarr: '→', larr: '←', uarr: '↑', darr: '↓', harr: '↔', rArr: '⇒', lArr: '⇐', hArr: '⇔', check: '✓', ensp: '\u2002', emsp: '\u2003', thinsp: '\u2009', zwj: '\u200d', zwnj: '\u200c', shy: '\u00ad',
 };
-// Python's str.splitlines (minus the trailing-newline subtlety, which callers trim anyway)
 const _splitLines = s => s.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/);
-// Python's html.unescape for the entities a document realistically holds
-function _unescapeHtml(s) {
-  return String(s).replace(/&(?:(#[xX][0-9a-fA-F]+|#\d+);?|([a-zA-Z]+);)/g, (m, num, name) => {
-    const e = num || name;
-    if (num) {
-      const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '\ufffd';
-    }
-    const v = Object.prototype.hasOwnProperty.call(_NAMED_ENT, e) ? _NAMED_ENT[e] : undefined;
-    return v === undefined ? m : v;
-  });
+function _decodeNumericReference(reference) {
+  const codePoint = reference[1] === 'x' || reference[1] === 'X' ? parseInt(reference.slice(2), 16) : parseInt(reference.slice(1), 10);
+  return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : '\ufffd';
 }
-// ids the page itself uses (the CLI's PAGE_IDS): a heading called "All" or "dk-search" gets all-2 / dk-search-2
+function _decodeNamedReference(whole, name) {
+  return Object.prototype.hasOwnProperty.call(_NAMED_ENT, name) ? _NAMED_ENT[name] : whole;
+}
+function _unescapeHtml(s) {
+  return String(s).replace(/&(?:(#[xX][0-9a-fA-F]+|#\d+);?|([a-zA-Z]+);)/g, (whole, numeric, name) => (numeric ? _decodeNumericReference(numeric) : _decodeNamedReference(whole, name)));
+}
 const _PAGE_IDS = ['all', 'home', 'dk-search', 'dk-search-res', 'dk-balloon', 'dk-balloon-t', 'dk-balloon-b', 'dk-balloon-m',
   'dk-drawer', 'dk-drawer-bg', 'dk-drawer-h', 'dk-drawer-in', 'dk-drawer-list', 'dk-data'];
-// Heading/glossary ids like the CLI's Slugger: Unicode word characters, repeated (or reserved) ids get -2, -3, ...
 function _makeSlugger(reserved = []) {
   const counts = new Map(reserved.map(r => [r, 1]));
   return text => {
@@ -118,31 +120,31 @@ function _makeSlugger(reserved = []) {
     return c === 1 ? base : `${base}-${c}`;
   };
 }
-// The CLI's link rewrite: script-capable schemes (even split by control chars or spaces) become '#'
 function _rewriteLink(u) {
   if (u.includes('\x00')) return '#';
   return /^(?:javascript|vbscript|data|file):/i.test(u.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : u;
 }
-// The CLI's local_image_refusal: an absolute path, a '..' segment or a non-image extension is never read
 function _localImageRefused(target) {
   const p = target.split(/[?#]/)[0];
   return /^(?:[/\\~]|[A-Za-z]:)/.test(p) || p.split(/[/\\]/).includes('..') || !/\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(p);
 }
-// The CLI inlines a local image file; Studio has no file access, so it links the path like the CLI does
-// for an external or missing image. Image sources that could run script become '#'; a local path the CLI
-// refuses to read leaves only its alt text, as in the CLI.
+const _hasUrlScheme = target => /^[A-Za-z][A-Za-z0-9+.-]+:/.test(target);
+function _scriptSafeImageSource(target) {
+  const runsScript = /^(?:javascript|vbscript|file):|^data:(?!image\/)/i.test(target.replace(/[\u0000-\u001f\s]+/g, '')) || target.includes('\x00');
+  return runsScript ? '#' : target;
+}
+function _altTextInPlaceOfImage(alt, block) {
+  const text = _escText(alt);
+  if (!block) return text;
+  return text ? `<p>${text}</p>` : '';
+}
 function _imageHtml(alt, target, block) {
   const safeAlt = _escAttr(alt);
-  const src = /^(?:javascript|vbscript|file):|^data:(?!image\/)/i.test(target.replace(/[\u0000-\u001f\s]+/g, '')) || target.includes('\x00') ? '#' : target;
-  if (src !== '#' && !/^[A-Za-z][A-Za-z0-9+.-]+:/.test(target) && _localImageRefused(target)) {
-    const text = _escText(alt);
-    return block ? (text ? `<p>${text}</p>` : '') : text;
-  }
+  const src = _scriptSafeImageSource(target);
+  if (src !== '#' && !_hasUrlScheme(target) && _localImageRefused(target)) return _altTextInPlaceOfImage(alt, block);
   const img = `<img src="${_escAttr(src)}" alt="${safeAlt}">`;
   return block ? `<figure class="dk-fig">${img}<figcaption>${_escText(alt)}</figcaption></figure>` : img;
 }
-// Raw HTML the CLI passes through verbatim. The preview iframe runs scripts on Studio's origin, so Studio
-// passes raw HTML through only when it holds nothing that can run script; otherwise it stays visible as text.
 function _rawHtmlSafe(h) {
   const flat = _unescapeHtml(h).replace(/[\u0000- \u007f-\u009f]+/g, '');
   return !(
@@ -158,132 +160,201 @@ const _FENCE_RE = /^(`{3,}|~{3,})([^\s`~]*)(.*)$/;
 const _UL_RE = /^(\s*)[-*+]\s+(.*)$/;
 const _OL_RE = /^(\s*)\d+[.)]\s+(.*)$/;
 const _TABLE_SEP_RE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/;
-// Table cells split on unescaped pipes, outer pipes dropped
-// The CLI's LINK_DEST: (url) or (url "title"); the url may hold one level of balanced parentheses (#59)
 const _LINK_DEST = String.raw`\(((?:[^()\n]|\([^()\n]*\))+?)(?:\s+"([^"\n]*)")?\)`;
 const _linkRe = (head, tail, flags = '') => new RegExp(head + _LINK_DEST + tail, flags);
-// A link title (already escaped document text, no double quote) as an attribute
+const _BLOCK_IMAGE_RE = _linkRe(String.raw`^!\[([^\]]*)\]`, '$');
+const _CARD_LINK_HEADING_RE = _linkRe(String.raw`^\[([^\]]+)\]`, '$');
 const _titleAttr = t => (t ? ` title="${t}"` : '');
+const _isListItem = line => _UL_RE.test(line) || _OL_RE.test(line);
+const _startsTable = (ls, i) => ls[i].includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim());
 function _splitRow(line) {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
   if (s.endsWith('|')) s = s.slice(0, -1);
   return s.split(/(?<!\\)\|/).map(c => c.trim().split('\\|').join('|'));
 }
-// The CLI's content-proportional column classes for tables with a prose column
-function _tableLayout(header, rows) {
-  const n = header.length;
-  if (n < 2 || !rows.length) return ['', ''];
-  const scores = header.map((h, ci) => {
-    const vals = rows.filter(r => ci < r.length).map(r => _visW(r[ci])).sort((a, b) => a - b);
-    const p75 = vals.length ? vals[Math.floor((vals.length - 1) * 0.75)] : 0;
-    return Math.max(p75, Math.min(_visW(h), 18));
+const _COLUMN_TIERS = [['dk-col-xs', 11], ['dk-col-sm', 16], ['dk-col-md', 22], ['dk-col-lg', 34]];
+const _COLUMN_TIER_CEILINGS = [12, 22, 38];
+function _columnTier(score) {
+  const tier = _COLUMN_TIER_CEILINGS.findIndex(ceiling => score <= ceiling);
+  return tier < 0 ? 3 : tier;
+}
+function _columnScore(heading, rows, ci) {
+  const vals = rows.filter(r => ci < r.length).map(r => _visW(r[ci])).sort((a, b) => a - b);
+  const p75 = vals.length ? vals[Math.floor((vals.length - 1) * 0.75)] : 0;
+  return Math.max(p75, Math.min(_visW(heading), 18));
+}
+const _tiersWidth = tiers => tiers.filter(t => t >= 0).reduce((a, t) => a + _COLUMN_TIERS[t][1], 0);
+function _widestNarrowableColumn(tiers) {
+  let widest = null;
+  tiers.forEach((t, ci) => {
+    if (t > 0 && (widest === null || t > tiers[widest])) widest = ci;
   });
+  return widest;
+}
+function _narrowColumnsToFit(tiers) {
+  while (_tiersWidth(tiers) > 62) {
+    const widest = _widestNarrowableColumn(tiers);
+    if (widest === null) return;
+    tiers[widest]--;
+  }
+}
+function _tableLayout(header, rows) {
+  if (header.length < 2 || !rows.length) return ['', ''];
+  const scores = header.map((h, ci) => _columnScore(h, rows, ci));
   const maxS = Math.max(...scores);
   if (maxS < 44) return ['', ''];
-  const fill = scores.indexOf(maxS), tiers = [['dk-col-xs', 11], ['dk-col-sm', 16], ['dk-col-md', 22], ['dk-col-lg', 34]];
-  const as = scores.map((sc, ci) => (ci === fill ? -1 : sc <= 12 ? 0 : sc <= 22 ? 1 : sc <= 38 ? 2 : 3));
-  while (as.filter(t => t >= 0).reduce((a, t) => a + tiers[t][1], 0) > 62) {
-    let widest = null;
-    as.forEach((t, ci) => { if (t > 0 && (widest === null || t > as[widest])) widest = ci; });
-    if (widest === null) break;
-    as[widest]--;
-  }
-  return ['dk-table-prose', `<colgroup>${as.map(t => `<col class="${t < 0 ? 'dk-col-fill' : tiers[t][0]}">`).join('')}</colgroup>`];
+  const fill = scores.indexOf(maxS);
+  const tiers = scores.map((sc, ci) => (ci === fill ? -1 : _columnTier(sc)));
+  _narrowColumnsToFit(tiers);
+  return ['dk-table-prose', `<colgroup>${tiers.map(t => `<col class="${t < 0 ? 'dk-col-fill' : _COLUMN_TIERS[t][0]}">`).join('')}</colgroup>`];
 }
 const _RAW_HTML_OPEN = /^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b/i;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
-// The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-// Raw width as the CLI's Doctor counts it: wide (CJK) characters count 2, nothing stripped
 const _rawW = s => [...s].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-// Line-for-line port of dockit check on a .md file (doc_kit/doctor.py): same score, same findings, same wording
+
+const _DOCTOR_SAYS = {
+  ja: {
+    addLead: '冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。',
+    skippedHeadingLevel: (from, to, text) => `見出し階層が飛んでいます（h${from} → h${to}: ${text}）`,
+    longSection: title => `「${title}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）`,
+    wallsOfText: count => `長すぎる段落が ${count} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）`,
+    imagesWithoutAlt: count => `代替テキスト（alt）が空の画像が ${count} 件あります`,
+    unexplainedAcronyms: joined => `頻出する略語・専門語が用語集に未登録です: ${joined}（:::glossary に追加すると自動で ? バルーンが付きます）`,
+    addDeep: '文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。',
+  },
+  en: {
+    addLead: 'Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.',
+    skippedHeadingLevel: (from, to, text) => `Skipped heading level h${from} -> h${to}: ${text}`,
+    longSection: title => `Section '${title}' is very long without lists, tables, or subheadings.`,
+    wallsOfText: count => `${count} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).`,
+    imagesWithoutAlt: count => `${count} image(s) missing alt text.`,
+    unexplainedAcronyms: joined => `Frequent unexplained acronyms: ${joined} (add to :::glossary for automatic ? balloons).`,
+    addDeep: 'Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.',
+  },
+};
+const _WELL_KNOWN_ACRONYMS = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
+const _GRADE_FLOORS = [[90, 'A'], [75, 'B'], [60, 'C'], [-Infinity, 'D']];
+const _gradeFor = score => _GRADE_FLOORS.find(([floor]) => score >= floor)[1];
+const _isUiDirective = name => ['picker', 'cards'].includes(name.toLowerCase());
+function _deduct(report, points, finding) {
+  report.score -= points;
+  report.findings.push(finding);
+}
+function _proseLineOutsideUiBlocks(scan, line, st) {
+  const opener = st.match(_DIR_OPEN_RE);
+  if (opener) {
+    scan.uiDepth += _isUiDirective(opener[2]) || scan.uiDepth > 0 ? 1 : 0;
+    return line;
+  }
+  if (_DIRECTIVE_CLOSER_RE.test(st) && scan.uiDepth > 0) {
+    scan.uiDepth--;
+    return line;
+  }
+  return scan.uiDepth > 0 && st.startsWith('### ') ? '' : line;
+}
+function _proseLineOutsideCode(scan, line) {
+  const st = line.trim();
+  if (_FENCE_RE.test(st)) {
+    scan.inCode = !scan.inCode;
+    return null;
+  }
+  if (scan.inCode) return null;
+  return _proseLineOutsideUiBlocks(scan, line, st);
+}
+function _doctorProseLines(lines) {
+  const prose = [], scan = { inCode: false, uiDepth: 0 };
+  for (const line of lines) {
+    const kept = _proseLineOutsideCode(scan, line);
+    if (kept !== null) prose.push(kept);
+  }
+  return prose;
+}
+function _doctorLeadFinding(doctor) {
+  if (doctor.proseWidth > 900 && !doctor.meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(doctor.body)) _deduct(doctor.report, 12, doctor.say.addLead);
+}
+function _doctorEnterSection(doctor, section, heading) {
+  const level = heading[1].length;
+  if (section.level && level > section.level + 1) _deduct(doctor.report, 6, doctor.say.skippedHeadingLevel(section.level, level, heading[2]));
+  if (section.title && section.width > 1800 && !section.structured) _deduct(doctor.report, 8, doctor.say.longSection(section.title));
+  Object.assign(section, { level, title: heading[2].trim(), width: 0, structured: false });
+}
+function _doctorCountSectionLine(section, st) {
+  if (/^(?:[-*|>]|:::|\d+[.)]\s)/.test(st)) section.structured = true;
+  section.width += _rawW(st);
+}
+function _doctorSectionFindings(doctor) {
+  const section = { level: 0, width: 0, title: '', structured: false };
+  for (const line of doctor.prose) {
+    const heading = line.trim().match(_HEADING_RE);
+    if (heading) _doctorEnterSection(doctor, section, heading);
+    else _doctorCountSectionLine(section, line.trim());
+  }
+}
+function _doctorParagraphs(prose) {
+  const paragraphs = [];
+  let current = [];
+  for (const line of [...prose, '']) {
+    const st = line.trim();
+    if (st && !/^(?:[#\-*>|<]|:::|```|\d+[.)]\s)/.test(st)) {
+      current.push(st);
+      continue;
+    }
+    if (current.length) paragraphs.push(current.join(' '));
+    current = [];
+  }
+  return paragraphs;
+}
+const _isWallOfText = p => _rawW(p) > 340 || (p.match(/[。！？.!?](?:\s|$)/g) || []).length >= 5;
+function _doctorParagraphFinding(doctor) {
+  const walls = _doctorParagraphs(doctor.prose).filter(_isWallOfText).length;
+  if (walls) _deduct(doctor.report, Math.min(20, walls * 6), doctor.say.wallsOfText(walls));
+}
+function _doctorAltFinding(doctor) {
+  const missing = (doctor.proseText.match(/!\[\s*\]\([^()\n]+\)/g) || []).length;
+  if (missing) _deduct(doctor.report, Math.min(12, missing * 6), doctor.say.imagesWithoutAlt(missing));
+}
+function _describedGlossaryNames(lines) {
+  return _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _glossaryNames(g.head)).map(name => name.toLowerCase());
+}
+function _unexplainedAcronyms(proseText, known) {
+  const counts = new Map();
+  const acronyms = proseText.replace(/`[^`]+`/g, ' ').match(/(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{2,}(?![\p{L}\p{N}_])/gu) || [];
+  for (const a of acronyms) {
+    const lower = a.toLowerCase();
+    if (_WELL_KNOWN_ACRONYMS.has(a) || known.some(k => k.includes(lower))) continue;
+    counts.set(a, (counts.get(a) || 0) + 1);
+  }
+  return [...counts].sort((x, y) => y[1] - x[1]).filter(([, v]) => v >= 3).map(([k]) => k).slice(0, 5);
+}
+function _doctorAcronymFinding(doctor) {
+  const unexplained = _unexplainedAcronyms(doctor.proseText, _describedGlossaryNames(doctor.lines));
+  if (unexplained.length) _deduct(doctor.report, 8, doctor.say.unexplainedAcronyms(unexplained.join(', ')));
+}
+function _doctorDeepFinding(doctor) {
+  if (doctor.proseWidth > 3600 && !/^:{3,}\s*deep\b/m.test(doctor.body)) _deduct(doctor.report, 8, doctor.say.addDeep);
+}
 function diagnoseMd(raw) {
   const { meta, body } = _splitFrontmatter(raw);
   const ja = _isJa(body);
   const lines = body.split('\n');
-  const prose = [];
-  let inCode = false, uiD = 0;
-  for (const l of lines) {
-    const st = l.trim();
-    if (_FENCE_RE.test(st)) { inCode = !inCode; continue; }
-    if (inCode) continue;
-    const dm = st.match(_DIR_OPEN_RE);
-    if (dm) { if (['picker', 'cards'].includes(dm[2].toLowerCase()) || uiD > 0) uiD++; prose.push(l); continue; }
-    if (/^:{3,}$/.test(st) && uiD > 0) { uiD--; prose.push(l); continue; }
-    prose.push(uiD > 0 && st.startsWith('### ') ? '' : l);
-  }
-  const pTxt = prose.join('\n');
-  const pLen = _rawW(pTxt.replace(/\s+/g, ''));
-  let score = 100;
-  const findings = [];
-  if (pLen > 900 && !meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(body)) {
-    score -= 12;
-    findings.push(ja ? '冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。' : 'Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.');
-  }
-  let prevLvl = 0, secChars = 0, secTitle = '', secStruct = false;
-  for (const l of prose) {
-    const hm = l.trim().match(_HEADING_RE);
-    if (hm) {
-      const lv = hm[1].length;
-      if (prevLvl && lv > prevLvl + 1) {
-        score -= 6;
-        findings.push(ja ? `見出し階層が飛んでいます（h${prevLvl} → h${lv}: ${hm[2]}）` : `Skipped heading level h${prevLvl} -> h${lv}: ${hm[2]}`);
-      }
-      if (secTitle && secChars > 1800 && !secStruct) {
-        score -= 8;
-        findings.push(ja ? `「${secTitle}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）` : `Section '${secTitle}' is very long without lists, tables, or subheadings.`);
-      }
-      prevLvl = lv; secTitle = hm[2].trim(); secChars = 0; secStruct = false;
-    } else {
-      const st = l.trim();
-      if (/^(?:[-*|>]|:::|\d+[.)]\s)/.test(st)) secStruct = true;
-      secChars += _rawW(st);
-    }
-  }
-  let longP = 0, curP = [];
-  for (const l of [...prose, '']) {
-    const st = l.trim();
-    if (!st || /^(?:[#\-*>|<]|:::|```|\d+[.)]\s)/.test(st)) {
-      if (curP.length) {
-        const p = curP.join(' '), sents = (p.match(/[。！？.!?](?:\s|$)/g) || []).length;
-        if (_rawW(p) > 340 || sents >= 5) longP++;
-        curP = [];
-      }
-    } else curP.push(st);
-  }
-  if (longP) {
-    score -= Math.min(20, longP * 6);
-    findings.push(ja ? `長すぎる段落が ${longP} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）` : `${longP} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).`);
-  }
-  const noAlt = (pTxt.match(/!\[\s*\]\([^()\n]+\)/g) || []).length;
-  if (noAlt) {
-    score -= Math.min(12, noAlt * 6);
-    findings.push(ja ? `代替テキスト（alt）が空の画像が ${noAlt} 件あります` : `${noAlt} image(s) missing alt text.`);
-  }
-  // Every name of every glossary entry that has a description, like _extract_glossary
-  const known = [];
-  _glossaryEntries(lines).forEach(g => { if (g.desc) g.head.split('|').map(x => x.trim()).filter(Boolean).forEach(x => known.push(x.toLowerCase())); });
-  const okSet = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
-  const acMap = new Map();
-  (pTxt.replace(/`[^`]+`/g, ' ').match(/(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{2,}(?![\p{L}\p{N}_])/gu) || []).forEach(a => {
-    const al = a.toLowerCase();
-    if (!okSet.has(a) && !known.some(k => k.includes(al))) acMap.set(a, (acMap.get(a) || 0) + 1);
-  });
-  // Python: sorted by count, most first (stable), at least 3 uses, top five
-  const unexp = [...acMap].sort((x, y) => y[1] - x[1]).filter(([, v]) => v >= 3).map(([k]) => k).slice(0, 5);
-  if (unexp.length) {
-    score -= 8;
-    const joined = unexp.join(', ');
-    findings.push(ja ? `頻出する略語・専門語が用語集に未登録です: ${joined}（:::glossary に追加すると自動で ? バルーンが付きます）` : `Frequent unexplained acronyms: ${joined} (add to :::glossary for automatic ? balloons).`);
-  }
-  if (pLen > 3600 && !/^:{3,}\s*deep\b/m.test(body)) {
-    score -= 8;
-    findings.push(ja ? '文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。' : 'Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.');
-  }
-  score = Math.max(0, score);
-  const grade = score >= 90 ? 'A' : (score >= 75 ? 'B' : (score >= 60 ? 'C' : 'D'));
-  return { score, grade, findings, ja };
+  const prose = _doctorProseLines(lines);
+  const proseText = prose.join('\n');
+  const doctor = {
+    meta, body, lines, prose, proseText,
+    proseWidth: _rawW(proseText.replace(/\s+/g, '')),
+    say: _DOCTOR_SAYS[_languageOf(ja)],
+    report: { score: 100, findings: [] },
+  };
+  _doctorLeadFinding(doctor);
+  _doctorSectionFindings(doctor);
+  _doctorParagraphFinding(doctor);
+  _doctorAltFinding(doctor);
+  _doctorAcronymFinding(doctor);
+  _doctorDeepFinding(doctor);
+  const score = Math.max(0, doctor.report.score);
+  return { score, grade: _gradeFor(score), findings: doctor.report.findings, ja };
 }
 
 function _restorePh(s, ph, tag) {
@@ -301,602 +372,862 @@ function _restorePh(s, ph, tag) {
   return s;
 }
 
-// The CLI's _placeholder_plain_text: placeholders restored, tags dropped, entities decoded
 function _plainPhText(s, ph, tag) {
   return _unescapeHtml(_restorePh(s, ph, tag).replace(/<[^>]+>/g, '')).replace(/\x00/g, '');
 }
 
-function compileMd(raw) {
+const _PAGE_WORDS = {
+  ja: {
+    explainTerm: term => `${term}の説明を見る`,
+    flowDiagram: 'フロー図',
+    filterAll: 'すべて',
+    filterGroup: '絞り込み',
+    checklistDone: '完了',
+    calloutTitles: { info: '補足', warn: '注意', danger: '警告', ok: 'ポイント' },
+    tldrTitle: 'このページでわかること',
+    analogyTitle: 'たとえ話',
+    simpleTitle: 'かんたん説明',
+    deepTitle: 'くわしい技術解説',
+    showDeep: '開く',
+    detailsTitle: '詳細を見る',
+    beforeAfter: ['いま', 'こうなる'],
+    pickerTitle: 'やりたいことから選ぶ',
+    back: '戻る',
+    copy: 'コピー',
+    linkTo: heading => `${heading}へのリンク`,
+    readAloud: heading => `${heading}を読み上げる`,
+    listen: '聴く',
+    simpleView: 'かんたん',
+    fullView: 'くわしく',
+    terms: '用語',
+    lightTheme: '明',
+    searchPage: 'ページ内検索（/）',
+    onThisPage: '目次',
+    glossaryShortcut: '用語一覧（g）',
+    seeInGlossary: '用語集で見る →',
+    glossaryHeading: count => `用語集（${count} 語）`,
+    escToClose: 'Esc で閉じる',
+    filterTerms: '用語を絞り込む…',
+  },
+  en: {
+    explainTerm: term => `Explain ${term}`,
+    flowDiagram: 'Flow diagram',
+    filterAll: 'All',
+    filterGroup: 'Filter',
+    checklistDone: 'done',
+    calloutTitles: { info: 'Note', warn: 'Warning', danger: 'Danger', ok: 'Good to know' },
+    tldrTitle: 'Key takeaways',
+    analogyTitle: 'Everyday analogy',
+    simpleTitle: 'In plain words',
+    deepTitle: 'Technical detail',
+    showDeep: 'Show',
+    detailsTitle: 'Details',
+    beforeAfter: ['Before', 'After'],
+    pickerTitle: 'Quick picker',
+    back: 'Back',
+    copy: 'Copy',
+    linkTo: heading => `Link to ${heading}`,
+    readAloud: heading => `Read ${heading} aloud`,
+    listen: 'Listen',
+    simpleView: 'Simple',
+    fullView: 'Full',
+    terms: 'Terms',
+    lightTheme: 'Light',
+    searchPage: 'Search page (/)',
+    onThisPage: 'On this page',
+    glossaryShortcut: 'Glossary (g)',
+    seeInGlossary: 'See in glossary →',
+    glossaryHeading: count => `Glossary (${count})`,
+    escToClose: 'Esc to close',
+    filterTerms: 'Filter terms…',
+  },
+};
+
+const _escapeForRegExp = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const _glossaryWordPattern = w => (/^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_&#])${_escapeForRegExp(w)}(?![A-Za-z0-9_])` : _escapeForRegExp(w));
+function _glossaryTermPattern(byWord) {
+  if (!byWord.size) return null;
+  return new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(_glossaryWordPattern).join('|'), 'g');
+}
+function _collectGlossary(page) {
+  const glossaryId = _makeSlugger();
+  for (const { head, desc } of _glossaryEntries(page.lines)) {
+    const names = _glossaryNames(head);
+    if (!names.length || !desc) continue;
+    const item = { id: 'glossary-' + glossaryId(names[0]), term: names[0], aliases: names.slice(1), desc };
+    page.gloss.push(item);
+    page.terms[item.id] = { title: names[0], desc, href: '#' + item.id };
+    names.forEach(w => page.byWord.set(w, item));
+  }
+}
+function _newPage(raw) {
   const { meta, body } = _splitFrontmatter(raw);
   const ja = _isJa(body);
-  const lines = body.split('\n');
-
-  const gloss = [], byWord = new Map(), terms = {}, glossSlug = _makeSlugger();
-  for (const { head, desc } of _glossaryEntries(lines)) {
-    const names = head.split('|').map(x => x.trim()).filter(Boolean);
-    if (!names.length || !desc) continue;
-    const gid = 'glossary-' + glossSlug(names[0]);
-    const item = { id: gid, term: names[0], aliases: names.slice(1), desc };
-    gloss.push(item);
-    terms[gid] = { title: names[0], desc, href: '#' + gid };
-    names.forEach(w => byWord.set(w, item));
-  }
-  // ASCII terms match whole words only (API, not APIary), like the CLI
-  const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => {
-    const e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return /^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_&#])${e}(?![A-Za-z0-9_])` : e;
-  }).join('|'), 'g') : null;
-  const seenSec = new Set(), headings = [], search = [], slug = _makeSlugger(_PAGE_IDS);
-  let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0, pendingSearch = null;
-  gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 100), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
-
-  const balloon = (label, desc, key = null, href = '', plainLabel = null) => {
-    if (key === null) key = 'tip-' + (++tipSeq);
-    const clean = plainLabel !== null ? plainLabel : label;
-    if (!(key in terms)) terms[key] = { title: clean, desc, href };
-    const aria = ja ? `${_escAttr(clean)}の説明を見る` : `Explain ${_escAttr(clean)}`;
-    return `<button type="button" class="dk-term" data-term="${_escAttr(key)}" aria-label="${aria}" aria-expanded="false">${label}<span class="dk-help" aria-hidden="true">?</span></button>`;
+  const page = {
+    meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: body.split('\n'),
+    gloss: [], byWord: new Map(), terms: {}, glossRe: null,
+    seenSec: new Set(), headings: [], search: [], slug: null,
+    h1: '', hasDeep: false, secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
   };
-  // Link targets come from escaped text: unescape before re-escaping, so ?a=1&b=2 survives
-  const href = u => _escAttr(_rewriteLink(_unescapeHtml(u.trim())));
-
-  const inline = (txt, allowG = true) => {
-    txt = txt.replace(/\x00/g, '');
-    const ph = [];
-    const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
-    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
-    // Inline svg / kbd / span / ruby / br pass through, unless they could run script in the preview
-    txt = txt.replace(/<(svg\b[\s\S]*?<\/svg>|kbd\b[^>]*>.*?<\/kbd>|span\b[^>]*>.*?<\/span>|ruby\b[^>]*>.*?<\/ruby>|br\s*\/?>)/g, m => (_rawHtmlSafe(m) ? hold(m) : m));
-    txt = _escDocText(txt);
-    txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
-    txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
-    txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(balloon(l, _plainPhText(a || b, ph, 'I'), null, '', _plainPhText(l, ph, 'I'))));
-    txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
-    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${href(u)}"${_titleAttr(t)}>${l}</a>`));
-    txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${href(u)}"${_titleAttr(t)}>${l}</a>`));
-    if (allowG && glossRe) {
-      txt = txt.split(/(\x00I\d+\x00)/g).map((seg, idx) => (
-        idx % 2 === 1 ? seg : seg.replace(glossRe, m => {
-          const it = byWord.get(m);
-          if (!it || seenSec.has(it.id)) return m;
-          seenSec.add(it.id);
-          return hold(balloon(m, it.desc, it.id, '#' + it.id));
-        })
-      )).join('');
-    }
-    txt = txt.replace(/(?:^|\s)(?:---|—)(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
-    txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
-    txt = txt.replace(/\s--\s/g, ' – ');
-    txt = txt.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>');
-    txt = txt.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-    txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
-    txt = txt.replace(/~~(.+?)~~/g, '<del>$1</del>');
-    return _restorePh(txt, ph, 'I');
-  };
-
-  const renderFlow = (cap, inner) => {
-    const rows = [];
-    for (const rl of inner) {
-      const l = rl.trim();
-      if (!l) continue;
-      const parts = l.split(/\s*(?:-\[([^\]]+)\]->|->|→)\s*/);
-      const nodes = [], edges = [];
-      parts.forEach((p, idx) => {
-        if (idx % 2 === 0) {
-          let t = (p || '').trim(), hi = t.startsWith('*') && t.endsWith('*') && t.length > 2;
-          if (hi) t = t.slice(1, -1).trim();
-          let sub = '';
-          const sm = t.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/);
-          if (sm) { t = sm[1].trim(); sub = sm[2].trim(); }
-          nodes.push([t, sub, hi]);
-        } else edges.push((p || '').trim());
-      });
-      if (nodes.length) rows.push([nodes, edges]);
-    }
-    if (!rows.length) return '';
-    const f1 = v => v.toFixed(1), els = [];
-    let y = 16, maxW = 0;
-    const bh = 54;
-    for (const [nodes, edges] of rows) {
-      let x = 16;
-      nodes.forEach(([t, sub, hi], ni) => {
-        const bw = Math.max(116, Math.floor(Math.max(_visW(t) * 8 + 32, sub ? _visW(sub) * 6.5 + 28 : 0)));
-        els.push(`<rect class="${hi ? 'dk-flow-box-hi' : 'dk-flow-box'}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8"/>`);
-        const cx = f1(x + bw / 2);
-        if (sub) {
-          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 23}" text-anchor="middle">${_escAttr(t)}</text><text class="dk-flow-sub" x="${cx}" y="${y + 41}" text-anchor="middle">${_escAttr(sub)}</text>`);
-        } else {
-          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 32}" text-anchor="middle">${_escAttr(t)}</text>`);
-        }
-        if (ni < nodes.length - 1) {
-          const el = edges[ni] || '', eg = el ? Math.max(48, _visW(el) * 7 + 26) : 48, x1 = x + bw, x2 = x + bw + eg, cy = y + bh / 2;
-          els.push(`<line class="dk-flow-edge" x1="${x1}" y1="${f1(cy)}" x2="${x2 - 8}" y2="${f1(cy)}"/><polygon class="dk-flow-arrow" points="${x2 - 8},${f1(cy - 4.5)} ${x2},${f1(cy)} ${x2 - 8},${f1(cy + 4.5)}"/>`);
-          if (el) els.push(`<text class="dk-flow-edge-lbl" x="${f1((x1 + x2 - 4) / 2)}" y="${f1(cy - 8)}" text-anchor="middle">${_escAttr(el)}</text>`);
-          x = x2;
-        } else x += bw;
-      });
-      maxW = Math.max(maxW, x + 16);
-      y += bh + 24;
-    }
-    const th = y - 8;
-    const aria = _escAttr(cap || (ja ? 'フロー図' : 'Flow diagram'));
-    return `<figure class="dk-flow" role="img" aria-label="${aria}"><svg viewBox="0 0 ${maxW} ${th}" width="${maxW}" height="${th}">${els.join('')}</svg>${cap ? `<figcaption>${inline(cap, false)}</figcaption>` : ''}</figure>`;
-  };
-
-  // :::cards [2] [filter] — each ### heading is a card; a trailing [Tag] groups it, a [link](url) heading makes it a link
-  const renderCards = (arg, inner) => {
-    const tokens = arg.toLowerCase().split(/\s+/), cls = tokens.includes('2') ? 'dk-cards dk-cards-2' : 'dk-cards', cards = [], intro = [];
-    let cur = null;
-    for (const l of inner) {
-      const m = l.trim().match(/^###\s+(.+)$/);
-      if (m) {
-        const rawH = m[1].trim(), tm = rawH.match(/\s+\[([^\]]+)\]$/);
-        const tagged = tm && (!rawH.startsWith('[') || (rawH.includes('](') && tm.index > rawH.indexOf(')')));
-        cur = tagged ? [rawH.slice(0, tm.index).trim(), tm[1].trim(), []] : [rawH, '', []];
-        cards.push(cur);
-      } else if (cur) cur[2].push(l);
-      else intro.push(l);
-    }
-    const groups = [];
-    cards.forEach(([, tag]) => { if (tag && !groups.includes(tag)) groups.push(tag); });
-    const html = cards.map(([head, tag, body]) => {
-      const lm = head.match(_linkRe(String.raw`^\[([^\]]+)\]`, '$')), bodyHtml = blocks(body);
-      const grp = tag ? ` data-group="${_escAttr(tag)}"` : '', pill = tag ? `<span class="dk-badge">${_escAttr(tag)}</span>` : '';
-      if (lm) {
-        return `<a class="dk-card"${grp} href="${_escAttr(_rewriteLink(lm[2].trim()))}"><h3 class="dk-card-title"><span>${inline(lm[1], false)}</span><span class="dk-card-arrow" aria-hidden="true">→</span></h3>${pill}${bodyHtml}</a>`;
-      }
-      const sm = head.match(/^(\d+)\.\s+(.+)$/);
-      const headHtml = sm ? `<span class="dk-badge dk-badge-step">${sm[1]}</span><span>${inline(sm[2], false)}</span>` : inline(head, false);
-      return `<div class="dk-card"${grp}><h3 class="dk-card-title">${headHtml}</h3>${pill}${bodyHtml}</div>`;
-    }).join('');
-    if (groups.length >= 2) {
-      const btns = [`<button type="button" class="dk-filter-btn" data-filter="all" aria-pressed="true">${ja ? 'すべて' : 'All'}</button>`,
-        ...groups.map(g => `<button type="button" class="dk-filter-btn" data-filter="${_escAttr(g)}" aria-pressed="false">${_escAttr(g)}</button>`)];
-      return `${blocks(intro)}<div data-filter-scope><div class="dk-filters" role="group" aria-label="${ja ? '絞り込み' : 'Filter'}">${btns.join('')}</div><div class="${cls}">${html}</div></div>`;
-    }
-    return `${blocks(intro)}<div class="${cls}">${html}</div>`;
-  };
-
-  // Lists nest by indentation; continuation lines indented past the marker join their item, blocks indented
-  // under it after a blank line (or a fence) belong to it, and a blank line between two items keeps one list
-  const parseList = (ls, start) => {
-    const isOl = _OL_RE.test(ls[start]), tag = isOl ? 'ol' : 'ul', pat = isOl ? _OL_RE : _UL_RE;
-    const base = ls[start].match(pat)[1].length, entries = [];
-    const startNum = isOl ? parseInt(ls[start].match(/\s*(\d+)/)[1], 10) : 1;
-    const indent = l => l.length - l.trimStart().length;
-    const nextFilled = j => { while (j < ls.length && !ls[j].trim()) j++; return j; };
-    let i = start;
-    while (i < ls.length) {
-      const m = ls[i].match(pat);
-      if (!m || m[1].length !== base) break;
-      const text = [m[2].trim()];
-      let sub = '';
-      i++;
-      while (i < ls.length && ls[i].trim()) {
-        const nu = ls[i].match(_UL_RE), no = ls[i].match(_OL_RE);
-        if ((nu && nu[1].length > base) || (no && no[1].length > base)) {
-          const [nested, next] = parseList(ls, i);
-          sub += nested; i = next;
-          continue;
-        }
-        if (nu || no) break;
-        if (ls[i].startsWith(' '.repeat(base + 2)) && !_FENCE_RE.test(ls[i].trim())) { text.push(ls[i].trim()); i++; } else break;
-      }
-      let j = nextFilled(i);
-      if (j < ls.length && indent(ls[j]) >= base + 2) {
-        const block = [];
-        while (i < ls.length && (!ls[i].trim() || indent(ls[i]) >= base + 2)) {
-          if (!ls[i].trim() && (nextFilled(i) >= ls.length || indent(ls[nextFilled(i)]) < base + 2)) break;
-          block.push(ls[i]); i++;
-        }
-        const cut = Math.min(...block.filter(b => b.trim()).map(indent));
-        sub += blocks(block.map(b => b.slice(cut)));
-      }
-      const joined = text.join(' '), tm = joined.match(/^\[([ xX])\]\s+(.*)$/);
-      entries.push(tm ? { done: tm[1].toLowerCase() === 'x', html: inline(tm[2]), sub } : { done: null, html: inline(joined), sub });
-      j = nextFilled(i);
-      const nm = j < ls.length ? ls[j].match(pat) : null;
-      if (j > i && nm && nm[1].length === base) i = j;
-    }
-    const hasTasks = entries.some(e => e.done !== null), allTasks = entries.length > 0 && entries.every(e => e.done !== null);
-    if (!isOl && base === 0 && allTasks) {
-      const cid = 'cl-' + (++chkSeq), done = entries.filter(e => e.done).length;
-      const its = entries.map((e, idx) => `<li><label class="dk-check-item"><input type="checkbox" data-chk="${cid}-${idx}"${e.done ? ' checked' : ''}><span>${e.html}</span></label>${e.sub}</li>`);
-      return [`<div class="dk-check-wrap" data-checklist="${cid}"><div class="dk-check-head"><span data-chk-count>${done} / ${entries.length} ${ja ? '完了' : 'done'}</span><span class="dk-check-bar" aria-hidden="true"><i></i></span></div><ul class="dk-checklist">${its.join('')}</ul></div>`, i];
-    }
-    const persist = base === 0 && hasTasks, cid = persist ? 'cl-' + (++chkSeq) : '';
-    let taskIdx = 0;
-    const its = entries.map(e => {
-      if (e.done === null) return `<li>${e.html}${e.sub}</li>`;
-      const chk = persist ? ` data-chk="${cid}-${taskIdx}"` : '';
-      taskIdx++;
-      return `<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox"${chk}${e.done ? ' checked' : ''}><span>${e.html}</span></label>${e.sub}</li>`;
-    });
-    return [`<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum !== 1 ? ` start="${startNum}"` : ''}>${its.join('')}</${tag}>`, i];
-  };
-
-  const blocks = (ls, top = false) => {
-    const out = [];
-    for (let i = 0; i < ls.length;) {
-      const st = ls[i].trim();
-      if (!st) { i++; continue; }
-      const dm = st.match(_DIR_OPEN_RE);
-      if (dm) {
-        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim();
-        const { inner, next } = _directiveBody(ls, i + 1);
-        i = next;
-        const title = t => inline(t, false);
-        if (['info', 'note', 'warn', 'warning', 'danger', 'ok', 'tip'].includes(kind)) {
-          const v = { note: 'info', tip: 'info', warning: 'warn' }[kind] || kind;
-          const dflt = { info: ja ? '補足' : 'Note', warn: ja ? '注意' : 'Warning', danger: ja ? '警告' : 'Danger', ok: ja ? 'ポイント' : 'Good to know' }[v];
-          out.push(`<div class="dk-callout dk-callout-${v}" role="note"><p class="dk-callout-title">${title(arg || dflt)}</p>${blocks(inner)}</div>`);
-        } else if (kind === 'tldr' || kind === 'summary') {
-          const t = arg || (ja ? 'このページでわかること' : 'Key takeaways');
-          out.push(`<section class="dk-tldr" aria-label="${_escAttr(t)}"><p class="dk-tldr-title">${title(t)}</p>${blocks(inner)}</section>`);
-        } else if (kind === 'analogy') {
-          const t = arg || (ja ? 'たとえ話' : 'Everyday analogy');
-          out.push(`<aside class="dk-analogy" aria-label="${_escAttr(t)}"><p class="dk-analogy-title">${title(t)}</p>${blocks(inner)}</aside>`);
-        } else if (kind === 'simple') {
-          hasDeep = true;
-          out.push(`<div class="dk-simple"><p class="dk-simple-title">${title(arg || (ja ? 'かんたん説明' : 'In plain words'))}</p>${blocks(inner)}</div>`);
-        } else if (kind === 'deep') {
-          hasDeep = true;
-          out.push(`<div class="dk-deep" data-deep><div class="dk-deep-bar"><span class="dk-deep-label">${title(arg || (ja ? 'くわしい技術解説' : 'Technical detail'))}</span><button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">${ja ? '開く' : 'Show'}</button></div><div class="dk-deep-body">${blocks(inner)}</div></div>`);
-        } else if (kind === 'details') {
-          out.push(`<details><summary>${title(arg || (ja ? '詳細を見る' : 'Details'))}</summary><div class="dk-details-body">${blocks(inner)}</div></details>`);
-        } else if (kind === 'flow') {
-          out.push(renderFlow(arg, inner));
-        } else if (kind === 'steps') {
-          // Each list is a full list (continuation lines, code, sub-points); text around it stays as blocks
-          const parts = [];
-          let pending = [];
-          for (let k = 0; k < inner.length;) {
-            if (_UL_RE.test(inner[k]) || _OL_RE.test(inner[k])) {
-              parts.push(blocks(pending));
-              pending = [];
-              const [lh, next] = parseList(inner, k);
-              parts.push(lh.replace(/^<(?:ol|ul)\b([^>]*)>([\s\S]*)<\/(?:ol|ul)>$/, '<ol class="dk-steps"$1>$2</ol>'));
-              k = next;
-            } else pending.push(inner[k++]);
-          }
-          parts.push(blocks(pending));
-          out.push(parts.join(''));
-        } else if (kind === 'glossary') {
-          const rows = [];
-          for (const l of inner) {
-            const g = _splitGlossaryEntry(l);
-            if (!g) continue;
-            const names = g.head.split('|').map(x => x.trim()).filter(Boolean), desc = g.desc;
-            if (!names.length || !desc) continue;
-            const it = byWord.get(names[0]);
-            const gid = it ? it.id : 'glossary-' + slug(names[0]);
-            const alias = names.length > 1 ? ` <span class="dk-note">(${_escAttr(names.slice(1).join(' / '))})</span>` : '';
-            rows.push(`<div class="dk-glossary-item" id="${_escAttr(gid)}"><dt>${_escAttr(names[0])}${alias}</dt><dd>${inline(desc, false)}</dd></div>`);
-          }
-          out.push(`<dl class="dk-glossary">${rows.join('')}</dl>`);
-        } else if (kind === 'ba') {
-          const lbls = arg.includes('|') ? (k => [arg.slice(0, k).trim(), arg.slice(k + 1).trim()])(arg.indexOf('|')) : (ja ? ['いま', 'こうなる'] : ['Before', 'After']);
-          const L = [], R = [];
-          let side = 0;
-          for (const l of inner) {
-            if (side === 0 && _HR_RE.test(l.trim())) { side = 1; continue; }
-            (side === 0 ? L : R).push(l);
-          }
-          out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to" aria-hidden="true">→</span><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[1])}</span>${blocks(R)}</div></div>`);
-        } else if (kind === 'picker') {
-          const t = arg || (ja ? 'やりたいことから選ぶ' : 'Quick picker'), opts = [], intro = [];
-          let cur = null;
-          for (const l of inner) {
-            const m = l.trim().match(/^###\s+(.+)$/);
-            if (m) { cur = [m[1].trim(), []]; opts.push(cur); } else if (cur) cur[1].push(l); else intro.push(l);
-          }
-          const btns = opts.map(([label], idx) => `<button type="button" class="dk-picker-btn" role="tab" data-pick="${idx}" aria-selected="${idx === 0}">${title(label)}</button>`);
-          const panels = opts.map(([, body], idx) => `<div class="dk-picker-panel" role="tabpanel" data-panel="${idx}"${idx === 0 ? '' : ' hidden'}>${blocks(body)}</div>`);
-          out.push(`<section class="dk-picker" data-picker aria-label="${_escAttr(t)}"><p class="dk-picker-title">${title(t)}</p>${blocks(intro)}<div class="dk-picker-tabs" role="tablist">${btns.join('')}</div>${panels.join('')}</section>`);
-        } else if (kind === 'cards') {
-          out.push(renderCards(arg, inner));
-        } else if (kind === 'lead' || kind === 'abstract' || kind === 'how') {
-          out.push(`<p class="${kind === 'how' ? 'dk-how' : 'dk-lead'}">${inline(inner.map(l => l.trim()).filter(Boolean).join(' '))}</p>`);
-        } else if (kind === 'vals') {
-          out.push(`<div class="${/few/i.test(arg) ? 'dk-vals dk-vals-few' : 'dk-vals'}">${blocks(inner)}</div>`);
-        } else if (kind === 'home') {
-          out.push(`<div class="dk-home" id="home">${blocks(inner)}</div>`);
-        } else if (kind === 'view') {
-          const vid = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
-          seenSec.clear();
-          out.push(`<section class="dk-view" id="${_escAttr(vid)}"><a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>${ja ? '戻る' : 'Back'}</span></a>${blocks(inner)}</section>`);
-        } else if (kind === 'section') {
-          out.push(`<section>${blocks(inner)}</section>`);
-        } else out.push(blocks(inner));
-        continue;
-      }
-      const fm = st.match(_FENCE_RE);
-      if (fm) {
-        const close = new RegExp(`^\\s*${fm[1][0]}{${fm[1].length},}\\s*$`), lang = fm[2].trim() || 'code', cl = [];
-        i++;
-        while (i < ls.length) {
-          if (close.test(ls[i])) { i++; break; }
-          cl.push(ls[i]); i++;
-        }
-        out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${_escAttr(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja ? 'コピー' : 'Copy'}</button></div><pre><code>${_escAttr(cl.join('\n'))}</code></pre></div>`);
-        continue;
-      }
-      const rm = st.match(_RAW_HTML_OPEN);
-      if (rm) {
-        const close = `</${rm[1].toLowerCase()}>`, raw = [ls[i]];
-        i++;
-        if (!st.toLowerCase().includes(close)) {
-          while (i < ls.length) {
-            raw.push(ls[i]);
-            i++;
-            if (ls[i - 1].toLowerCase().includes(close)) break;
-          }
-        }
-        const h = raw.join('\n');
-        out.push(_rawHtmlSafe(h) ? h : `<p>${_escText(h)}</p>`);
-        continue;
-      }
-      const im = st.match(_linkRe(String.raw`^!\[([^\]]*)\]`, '$'));
-      if (im) { out.push(_imageHtml(_unescapeHtml(im[1]), _unescapeHtml(im[2].trim()), true)); i++; continue; }
-      const hm = st.match(_HEADING_RE);
-      if (hm) {
-        const lv = hm[1].length;
-        if (lv === 2) seenSec.clear();
-        const rendered = inline(hm[2].trim(), false);
-        const plain = _unescapeHtml(rendered.replace(/<[^>]+>/g, '')).trim();
-        if (lv === 1 && !h1) { h1 = plain; out.push(`<h1>${rendered}</h1>`); }
-        else {
-          const sl = slug(plain);
-          if (top && (lv === 2 || lv === 3)) {
-            headings.push([lv, sl, plain]);
-            search.push({ title: plain, sub: '', href: '#' + sl, q: plain.toLowerCase() });
-            pendingSearch = search[search.length - 1];
-          }
-          const num = lv === 2 && top && !/^\d+[.)\s]/.test(plain) ? `<span class="dk-sec-num" aria-hidden="true">${String(++secNum).padStart(2, '0')}</span>` : '';
-          const aria = _escAttr(plain);
-          const anchor = lv === 2 || lv === 3 ? `<a class="dk-anchor" href="#${sl}" aria-label="${ja ? `${aria}へのリンク` : `Link to ${aria}`}">#</a>` : '';
-          const speak = lv === 2 && top
-            ? `<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="${ja ? `${aria}を読み上げる` : `Read ${aria} aloud`}">${ja ? '聴く' : 'Listen'}</button>`
-            : '';
-          out.push(`<h${lv} id="${sl}">${num}${rendered}${anchor}${speak}</h${lv}>`);
-        }
-        i++; continue;
-      }
-      if (_HR_RE.test(st)) { out.push('<hr>'); i++; continue; }
-      if (st.startsWith('>')) {
-        const ql = [];
-        while (i < ls.length && ls[i].trim().startsWith('>')) { ql.push(ls[i].replace(/^\s*>\s?/, '')); i++; }
-        out.push(`<blockquote>${blocks(ql)}</blockquote>`);
-        continue;
-      }
-      if (_UL_RE.test(ls[i]) || _OL_RE.test(ls[i])) {
-        const [html, next] = parseList(ls, i);
-        out.push(html);
-        i = next;
-        continue;
-      }
-      if (st.includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim())) {
-        const hdr = _splitRow(st), rows = [];
-        i += 2;
-        while (i < ls.length && ls[i].trim() && ls[i].includes('|')) { rows.push(_splitRow(ls[i].trim())); i++; }
-        const [cls, colgroup] = _tableLayout(hdr, rows);
-        const body = rows.map(r => '<tr>' + r.map((c, ci) => (ci === 0 && r.length > 1 ? `<th>${inline(c, false)}</th>` : `<td>${inline(c, false)}</td>`)).join('') + '</tr>').join('');
-        out.push(`<div class="dk-table-wrap"><table${cls ? ` class="${cls}"` : ''}>${colgroup}<thead><tr>${hdr.map(c => `<th>${inline(c, false)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`);
-        continue;
-      }
-      const pl = [];
-      do {
-        pl.push(ls[i].trim());
-        i++;
-      } while (
-        i < ls.length &&
-        ls[i].trim() &&
-        !_DIR_OPEN_RE.test(ls[i].trim()) &&
-        !/^(#{1,6}\s|>)/.test(ls[i].trim()) &&
-        !_UL_RE.test(ls[i]) && !_OL_RE.test(ls[i]) &&
-        !_FENCE_RE.test(ls[i].trim()) &&
-        !_RAW_HTML_OPEN.test(ls[i].trim()) &&
-        !_HR_RE.test(ls[i].trim()) &&
-        !_linkRe(String.raw`^!\[([^\]]*)\]`, '$').test(ls[i].trim()) &&
-        !(ls[i].includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim()))
-      );
-      const paraRaw = pl.join(' ');
-      if (pendingSearch) {
-        const snip = _unescapeHtml(paraRaw.replace(/[`*~\[\]{}|]+/g, '')).trim();
-        pendingSearch.sub = snip.slice(0, 96);
-        pendingSearch.q = `${pendingSearch.q} ${snip.toLowerCase()}`;
-        pendingSearch = null;
-      }
-      out.push(`<p>${inline(paraRaw)}</p>`);
-    }
-    return out.join('\n');
-  };
-
-  // bodyHtml is the compiled body like the CLI's (leading h1 included); mainHtml is what goes in <main>
-  const bodyHtml = blocks(lines, true);
-  const title = meta.title || h1 || 'doc-kit';
-  // The first H1 is the page title wherever it sits, as in the CLI's assemble_document: one <h1>, in the header
-  const h1m = bodyHtml.match(/\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/);
-  const h1Html = h1m ? h1m[1] : `<h1>${esc(title)}</h1>`;
-  const mainHtml = h1m ? bodyHtml.slice(0, h1m.index) + (h1m.index ? '\n' : '') + bodyHtml.slice(h1m.index + h1m[0].length) : bodyHtml;
-  const lang = ja ? 'ja' : 'en';
-  const depthCtrl = hasDeep ? `<div class="dk-seg"><button type="button" data-set-depth="simple" aria-pressed="false">${ja ? 'かんたん' : 'Simple'}</button><button type="button" data-set-depth="full" aria-pressed="true">${ja ? 'くわしく' : 'Full'}</button></div>` : '';
-  const glossCtrl = gloss.length ? `<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false">${ja ? '用語' : 'Terms'}<span class="dk-count">${gloss.length}</span></button></div>` : '';
-  const header = `<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow">${meta.badge ? `<span class="dk-badge">${esc(meta.badge)}</span>` : ''}</div><div class="dk-controls">${depthCtrl}${glossCtrl}<div class="dk-seg"><button type="button" data-set-scale="md" aria-pressed="true">A</button><button type="button" data-set-scale="lg" aria-pressed="false">A+</button><button type="button" data-set-scale="xl" aria-pressed="false">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false">${ja ? '聴く' : 'Listen'}</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false">${ja ? '明' : 'Light'}</button></div></div></div>${h1Html}${meta.lead ? `<p class="dk-lead">${esc(meta.lead)}</p>` : ''}</header>`;
-  const showToc = meta.toc !== 'false' && headings.filter(h => h[0] === 2).length >= 2;
-  const searchBox = search.length ? `<div class="dk-search-wrap"><svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg><input id="dk-search" class="dk-search" type="search" placeholder="${ja ? 'ページ内検索（/）' : 'Search page (/)'}"><div id="dk-search-res" class="dk-search-results"></div></div>` : '';
-  const tocHtml = showToc ? `<aside class="dk-toc">${searchBox}<p class="dk-toc-title">${ja ? '目次' : 'On this page'}</p><ol>${headings.map(([l, s, t]) => `<li><a${l === 3 ? ' class="dk-toc-sub"' : ''} href="#${s}">${esc(t)}</a></li>`).join('')}</ol>${gloss.length ? `<button type="button" class="dk-toc-gloss" data-open-glossary><span>${ja ? '用語一覧（g）' : 'Glossary (g)'}</span><span class="dk-count">${gloss.length}</span></button>` : ''}</aside>` : '';
-  const balHtml = Object.keys(terms).length ? `<div class="dk-balloon-pop" id="dk-balloon" role="tooltip"><span class="dk-balloon-term" id="dk-balloon-t"></span><div id="dk-balloon-b"></div><a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>${ja ? '用語集で見る →' : 'See in glossary →'}</a></div>` : '';
-  const drwHtml = gloss.length ? `<div class="dk-drawer-backdrop" id="dk-drawer-bg"></div><aside class="dk-drawer" id="dk-drawer" role="dialog"><div class="dk-drawer-head"><div><h2 class="dk-drawer-title">${ja ? `用語集（${gloss.length} 語）` : `Glossary (${gloss.length})`}</h2><p class="dk-drawer-sub">${ja ? 'Esc で閉じる' : 'Esc to close'}</p></div><button type="button" class="dk-btn dk-btn-xs" data-close-glossary>✕</button></div><div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="${ja ? '用語を絞り込む…' : 'Filter terms…'}"></div><dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>` : '';
-  const dataTag = `<script id="dk-data" type="application/json">${JSON.stringify({ terms, search, glossary: gloss }).replace(/</g, '\\u003c')}</` + `script>`;
-  const fullHtml = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style data-doc-kit>${KIT_CSS}</style></head><body><div class="dk-progress"></div><div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">${header}${tocHtml}<main class="dk-main" id="all">${mainHtml}</main></div>${balHtml}${drwHtml}${dataTag}<script>${KIT_JS}</` + `script></body></html>`;
-  return {
-    fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml,
-    sig: `${lang}:${hasDeep ? 1 : 0}:${tocHtml ? 1 : 0}:${Object.keys(terms).length}:${gloss.length}`,
-  };
+  _collectGlossary(page);
+  page.glossRe = _glossaryTermPattern(page.byWord);
+  page.slug = _makeSlugger(_PAGE_IDS);
+  page.gloss.forEach(g => page.search.push({ title: g.term, sub: g.desc.slice(0, 100), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
+  return page;
 }
 
-// Line-for-line port of the CLI's markdown_to_confluence (doc_kit/confluence.py)
+function _termButton(page, key, label, clean, desc, href) {
+  if (!(key in page.terms)) page.terms[key] = { title: clean, desc, href };
+  return `<button type="button" class="dk-term" data-term="${_escAttr(key)}" aria-label="${page.words.explainTerm(_escAttr(clean))}" aria-expanded="false">${label}<span class="dk-help" aria-hidden="true">?</span></button>`;
+}
+function _tipBalloon(page, label, desc, plainLabel) {
+  page.tipSeq++;
+  return _termButton(page, 'tip-' + page.tipSeq, label, plainLabel, desc, '');
+}
+function _glossaryBalloonOnce(page, word, hold) {
+  const item = page.byWord.get(word);
+  if (!item || page.seenSec.has(item.id)) return word;
+  page.seenSec.add(item.id);
+  return hold(_termButton(page, item.id, word, word, item.desc, '#' + item.id));
+}
+function _linkGlossaryTerms(page, txt, hold) {
+  return txt.split(/(\x00I\d+\x00)/g).map((seg, idx) => (
+    idx % 2 === 1 ? seg : seg.replace(page.glossRe, word => _glossaryBalloonOnce(page, word, hold))
+  )).join('');
+}
+const _linkHref = u => _escAttr(_rewriteLink(_unescapeHtml(u.trim())));
+const _buttonClass = variant => (variant === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn');
+function _inline(page, txt, linkGlossary = true) {
+  txt = txt.replace(/\x00/g, '');
+  const ph = [];
+  const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
+  txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
+  txt = txt.replace(/<(svg\b[\s\S]*?<\/svg>|kbd\b[^>]*>.*?<\/kbd>|span\b[^>]*>.*?<\/span>|ruby\b[^>]*>.*?<\/ruby>|br\s*\/?>)/g, m => (_rawHtmlSafe(m) ? hold(m) : m));
+  txt = _escDocText(txt);
+  txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
+  txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
+  txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(_tipBalloon(page, l, _plainPhText(a || b, ph, 'I'), _plainPhText(l, ph, 'I'))));
+  txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
+  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${_buttonClass(c)}" href="${_linkHref(u)}"${_titleAttr(t)}>${l}</a>`));
+  txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
+  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${_linkHref(u)}"${_titleAttr(t)}>${l}</a>`));
+  if (linkGlossary && page.glossRe) txt = _linkGlossaryTerms(page, txt, hold);
+  txt = txt.replace(/(?:^|\s)(?:---|—)(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
+  txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
+  txt = txt.replace(/\s--\s/g, ' – ');
+  txt = txt.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>');
+  txt = txt.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+  txt = txt.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  return _restorePh(txt, ph, 'I');
+}
+const _inlineTitle = (page, text) => _inline(page, text, false);
+
+const _FLOW_BOX_HEIGHT = 54;
+const _f1 = v => v.toFixed(1);
+function _flowNode(part) {
+  let text = (part || '').trim();
+  const highlighted = text.startsWith('*') && text.endsWith('*') && text.length > 2;
+  if (highlighted) text = text.slice(1, -1).trim();
+  const withSub = text.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/);
+  return withSub ? [withSub[1].trim(), withSub[2].trim(), highlighted] : [text, '', highlighted];
+}
+function _flowRow(line) {
+  const parts = line.split(/\s*(?:-\[([^\]]+)\]->|->|→)\s*/);
+  const nodes = parts.filter((_, idx) => idx % 2 === 0).map(part => _flowNode(part));
+  const edges = parts.filter((_, idx) => idx % 2 === 1).map(part => (part || '').trim());
+  return [nodes, edges];
+}
+function _flowNodeLabel(text, sub, cx, y) {
+  if (!sub) return `<text class="dk-flow-label" x="${cx}" y="${y + 32}" text-anchor="middle">${_escAttr(text)}</text>`;
+  return `<text class="dk-flow-label" x="${cx}" y="${y + 23}" text-anchor="middle">${_escAttr(text)}</text><text class="dk-flow-sub" x="${cx}" y="${y + 41}" text-anchor="middle">${_escAttr(sub)}</text>`;
+}
+function _drawFlowNode(els, [text, sub, highlighted], x, y) {
+  const bw = Math.max(116, Math.floor(Math.max(_visW(text) * 8 + 32, sub ? _visW(sub) * 6.5 + 28 : 0)));
+  els.push(`<rect class="${highlighted ? 'dk-flow-box-hi' : 'dk-flow-box'}" x="${x}" y="${y}" width="${bw}" height="${_FLOW_BOX_HEIGHT}" rx="8"/>`);
+  els.push(_flowNodeLabel(text, sub, _f1(x + bw / 2), y));
+  return x + bw;
+}
+function _drawFlowEdge(els, label, x1, y) {
+  const gap = label ? Math.max(48, _visW(label) * 7 + 26) : 48, x2 = x1 + gap, cy = y + _FLOW_BOX_HEIGHT / 2;
+  els.push(`<line class="dk-flow-edge" x1="${x1}" y1="${_f1(cy)}" x2="${x2 - 8}" y2="${_f1(cy)}"/><polygon class="dk-flow-arrow" points="${x2 - 8},${_f1(cy - 4.5)} ${x2},${_f1(cy)} ${x2 - 8},${_f1(cy + 4.5)}"/>`);
+  if (label) els.push(`<text class="dk-flow-edge-lbl" x="${_f1((x1 + x2 - 4) / 2)}" y="${_f1(cy - 8)}" text-anchor="middle">${_escAttr(label)}</text>`);
+  return x2;
+}
+function _drawFlowRow(els, [nodes, edges], y) {
+  let x = 16;
+  for (let ni = 0; ni < nodes.length; ni++) {
+    x = _drawFlowNode(els, nodes[ni], x, y);
+    if (ni < nodes.length - 1) x = _drawFlowEdge(els, edges[ni] || '', x, y);
+  }
+  return x;
+}
+function _flowSvg(rows) {
+  const els = [];
+  let y = 16, width = 0;
+  for (const row of rows) {
+    width = Math.max(width, _drawFlowRow(els, row, y) + 16);
+    y += _FLOW_BOX_HEIGHT + 24;
+  }
+  const height = y - 8;
+  return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${els.join('')}</svg>`;
+}
+function _renderFlow(page, cap, inner) {
+  const rows = inner.map(l => l.trim()).filter(Boolean).map(l => _flowRow(l)).filter(([nodes]) => nodes.length);
+  if (!rows.length) return '';
+  const aria = _escAttr(cap || page.words.flowDiagram);
+  return `<figure class="dk-flow" role="img" aria-label="${aria}">${_flowSvg(rows)}${cap ? `<figcaption>${_inlineTitle(page, cap)}</figcaption>` : ''}</figure>`;
+}
+
+function _sectionsBySubheading(inner) {
+  const intro = [], sections = [];
+  for (const line of inner) {
+    const heading = line.trim().match(/^###\s+(.+)$/);
+    if (heading) sections.push({ heading: heading[1].trim(), lines: [] });
+    else if (sections.length) sections[sections.length - 1].lines.push(line);
+    else intro.push(line);
+  }
+  return { intro, sections };
+}
+function _cardHeadAndTag(heading) {
+  const tagMatch = heading.match(/\s+\[([^\]]+)\]$/);
+  const tagged = tagMatch && (!heading.startsWith('[') || (heading.includes('](') && tagMatch.index > heading.indexOf(')')));
+  return tagged ? { head: heading.slice(0, tagMatch.index).trim(), tag: tagMatch[1].trim() } : { head: heading, tag: '' };
+}
+function _cardHeadingHtml(page, head) {
+  const step = head.match(/^(\d+)\.\s+(.+)$/);
+  return step ? `<span class="dk-badge dk-badge-step">${step[1]}</span><span>${_inlineTitle(page, step[2])}</span>` : _inlineTitle(page, head);
+}
+function _renderCard(page, { head, tag, lines }) {
+  const link = head.match(_CARD_LINK_HEADING_RE), bodyHtml = _renderBlocks(page, lines);
+  const grp = tag ? ` data-group="${_escAttr(tag)}"` : '', pill = tag ? `<span class="dk-badge">${_escAttr(tag)}</span>` : '';
+  if (link) {
+    return `<a class="dk-card"${grp} href="${_escAttr(_rewriteLink(link[2].trim()))}"><h3 class="dk-card-title"><span>${_inlineTitle(page, link[1])}</span><span class="dk-card-arrow" aria-hidden="true">→</span></h3>${pill}${bodyHtml}</a>`;
+  }
+  return `<div class="dk-card"${grp}><h3 class="dk-card-title">${_cardHeadingHtml(page, head)}</h3>${pill}${bodyHtml}</div>`;
+}
+function _cardFilters(page, groups) {
+  const btns = [`<button type="button" class="dk-filter-btn" data-filter="all" aria-pressed="true">${page.words.filterAll}</button>`,
+    ...groups.map(g => `<button type="button" class="dk-filter-btn" data-filter="${_escAttr(g)}" aria-pressed="false">${_escAttr(g)}</button>`)];
+  return `<div class="dk-filters" role="group" aria-label="${page.words.filterGroup}">${btns.join('')}</div>`;
+}
+function _renderCards(page, arg, inner) {
+  const cls = arg.toLowerCase().split(/\s+/).includes('2') ? 'dk-cards dk-cards-2' : 'dk-cards';
+  const { intro, sections } = _sectionsBySubheading(inner);
+  const cards = sections.map(({ heading, lines }) => ({ ..._cardHeadAndTag(heading), lines }));
+  const groups = [...new Set(cards.map(card => card.tag).filter(Boolean))];
+  const html = cards.map(card => _renderCard(page, card)).join('');
+  if (groups.length < 2) return `${_renderBlocks(page, intro)}<div class="${cls}">${html}</div>`;
+  const filters = _cardFilters(page, groups);
+  return `${_renderBlocks(page, intro)}<div data-filter-scope>${filters}<div class="${cls}">${html}</div></div>`;
+}
+
+const _indentOf = line => line.length - line.trimStart().length;
+function _nextFilledLine(ls, j) {
+  while (j < ls.length && !ls[j].trim()) j++;
+  return j;
+}
+function _listShape(line) {
+  const isOl = _OL_RE.test(line), pattern = isOl ? _OL_RE : _UL_RE;
+  return { isOl, pattern, base: line.match(pattern)[1].length };
+}
+const _isDeeperListItem = (marker, base) => Boolean(marker) && marker[1].length > base;
+function _listLineKind(line, base) {
+  const bullet = line.match(_UL_RE), number = line.match(_OL_RE);
+  if (_isDeeperListItem(bullet, base) || _isDeeperListItem(number, base)) return 'nested';
+  if (bullet || number) return 'end';
+  return line.startsWith(' '.repeat(base + 2)) && !_FENCE_RE.test(line.trim()) ? 'continuation' : 'end';
+}
+function _scanItemLines(ls, i, base, item, render) {
+  while (i < ls.length && ls[i].trim()) {
+    const kind = _listLineKind(ls[i], base);
+    if (kind === 'end') return i;
+    if (kind === 'continuation') {
+      item.text.push(ls[i].trim());
+      i++;
+      continue;
+    }
+    const [nested, next] = render.nested(ls, i);
+    item.sub += nested;
+    i = next;
+  }
+  return i;
+}
+const _isIndentedUnder = (line, base) => _indentOf(line) >= base + 2;
+function _belongsToItemBlock(ls, i, base) {
+  if (ls[i].trim()) return _isIndentedUnder(ls[i], base);
+  const following = _nextFilledLine(ls, i);
+  return following < ls.length && _isIndentedUnder(ls[following], base);
+}
+function _scanItemIndentedBlock(ls, i, base, item, render) {
+  const first = _nextFilledLine(ls, i);
+  if (first >= ls.length || !_isIndentedUnder(ls[first], base)) return i;
+  let end = i;
+  while (end < ls.length && _belongsToItemBlock(ls, end, base)) end++;
+  const block = ls.slice(i, end);
+  const cut = Math.min(...block.filter(b => b.trim()).map(_indentOf));
+  item.sub += render.blocks(block.map(b => b.slice(cut)));
+  return end;
+}
+function _nextSiblingItem(ls, i, shape) {
+  const j = _nextFilledLine(ls, i);
+  const marker = j < ls.length ? ls[j].match(shape.pattern) : null;
+  return j > i && marker && marker[1].length === shape.base ? j : i;
+}
+function _scanListItems(ls, start, shape, render) {
+  const items = [];
+  let i = start;
+  while (i < ls.length) {
+    const marker = ls[i].match(shape.pattern);
+    if (!marker || marker[1].length !== shape.base) break;
+    const item = { text: [marker[2].trim()], sub: '' };
+    i = _scanItemLines(ls, i + 1, shape.base, item, render);
+    i = _scanItemIndentedBlock(ls, i, shape.base, item, render);
+    items.push(render.item(item.text, item.sub));
+    i = _nextSiblingItem(ls, i, shape);
+  }
+  return { items, next: i };
+}
+
+function _listEntry(page, text, sub) {
+  const joined = text.join(' '), task = joined.match(/^\[([ xX])\]\s+(.*)$/);
+  if (!task) return { done: null, html: _inline(page, joined), sub };
+  return { done: task[1].toLowerCase() === 'x', html: _inline(page, task[2]), sub };
+}
+function _checklistHtml(page, entries) {
+  page.chkSeq++;
+  const cid = 'cl-' + page.chkSeq, done = entries.filter(e => e.done).length;
+  const its = entries.map((e, idx) => `<li><label class="dk-check-item"><input type="checkbox" data-chk="${cid}-${idx}"${e.done ? ' checked' : ''}><span>${e.html}</span></label>${e.sub}</li>`);
+  return `<div class="dk-check-wrap" data-checklist="${cid}"><div class="dk-check-head"><span data-chk-count>${done} / ${entries.length} ${page.words.checklistDone}</span><span class="dk-check-bar" aria-hidden="true"><i></i></span></div><ul class="dk-checklist">${its.join('')}</ul></div>`;
+}
+function _taskAwareItems(entries, persist, cid) {
+  let taskIdx = 0;
+  return entries.map(e => {
+    if (e.done === null) return `<li>${e.html}${e.sub}</li>`;
+    const chk = persist ? ` data-chk="${cid}-${taskIdx}"` : '';
+    taskIdx++;
+    return `<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox"${chk}${e.done ? ' checked' : ''}><span>${e.html}</span></label>${e.sub}</li>`;
+  });
+}
+function _persistedChecklistId(page, persist) {
+  if (!persist) return '';
+  page.chkSeq++;
+  return 'cl-' + page.chkSeq;
+}
+function _plainListHtml(page, firstLine, shape, entries) {
+  const tag = shape.isOl ? 'ol' : 'ul';
+  const startNum = shape.isOl ? parseInt(firstLine.match(/\s*(\d+)/)[1], 10) : 1;
+  const persist = shape.base === 0 && entries.some(e => e.done !== null);
+  const cid = _persistedChecklistId(page, persist);
+  const its = _taskAwareItems(entries, persist, cid);
+  return `<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum !== 1 ? ` start="${startNum}"` : ''}>${its.join('')}</${tag}>`;
+}
+function _parseList(page, ls, start) {
+  const shape = _listShape(ls[start]);
+  const render = {
+    nested: (lines, i) => _parseList(page, lines, i),
+    blocks: lines => _renderBlocks(page, lines),
+    item: (text, sub) => _listEntry(page, text, sub),
+  };
+  const { items, next } = _scanListItems(ls, start, shape, render);
+  const isChecklist = !shape.isOl && shape.base === 0 && items.length > 0 && items.every(e => e.done !== null);
+  return [isChecklist ? _checklistHtml(page, items) : _plainListHtml(page, ls[start], shape, items), next];
+}
+
+const _CALLOUT_VARIANTS = { info: 'info', note: 'info', tip: 'info', warn: 'warn', warning: 'warn', danger: 'danger', ok: 'ok' };
+function _renderCallout(page, arg, inner, kind) {
+  const variant = _CALLOUT_VARIANTS[kind];
+  return `<div class="dk-callout dk-callout-${variant}" role="note"><p class="dk-callout-title">${_inlineTitle(page, arg || page.words.calloutTitles[variant])}</p>${_renderBlocks(page, inner)}</div>`;
+}
+function _renderTldr(page, arg, inner) {
+  const t = arg || page.words.tldrTitle;
+  return `<section class="dk-tldr" aria-label="${_escAttr(t)}"><p class="dk-tldr-title">${_inlineTitle(page, t)}</p>${_renderBlocks(page, inner)}</section>`;
+}
+function _renderAnalogy(page, arg, inner) {
+  const t = arg || page.words.analogyTitle;
+  return `<aside class="dk-analogy" aria-label="${_escAttr(t)}"><p class="dk-analogy-title">${_inlineTitle(page, t)}</p>${_renderBlocks(page, inner)}</aside>`;
+}
+function _renderSimple(page, arg, inner) {
+  page.hasDeep = true;
+  return `<div class="dk-simple"><p class="dk-simple-title">${_inlineTitle(page, arg || page.words.simpleTitle)}</p>${_renderBlocks(page, inner)}</div>`;
+}
+function _renderDeep(page, arg, inner) {
+  page.hasDeep = true;
+  return `<div class="dk-deep" data-deep><div class="dk-deep-bar"><span class="dk-deep-label">${_inlineTitle(page, arg || page.words.deepTitle)}</span><button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">${page.words.showDeep}</button></div><div class="dk-deep-body">${_renderBlocks(page, inner)}</div></div>`;
+}
+function _renderDetails(page, arg, inner) {
+  return `<details><summary>${_inlineTitle(page, arg || page.words.detailsTitle)}</summary><div class="dk-details-body">${_renderBlocks(page, inner)}</div></details>`;
+}
+function _renderSteps(page, arg, inner) {
+  const parts = [];
+  let pending = [];
+  for (let k = 0; k < inner.length;) {
+    if (!_isListItem(inner[k])) {
+      pending.push(inner[k++]);
+      continue;
+    }
+    parts.push(_renderBlocks(page, pending));
+    pending = [];
+    const [listHtml, next] = _parseList(page, inner, k);
+    parts.push(listHtml.replace(/^<(?:ol|ul)\b([^>]*)>([\s\S]*)<\/(?:ol|ul)>$/, '<ol class="dk-steps"$1>$2</ol>'));
+    k = next;
+  }
+  parts.push(_renderBlocks(page, pending));
+  return parts.join('');
+}
+function _glossaryItemHtml(page, names, desc) {
+  const known = page.byWord.get(names[0]);
+  const gid = known ? known.id : 'glossary-' + page.slug(names[0]);
+  const alias = names.length > 1 ? ` <span class="dk-note">(${_escAttr(names.slice(1).join(' / '))})</span>` : '';
+  return `<div class="dk-glossary-item" id="${_escAttr(gid)}"><dt>${_escAttr(names[0])}${alias}</dt><dd>${_inlineTitle(page, desc)}</dd></div>`;
+}
+function _renderGlossary(page, arg, inner) {
+  const rows = [];
+  for (const line of inner) {
+    const entry = _splitGlossaryEntry(line);
+    const names = entry ? _glossaryNames(entry.head) : [];
+    if (!names.length || !entry.desc) continue;
+    rows.push(_glossaryItemHtml(page, names, entry.desc));
+  }
+  return `<dl class="dk-glossary">${rows.join('')}</dl>`;
+}
+function _beforeAfterLabels(page, arg) {
+  if (!arg.includes('|')) return page.words.beforeAfter;
+  const bar = arg.indexOf('|');
+  return [arg.slice(0, bar).trim(), arg.slice(bar + 1).trim()];
+}
+function _splitAtFirstRule(inner) {
+  const rule = inner.findIndex(l => _HR_RE.test(l.trim()));
+  return rule < 0 ? [inner, []] : [inner.slice(0, rule), inner.slice(rule + 1)];
+}
+function _renderBeforeAfter(page, arg, inner) {
+  const [before, after] = _beforeAfterLabels(page, arg);
+  const [beforeLines, afterLines] = _splitAtFirstRule(inner);
+  return `<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(before)}</span>${_renderBlocks(page, beforeLines)}</div><span class="dk-ba-to" aria-hidden="true">→</span><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(after)}</span>${_renderBlocks(page, afterLines)}</div></div>`;
+}
+function _renderPicker(page, arg, inner) {
+  const t = arg || page.words.pickerTitle;
+  const { intro, sections } = _sectionsBySubheading(inner);
+  const btns = sections.map(({ heading }, idx) => `<button type="button" class="dk-picker-btn" role="tab" data-pick="${idx}" aria-selected="${idx === 0}">${_inlineTitle(page, heading)}</button>`);
+  const panels = sections.map(({ lines }, idx) => `<div class="dk-picker-panel" role="tabpanel" data-panel="${idx}"${idx === 0 ? '' : ' hidden'}>${_renderBlocks(page, lines)}</div>`);
+  return `<section class="dk-picker" data-picker aria-label="${_escAttr(t)}"><p class="dk-picker-title">${_inlineTitle(page, t)}</p>${_renderBlocks(page, intro)}<div class="dk-picker-tabs" role="tablist">${btns.join('')}</div>${panels.join('')}</section>`;
+}
+function _renderLeadParagraph(page, arg, inner, kind) {
+  return `<p class="${kind === 'how' ? 'dk-how' : 'dk-lead'}">${_inline(page, inner.map(l => l.trim()).filter(Boolean).join(' '))}</p>`;
+}
+function _renderVals(page, arg, inner) {
+  return `<div class="${/few/i.test(arg) ? 'dk-vals dk-vals-few' : 'dk-vals'}">${_renderBlocks(page, inner)}</div>`;
+}
+function _renderHome(page, arg, inner) {
+  return `<div class="dk-home" id="home">${_renderBlocks(page, inner)}</div>`;
+}
+function _renderView(page, arg, inner) {
+  const vid = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
+  page.seenSec.clear();
+  return `<section class="dk-view" id="${_escAttr(vid)}"><a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>${page.words.back}</span></a>${_renderBlocks(page, inner)}</section>`;
+}
+function _renderSection(page, arg, inner) {
+  return `<section>${_renderBlocks(page, inner)}</section>`;
+}
+function _renderUnknownDirective(page, arg, inner) {
+  return _renderBlocks(page, inner);
+}
+const _DIRECTIVE_RENDERERS = {
+  info: _renderCallout, note: _renderCallout, warn: _renderCallout, warning: _renderCallout, danger: _renderCallout, ok: _renderCallout, tip: _renderCallout,
+  tldr: _renderTldr, summary: _renderTldr,
+  analogy: _renderAnalogy,
+  simple: _renderSimple,
+  deep: _renderDeep,
+  details: _renderDetails,
+  flow: _renderFlow,
+  steps: _renderSteps,
+  glossary: _renderGlossary,
+  ba: _renderBeforeAfter,
+  picker: _renderPicker,
+  cards: _renderCards,
+  lead: _renderLeadParagraph, abstract: _renderLeadParagraph, how: _renderLeadParagraph,
+  vals: _renderVals,
+  home: _renderHome,
+  view: _renderView,
+  section: _renderSection,
+};
+const _directiveRenderer = (renderers, kind, fallback) => (Object.hasOwn(renderers, kind) ? renderers[kind] : fallback);
+
+function _directiveBlock(ls, i, st) {
+  const opener = st.match(_DIR_OPEN_RE);
+  if (!opener) return null;
+  const { inner, next } = _directiveBody(ls, i + 1);
+  return { kind: opener[2].toLowerCase(), arg: (opener[3] || '').trim(), inner, next };
+}
+function _fencedCode(ls, start, marker) {
+  const close = new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`), code = [];
+  let i = start;
+  while (i < ls.length && !close.test(ls[i])) code.push(ls[i++]);
+  return { code: code.join('\n'), next: i < ls.length ? i + 1 : i };
+}
+function _quotedLines(ls, i) {
+  const quoted = [];
+  while (i < ls.length && ls[i].trim().startsWith('>')) quoted.push(ls[i++].replace(/^\s*>\s?/, ''));
+  return { quoted, next: i };
+}
+function _tableRows(ls, i) {
+  const header = _splitRow(ls[i].trim()), rows = [];
+  let next = i + 2;
+  while (next < ls.length && ls[next].trim() && ls[next].includes('|')) rows.push(_splitRow(ls[next++].trim()));
+  return { header, rows, next };
+}
+function _firstBlock(ctx, ls, i, st, top, renderers) {
+  for (const render of renderers) {
+    const block = render(ctx, ls, i, st, top);
+    if (block) return block;
+  }
+  return null;
+}
+function _renderLineSequence(ctx, ls, renderers, renderParagraph, top) {
+  const out = [];
+  for (let i = 0; i < ls.length;) {
+    const st = ls[i].trim();
+    if (!st) {
+      i++;
+      continue;
+    }
+    const block = _firstBlock(ctx, ls, i, st, top, renderers) || renderParagraph(ctx, ls, i);
+    out.push(block.html);
+    i = block.next;
+  }
+  return out.join('\n');
+}
+
+function _directiveHtml(page, ls, i, st) {
+  const directive = _directiveBlock(ls, i, st);
+  if (!directive) return null;
+  const render = _directiveRenderer(_DIRECTIVE_RENDERERS, directive.kind, _renderUnknownDirective);
+  return { html: render(page, directive.arg, directive.inner, directive.kind), next: directive.next };
+}
+function _codeHtml(page, ls, i, st) {
+  const fence = st.match(_FENCE_RE);
+  if (!fence) return null;
+  const lang = fence[2].trim() || 'code', { code, next } = _fencedCode(ls, i + 1, fence[1]);
+  return { html: `<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${_escAttr(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${page.words.copy}</button></div><pre><code>${_escAttr(code)}</code></pre></div>`, next };
+}
+function _endOfRawHtml(ls, start, close) {
+  for (let k = start; k < ls.length; k++) if (ls[k].toLowerCase().includes(close)) return k + 1;
+  return ls.length;
+}
+function _rawHtml(page, ls, i, st) {
+  const opener = st.match(_RAW_HTML_OPEN);
+  if (!opener) return null;
+  const close = `</${opener[1].toLowerCase()}>`;
+  const next = st.toLowerCase().includes(close) ? i + 1 : _endOfRawHtml(ls, i + 1, close);
+  const h = ls.slice(i, next).join('\n');
+  return { html: _rawHtmlSafe(h) ? h : `<p>${_escText(h)}</p>`, next };
+}
+function _blockImageHtml(page, ls, i, st) {
+  const image = st.match(_BLOCK_IMAGE_RE);
+  if (!image) return null;
+  return { html: _imageHtml(_unescapeHtml(image[1]), _unescapeHtml(image[2].trim()), true), next: i + 1 };
+}
+function _listHeading(page, level, sl, plain) {
+  const entry = { title: plain, sub: '', href: '#' + sl, q: plain.toLowerCase() };
+  page.headings.push([level, sl, plain]);
+  page.search.push(entry);
+  page.pendingSearch = entry;
+}
+function _chapterNumber(page, isChapter, plain) {
+  if (!isChapter || /^\d+[.)\s]/.test(plain)) return '';
+  page.secNum++;
+  return `<span class="dk-sec-num" aria-hidden="true">${String(page.secNum).padStart(2, '0')}</span>`;
+}
+const _isTocLevel = level => level === 2 || level === 3;
+function _sectionHeadingHtml(page, level, rendered, plain, top) {
+  const sl = page.slug(plain);
+  const isChapter = top && level === 2;
+  if (top && _isTocLevel(level)) _listHeading(page, level, sl, plain);
+  const num = _chapterNumber(page, isChapter, plain);
+  const aria = _escAttr(plain);
+  const anchor = _isTocLevel(level) ? `<a class="dk-anchor" href="#${sl}" aria-label="${page.words.linkTo(aria)}">#</a>` : '';
+  const speak = isChapter
+    ? `<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="${page.words.readAloud(aria)}">${page.words.listen}</button>`
+    : '';
+  return `<h${level} id="${sl}">${num}${rendered}${anchor}${speak}</h${level}>`;
+}
+function _headingHtml(page, ls, i, st, top) {
+  const heading = st.match(_HEADING_RE);
+  if (!heading) return null;
+  const level = heading[1].length;
+  if (level === 2) page.seenSec.clear();
+  const rendered = _inlineTitle(page, heading[2].trim());
+  const plain = _unescapeHtml(rendered.replace(/<[^>]+>/g, '')).trim();
+  if (level !== 1 || page.h1) return { html: _sectionHeadingHtml(page, level, rendered, plain, top), next: i + 1 };
+  page.h1 = plain;
+  return { html: `<h1>${rendered}</h1>`, next: i + 1 };
+}
+function _ruleHtml(page, ls, i, st) {
+  return _HR_RE.test(st) ? { html: '<hr>', next: i + 1 } : null;
+}
+function _quoteHtml(page, ls, i, st) {
+  if (!st.startsWith('>')) return null;
+  const { quoted, next } = _quotedLines(ls, i);
+  return { html: `<blockquote>${_renderBlocks(page, quoted)}</blockquote>`, next };
+}
+function _listHtml(page, ls, i) {
+  if (!_isListItem(ls[i])) return null;
+  const [html, next] = _parseList(page, ls, i);
+  return { html, next };
+}
+const _tableBodyCell = (page, row, c, ci) => (ci === 0 && row.length > 1 ? `<th>${_inlineTitle(page, c)}</th>` : `<td>${_inlineTitle(page, c)}</td>`);
+const _tableBodyRow = (page, row) => '<tr>' + row.map((c, ci) => _tableBodyCell(page, row, c, ci)).join('') + '</tr>';
+function _tableHtml(page, ls, i) {
+  if (!_startsTable(ls, i)) return null;
+  const { header, rows, next } = _tableRows(ls, i);
+  const [cls, colgroup] = _tableLayout(header, rows);
+  const body = rows.map(r => _tableBodyRow(page, r)).join('');
+  return { html: `<div class="dk-table-wrap"><table${cls ? ` class="${cls}"` : ''}>${colgroup}<thead><tr>${header.map(c => `<th>${_inlineTitle(page, c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`, next };
+}
+const _PARAGRAPH_BREAKERS = [_DIR_OPEN_RE, /^(#{1,6}\s|>)/, _FENCE_RE, _RAW_HTML_OPEN, _HR_RE, _BLOCK_IMAGE_RE];
+function _endsParagraph(ls, i) {
+  const st = ls[i].trim();
+  return !st || _PARAGRAPH_BREAKERS.some(re => re.test(st)) || _isListItem(ls[i]) || _startsTable(ls, i);
+}
+function _paragraphLines(ls, i, endsParagraph) {
+  const lines = [ls[i].trim()];
+  let next = i + 1;
+  while (next < ls.length && !endsParagraph(ls, next)) lines.push(ls[next++].trim());
+  return { text: lines.join(' '), next };
+}
+function _completePendingSearch(page, paraRaw) {
+  const entry = page.pendingSearch;
+  if (!entry) return;
+  const snip = _unescapeHtml(paraRaw.replace(/[`*~\[\]{}|]+/g, '')).trim();
+  entry.sub = snip.slice(0, 96);
+  entry.q = `${entry.q} ${snip.toLowerCase()}`;
+  page.pendingSearch = null;
+}
+function _paragraphHtml(page, ls, i) {
+  const { text, next } = _paragraphLines(ls, i, _endsParagraph);
+  _completePendingSearch(page, text);
+  return { html: `<p>${_inline(page, text)}</p>`, next };
+}
+const _HTML_BLOCK_RENDERERS = [_directiveHtml, _codeHtml, _rawHtml, _blockImageHtml, _headingHtml, _ruleHtml, _quoteHtml, _listHtml, _tableHtml];
+function _renderBlocks(page, ls) {
+  return _renderLineSequence(page, ls, _HTML_BLOCK_RENDERERS, _paragraphHtml, false);
+}
+
+function _splitOffFirstH1(bodyHtml, title) {
+  const h1m = bodyHtml.match(/\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/);
+  if (!h1m) return { h1Html: `<h1>${esc(title)}</h1>`, mainHtml: bodyHtml };
+  return { h1Html: h1m[1], mainHtml: bodyHtml.slice(0, h1m.index) + (h1m.index ? '\n' : '') + bodyHtml.slice(h1m.index + h1m[0].length) };
+}
+function _depthControl(page) {
+  if (!page.hasDeep) return '';
+  return `<div class="dk-seg"><button type="button" data-set-depth="simple" aria-pressed="false">${page.words.simpleView}</button><button type="button" data-set-depth="full" aria-pressed="true">${page.words.fullView}</button></div>`;
+}
+function _glossaryControl(page) {
+  if (!page.gloss.length) return '';
+  return `<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false">${page.words.terms}<span class="dk-count">${page.gloss.length}</span></button></div>`;
+}
+function _pageHeader(page, h1Html) {
+  const { meta, words } = page;
+  const badge = meta.badge ? `<span class="dk-badge">${esc(meta.badge)}</span>` : '';
+  const lead = meta.lead ? `<p class="dk-lead">${esc(meta.lead)}</p>` : '';
+  return `<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow">${badge}</div><div class="dk-controls">${_depthControl(page)}${_glossaryControl(page)}<div class="dk-seg"><button type="button" data-set-scale="md" aria-pressed="true">A</button><button type="button" data-set-scale="lg" aria-pressed="false">A+</button><button type="button" data-set-scale="xl" aria-pressed="false">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false">${words.listen}</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false">${words.lightTheme}</button></div></div></div>${h1Html}${lead}</header>`;
+}
+function _searchBox(page) {
+  if (!page.search.length) return '';
+  return `<div class="dk-search-wrap"><svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg><input id="dk-search" class="dk-search" type="search" placeholder="${page.words.searchPage}"><div id="dk-search-res" class="dk-search-results"></div></div>`;
+}
+function _tocGlossaryButton(page) {
+  if (!page.gloss.length) return '';
+  return `<button type="button" class="dk-toc-gloss" data-open-glossary><span>${page.words.glossaryShortcut}</span><span class="dk-count">${page.gloss.length}</span></button>`;
+}
+function _tocAside(page) {
+  const showToc = page.meta.toc !== 'false' && page.headings.filter(h => h[0] === 2).length >= 2;
+  if (!showToc) return '';
+  const items = page.headings.map(([l, s, t]) => `<li><a${l === 3 ? ' class="dk-toc-sub"' : ''} href="#${s}">${esc(t)}</a></li>`).join('');
+  return `<aside class="dk-toc">${_searchBox(page)}<p class="dk-toc-title">${page.words.onThisPage}</p><ol>${items}</ol>${_tocGlossaryButton(page)}</aside>`;
+}
+function _balloonPopover(page) {
+  if (!Object.keys(page.terms).length) return '';
+  return `<div class="dk-balloon-pop" id="dk-balloon" role="tooltip"><span class="dk-balloon-term" id="dk-balloon-t"></span><div id="dk-balloon-b"></div><a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>${page.words.seeInGlossary}</a></div>`;
+}
+function _glossaryDrawer(page) {
+  if (!page.gloss.length) return '';
+  const { words } = page;
+  return `<div class="dk-drawer-backdrop" id="dk-drawer-bg"></div><aside class="dk-drawer" id="dk-drawer" role="dialog"><div class="dk-drawer-head"><div><h2 class="dk-drawer-title">${words.glossaryHeading(page.gloss.length)}</h2><p class="dk-drawer-sub">${words.escToClose}</p></div><button type="button" class="dk-btn dk-btn-xs" data-close-glossary>✕</button></div><div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="${words.filterTerms}"></div><dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>`;
+}
+function _pageDataTag(page) {
+  const data = JSON.stringify({ terms: page.terms, search: page.search, glossary: page.gloss }).replace(/</g, '\\u003c');
+  return `<script id="dk-data" type="application/json">${data}</` + `script>`;
+}
+function _pageSignature(page, lang, tocHtml) {
+  return `${lang}:${page.hasDeep ? 1 : 0}:${tocHtml ? 1 : 0}:${Object.keys(page.terms).length}:${page.gloss.length}`;
+}
+function _assemblePage(page, bodyHtml) {
+  const title = page.meta.title || page.h1 || 'doc-kit';
+  const { h1Html, mainHtml } = _splitOffFirstH1(bodyHtml, title);
+  const lang = _languageOf(page.ja);
+  const header = _pageHeader(page, h1Html);
+  const tocHtml = _tocAside(page);
+  const shellClass = tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell';
+  const fullHtml = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style data-doc-kit>${KIT_CSS}</style></head><body><div class="dk-progress"></div><div class="${shellClass}">${header}${tocHtml}<main class="dk-main" id="all">${mainHtml}</main></div>${_balloonPopover(page)}${_glossaryDrawer(page)}${_pageDataTag(page)}<script>${KIT_JS}</` + `script></body></html>`;
+  return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, sig: _pageSignature(page, lang, tocHtml) };
+}
+function compileMd(raw) {
+  const page = _newPage(raw);
+  const bodyHtml = _renderLineSequence(page, page.lines, _HTML_BLOCK_RENDERERS, _paragraphHtml, true);
+  return _assemblePage(page, bodyHtml);
+}
+
+const _CONFLUENCE_WORDS = {
+  ja: {
+    note: '補足', warning: '注意', tip: 'ポイント', details: '詳細を見る', term: '用語', definition: '説明', flow: 'フロー',
+    panelTitles: { tldr: 'このページでわかること', summary: 'このページでわかること', analogy: 'たとえ話', simple: 'かんたん説明' },
+  },
+  en: {
+    note: 'Note', warning: 'Warning', tip: 'Tip', details: 'Details', term: 'Term', definition: 'Definition', flow: 'Flow',
+    panelTitles: { tldr: 'Key takeaways', summary: 'Key takeaways', analogy: 'Everyday analogy', simple: 'In plain words' },
+  },
+};
+const _emphasisCf = t => t.replace(/==(.+?)==/g, '<strong>$1</strong>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>').replace(/~~(.+?)~~/g, '<s>$1</s>');
+function _attachmentName(url) {
+  if (_hasUrlScheme(url) || url.includes('\x00')) return '';
+  return url.split(/[?#]/)[0].split(/[/\\]/).pop();
+}
+function _imageCf(alt, url) {
+  const a = _escAttr(alt);
+  if (/^https?:\/\//i.test(url) && _safeUrl(url) !== '#') return `<ac:image ac:alt="${a}"><ri:url ri:value="${_escAttr(url)}" /></ac:image>`;
+  const name = _attachmentName(url);
+  if (name) return `<ac:image ac:alt="${a}"><ri:attachment ri:filename="${_escAttr(name)}" /></ac:image>`;
+  return _escText(alt);
+}
+function _inlineCf(txt) {
+  txt = txt.replace(/\x00/g, '');
+  const ph = [];
+  const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
+  txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
+  txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageCf(alt, u.trim())));
+  txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, '$1($2)');
+  txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
+  txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
+  txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
+  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(?:btn-primary|btn)\}`, 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${_emphasisCf(_escText(l))}</strong></a>`));
+  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}">${_emphasisCf(_escText(l))}</a>`));
+  txt = _emphasisCf(_escText(txt));
+  txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, ' — ');
+  txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
+  return _restorePh(txt, ph, 'CF');
+}
+function _cfMacro(name, innerHtml, title) {
+  const tp = title ? `<ac:parameter ac:name="title">${_escAttr(title)}</ac:parameter>` : '';
+  return `<ac:structured-macro ac:name="${name}">${tp}<ac:rich-text-body>${innerHtml}</ac:rich-text-body></ac:structured-macro>`;
+}
+const _taskBoxCf = text => text.replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
+function _cfList(cf, ls, start) {
+  const shape = _listShape(ls[start]);
+  const render = {
+    nested: (lines, i) => _cfList(cf, lines, i),
+    blocks: lines => _renderCf(cf, lines),
+    item: (text, sub) => `<li>${_inlineCf(_taskBoxCf(text.join(' ')))}${sub}</li>`,
+  };
+  const { items, next } = _scanListItems(ls, start, shape, render);
+  const tag = shape.isOl ? 'ol' : 'ul';
+  return [`<${tag}>${items.join('')}</${tag}>`, next];
+}
+function _cfInfo(cf, arg, inner) {
+  return _cfMacro('info', _renderCf(cf, inner), arg || cf.words.note);
+}
+function _cfWarning(cf, arg, inner) {
+  return _cfMacro('warning', _renderCf(cf, inner), arg || cf.words.warning);
+}
+function _cfTip(cf, arg, inner) {
+  return _cfMacro('tip', _renderCf(cf, inner), arg || cf.words.tip);
+}
+function _cfPanel(cf, arg, inner, kind) {
+  return _cfMacro('panel', _renderCf(cf, inner), arg || cf.words.panelTitles[kind]);
+}
+function _cfExpand(cf, arg, inner) {
+  return _cfMacro('expand', _renderCf(cf, inner), arg || cf.words.details);
+}
+function _cfGlossaryTable(cf, arg, inner) {
+  const rows = inner.map(line => _splitGlossaryEntry(line)).filter(Boolean).map(g => `<tr><th>${_escAttr(g.head.trim())}</th><td>${_inlineCf(g.desc)}</td></tr>`);
+  return `<table><thead><tr><th>${cf.words.term}</th><th>${cf.words.definition}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+function _cfFlowPanel(cf, arg, inner) {
+  const steps = inner.map(l => l.trim()).filter(Boolean).map(_escAttr);
+  return _cfMacro('panel', `<p><code>${steps.join(' / ')}</code></p>`, arg || cf.words.flow);
+}
+function _cfUnknownDirective(cf, arg, inner) {
+  return _renderCf(cf, inner);
+}
+const _CF_DIRECTIVE_RENDERERS = {
+  info: _cfInfo, note: _cfInfo, tip: _cfInfo,
+  warn: _cfWarning, warning: _cfWarning, danger: _cfWarning,
+  ok: _cfTip,
+  tldr: _cfPanel, summary: _cfPanel, analogy: _cfPanel, simple: _cfPanel,
+  details: _cfExpand, deep: _cfExpand,
+  glossary: _cfGlossaryTable,
+  flow: _cfFlowPanel,
+};
+function _cfDirective(cf, ls, i, st) {
+  const directive = _directiveBlock(ls, i, st);
+  if (!directive) return null;
+  const render = _directiveRenderer(_CF_DIRECTIVE_RENDERERS, directive.kind, _cfUnknownDirective);
+  return { html: render(cf, directive.arg, directive.inner, directive.kind), next: directive.next };
+}
+function _cfCode(cf, ls, i, st) {
+  const fence = st.match(_FENCE_RE);
+  if (!fence) return null;
+  const lang = fence[2].trim(), { code, next } = _fencedCode(ls, i + 1, fence[1]);
+  const lp = lang ? `<ac:parameter ac:name="language">${_escAttr(lang)}</ac:parameter>` : '';
+  const cdata = code.replace(/]]>/g, ']]]]><![CDATA[>');
+  return { html: `<ac:structured-macro ac:name="code">${lp}<ac:plain-text-body><![CDATA[${cdata}]]></ac:plain-text-body></ac:structured-macro>`, next };
+}
+function _cfHeading(cf, ls, i, st) {
+  const heading = st.match(_HEADING_RE);
+  if (!heading) return null;
+  return { html: `<h${heading[1].length}>${_inlineCf(heading[2].trim())}</h${heading[1].length}>`, next: i + 1 };
+}
+function _cfRule(cf, ls, i, st) {
+  return _HR_RE.test(st) ? { html: '<hr />', next: i + 1 } : null;
+}
+function _cfQuote(cf, ls, i, st) {
+  if (!st.startsWith('>')) return null;
+  const { quoted, next } = _quotedLines(ls, i);
+  return { html: `<blockquote>${_renderCf(cf, quoted)}</blockquote>`, next };
+}
+const _cfTableRow = (cells, tag) => '<tr>' + cells.map(c => `<${tag}>${_inlineCf(c)}</${tag}>`).join('') + '</tr>';
+function _cfTable(cf, ls, i) {
+  if (!_startsTable(ls, i)) return null;
+  const { header, rows, next } = _tableRows(ls, i);
+  return { html: `<table><thead>${_cfTableRow(header, 'th')}</thead><tbody>${rows.map(r => _cfTableRow(r, 'td')).join('')}</tbody></table>`, next };
+}
+function _cfListBlock(cf, ls, i) {
+  if (!_isListItem(ls[i])) return null;
+  const [html, next] = _cfList(cf, ls, i);
+  return { html, next };
+}
+const _CF_PARAGRAPH_BREAKERS = [_DIR_OPEN_RE, _FENCE_RE, _HEADING_RE, _HR_RE];
+function _endsCfParagraph(ls, i) {
+  const st = ls[i].trim();
+  return !st || _CF_PARAGRAPH_BREAKERS.some(re => re.test(st)) || st.startsWith('>') || _isListItem(ls[i]) || _startsTable(ls, i);
+}
+function _cfParagraph(cf, ls, i) {
+  const { text, next } = _paragraphLines(ls, i, _endsCfParagraph);
+  return { html: `<p>${_inlineCf(text)}</p>`, next };
+}
+const _CF_BLOCK_RENDERERS = [_cfDirective, _cfCode, _cfHeading, _cfRule, _cfQuote, _cfTable, _cfListBlock];
+function _renderCf(cf, ls) {
+  return _renderLineSequence(cf, ls, _CF_BLOCK_RENDERERS, _cfParagraph, false);
+}
 function toConfluence(md) {
   const { meta, body } = _splitFrontmatter(md);
-  const ja = _isJa(body);
-
-  const emphasisCf = t => t.replace(/==(.+?)==/g, '<strong>$1</strong>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>').replace(/~~(.+?)~~/g, '<s>$1</s>');
-  // The CLI's image_cf: an http(s) image by URL, a local one as a page attachment, anything else as its alt text
-  const imageCf = (alt, url) => {
-    const a = _escAttr(alt);
-    if (/^https?:\/\//i.test(url) && _safeUrl(url) !== '#') return `<ac:image ac:alt="${a}"><ri:url ri:value="${_escAttr(url)}" /></ac:image>`;
-    if (!/^[A-Za-z][A-Za-z0-9+.-]+:/.test(url) && !url.includes('\x00')) {
-      const name = url.split(/[?#]/)[0].split(/[/\\]/).pop();
-      if (name) return `<ac:image ac:alt="${a}"><ri:attachment ri:filename="${_escAttr(name)}" /></ac:image>`;
-    }
-    return _escText(alt);
-  };
-  const inlineCf = txt => {
-    txt = txt.replace(/\x00/g, '');
-    const ph = [];
-    const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
-    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
-    txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(imageCf(alt, u.trim())));
-    txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, '$1($2)');
-    txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
-    txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
-    txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
-    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(?:btn-primary|btn)\}`, 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${emphasisCf(_escText(l))}</strong></a>`));
-    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}">${emphasisCf(_escText(l))}</a>`));
-    txt = emphasisCf(_escText(txt));
-    txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, ' — ');
-    txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
-    return _restorePh(txt, ph, 'CF');
-  };
-  const macro = (name, innerHtml, title = '') => {
-    const tp = title ? `<ac:parameter ac:name="title">${_escAttr(title)}</ac:parameter>` : '';
-    return `<ac:structured-macro ac:name="${name}">${tp}<ac:rich-text-body>${innerHtml}</ac:rich-text-body></ac:structured-macro>`;
-  };
-  // The CLI's list_cf: nested by indent, continuation lines joined, blank lines between items and blocks
-  // indented under an item kept in the list
-  const listCf = (ls, start) => {
-    const isOl = _OL_RE.test(ls[start]), pat = isOl ? _OL_RE : _UL_RE, base = ls[start].match(pat)[1].length, lis = [];
-    const indent = l => l.length - l.trimStart().length;
-    const nextFilled = j => { while (j < ls.length && !ls[j].trim()) j++; return j; };
-    let i = start;
-    while (i < ls.length) {
-      const m = ls[i].match(pat);
-      if (!m || m[1].length !== base) break;
-      const text = [m[2].trim()];
-      let sub = '';
-      i++;
-      while (i < ls.length && ls[i].trim()) {
-        const nu = ls[i].match(_UL_RE), no = ls[i].match(_OL_RE);
-        if ((nu && nu[1].length > base) || (no && no[1].length > base)) { const [nested, next] = listCf(ls, i); sub += nested; i = next; continue; }
-        if (nu || no) break;
-        if (ls[i].startsWith(' '.repeat(base + 2)) && !_FENCE_RE.test(ls[i].trim())) { text.push(ls[i].trim()); i++; } else break;
-      }
-      let j = nextFilled(i);
-      if (j < ls.length && indent(ls[j]) >= base + 2) {
-        const block = [];
-        while (i < ls.length && (!ls[i].trim() || indent(ls[i]) >= base + 2)) {
-          if (!ls[i].trim() && (nextFilled(i) >= ls.length || indent(ls[nextFilled(i)]) < base + 2)) break;
-          block.push(ls[i]); i++;
-        }
-        const cut = Math.min(...block.filter(b => b.trim()).map(indent));
-        sub += renderCf(block.map(b => b.slice(cut)));
-      }
-      const txt = text.join(' ').replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
-      lis.push(`<li>${inlineCf(txt)}${sub}</li>`);
-      j = nextFilled(i);
-      const nm = j < ls.length ? ls[j].match(pat) : null;
-      if (j > i && nm && nm[1].length === base) i = j;
-    }
-    return [`<${isOl ? 'ol' : 'ul'}>${lis.join('')}</${isOl ? 'ol' : 'ul'}>`, i];
-  };
-  const renderCf = ls => {
-    const out = [];
-    for (let i = 0; i < ls.length;) {
-      const st = ls[i].trim();
-      if (!st) { i++; continue; }
-      const dm = st.match(_DIR_OPEN_RE);
-      if (dm) {
-        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim();
-        const { inner, next } = _directiveBody(ls, i + 1);
-        i = next;
-        if (['info', 'note', 'tip'].includes(kind)) out.push(macro('info', renderCf(inner), arg || (ja ? '補足' : 'Note')));
-        else if (['warn', 'warning', 'danger'].includes(kind)) out.push(macro('warning', renderCf(inner), arg || (ja ? '注意' : 'Warning')));
-        else if (kind === 'ok') out.push(macro('tip', renderCf(inner), arg || (ja ? 'ポイント' : 'Tip')));
-        else if (['tldr', 'summary', 'analogy', 'simple'].includes(kind)) {
-          const pt = { tldr: ja ? 'このページでわかること' : 'Key takeaways', analogy: ja ? 'たとえ話' : 'Everyday analogy', simple: ja ? 'かんたん説明' : 'In plain words' };
-          out.push(macro('panel', renderCf(inner), arg || pt[kind === 'summary' ? 'tldr' : kind]));
-        }
-        else if (['details', 'deep'].includes(kind)) out.push(macro('expand', renderCf(inner), arg || (ja ? '詳細を見る' : 'Details')));
-        else if (kind === 'glossary') {
-          const rows = [];
-          for (const gl of inner) {
-            const g = _splitGlossaryEntry(gl);
-            if (g) rows.push(`<tr><th>${_escAttr(g.head.trim())}</th><td>${inlineCf(g.desc)}</td></tr>`);
-          }
-          out.push(`<table><thead><tr><th>${ja ? '用語' : 'Term'}</th><th>${ja ? '説明' : 'Definition'}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
-        } else if (kind === 'flow') {
-          const fl = inner.map(l => l.trim()).filter(Boolean).map(_escAttr);
-          out.push(macro('panel', `<p><code>${fl.join(' / ')}</code></p>`, arg || (ja ? 'フロー' : 'Flow')));
-        } else out.push(renderCf(inner));
-        continue;
-      }
-      const fm = st.match(_FENCE_RE);
-      if (fm) {
-        const close = new RegExp(`^\\s*${fm[1][0]}{${fm[1].length},}\\s*$`), lang = fm[2].trim(), cl = [];
-        i++;
-        while (i < ls.length) {
-          if (close.test(ls[i])) { i++; break; }
-          cl.push(ls[i]); i++;
-        }
-        const lp = lang ? `<ac:parameter ac:name="language">${_escAttr(lang)}</ac:parameter>` : '';
-        const cdata = cl.join('\n').replace(/]]>/g, ']]]]><![CDATA[>');
-        out.push(`<ac:structured-macro ac:name="code">${lp}<ac:plain-text-body><![CDATA[${cdata}]]></ac:plain-text-body></ac:structured-macro>`);
-        continue;
-      }
-      const hm = st.match(_HEADING_RE);
-      if (hm) { out.push(`<h${hm[1].length}>${inlineCf(hm[2].trim())}</h${hm[1].length}>`); i++; continue; }
-      if (_HR_RE.test(st)) { out.push('<hr />'); i++; continue; }
-      if (st.startsWith('>')) {
-        const ql = [];
-        while (i < ls.length && ls[i].trim().startsWith('>')) { ql.push(ls[i].replace(/^\s*>\s?/, '')); i++; }
-        out.push(`<blockquote>${renderCf(ql)}</blockquote>`); continue;
-      }
-      if (st.includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim())) {
-        const hdr = _splitRow(st), rows = [];
-        i += 2;
-        while (i < ls.length && ls[i].trim() && ls[i].includes('|')) { rows.push(_splitRow(ls[i].trim())); i++; }
-        out.push(`<table><thead><tr>${hdr.map(c => `<th>${inlineCf(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map(c => `<td>${inlineCf(c)}</td>`).join('') + '</tr>').join('')}</tbody></table>`);
-        continue;
-      }
-      if (_UL_RE.test(ls[i]) || _OL_RE.test(ls[i])) {
-        const [lh, next] = listCf(ls, i);
-        out.push(lh);
-        i = next;
-        continue;
-      }
-      const pl = [];
-      while (
-        i < ls.length && ls[i].trim() &&
-        !(_DIR_OPEN_RE.test(ls[i].trim()) || _FENCE_RE.test(ls[i].trim()) || _HEADING_RE.test(ls[i].trim()) || _HR_RE.test(ls[i].trim()) ||
-          ls[i].trim().startsWith('>') || _UL_RE.test(ls[i]) || _OL_RE.test(ls[i]) ||
-          (ls[i].includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim())))
-      ) { pl.push(ls[i].trim()); i++; }
-      out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
-    }
-    return out.join('\n');
-  };
-  const head = meta.lead ? [macro('info', `<p>${_escAttr(meta.lead)}</p>`, meta.badge || '')] : [];
-  // Characters XML 1.0 does not allow (\x0b, \x0c, other C0 controls) would make the page ill-formed
-  return [...head, renderCf(body.split('\n'))].join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '') + '\n';
+  const cf = { words: _CONFLUENCE_WORDS[_languageOf(_isJa(body))] };
+  const head = meta.lead ? [_cfMacro('info', `<p>${_escAttr(meta.lead)}</p>`, meta.badge || '')] : [];
+  return [...head, _renderCf(cf, body.split('\n'))].join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '') + '\n';
 }
 
-// Line-for-line port of the CLI's confluence_to_markdown (doc_kit/confluence.py): code is held until the whole
-// page is done; text is decoded once at the end, then '<' that could open a tag and '&' that would start a
-// reference are escaped again so the next build reads them as text
 function fromConfluence(raw) {
   const held = [];
   return _restorePh(_cfToMd(_normalizeInput(raw), held), held, 'CK');
@@ -905,9 +1236,8 @@ const _CALLOUT_MACROS = { info: 'info', note: 'info', warning: 'warn', tip: 'ok'
 const _INNERMOST_MACRO = /<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)<\/ac:structured-macro>/gi;
 const _INNERMOST_LIST = /<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)<\/\1>/gi;
 const _CALLOUT_DIV = /<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>/i;
-const _LIST_LINE = '\x02'; // marks a line a converted list wrote, so the item around a nested list can indent it
+const _LINE_WRITTEN_BY_A_CONVERTED_LIST = '\x02';
 const _untilFixed = (s, re, fn) => { for (let prev = null; prev !== s;) { prev = s; s = s.replace(re, fn); } return s; };
-// The content of the <div> whose start tag ends at pos, up to its own </div>, and where that end tag ends
 function _divInner(s, pos) {
   const re = /<(\/?)div\b[^>]*>/gi;
   re.lastIndex = pos;
@@ -924,83 +1254,113 @@ const _mdImage = (alt, url) => {
   url = url.trim().replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
   return url ? `![${alt}](${url})` : alt;
 };
-// A fragment as one line: block tags become spaces, other tags go, whitespace collapses
 const _flatText = f => f.replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, '').split(/\s+/).filter(Boolean).join(' ');
+const _withoutTags = t => t.replace(/<[^>]+>/g, '');
+function _cfCodeMacroToMd(macro, hold) {
+  const lm = macro.match(/ac:name="language"[^>]*>([^<]+)</);
+  const cm = macro.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
+  const code = cm ? cm[1] : _withoutTags(macro);
+  return '\n\n' + hold(`\`\`\`${lm ? lm[1].trim() : ''}\n${code.trim()}\n\`\`\``) + '\n\n';
+}
+function _cfLinkBodyText(linkBody) {
+  const cd = linkBody.match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
+  return cd ? cd[1].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : linkBody;
+}
+function _cfLinkToText(link) {
+  const lb = link.match(/<ac:(plain-text-)?link-body>([\s\S]*?)<\/ac:(?:plain-text-)?link-body>/i);
+  if (lb) return _cfLinkBodyText(lb[2]);
+  const tm = link.match(/ri:(?:content-title|filename|value)="([^"]*)"/);
+  return tm ? tm[1] : '';
+}
+function _cfTaskToListItem(task) {
+  const st = task.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/i), tb = task.match(/<ac:task-body>([\s\S]*?)<\/ac:task-body>/i);
+  return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb[1] : ''}</li>`;
+}
+function _cfMacroTitle(inner) {
+  const tm = inner.match(/<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)</i);
+  return tm ? tm[1].trim() : '';
+}
+function _cfMacroContent(inner) {
+  const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
+  return rm ? rm[1] : inner.replace(/<ac:parameter\b[^>]*>[\s\S]*?<\/ac:parameter>/gi, '');
+}
+function _cfMacroToMd(attrs, inner, held) {
+  const name = _cfAttr(attrs, 'ac:name').toLowerCase(), title = _cfMacroTitle(inner);
+  if (name === 'status') return title ? `[${title}]{.badge}` : '';
+  const content = _cfMacroContent(inner);
+  if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_cfToMd(content, held).trim()}\n:::\n\n`;
+  const body = _cfToMd(content, held).trim();
+  return body ? `\n\n${body}\n\n` : '';
+}
+function _calloutDivKind(classes) {
+  if (classes.includes('warning')) return 'warn';
+  return classes.includes('tip') ? 'ok' : 'info';
+}
+function _cfCalloutDivsToMd(s, held) {
+  for (let cm; (cm = _CALLOUT_DIV.exec(s));) {
+    const [inner, after] = _divInner(s, cm.index + cm[0].length);
+    s = s.slice(0, cm.index) + `\n\n:::${_calloutDivKind(cm[1].toLowerCase())}\n${_cfToMd(inner, held).trim()}\n:::\n\n` + s.slice(after);
+  }
+  return s;
+}
+function _cfHeadingsToMd(s) {
+  for (let lv = 1; lv <= 6; lv++) {
+    s = s.replace(new RegExp(`<h${lv}\\b[^>]*>([\\s\\S]*?)<\\/h${lv}>`, 'gi'), (_, t) => `\n\n${'#'.repeat(lv)} ${_withoutTags(t).trim()}\n\n`);
+  }
+  return s;
+}
+const _cfTableRowCells = row => [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => _flatText(c[1]).replace(/\|/g, '\\|'));
+const _mdTableRow = cells => '| ' + cells.join(' | ') + ' |';
+function _cfTableToMd(_, table) {
+  const trs = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => _cfTableRowCells(m[1])).filter(r => r.length);
+  if (!trs.length) return '';
+  const cols = Math.max(...trs.map(r => r.length));
+  const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
+  return '\n\n' + [_mdTableRow(norm[0]), _mdTableRow(Array(cols).fill('---')), ...norm.slice(1).map(_mdTableRow)].join('\n') + '\n\n';
+}
+function _cfListItemLines(li, marker, box) {
+  const lines = li[2].split('\n');
+  const isConverted = l => l.startsWith(_LINE_WRITTEN_BY_A_CONVERTED_LIST);
+  const own = _LINE_WRITTEN_BY_A_CONVERTED_LIST + marker + box + _flatText(lines.filter(l => !isConverted(l)).join('\n'));
+  const nested = lines.filter(isConverted).map(l => _LINE_WRITTEN_BY_A_CONVERTED_LIST + ' '.repeat(marker.length) + l.slice(1));
+  return [own, ...nested];
+}
+const _cfTaskBox = (tasks, li) => {
+  if (!tasks) return '';
+  return /class="[^"]*\bchecked\b/.test(li[1]) ? '[x] ' : '[ ] ';
+};
+function _cfListToMd(_, tag, attrs, body) {
+  const ordered = tag.toLowerCase() === 'ol', tasks = attrs.includes('inline-task-list'), out = [];
+  [...body.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].forEach((li, k) => {
+    for (const line of _cfListItemLines(li, ordered ? `${k + 1}. ` : '- ', _cfTaskBox(tasks, li))) out.push(line);
+  });
+  return '\n\n' + out.join('\n') + '\n\n';
+}
 function _cfToMd(s, held) {
   const hold = md => { held.push(md); return `\x00CK${held.length - 1}\x00`; };
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (bm) s = bm[1];
   const mc = /<div\b[^>]*\bid="main-content"[^>]*>/i.exec(s);
   if (mc) s = _divInner(s, mc.index + mc[0].length)[0];
-  const noTags = t => t.replace(/<[^>]+>/g, '');
   s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
   s = s.replace(/<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, '');
-  s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, b => {
-    const lm = b.match(/ac:name="language"[^>]*>([^<]+)</);
-    const cm = b.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
-    const code = cm ? cm[1] : noTags(b);
-    return '\n\n' + hold(`\`\`\`${lm ? lm[1].trim() : ''}\n${code.trim()}\n\`\`\``) + '\n\n';
-  });
-  s = s.replace(/<ac:link\b[^>]*>([\s\S]*?)<\/ac:link>/gi, (_, b) => {
-    const lb = b.match(/<ac:(plain-text-)?link-body>([\s\S]*?)<\/ac:(?:plain-text-)?link-body>/i);
-    if (lb) {
-      const cd = lb[2].match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
-      return cd ? cd[1].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : lb[2];
-    }
-    const tm = b.match(/ri:(?:content-title|filename|value)="([^"]*)"/);
-    return tm ? tm[1] : '';
-  });
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, b => _cfCodeMacroToMd(b, hold));
+  s = s.replace(/<ac:link\b[^>]*>([\s\S]*?)<\/ac:link>/gi, (_, b) => _cfLinkToText(b));
   s = s.replace(/<ac:image\b([^>]*)>([\s\S]*?)<\/ac:image>/gi, (_, a, b) => _mdImage(_cfAttr(a, 'ac:alt'), _cfAttr(b, 'ri:value') || _cfAttr(b, 'ri:filename')));
   s = s.replace(/<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
-  s = s.replace(/<ac:task\b[^>]*>([\s\S]*?)<\/ac:task>/gi, (_, b) => {
-    const st = b.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/i), tb = b.match(/<ac:task-body>([\s\S]*?)<\/ac:task-body>/i);
-    return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb[1] : ''}</li>`;
-  });
+  s = s.replace(/<ac:task\b[^>]*>([\s\S]*?)<\/ac:task>/gi, (_, b) => _cfTaskToListItem(b));
   s = s.replace(/<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
-  s = _untilFixed(s, _INNERMOST_MACRO, (_, a, inner) => {
-    const name = _cfAttr(a, 'ac:name').toLowerCase();
-    const tm = inner.match(/<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)</i), title = tm ? tm[1].trim() : '';
-    if (name === 'status') return title ? `[${title}]{.badge}` : '';
-    const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
-    const content = rm ? rm[1] : inner.replace(/<ac:parameter\b[^>]*>[\s\S]*?<\/ac:parameter>/gi, '');
-    if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_cfToMd(content, held).trim()}\n:::\n\n`;
-    const body = _cfToMd(content, held).trim();
-    return body ? `\n\n${body}\n\n` : '';
-  });
-  for (let cm; (cm = _CALLOUT_DIV.exec(s));) {
-    const [inner, after] = _divInner(s, cm.index + cm[0].length), c = cm[1].toLowerCase();
-    const kind = c.includes('warning') ? 'warn' : (c.includes('tip') ? 'ok' : 'info');
-    s = s.slice(0, cm.index) + `\n\n:::${kind}\n${_cfToMd(inner, held).trim()}\n:::\n\n` + s.slice(after);
-  }
-  for (let lv = 1; lv <= 6; lv++) {
-    s = s.replace(new RegExp(`<h${lv}\\b[^>]*>([\\s\\S]*?)<\\/h${lv}>`, 'gi'), (_, t) => `\n\n${'#'.repeat(lv)} ${noTags(t).trim()}\n\n`);
-  }
-  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(noTags(t)).trim()}\n\`\`\``) + '\n\n');
+  s = _untilFixed(s, _INNERMOST_MACRO, (_, a, inner) => _cfMacroToMd(a, inner, held));
+  s = _cfCalloutDivsToMd(s, held);
+  s = _cfHeadingsToMd(s);
+  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(_withoutTags(t)).trim()}\n\`\`\``) + '\n\n');
   s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => '\n\n' + _splitLines(_cfToMd(t, held).trim()).map(l => '> ' + l).join('\n') + '\n\n');
-  s = s.replace(/<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${noTags(t).trim()}](${u})`);
+  s = s.replace(/<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${_withoutTags(t).trim()}](${u})`);
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
-  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(noTags(t))}\``));
-  s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tbl) => {
-    const trs = [...tbl.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m =>
-      [...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => _flatText(c[1]).replace(/\|/g, '\\|'))
-    ).filter(r => r.length);
-    if (!trs.length) return '';
-    const cols = Math.max(...trs.map(r => r.length));
-    const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
-    return '\n\n' + ['| ' + norm[0].join(' | ') + ' |', '| ' + Array(cols).fill('---').join(' | ') + ' |', ...norm.slice(1).map(r => '| ' + r.join(' | ') + ' |')].join('\n') + '\n\n';
-  });
-  s = _untilFixed(s, _INNERMOST_LIST, (_, tag, attrs, body) => {
-    const ordered = tag.toLowerCase() === 'ol', tasks = attrs.includes('inline-task-list'), out = [];
-    [...body.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].forEach((li, k) => {
-      const marker = ordered ? `${k + 1}. ` : '- ';
-      const box = tasks ? (/class="[^"]*\bchecked\b/.test(li[1]) ? '[x] ' : '[ ] ') : '';
-      const lines = li[2].split('\n');
-      out.push(_LIST_LINE + marker + box + _flatText(lines.filter(l => !l.startsWith(_LIST_LINE)).join('\n')));
-      lines.filter(l => l.startsWith(_LIST_LINE)).forEach(l => out.push(_LIST_LINE + ' '.repeat(marker.length) + l.slice(1)));
-    });
-    return '\n\n' + out.join('\n') + '\n\n';
-  });
-  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + _flatText(t)).split(_LIST_LINE).join('');
+  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(_withoutTags(t))}\``));
+  s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, _cfTableToMd);
+  s = _untilFixed(s, _INNERMOST_LIST, _cfListToMd);
+  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + _flatText(t)).split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
   s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
   s = s.replace(/<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
   s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
