@@ -514,10 +514,12 @@ addEventListener('hashchange',syncTabs);syncTabs();
 };
 followHashWithTabs();
 let progressUpdateScheduled=false;
+const roundingOfWholePixelSizesPlusOneDevicePixel=()=>2+1/(window.devicePixelRatio||1);
 const updateReadingProgress=()=>{
 progressUpdateScheduled=false;
 const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
-rootElement.style.setProperty('--dk-progress',Math.min(1,Math.max(0,scrollY/max)).toFixed(4));
+const atBottom=scrollY>0&&max-scrollY<=roundingOfWholePixelSizesPlusOneDevicePixel();
+rootElement.style.setProperty('--dk-progress',(atBottom?1:Math.min(1,Math.max(0,scrollY/max))).toFixed(4));
 };
 const followOrHideOpenBalloonOnScroll=()=>{
 if(!balloon?.classList.contains('is-open'))return;

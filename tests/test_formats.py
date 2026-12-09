@@ -191,6 +191,69 @@ STUDIO_PAGE_PROBE_HELPERS_OPENING_AN_ASYNC_FUNCTION_BODY = r"""
 """
 
 
+def reader_scale_font_factors_of_kit_css() -> dict:
+    css = (REPO / "src" / "kit.css").read_text(encoding="utf-8")
+    scaled = re.findall(r':root\[data-scale="(lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+)%', css)
+    return {"md": 1, **{name: float(percent) / 100 for name, percent in scaled}}
+
+
+PAGE_SCRIPTS_IN_A_FAKE_WINDOW_WITH_ZOOM_AND_DEVICE_PIXEL_SNAPPING_JS = r"""
+const vm = require('vm');
+function fakeWindow({ contentCssPx, windowHeight, zoom, screenDpr, scale, fontFactors }) {
+  const attrs = {}, props = new Map(), listeners = {}, frames = [];
+  const on = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  const fire = (type, ev) => (listeners[type] || []).slice().forEach(fn => fn(ev));
+  const dpr = zoom * screenDpr;
+  const contentHeight = () => contentCssPx * fontFactors[attrs['data-scale'] || 'md'];
+  const viewportHeight = () => windowHeight / zoom;
+  const bottom = () => Math.max(0, contentHeight() - viewportHeight());
+  const snapDownToADevicePixel = v => Math.floor(Math.max(0, Math.min(bottom(), v)) * dpr) / dpr;
+  let y = 0;
+  const inert = () => ({ dataset: {}, style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, getAttribute: () => null, removeAttribute() {}, appendChild() {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} });
+  const root = Object.defineProperties(inert(), Object.getOwnPropertyDescriptors({
+    lang: 'en',
+    get scrollHeight() { return Math.ceil(contentHeight()); },
+    get clientHeight() { return Math.floor(viewportHeight()); },
+    get scrollTop() { return y; },
+    set scrollTop(v) { y = snapDownToADevicePixel(v); fire('scroll', {}); },
+    style: { setProperty(k, v) { props.set(k, v); }, getPropertyValue: k => props.get(k) || '' },
+    getAttribute: k => (k in attrs ? attrs[k] : null),
+    setAttribute(k, v) { attrs[k] = String(v); },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute: k => k in attrs,
+  }));
+  const stored = { 'dk-scale': scale };
+  const win = {
+    document: { documentElement: root, body: inert(), title: 'Page', currentScript: null, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: inert, addEventListener() {} },
+    get scrollY() { return y; },
+    get innerHeight() { return Math.floor(viewportHeight()); },
+    devicePixelRatio: dpr,
+    addEventListener: on,
+    requestAnimationFrame: fn => { frames.push(fn); return frames.length; },
+    matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
+    localStorage: { getItem: k => (k in stored ? stored[k] : null), setItem(k, v) { stored[k] = String(v); }, removeItem(k) { delete stored[k]; } },
+    location: { hash: '', pathname: '/page.html' },
+    history: { replaceState() {} },
+    parent: { postMessage() {} },
+    performance, setTimeout, clearTimeout, console,
+  };
+  win.window = win;
+  win.self = win;
+  vm.createContext(win);
+  return {
+    run(js, currentScript) { win.document.currentScript = currentScript || null; vm.runInContext(js, win); win.document.currentScript = null; },
+    scrollTo(v) { root.scrollTop = v; },
+    message(data) { fire('message', { source: win.parent, origin: 'null', data }); },
+    paint() { while (frames.length) frames.shift()(performance.now()); },
+    progress: () => props.get('--dk-progress'),
+    gapToBottom: () => bottom() - y,
+    get scrollY() { return y; },
+    get max() { return root.scrollHeight - win.innerHeight; },
+  };
+}
+"""
+
+
 sys.path.insert(0, str(REPO))
 
 import doc_kit.confluence
@@ -2344,6 +2407,80 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             f"Studio JS title now matches Python in {meta_path.name} — remove studio_title override",
         )
         self.assertEqual(js_title, spec_meta["studio_title"], f"Studio JS title mismatch in {meta_path.name}")
+
+    def test_reading_progress_reaches_full_at_the_bottom_at_any_zoom_and_reader_scale_on_a_page_and_in_the_studio_preview_issue_121(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required to run the page script in a fake window")
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "long.md"
+            out = pathlib.Path(td) / "long.html"
+            src.write_text("# Long\n\n" + "\n\n".join(f"Paragraph {i} of a long page." for i in range(60)) + "\n", encoding="utf-8")
+            r = run_cli("html", str(src), "-o", str(out))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            page_script = re.findall(r"<script>([\s\S]*?)</script>", out.read_text(encoding="utf-8"))[-1]
+            bundle_path = pathlib.Path(td) / "studio.html"
+            r = run_cli("playground", "-o", str(bundle_path))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            bundle = bundle_path.read_text(encoding="utf-8")
+
+        def studio_text_script(element_id: str) -> str:
+            found = re.search(rf'<script id="{element_id}" type="text/plain">([\s\S]*?)</script>', bundle)
+            self.assertIsNotNone(found, element_id)
+            return found.group(1).replace("<\\/script", "</script")
+
+        preview_kit_js = studio_text_script("kit-js")
+        self.assertEqual(preview_kit_js, page_script, "the Studio preview runs the page's own script")
+        harness = (
+            "const assert = require('assert');\n"
+            + PAGE_SCRIPTS_IN_A_FAKE_WINDOW_WITH_ZOOM_AND_DEVICE_PIXEL_SNAPPING_JS
+            + "const PAGE_JS = "
+            + json.dumps(page_script)
+            + ";\nconst BRIDGE_JS = "
+            + json.dumps(studio_text_script("pv-bridge"))
+            + ";\nconst FONT_FACTORS = "
+            + json.dumps(reader_scale_font_factors_of_kit_css())
+            + ";\n"
+            + r"""
+const short = [];
+for (const zoom of [1, 0.9, 1.1, 1.25, 1.5, 1.75])
+for (const screenDpr of [1, 2])
+for (const scale of ['md', 'lg', 'xl'])
+for (const contentCssPx of [2400.3, 2999.7, 4321.55]) {
+  const geometry = { contentCssPx, windowHeight: 777, zoom, screenDpr, scale, fontFactors: FONT_FACTORS };
+  const label = `zoom ${zoom}, dpr ${screenDpr}, scale ${scale}, content ${contentCssPx}px`;
+  const page = fakeWindow(geometry);
+  page.run(PAGE_JS);
+  page.paint();
+  assert.strictEqual(page.progress(), '0.0000', `top of the page: ${label}`);
+  page.scrollTo(page.max / 2);
+  page.paint();
+  assert.strictEqual(page.progress(), (page.scrollY / page.max).toFixed(4), `middle of the page: ${label}`);
+  page.scrollTo(1e9);
+  page.paint();
+  if (page.progress() !== '1.0000') short.push(`page, ${label}: ${page.progress()} with ${page.gapToBottom().toFixed(3)}px left`);
+  page.scrollTo(page.scrollY - 6);
+  page.paint();
+  assert.ok(Number(page.progress()) < 1, `6px above the bottom is not the bottom: ${label}`);
+
+  const preview = fakeWindow(geometry);
+  preview.run(BRIDGE_JS, { dataset: { session: 'S1', store: '{}' } });
+  preview.run(PAGE_JS);
+  preview.message({ dk: 'studio', s: 'S1', type: 'scroll', ratio: 1 });
+  preview.paint();
+  if (preview.progress() !== '1.0000') short.push(`Studio preview synced to the editor's end, ${label}: ${preview.progress()}`);
+}
+assert.deepStrictEqual(short, [], `the reading-progress bar stops short of full at the bottom:\n${short.join('\n')}`);
+const pageThatFitsTheWindow = fakeWindow({ contentCssPx: 500.5, windowHeight: 777, zoom: 1.1, screenDpr: 2, scale: 'md', fontFactors: FONT_FACTORS });
+pageThatFitsTheWindow.run(PAGE_JS);
+pageThatFitsTheWindow.paint();
+assert.strictEqual(pageThatFitsTheWindow.progress(), '0.0000', 'a page with nothing to scroll keeps an empty bar');
+process.stdout.write('PROGRESS_OK');
+"""
+        )
+        r = run_node_script(node_bin, harness, "reading_progress.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-4000:])
+        self.assertEqual(r.stdout, "PROGRESS_OK")
 
     def test_shared_compiler_spec_corpus(self):
         spec_dir = REPO / "tests" / "spec"
