@@ -1,25 +1,33 @@
 // Zero-LLM Doctor, Markdown + :::directives compiler, SVG flow renderer, and Confluence I/O
-const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/;
+// Python's \w is Unicode-aware, so the CLI's _DIRECTIVE_OPEN takes [\p{L}\p{N}_-] after the first letter
+const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}_-]*)(?:\s+(.*))?$/u;
 function _normalizeInput(raw) {
   return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
-// Normalize input and split off leading `---` frontmatter (keys lowercased, values unquoted)
+// Normalize input and split off leading `---` frontmatter like the CLI's parse_frontmatter:
+// keys lowercased, # comment lines skipped, a value unquoted only when the same quote wraps it
 function _splitFrontmatter(raw) {
   const meta = {};
   let body = _normalizeInput(raw);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
-    fm[1].split('\n').forEach(l => {
+    fm[1].split('\n').forEach(rl => {
+      const l = rl.trim();
       const i = l.indexOf(':');
-      if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+      if (!l || l.startsWith('#') || i < 0) return;
+      let v = l.slice(i + 1).trim();
+      if (v.length >= 2 && v[0] === v[v.length - 1] && (v[0] === '"' || v[0] === "'")) v = v.slice(1, -1);
+      meta[l.slice(0, i).trim().toLowerCase()] = v;
     });
     body = body.slice(fm[0].length);
   }
   return { meta, body };
 }
+// The CLI's is_japanese: comments, style/script/pre/code elements, tags and entities are not prose
 function _isJa(body) {
-  const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
-  const lat = (body.match(/[A-Za-z]/g) || []).length;
+  const prose = body.replace(/<!--[\s\S]*?-->|<(style|script|pre|code)\b[\s\S]*?<\/\1>|<[^>]*>|&#?[0-9a-z]+;/gi, ' ');
+  const jp = (prose.match(/[぀-ヿ一-鿿]/g) || []).length;
+  const lat = (prose.match(/[A-Za-z]/g) || []).length;
   return jp * 10 > jp + lat;
 }
 // `- Term | Alias: description` -> { head: 'Term | Alias', desc }; ASCII ':' wins over '：'
@@ -34,7 +42,8 @@ function _splitGlossaryEntry(line) {
 function _glossaryEntries(lines) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    if (/^:{3,}\s*glossary\b/i.test(lines[i].trim())) {
+    const dm = lines[i].trim().match(_DIR_OPEN_RE);
+    if (dm && dm[2].toLowerCase() === 'glossary') {
       i++;
       while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
         const g = _splitGlossaryEntry(lines[i]);
@@ -51,7 +60,7 @@ function _directiveBody(ls, start) {
   let d = 1, i = start;
   while (i < ls.length && d > 0) {
     const s = ls[i].trim();
-    if (/^:{3,}\s*[a-zA-Z]/.test(s)) { d++; inner.push(ls[i]); }
+    if (_DIR_OPEN_RE.test(s)) { d++; inner.push(ls[i]); }
     else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
     else inner.push(ls[i]);
     i++;
