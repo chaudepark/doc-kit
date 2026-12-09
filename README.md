@@ -17,7 +17,7 @@ English | [日本語](README.ja.md)
 ## Why doc-kit?
 
 - **~3ms builds, zero bloat**: Pure Python 3.9+ standard library (`node_modules` / Tailwind / bundler free) — outputs a single offline HTML file with inline CSS, SVGs, and images.
-- **Native desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows, and Linux built with pure-Rust **Tauri v2** (zero Electron). Includes OS native menus, Finder/Explorer/Dock folder drag-and-drop, `/` slash block menu, `⌘K` command palette, 200-step Undo/Redo, Find/Replace (`⌘F`), Project Search (`⇧⌘F`), and draggable sidebar/split resizers.
+- **Native desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows, and Linux built with pure-Rust **Tauri v2** (zero Electron); its interface is in Japanese. Includes OS native menus, Finder/Explorer/Dock folder drag-and-drop, `/` slash block menu, `⌘K` command palette, 200-step Undo/Redo, Find/Replace (`⌘F`), Project Search (`⇧⌘F`), and draggable sidebar/split resizers.
 - **One source → HTML, PDF & Confluence**: Export print-ready PDFs (`dockit pdf`) and convert bidirectionally with Atlassian Confluence (`dockit export --to confluence` / `dockit import`) 100% locally.
 - **Air-gapped enterprise security**: Zero outbound network traffic, strict WebView CSP, pure-Rust least-privilege `AuthorizedScope` filesystem sandbox, zero API tokens/credentials, and zero plaintext draft storage on desktop. See [SECURITY.md](SECURITY.md).
 - **Auto SVG flows & persistent checklists**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams, and `- [ ]` / `- [x]` for progress-bar runbook checklists.

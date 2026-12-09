@@ -3533,6 +3533,30 @@ class TestDesktopIpcContracts(unittest.TestCase):
                     f"IPC arg mismatch for {cmd_name!r} in {fname}: JS passed {sorted(actual)}, Rust expects {sorted(expected)}",
                 )
 
+    def test_studio_speaks_one_language_in_its_page_and_native_menus(self):
+        # #90: the Studio page is Japanese (lang="ja"), so the native menu is too: each item reads
+        # exactly as the same command does in Studio's own menu and palette, and the OS-provided items
+        # and submenus get Japanese titles instead of the English defaults.
+        page = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
+        menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
+        commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
+        self.assertRegex(page, r'<html lang="ja"')
+        js_labels = dict(re.findall(r"^\s*\{\s*id:\s*'([^']+)',\s*label:\s*'([^']+)'", commands_js, flags=re.M))
+        native = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"', menu_src))
+        self.assertTrue(native)
+        japanese = re.compile(r"[぀-ヿ一-鿿]")
+        for cid, label in native.items():
+            if cid == "app-quit":
+                self.assertRegex(label, japanese)
+            else:
+                self.assertEqual(label, js_labels.get(cid), f"native menu item {cid!r} reads differently from Studio")
+        submenus = re.findall(r'SubmenuBuilder::new\(app,\s*"([^"]+)"\)', menu_src)
+        self.assertEqual(len(submenus), 6)
+        self.assertEqual([t for t in submenus if t != "doc-kit Studio" and not japanese.search(t)], [])
+        self.assertNotRegex(menu_src, r"PredefinedMenuItem::\w+\(\s*app\s*,\s*None", "OS-provided items need a Japanese title")
+        for text in re.findall(r'PredefinedMenuItem::\w+\(\s*app\s*,\s*Some\("([^"]+)"\)', menu_src):
+            self.assertRegex(text, japanese)
+
     def test_native_menu_ids_and_dk_native_bridge_match_studio_js(self):
         menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
