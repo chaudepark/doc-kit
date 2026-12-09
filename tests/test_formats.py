@@ -1482,6 +1482,52 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_studio_js_divergence_from_python_only_shrinks(self):
+        """Ratchet for #52: Studio JS must converge on the Python compiler over every document in the repo.
+
+        tests/fixtures/studio-parity-baseline.json records, per document, how many tags of the
+        Studio body differ from the Python body. A number may only go down, and when it does the
+        baseline must be lowered in the same change, so a fixed divergence can never come back.
+        """
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required for Studio JS parity")
+        import difflib
+
+        baseline_path = REPO / "tests" / "fixtures" / "studio-parity-baseline.json"
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        docs = sorted([*REPO.glob("docs/*.md"), *REPO.glob("showcase/*.md"), REPO / "src" / "sample.md", REPO / "README.md", KITCHEN_SINK])
+        inputs = {p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8") for p in docs}
+        self.assertEqual(sorted(baseline), sorted(inputs), "the baseline covers exactly the repository's documents")
+
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps(inputs)
+            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) out[k] = compileMd(md).bodyHtml;\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "parity.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = json.loads(r.stdout)
+
+        def tags(fragment: str) -> list:
+            return re.split(r"(?=<)", re.sub(r">\s+<", "><", fragment.strip()))
+
+        measured = {}
+        for rel, md in inputs.items():
+            _meta, py_body = doc_kit.markdown.MarkdownCompiler((REPO / rel).parent).compile(md)
+            ops = difflib.SequenceMatcher(None, tags(py_body), tags(js[rel]), autojunk=False).get_opcodes()
+            measured[rel] = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in ops if op != "equal")
+        grew = {k: (baseline[k], v) for k, v in measured.items() if v > baseline[k]}
+        self.assertEqual(grew, {}, "Studio JS drifted further from the Python compiler (baseline, now)")
+        shrank = {k: (baseline[k], v) for k, v in measured.items() if v < baseline[k]}
+        self.assertEqual(shrank, {}, f"divergence went down: lower {baseline_path.name} to the new numbers to lock it in")
+
     def test_shared_compiler_spec_corpus(self):
         spec_dir = REPO / "tests" / "spec"
         md_files = sorted(spec_dir.glob("*.md"))

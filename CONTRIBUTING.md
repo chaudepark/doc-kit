@@ -19,7 +19,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Built pages are self-contained: no external assets, no inline `style=` | `test.py::TestCompilerAndGates.test_security_and_consistency_gates_refuse_bad_pages` |
 | `dockit studio` / `dockit dev` serve loopback only, with token, Host and Origin checks | `test.py::TestStudioServerSecurity` |
 | Desktop file access goes through `AuthorizedScope` | `crates/dockit-core/src/scope.rs` |
-| The Python CLI and Studio JS give the same output | `test_formats.py::TestAllDocumentFormats.test_shared_compiler_spec_corpus`, `test_formats.py::TestAllDocumentFormats.test_python_and_studio_js_shared_sanitization_parity` |
+| The Python CLI and Studio JS give the same output (the spec corpus must match; on the repository's own documents the remaining gap may only shrink) | `test_formats.py::TestAllDocumentFormats.test_shared_compiler_spec_corpus`, `test_formats.py::TestAllDocumentFormats.test_python_and_studio_js_shared_sanitization_parity`, `test_formats.py::TestAllDocumentFormats.test_studio_js_divergence_from_python_only_shrinks` |
 | Every text/surface pair passes WCAG AA (≥ 4.5:1) on dark and light | `test.py::TestDesignSystem.test_wcag_aa_contrast_all_pairs` |
 | Spacing tokens are multiples of 4px (`0.25rem`) | `test.py::TestDesignSystem.test_spacing_tokens_are_multiples_of_4px_in_rem` |
 | Surfaces stay neutral; accent color only marks what can be acted on | judgment |
