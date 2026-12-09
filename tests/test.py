@@ -3603,6 +3603,19 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn("if (seq !== projSeq", workspace_js)
         self.assertIn("res.truncated", workspace_js)
 
+    def test_project_search_outside_the_grant_is_an_error_not_an_empty_result(self):
+        # #87: a search root the scope does not grant is refused with an error Studio shows as a
+        # toast, instead of an empty list Studio would show as "no matches".
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
+        m = re.search(r"pub async fn search_in_folder\([^)]*\) -> Result<Vec<SearchHit>, String> \{", cmd_src)
+        self.assertIsNotNone(m)
+        body = self._extract_balanced(cmd_src, m.end() - 1, "{", "}")
+        grant = body.index(".authorize_dir(&p)")
+        self.assertNotIn("return Ok(Vec::new())", body[: body.index("query.trim().is_empty()")])
+        self.assertRegex(body[grant:], r"^\.authorize_dir\(&p\)\)\s*\.ok_or_else\(\|\| ScopeError::AccessDenied\.to_string\(\)\)\?;")
+        self.assertRegex(workspace_js, r"catch \(e\) \{\s*hits = \[\];\s*if \(seq === projSeq\) showToast\(")
+
     def test_os_opens_ask_before_replacing_the_workspace_grant(self):
         # #96: opening a folder replaces the previous workspace's grant, so a drop or Finder open
         # asks about unsaved edits in Rust before it authorizes anything (a cancel then leaves

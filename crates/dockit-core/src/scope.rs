@@ -55,6 +55,8 @@ pub enum ScopeError {
         size: u64,
         limit: u64,
     },
+    /// The bytes are neither UTF-8 nor BOM-marked UTF-16 (see [`decode_text`]).
+    NotUtf8,
     Io(io::Error),
 }
 
@@ -76,6 +78,9 @@ impl fmt::Display for ScopeError {
                     limit / MB
                 )
             }
+            Self::NotUtf8 => f.write_str(
+                "Cannot read this file: it is not UTF-8 or UTF-16 text (Shift_JIS and other legacy encodings are not converted). Save it as UTF-8 and open it again",
+            ),
             Self::Io(err) => err.fmt(f),
         }
     }
@@ -84,7 +89,7 @@ impl fmt::Display for ScopeError {
 impl std::error::Error for ScopeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::AccessDenied | Self::RefusedRoot | Self::TooLarge { .. } => None,
+            Self::AccessDenied | Self::RefusedRoot | Self::TooLarge { .. } | Self::NotUtf8 => None,
             Self::Io(err) => Some(err),
         }
     }
@@ -260,17 +265,39 @@ fn read_verified_within(authorized: &AuthorizedPath, limit: u64) -> Result<Strin
             limit,
         });
     }
-    let mut content = String::new();
+    let mut bytes = Vec::new();
     // The file may grow after the size check: never read past the cap.
-    file.take(limit.saturating_add(1))
-        .read_to_string(&mut content)?;
-    if content.len() as u64 > limit {
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
         return Err(ScopeError::TooLarge {
-            size: content.len() as u64,
+            size: bytes.len() as u64,
             limit,
         });
     }
-    Ok(content)
+    decode_text(bytes)
+}
+
+/// Decode a text file: UTF-8 (a UTF-8 BOM is kept, as `read_to_string` kept it), or UTF-16
+/// marked by its byte-order mark (the mark is dropped). Anything else is refused with
+/// [`ScopeError::NotUtf8`] rather than guessed at, so a `Shift_JIS` file is never shown, nor
+/// saved back, as mojibake.
+///
+/// # Errors
+/// Returns [`ScopeError::NotUtf8`] when the bytes are not valid UTF-8 or BOM-marked UTF-16.
+pub fn decode_text(bytes: Vec<u8>) -> Result<String, ScopeError> {
+    let utf16 = |body: &[u8], unit: fn([u8; 2]) -> u16| {
+        let (pairs, rest) = body.as_chunks::<2>();
+        if !rest.is_empty() {
+            return Err(ScopeError::NotUtf8);
+        }
+        let units: Vec<u16> = pairs.iter().map(|&pair| unit(pair)).collect();
+        String::from_utf16(&units).map_err(|_| ScopeError::NotUtf8)
+    };
+    match bytes.as_slice() {
+        [0xFF, 0xFE, body @ ..] => utf16(body, u16::from_le_bytes),
+        [0xFE, 0xFF, body @ ..] => utf16(body, u16::from_be_bytes),
+        _ => String::from_utf8(bytes).map_err(|_| ScopeError::NotUtf8),
+    }
 }
 
 #[cfg(unix)]
@@ -1229,6 +1256,51 @@ mod tests {
             ScopeError::RefusedRoot.to_string(),
             "Refusing to open a whole drive, volume or home folder: open a folder inside it"
         );
+    }
+
+    #[test]
+    fn read_verified_decodes_bom_marked_utf16_and_refuses_other_encodings() {
+        let root = temp_dir("read-encodings");
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+        let read = |name: &str, bytes: &[u8]| {
+            let path = root.join(name);
+            fs::write(&path, bytes).unwrap();
+            read_verified(&scope.authorize_read(&path).unwrap())
+        };
+        let text = "# 見出し\nUTF-16 の本文\n";
+        let mut le = vec![0xFF, 0xFE];
+        le.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+        let mut be = vec![0xFE, 0xFF];
+        be.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+        assert_eq!(read("le.md", &le).unwrap(), text);
+        assert_eq!(read("be.md", &be).unwrap(), text);
+        // UTF-8, with or without its BOM, reads as before.
+        assert_eq!(read("plain.md", text.as_bytes()).unwrap(), text);
+        let bom8 = [&[0xEF, 0xBB, 0xBF][..], text.as_bytes()].concat();
+        assert_eq!(read("bom8.md", &bom8).unwrap(), format!("\u{feff}{text}"));
+        // Shift_JIS for "見出し", and UTF-16 cut in the middle of a unit: refused, never garbled.
+        let sjis = [
+            b"# ".as_slice(),
+            &[0x8C, 0xA9, 0x8F, 0x6F, 0x82, 0xB5],
+            b"\n",
+        ]
+        .concat();
+        let err = read("sjis.md", &sjis).unwrap_err();
+        assert!(matches!(err, ScopeError::NotUtf8));
+        assert_eq!(
+            err.to_string(),
+            "Cannot read this file: it is not UTF-8 or UTF-16 text (Shift_JIS and other legacy encodings are not converted). Save it as UTF-8 and open it again"
+        );
+        assert!(matches!(
+            read("odd.md", &le[..le.len() - 1]),
+            Err(ScopeError::NotUtf8)
+        ));
+        let lone_surrogate = [0xFF, 0xFE, 0x00, 0xD8, 0x41, 0x00];
+        assert!(matches!(
+            read("lone.md", &lone_surrogate),
+            Err(ScopeError::NotUtf8)
+        ));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use crate::scope::{
-    is_hidden_name, is_refused_root, read_verified, AuthorizedScope, ScopeError,
+    decode_text, is_hidden_name, is_refused_root, read_verified, AuthorizedScope, ScopeError,
     MAX_TEXT_FILE_BYTES,
 };
 use serde::Serialize;
@@ -271,15 +271,18 @@ pub fn search_files(files: &[FileEntry], query: &str, limits: SearchLimits) -> V
         if meta.len() > budget {
             break;
         }
-        let mut content = String::new();
+        let mut bytes = Vec::new();
         let read = fs::File::open(&f.path).and_then(|file| {
             file.take(limits.max_file_bytes.saturating_add(1))
-                .read_to_string(&mut content)
+                .read_to_end(&mut bytes)
         });
         let Ok(read) = read else {
             continue;
         };
         budget = budget.saturating_sub(read as u64);
+        let Ok(content) = decode_text(bytes) else {
+            continue;
+        };
         for (idx, line) in content.lines().enumerate() {
             if line.to_lowercase().contains(&q) {
                 let preview: String = line.trim().chars().take(120).collect();
@@ -382,6 +385,37 @@ mod tests {
 
     fn temp_dir(tag: &str) -> TempDirGuard {
         TempDirGuard::new(tag)
+    }
+
+    #[test]
+    fn search_reads_utf16_files_and_skips_undecodable_ones() {
+        let root = temp_dir("search-encodings");
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend(
+            "# Guide\nneedle in UTF-16\n"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        fs::write(root.join("a.md"), utf16).unwrap();
+        fs::write(
+            root.join("b.md"),
+            [b"needle ".as_slice(), &[0x8C, 0xA9]].concat(),
+        )
+        .unwrap();
+        fs::write(root.join("c.md"), "needle in UTF-8").unwrap();
+
+        let hits = search_folder(&root, "needle");
+        let found: Vec<(&str, usize, &str)> = hits
+            .iter()
+            .map(|h| (h.name.as_str(), h.line, h.preview.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("a.md", 2, "needle in UTF-16"),
+                ("c.md", 1, "needle in UTF-8")
+            ]
+        );
     }
 
     #[test]

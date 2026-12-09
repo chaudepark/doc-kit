@@ -128,14 +128,12 @@ pub async fn search_in_folder(
     listing: tauri::State<'_, ListingCache>,
 ) -> Result<Vec<SearchHit>, String> {
     let p = PathBuf::from(&root);
-    let Some(auth) = scope
+    let auth = scope
         .0
         .lock()
         .ok()
         .and_then(|guard| guard.authorize_dir(&p))
-    else {
-        return Ok(Vec::new());
-    };
+        .ok_or_else(|| ScopeError::AccessDenied.to_string())?;
     if query.trim().is_empty() {
         return Ok(Vec::new());
     }
