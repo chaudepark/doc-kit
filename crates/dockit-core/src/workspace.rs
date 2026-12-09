@@ -4,8 +4,10 @@ use crate::scope::{
 };
 use serde::Serialize;
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,7 +19,6 @@ pub struct FilePayload {
     pub content: String,
 }
 
-/// A document's display name and path: an entry of a folder listing, and what a save returns.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
@@ -29,7 +30,6 @@ pub struct FolderPayload {
     pub name: String,
     pub root: String,
     pub files: Vec<FileEntry>,
-    /// The walk stopped at a [`WalkLimits`] bound, so `files` may be incomplete.
     pub truncated: bool,
 }
 
@@ -48,39 +48,29 @@ pub enum InitialTarget {
     Folder(FolderPayload),
 }
 
-/// How much of a folder [`list_markdown`] may look at before it stops and reports the listing
-/// as truncated. Symlinks are never followed and each directory is read at most once, so a
-/// link loop cannot make the walk run forever; these bounds cap everything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WalkLimits {
-    /// Markdown files listed.
-    pub max_files: usize,
-    /// Directory levels below the root that are read.
-    pub max_depth: usize,
-    /// Directory entries (of any kind) examined.
-    pub max_entries: usize,
-    /// Wall-clock time spent walking.
+    pub max_markdown_files: usize,
+    pub max_dir_levels_below_root: usize,
+    pub max_dir_entries_examined: usize,
     pub max_duration: Duration,
 }
 
 impl Default for WalkLimits {
     fn default() -> Self {
         Self {
-            max_files: 300,
-            max_depth: 16,
-            max_entries: 20_000,
+            max_markdown_files: 300,
+            max_dir_levels_below_root: 16,
+            max_dir_entries_examined: 20_000,
             max_duration: Duration::from_secs(3),
         }
     }
 }
 
-/// How much work one project search may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchLimits {
     pub max_hits: usize,
-    /// Files larger than this are skipped (the same cap as opening a file).
     pub max_file_bytes: u64,
-    /// Bytes read across all files.
     pub max_total_bytes: u64,
     pub max_duration: Duration,
 }
@@ -95,6 +85,8 @@ impl Default for SearchLimits {
         }
     }
 }
+
+const SEARCH_PREVIEW_CHARS: usize = 120;
 
 #[must_use]
 pub fn file_name_of(p: &Path) -> String {
@@ -121,12 +113,14 @@ fn is_skipped_dir_name(name: &str) -> bool {
     )
 }
 
-/// Directories already read during one walk, by filesystem identity where the platform
-/// exposes it, so no directory is read twice even if it is reachable by two routes.
-#[derive(Default)]
-struct SeenDirs(HashSet<(u64, u64)>);
+fn has_passed(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|d| Instant::now() >= d)
+}
 
-impl SeenDirs {
+#[derive(Default)]
+struct DirsAlreadyReadByIdentity(HashSet<(u64, u64)>);
+
+impl DirsAlreadyReadByIdentity {
     #[cfg(unix)]
     fn first_visit(&mut self, dir: &Path) -> bool {
         use std::os::unix::fs::MetadataExt;
@@ -135,8 +129,6 @@ impl SeenDirs {
 
     #[cfg(not(unix))]
     fn first_visit(&mut self, _dir: &Path) -> bool {
-        // std exposes no stable directory identity here without extra crates or unsafe code;
-        // symlinks and junctions are never followed and the depth / entry bounds still apply.
         let _ = &self.0;
         true
     }
@@ -148,93 +140,135 @@ struct WalkItem {
     depth: usize,
 }
 
-/// Every Markdown file under `root` (sorted, depth first), within `limits`. Hidden entries,
-/// `node_modules` / `target` / `dist`, symlinks and names that are not valid Unicode (they
-/// could not be opened again through the JSON bridge) are skipped.
-#[must_use]
-pub fn list_markdown(root: &Path, limits: WalkLimits) -> (Vec<FileEntry>, bool) {
-    let deadline = Instant::now().checked_add(limits.max_duration);
-    let mut files = Vec::new();
-    let mut truncated = false;
-    let mut entries_seen = 0usize;
-    let mut seen = SeenDirs::default();
-    let mut stack = vec![WalkItem {
-        path: root.to_path_buf(),
-        is_dir: true,
-        depth: 0,
-    }];
-    'walk: while let Some(item) = stack.pop() {
-        if !item.is_dir {
-            if files.len() >= limits.max_files {
-                truncated = true;
-                break;
-            }
-            let rel = item
-                .path
-                .strip_prefix(root)
-                .unwrap_or(&item.path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            files.push(FileEntry {
-                name: rel,
-                path: item.path.to_string_lossy().into_owned(),
-            });
-            continue;
+fn never_follow_symlinks_nor_list_hidden_entries(file_type: fs::FileType, name: &OsStr) -> bool {
+    file_type.is_symlink() || is_hidden_name(name)
+}
+
+fn walk_item_for_entry(entry: io::Result<fs::DirEntry>, depth: usize) -> Option<WalkItem> {
+    let entry = entry.ok()?;
+    let file_type = entry.file_type().ok()?;
+    let name = entry.file_name();
+    if never_follow_symlinks_nor_list_hidden_entries(file_type, &name) {
+        return None;
+    }
+    let name_that_can_cross_the_json_bridge = name.to_str()?;
+    let path = entry.path();
+    if file_type.is_dir() && !is_skipped_dir_name(name_that_can_cross_the_json_bridge) {
+        return Some(WalkItem {
+            path,
+            is_dir: true,
+            depth,
+        });
+    }
+    (file_type.is_file() && is_markdown(&path)).then_some(WalkItem {
+        path,
+        is_dir: false,
+        depth,
+    })
+}
+
+fn entry_relative_to(root: &Path, path: &Path) -> FileEntry {
+    let rel = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    FileEntry {
+        name: rel,
+        path: path.to_string_lossy().into_owned(),
+    }
+}
+
+struct MarkdownWalk<'a> {
+    root: &'a Path,
+    limits: WalkLimits,
+    deadline: Option<Instant>,
+    files: Vec<FileEntry>,
+    truncated: bool,
+    dir_entries_examined: usize,
+    dirs_already_read: DirsAlreadyReadByIdentity,
+    stack: Vec<WalkItem>,
+}
+
+impl<'a> MarkdownWalk<'a> {
+    fn new(root: &'a Path, limits: WalkLimits) -> Self {
+        Self {
+            root,
+            limits,
+            deadline: Instant::now().checked_add(limits.max_duration),
+            files: Vec::new(),
+            truncated: false,
+            dir_entries_examined: 0,
+            dirs_already_read: DirsAlreadyReadByIdentity::default(),
+            stack: vec![WalkItem {
+                path: root.to_path_buf(),
+                is_dir: true,
+                depth: 0,
+            }],
         }
-        if deadline.is_some_and(|d| Instant::now() >= d) {
-            truncated = true;
-            break;
+    }
+
+    fn stop_truncated(&mut self) -> ControlFlow<()> {
+        self.truncated = true;
+        ControlFlow::Break(())
+    }
+
+    fn visit_next(&mut self) -> ControlFlow<()> {
+        let Some(item) = self.stack.pop() else {
+            return ControlFlow::Break(());
+        };
+        if item.is_dir {
+            return self.read_dir(&item);
         }
-        if item.depth > limits.max_depth {
-            truncated = true;
-            continue;
+        self.list_file(&item)
+    }
+
+    fn list_file(&mut self, item: &WalkItem) -> ControlFlow<()> {
+        if self.files.len() >= self.limits.max_markdown_files {
+            return self.stop_truncated();
         }
-        if !seen.first_visit(&item.path) {
-            continue;
+        self.files.push(entry_relative_to(self.root, &item.path));
+        ControlFlow::Continue(())
+    }
+
+    fn count_dir_entry_within_budget(&mut self) -> ControlFlow<()> {
+        self.dir_entries_examined += 1;
+        if self.dir_entries_examined > self.limits.max_dir_entries_examined {
+            return self.stop_truncated();
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn read_dir(&mut self, item: &WalkItem) -> ControlFlow<()> {
+        if has_passed(self.deadline) {
+            return self.stop_truncated();
+        }
+        if item.depth > self.limits.max_dir_levels_below_root {
+            self.truncated = true;
+            return ControlFlow::Continue(());
+        }
+        if !self.dirs_already_read.first_visit(&item.path) {
+            return ControlFlow::Continue(());
         }
         let Ok(entries) = fs::read_dir(&item.path) else {
-            continue;
+            return ControlFlow::Continue(());
         };
         let mut children = Vec::new();
         for entry in entries {
-            entries_seen += 1;
-            if entries_seen > limits.max_entries {
-                truncated = true;
-                break 'walk;
-            }
-            let Ok(entry) = entry else {
-                continue;
-            };
-            let Ok(ft) = entry.file_type() else {
-                continue;
-            };
-            let name = entry.file_name();
-            // Never follow symlinked files or directories during a workspace scan
-            if ft.is_symlink() || is_hidden_name(&name) {
-                continue;
-            }
-            let Some(name) = name.to_str() else {
-                continue;
-            };
-            let path = entry.path();
-            if ft.is_dir() && !is_skipped_dir_name(name) {
-                children.push(WalkItem {
-                    path,
-                    is_dir: true,
-                    depth: item.depth + 1,
-                });
-            } else if ft.is_file() && is_markdown(&path) {
-                children.push(WalkItem {
-                    path,
-                    is_dir: false,
-                    depth: item.depth + 1,
-                });
-            }
+            self.count_dir_entry_within_budget()?;
+            children.extend(walk_item_for_entry(entry, item.depth + 1));
         }
         children.sort_by(|a, b| a.path.cmp(&b.path));
-        stack.extend(children.into_iter().rev());
+        self.stack.extend(children.into_iter().rev());
+        ControlFlow::Continue(())
     }
-    (files, truncated)
+}
+
+#[must_use]
+pub fn list_markdown(root: &Path, limits: WalkLimits) -> (Vec<FileEntry>, bool) {
+    let mut walk = MarkdownWalk::new(root, limits);
+    while walk.visit_next().is_continue() {}
+    (walk.files, walk.truncated)
 }
 
 #[must_use]
@@ -248,60 +282,85 @@ pub fn build_folder_payload(root: &Path) -> FolderPayload {
     }
 }
 
-/// Case-insensitive search through `files` (a listing from [`list_markdown`]), within `limits`.
-#[must_use]
-pub fn search_files(files: &[FileEntry], query: &str, limits: SearchLimits) -> Vec<SearchHit> {
-    let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return Vec::new();
-    }
-    let deadline = Instant::now().checked_add(limits.max_duration);
-    let mut budget = limits.max_total_bytes;
-    let mut hits = Vec::new();
-    for f in files {
-        if hits.len() >= limits.max_hits || deadline.is_some_and(|d| Instant::now() >= d) {
-            break;
-        }
-        let Ok(meta) = fs::symlink_metadata(&f.path) else {
-            continue;
-        };
-        if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > limits.max_file_bytes {
-            continue;
-        }
-        if meta.len() > budget {
-            break;
-        }
-        let mut bytes = Vec::new();
-        let read = fs::File::open(&f.path).and_then(|file| {
-            file.take(limits.max_file_bytes.saturating_add(1))
-                .read_to_end(&mut bytes)
-        });
-        let Ok(read) = read else {
-            continue;
-        };
-        budget = budget.saturating_sub(read as u64);
-        let Ok(content) = decode_text(bytes) else {
-            continue;
-        };
-        for (idx, line) in content.lines().enumerate() {
-            if line.to_lowercase().contains(&q) {
-                let preview: String = line.trim().chars().take(120).collect();
-                hits.push(SearchHit {
-                    name: f.name.clone(),
-                    path: f.path.clone(),
-                    line: idx + 1,
-                    preview,
-                });
-                if hits.len() >= limits.max_hits {
-                    break;
-                }
-            }
-        }
-    }
-    hits
+struct ProjectSearch {
+    lowercase_query: String,
+    limits: SearchLimits,
+    deadline: Option<Instant>,
+    bytes_left_to_read: u64,
+    hits: Vec<SearchHit>,
 }
 
-/// List `root` and search it (no cache); see [`search_files`].
+impl ProjectSearch {
+    fn search_file(&mut self, file: &FileEntry) -> ControlFlow<()> {
+        if self.hits.len() >= self.limits.max_hits || has_passed(self.deadline) {
+            return ControlFlow::Break(());
+        }
+        let Ok(meta) = fs::symlink_metadata(&file.path) else {
+            return ControlFlow::Continue(());
+        };
+        if meta.file_type().is_symlink()
+            || !meta.is_file()
+            || meta.len() > self.limits.max_file_bytes
+        {
+            return ControlFlow::Continue(());
+        }
+        if meta.len() > self.bytes_left_to_read {
+            return ControlFlow::Break(());
+        }
+        let Some(content) = self.read_text_charging_the_byte_budget(&file.path) else {
+            return ControlFlow::Continue(());
+        };
+        self.collect_matching_lines(file, &content);
+        ControlFlow::Continue(())
+    }
+
+    fn read_text_charging_the_byte_budget(&mut self, path: &str) -> Option<String> {
+        let mut bytes = Vec::new();
+        let read = fs::File::open(path)
+            .and_then(|file| {
+                file.take(self.limits.max_file_bytes.saturating_add(1))
+                    .read_to_end(&mut bytes)
+            })
+            .ok()?;
+        self.bytes_left_to_read = self.bytes_left_to_read.saturating_sub(read as u64);
+        decode_text(bytes).ok()
+    }
+
+    fn collect_matching_lines(&mut self, file: &FileEntry, content: &str) {
+        let room_left = self.limits.max_hits.saturating_sub(self.hits.len());
+        let lowercase_query = &self.lowercase_query;
+        let matching = content
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.to_lowercase().contains(lowercase_query))
+            .take(room_left)
+            .map(|(idx, line)| SearchHit {
+                name: file.name.clone(),
+                path: file.path.clone(),
+                line: idx + 1,
+                preview: line.trim().chars().take(SEARCH_PREVIEW_CHARS).collect(),
+            });
+        self.hits.extend(matching);
+    }
+}
+
+#[must_use]
+pub fn search_files(files: &[FileEntry], query: &str, limits: SearchLimits) -> Vec<SearchHit> {
+    let lowercase_query = query.trim().to_lowercase();
+    if lowercase_query.is_empty() {
+        return Vec::new();
+    }
+    let mut search = ProjectSearch {
+        lowercase_query,
+        limits,
+        deadline: Instant::now().checked_add(limits.max_duration),
+        bytes_left_to_read: limits.max_total_bytes,
+        hits: Vec::new(),
+    };
+    let _stopped_early_or_searched_all = files.iter().try_for_each(|file| search.search_file(file));
+    search.hits
+}
+
 #[must_use]
 pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
     if query.trim().is_empty() || !root.is_dir() {
@@ -311,10 +370,8 @@ pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
     search_files(&files, query, SearchLimits::default())
 }
 
-/// How long a folder listing is reused for project search before the folder is walked again.
 pub const LISTING_TTL: Duration = Duration::from_secs(10);
 
-/// The last folder listing, so typing in project search does not walk the tree per keystroke.
 #[derive(Debug, Default)]
 pub struct ListingCache(Mutex<Option<(PathBuf, Instant, Vec<FileEntry>)>>);
 
@@ -324,7 +381,6 @@ impl ListingCache {
             Some((root.to_path_buf(), now, files.to_vec()));
     }
 
-    /// The listing of `root`, if one was stored less than [`LISTING_TTL`] before `now`.
     #[must_use]
     pub fn fresh(&self, root: &Path, now: Instant) -> Option<Vec<FileEntry>> {
         let slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -333,35 +389,42 @@ impl ListingCache {
             .then(|| files.clone())
     }
 
-    /// Forget the listing (a save may have added a file).
     pub fn clear(&self) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
-/// Authorize a path the user opened (launch argument, OS open, drop) and build its payload.
-/// The scope lock is held only to authorize; the folder walk and the read run outside it.
-pub fn open_target(
+fn with_scope_locked_only_for<T>(
+    scope: &Mutex<AuthorizedScope>,
+    use_scope: impl FnOnce(&mut AuthorizedScope) -> T,
+) -> Result<T, ScopeError> {
+    let mut locked = scope.lock().map_err(|_| ScopeError::AccessDenied)?;
+    Ok(use_scope(&mut locked))
+}
+
+fn refused_root_or_access_denied(path: &Path) -> ScopeError {
+    if is_refused_root(path) {
+        return ScopeError::RefusedRoot;
+    }
+    ScopeError::AccessDenied
+}
+
+fn open_folder_target(
     scope: &Mutex<AuthorizedScope>,
     path: &Path,
 ) -> Result<InitialTarget, ScopeError> {
-    let lock = || scope.lock().map_err(|_| ScopeError::AccessDenied);
-    if path.is_dir() {
-        let canon = lock()?.allow_dir(path).ok_or_else(|| {
-            if is_refused_root(path) {
-                ScopeError::RefusedRoot
-            } else {
-                ScopeError::AccessDenied
-            }
-        })?;
-        return Ok(InitialTarget::Folder(build_folder_payload(&canon)));
-    }
-    if !path.is_file() {
-        return Err(ScopeError::Io(io::Error::from(io::ErrorKind::NotFound)));
-    }
-    let canon = lock()?.allow_file(path).ok_or(ScopeError::AccessDenied)?;
-    let auth = lock()?
-        .authorize_read(&canon)
+    let canon = with_scope_locked_only_for(scope, |s| s.allow_dir(path))?
+        .ok_or_else(|| refused_root_or_access_denied(path))?;
+    Ok(InitialTarget::Folder(build_folder_payload(&canon)))
+}
+
+fn open_file_target(
+    scope: &Mutex<AuthorizedScope>,
+    path: &Path,
+) -> Result<InitialTarget, ScopeError> {
+    let canon = with_scope_locked_only_for(scope, |s| s.allow_file(path))?
+        .ok_or(ScopeError::AccessDenied)?;
+    let auth = with_scope_locked_only_for(scope, |s| s.authorize_read(&canon))?
         .ok_or(ScopeError::AccessDenied)?;
     let content = read_verified(&auth)?;
     Ok(InitialTarget::File(FilePayload {
@@ -369,6 +432,19 @@ pub fn open_target(
         path: canon.to_string_lossy().into_owned(),
         content,
     }))
+}
+
+pub fn open_target(
+    scope: &Mutex<AuthorizedScope>,
+    path: &Path,
+) -> Result<InitialTarget, ScopeError> {
+    if path.is_dir() {
+        return open_folder_target(scope, path);
+    }
+    if !path.is_file() {
+        return Err(ScopeError::Io(io::Error::from(io::ErrorKind::NotFound)));
+    }
+    open_file_target(scope, path)
 }
 
 pub fn js_json<T: Serialize>(value: &T) -> Option<String> {
@@ -450,7 +526,6 @@ mod tests {
 
     #[test]
     fn file_entry_is_the_name_and_path_studio_reads() {
-        // Listings and the save commands both hand Studio exactly { name, path }.
         let entry = FileEntry {
             name: "a.md".into(),
             path: "/r/a.md".into(),
@@ -498,7 +573,7 @@ mod tests {
     #[test]
     fn listing_enforces_max_files_cap() {
         const MAX_FILES: usize = 300;
-        assert_eq!(WalkLimits::default().max_files, MAX_FILES);
+        assert_eq!(WalkLimits::default().max_markdown_files, MAX_FILES);
         let root = temp_dir("max-files");
         for idx in 0..(MAX_FILES + 20) {
             fs::write(root.join(format!("f{idx:03}.md")), "# Doc\n").unwrap();
@@ -551,77 +626,84 @@ mod tests {
     }
 
     #[test]
-    fn open_target_handles_files_folders_dotfiles_and_missing() {
-        let root = temp_dir("init-target");
+    fn open_target_opens_an_existing_directory_as_a_folder_and_grants_it() {
+        let root = temp_dir("init-target-dir");
+        fs::write(root.join("guide.md"), "# Guide\n").unwrap();
+        let scope = Mutex::new(AuthorizedScope::default());
+        let target = open_target(&scope, &root).expect("an existing directory opens as a folder");
+        let InitialTarget::Folder(payload) = target else {
+            panic!("expected InitialTarget::Folder");
+        };
+        assert_eq!(
+            payload.root,
+            fs::canonicalize(&root).unwrap().to_string_lossy()
+        );
+        let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["guide.md"]);
+        assert!(!payload.truncated);
+        assert!(scope.lock().unwrap().is_dir_allowed(&root));
+    }
+
+    #[test]
+    fn open_target_opens_an_existing_file_and_grants_that_file_only() {
+        let root = temp_dir("init-target-file");
         let doc = root.join("guide.md");
-        let dot = root.join(".env.md");
-        let missing = root.join("missing.md");
         fs::write(&doc, "# Guide\n").unwrap();
+        let scope = Mutex::new(AuthorizedScope::default());
+        let target = open_target(&scope, &doc).expect("an existing file opens as a file");
+        let InitialTarget::File(payload) = target else {
+            panic!("expected InitialTarget::File");
+        };
+        assert_eq!(payload.name, "guide.md");
+        assert_eq!(
+            payload.path,
+            fs::canonicalize(&doc).unwrap().to_string_lossy()
+        );
+        assert_eq!(payload.content, "# Guide\n");
+        assert!(scope.lock().unwrap().is_file_allowed_read(&doc));
+        assert!(!scope.lock().unwrap().is_dir_allowed(&root));
+    }
+
+    #[test]
+    fn open_target_grants_an_explicitly_opened_dotfile_as_an_individual_file() {
+        let root = temp_dir("init-target-dot");
+        let dot = root.join(".env.md");
         fs::write(&dot, "# Explicit Dot\n").unwrap();
-
-        let dir_scope = Mutex::new(AuthorizedScope::default());
-        match open_target(&dir_scope, &root).expect("an existing directory opens as a folder") {
-            InitialTarget::Folder(payload) => {
-                assert_eq!(
-                    payload.root,
-                    fs::canonicalize(&root).unwrap().to_string_lossy()
-                );
-                let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
-                assert_eq!(names, vec!["guide.md"]);
-                assert!(!payload.truncated);
-            }
-            InitialTarget::File(_) => panic!("expected InitialTarget::Folder"),
-        }
-        assert!(dir_scope.lock().unwrap().is_dir_allowed(&root));
-
-        let file_scope = Mutex::new(AuthorizedScope::default());
-        match open_target(&file_scope, &doc).expect("an existing file opens as a file") {
-            InitialTarget::File(payload) => {
-                assert_eq!(payload.name, "guide.md");
-                assert_eq!(
-                    payload.path,
-                    fs::canonicalize(&doc).unwrap().to_string_lossy()
-                );
-                assert_eq!(payload.content, "# Guide\n");
-            }
-            InitialTarget::Folder(_) => panic!("expected InitialTarget::File"),
-        }
-        assert!(file_scope.lock().unwrap().is_file_allowed_read(&doc));
-        assert!(!file_scope.lock().unwrap().is_dir_allowed(&root));
-
-        // Explicitly opened dotfile is authorized as an individual file
-        let dot_scope = Mutex::new(AuthorizedScope::default());
+        let scope = Mutex::new(AuthorizedScope::default());
         assert!(matches!(
-            open_target(&dot_scope, &dot),
+            open_target(&scope, &dot),
             Ok(InitialTarget::File(ref f)) if f.content == "# Explicit Dot\n"
         ));
-        assert!(dot_scope.lock().unwrap().is_file_allowed_read(&dot));
+        assert!(scope.lock().unwrap().is_file_allowed_read(&dot));
+    }
 
-        // A whole drive / home folder is refused with a reason the user can act on
-        let root_scope = Mutex::new(AuthorizedScope::default());
+    #[test]
+    fn open_target_refuses_a_whole_drive_with_a_reason_the_user_can_act_on() {
+        let scope = Mutex::new(AuthorizedScope::default());
         assert!(matches!(
-            open_target(&root_scope, Path::new("/")),
+            open_target(&scope, Path::new("/")),
             Err(ScopeError::RefusedRoot)
         ));
-        assert!(!root_scope.lock().unwrap().is_dir_allowed(Path::new("/")));
+        assert!(!scope.lock().unwrap().is_dir_allowed(Path::new("/")));
+    }
 
-        // Non-existent path is an error and authorizes nothing
-        let missing_scope = Mutex::new(AuthorizedScope::default());
+    #[test]
+    fn open_target_reports_a_missing_path_as_not_found_and_grants_nothing() {
+        let root = temp_dir("init-target-missing");
+        let missing = root.join("missing.md");
+        let scope = Mutex::new(AuthorizedScope::default());
         assert!(matches!(
-            open_target(&missing_scope, &missing),
+            open_target(&scope, &missing),
             Err(ScopeError::Io(ref e)) if e.kind() == io::ErrorKind::NotFound
         ));
-        assert!(!missing_scope
-            .lock()
-            .unwrap()
-            .is_file_allowed_write(&missing));
+        assert!(!scope.lock().unwrap().is_file_allowed_write(&missing));
     }
 
     fn limits() -> WalkLimits {
         WalkLimits {
-            max_files: 1000,
-            max_depth: 16,
-            max_entries: 1000,
+            max_markdown_files: 1000,
+            max_dir_levels_below_root: 16,
+            max_dir_entries_examined: 1000,
             max_duration: Duration::from_secs(30),
         }
     }
@@ -636,7 +718,7 @@ mod tests {
         let (files, truncated) = list_markdown(
             &root,
             WalkLimits {
-                max_entries: 10,
+                max_dir_entries_examined: 10,
                 ..limits()
             },
         );
@@ -656,7 +738,7 @@ mod tests {
         let (files, truncated) = list_markdown(
             &root,
             WalkLimits {
-                max_depth: 1,
+                max_dir_levels_below_root: 1,
                 ..limits()
             },
         );
@@ -683,8 +765,7 @@ mod tests {
         assert!(truncated);
     }
 
-    #[test]
-    fn search_skips_oversized_files_and_stops_at_its_byte_budget() {
+    fn search_budget_fixture() -> (TempDirGuard, Vec<FileEntry>) {
         let root = temp_dir("search-bytes");
         fs::write(root.join("a.md"), "needle small\n").unwrap();
         fs::write(
@@ -694,27 +775,48 @@ mod tests {
         .unwrap();
         fs::write(root.join("c.md"), "needle after\n").unwrap();
         let (files, _) = list_markdown(&root, limits());
-        let base = SearchLimits {
-            max_hits: 100,
-            max_file_bytes: 100,
-            max_total_bytes: 1000,
-            max_duration: Duration::from_secs(30),
-        };
-        let names = |hits: Vec<SearchHit>| hits.into_iter().map(|h| h.name).collect::<Vec<_>>();
-        // b.md is over the per-file cap: skipped, the search goes on
+        (root, files)
+    }
+
+    const B_MD_OVER_THE_PER_FILE_CAP: SearchLimits = SearchLimits {
+        max_hits: 100,
+        max_file_bytes: 100,
+        max_total_bytes: 1000,
+        max_duration: Duration::from_secs(30),
+    };
+
+    fn hit_names(hits: Vec<SearchHit>) -> Vec<String> {
+        hits.into_iter().map(|h| h.name).collect()
+    }
+
+    #[test]
+    fn search_skips_a_file_over_the_per_file_cap_and_goes_on() {
+        let (_root, files) = search_budget_fixture();
         assert_eq!(
-            names(search_files(&files, "needle", base)),
+            hit_names(search_files(&files, "needle", B_MD_OVER_THE_PER_FILE_CAP)),
             ["a.md", "c.md"]
         );
-        // the total budget runs out after a.md
-        let tight = SearchLimits {
+    }
+
+    #[test]
+    fn search_stops_when_its_total_byte_budget_runs_out() {
+        let (_root, files) = search_budget_fixture();
+        let budget_runs_out_after_a_md = SearchLimits {
             max_total_bytes: 20,
-            ..base
+            ..B_MD_OVER_THE_PER_FILE_CAP
         };
-        assert_eq!(names(search_files(&files, "needle", tight)), ["a.md"]);
+        assert_eq!(
+            hit_names(search_files(&files, "needle", budget_runs_out_after_a_md)),
+            ["a.md"]
+        );
+    }
+
+    #[test]
+    fn search_finds_nothing_once_its_time_is_up() {
+        let (_root, files) = search_budget_fixture();
         let timed_out = SearchLimits {
             max_duration: Duration::ZERO,
-            ..base
+            ..B_MD_OVER_THE_PER_FILE_CAP
         };
         assert_eq!(search_files(&files, "needle", timed_out), Vec::new());
     }
