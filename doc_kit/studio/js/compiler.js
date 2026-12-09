@@ -583,9 +583,10 @@ function compileMd(raw) {
             pendingSearch = search[search.length - 1];
           }
           const num = lv === 2 && top && !/^\d+[.)\s]/.test(plain) ? `<span class="dk-sec-num" aria-hidden="true">${String(++secNum).padStart(2, '0')}</span>` : '';
-          const anchor = lv === 2 || lv === 3 ? `<a class="dk-anchor" href="#${sl}" aria-label="Link to ${_escAttr(plain)}">#</a>` : '';
+          const aria = _escAttr(_unescapeHtml(plain));
+          const anchor = lv === 2 || lv === 3 ? `<a class="dk-anchor" href="#${sl}" aria-label="Link to ${aria}">#</a>` : '';
           const speak = lv === 2 && top
-            ? `<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="${ja ? `${_escAttr(plain)}を読み上げる` : `Read ${_escAttr(plain)} aloud`}">${ja ? '聴く' : 'Listen'}</button>`
+            ? `<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="${ja ? `${aria}を読み上げる` : `Read ${aria} aloud`}">${ja ? '聴く' : 'Listen'}</button>`
             : '';
           out.push(`<h${lv} id="${sl}">${num}${rendered}${anchor}${speak}</h${lv}>`);
         }

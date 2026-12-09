@@ -411,19 +411,13 @@ class MarkdownCompiler:
                     if level == 2 and top_level and not re.match(r"^\d+[.)\s]", plain_title):
                         self._sec_num += 1
                         num_html = f'<span class="dk-sec-num" aria-hidden="true">{self._sec_num:02d}</span>'
-                    anchor = (
-                        f'<a class="dk-anchor" href="#{slug}" aria-label="Link to {html.escape(plain_title, quote=True)}">#</a>'
-                        if level in (2, 3)
-                        else ""
-                    )
+                    # plain_title is still HTML-escaped text: unescape once so "Q&A" is not read as "Q&amp;A"
+                    aria_title = html.escape(html.unescape(plain_title), quote=True)
+                    anchor = f'<a class="dk-anchor" href="#{slug}" aria-label="Link to {aria_title}">#</a>' if level in (2, 3) else ""
                     speak_btn = ""
                     if level == 2 and top_level:
                         sp_lbl = "聴く" if self.ja else "Listen"
-                        sp_aria = (
-                            f"{html.escape(plain_title, quote=True)}を読み上げる"
-                            if self.ja
-                            else f"Read {html.escape(plain_title, quote=True)} aloud"
-                        )
+                        sp_aria = f"{aria_title}を読み上げる" if self.ja else f"Read {aria_title} aloud"
                         speak_btn = f'<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="{sp_aria}">{sp_lbl}</button>'
                     out.append(f'<h{level} id="{slug}">{num_html}{rendered_title}{anchor}{speak_btn}</h{level}>')
                 i += 1
