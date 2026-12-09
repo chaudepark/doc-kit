@@ -460,8 +460,9 @@ dockit <file.md> is the same as dockit html <file.md>.
 -o/--out is the only option: without it, output goes next to the input.
 In a terminal, plain `dockit` opens a menu, and a command run without its
 file asks for one. Without a terminal (or with CI set) dockit never asks and
-never opens a browser. Exit codes: 0 ok, 1 failed check, 2 usage error,
-130 interrupted. Most people write in doc-kit Studio, the desktop app.
+never opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or
+preview), 1 a failed check or an error, 2 usage error, 130 interrupted.
+Most people write in doc-kit Studio, the desktop app.
 """
 
 

@@ -2230,6 +2230,19 @@ class TestFriendlyCli(unittest.TestCase):
         for name in self.MAINTAINER_COMMANDS:
             self.assertNotIn(name, usage)
 
+    def test_help_says_what_each_exit_code_means(self):
+        epilog = " ".join(doc_kit.cli.build_parser().epilog.split())
+        listed = epilog[epilog.index("Exit codes: ") + len("Exit codes: ") :]
+        meaning = dict(re.findall(r"(\d+) ([^,]+?)(?:,|\.(?: |$))", listed))
+        self.assertEqual(set(meaning), {"0", "1", "2", "130"}, listed)
+        with tempfile.TemporaryDirectory() as td:
+            missing = run_cli("html", str(pathlib.Path(td) / "missing.md"))
+        self.assertEqual(missing.returncode, 1, missing.stderr)
+        self.assertIn("error", meaning["1"], "a missing file exits 1 too, not only a failed check")
+        self.assertEqual(run_cli("frobnicate").returncode, 2)
+        self.assertIn("usage", meaning["2"])
+        self.assertIn("studio or preview", meaning["0"], "Ctrl+C is how studio and preview stop: they exit 0, not 130")
+
     def test_docs_name_every_user_command_and_no_removed_one(self):
         for doc in ("README.md", "README.ja.md", "skills/doc-kit/SKILL.md"):
             text = (REPO / doc).read_text(encoding="utf-8")
