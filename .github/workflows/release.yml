@@ -147,17 +147,18 @@ jobs:
 
           with tarfile.open(sdists[0], "r:gz") as tf:
               names = tf.getnames()
-          assert any(n.endswith("/skills/doc-kit/kit.css") for n in names), "sdist missing kit.css"
-          assert any(n.endswith("/studio/index.html") for n in names), "sdist missing studio/index.html"
+          assert any(n.endswith("/doc_kit/assets/kit.css") for n in names), "sdist missing kit.css"
+          assert any(n.endswith("/doc_kit/studio/index.html") for n in names), "sdist missing studio/index.html"
           assert any(n.endswith("/tests/fixtures/confluence_export.html") for n in names), "sdist missing test fixture"
           for forbidden in ("/.claude/", "/tools/dev/", "/.githooks/"):
               assert not any(forbidden in n for n in names), f"sdist leaked dev path: {forbidden}"
 
           with zipfile.ZipFile(wheels[0]) as zf:
               wnames = zf.namelist()
-          assert "dockit_pkg/kit.css" in wnames
-          assert "dockit_pkg/_studio/index.html" in wnames
-          assert "dockit_pkg/_studio/js/manifest.json" in wnames, "wheel missing Studio JS manifest"
+          assert "doc_kit/assets/kit.css" in wnames
+          assert "doc_kit/assets/enhance.js" in wnames, "wheel missing the page script"
+          assert "doc_kit/studio/index.html" in wnames
+          assert "doc_kit/studio/js/manifest.json" in wnames, "wheel missing Studio JS manifest"
           print(f"Verified sdist ({sdists[0].name}) and wheel ({wheels[0].name})")
           '
           python3 -m pip install --no-deps --force-reinstall dist/*.whl

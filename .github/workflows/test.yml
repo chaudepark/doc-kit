@@ -58,10 +58,9 @@ jobs:
                   "Makefile",
                   ".github/workflows/test.yml",
                   "skills/doc-kit/scripts/dockit",
-                  "skills/doc-kit/kit.css",
                   "src/kit.css",
               }
-              prefixes = ("crates/", "desktop/", "studio/")
+              prefixes = ("crates/", "desktop/", "doc_kit/")
               for path in r.stdout.splitlines():
                   if path in exact or path.startswith(prefixes):
                       return True

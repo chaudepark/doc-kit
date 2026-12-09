@@ -23,7 +23,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Every text/surface pair passes WCAG AA (≥ 4.5:1) on dark and light | `test.py::TestDesignSystem.test_wcag_aa_contrast_all_pairs` |
 | Spacing tokens are multiples of 4px (`0.25rem`) | `test.py::TestDesignSystem.test_spacing_tokens_are_multiples_of_4px_in_rem` |
 | Surfaces stay neutral; accent color only marks what can be acted on | judgment |
-| `skills/doc-kit/kit.css` is built from `src/kit.css` | `test.py::TestDesignSystem.test_built_css_matches_src`, `make check-drift` |
+| `doc_kit/assets/kit.css` is built from `src/kit.css` | `test.py::TestDesignSystem.test_built_css_matches_src`, `make check-drift` |
 | Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
 | Every commit message is a [Conventional Commit](#commit-message-convention) | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
 | Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
@@ -94,7 +94,7 @@ The `pre-commit` hook (`.githooks/tdd-gate`, enabled by `make setup`) holds this
 
 | Implementation staged | Its test, in the same commit |
 | --- | --- |
-| `skills/doc-kit/scripts/dockit`, `skills/doc-kit/*.py`, `studio/js/*.js`, `studio/index.html`, `scripts/*.py`, `desktop/scripts/*.py`, `.githooks/*` | a change to `tests/test.py`, `tests/test_formats.py`, `tests/spec/` or `tests/fixtures/` |
+| `doc_kit/*.py`, `doc_kit/assets/*.js`, `doc_kit/studio/js/*.js`, `doc_kit/studio/index.html`, `skills/doc-kit/scripts/dockit`, `scripts/*.py`, `desktop/scripts/*.py`, `.githooks/*` | a change to `tests/test.py`, `tests/test_formats.py`, `tests/spec/` or `tests/fixtures/` |
 | `crates/*/src/**/*.rs` | a change inside the file's own `#[cfg(test)]` module |
 | `desktop/src-tauri/src/**/*.rs` | either of the two above (the IPC contract tests live in `tests/test.py`) |
 

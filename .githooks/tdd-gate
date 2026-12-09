@@ -27,10 +27,11 @@ SUITES_TEXT = "tests/test.py, tests/test_formats.py, tests/spec/ or tests/fixtur
 # change inside the file's own #[cfg(test)] module; the desktop shell's IPC contract tests also
 # live in tests/test.py.
 RULES: List[Tuple[str, re.Pattern, str]] = [
+    ("doc_kit/*.py", re.compile(r"^doc_kit/[^/]+\.py$"), "suites"),
+    ("doc_kit/assets/*.js", re.compile(r"^doc_kit/assets/[^/]+\.js$"), "suites"),
+    ("doc_kit/studio/js/*.js", re.compile(r"^doc_kit/studio/js/[^/]+\.js$"), "suites"),
+    ("doc_kit/studio/index.html", re.compile(r"^doc_kit/studio/index\.html$"), "suites"),
     ("skills/doc-kit/scripts/dockit", re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
-    ("skills/doc-kit/*.py", re.compile(r"^skills/doc-kit/[^/]+\.py$"), "suites"),
-    ("studio/js/*.js", re.compile(r"^studio/js/[^/]+\.js$"), "suites"),
-    ("studio/index.html", re.compile(r"^studio/index\.html$"), "suites"),
     ("scripts/*.py", re.compile(r"^scripts/[^/]+\.py$"), "suites"),
     ("desktop/scripts/*.py", re.compile(r"^desktop/scripts/[^/]+\.py$"), "suites"),
     (".githooks/*", re.compile(r"^\.githooks/[^/]+$"), "suites"),

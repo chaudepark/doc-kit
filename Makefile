@@ -3,7 +3,7 @@
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
 PYTHON_FLOOR := 3.9
-STUDIO_SRCS := $(wildcard studio/index.html studio/js/*.js studio/js/manifest.json studio/styles/*.css) src/kit.css skills/doc-kit/kit.css skills/doc-kit/scripts/dockit
+STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_kit/studio/js/manifest.json doc_kit/studio/styles/*.css doc_kit/assets/* doc_kit/*.py) src/kit.css skills/doc-kit/scripts/dockit
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
@@ -47,10 +47,10 @@ lint-py: ## Run pinned ruff check and format --check across all Python files
 	$(call run_ruff,check)
 	$(call run_ruff,format --check)
 
-lint-js: ## Syntax-check every Studio script with node --check (the bundled whole is checked in test-py)
+lint-js: ## Syntax-check every Studio script and the page script with node --check (the bundled whole is checked in test-py)
 	@command -v node >/dev/null 2>&1 || { echo "error: node is required for make lint-js (Studio scripts are plain JS; no packages are installed)" >&2; exit 1; }
-	@for f in studio/js/*.js; do node --check "$$f" || exit 1; done
-	@echo "✓ node --check: $$(ls studio/js/*.js | wc -l | tr -d ' ') Studio scripts"
+	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js; do node --check "$$f" || exit 1; done
+	@echo "✓ node --check: $$(ls doc_kit/studio/js/*.js | wc -l | tr -d ' ') Studio scripts + $$(ls doc_kit/assets/*.js | wc -l | tr -d ' ') page script"
 
 # Checks normal+build trees across all 4 shipping desktop targets (plus host via CI matrix)
 lint-rust: desktop/dist/index.html ## Run rustfmt --check, clippy -D warnings, and desktop air-gap crate check
@@ -97,7 +97,7 @@ check-drift: ## Verify make build leaves tracked kit.css unchanged and adds no u
 	@set -eu; \
 	before=$$(git ls-files --others --exclude-standard | LC_ALL=C sort); \
 	$(MAKE) build; \
-	git diff --exit-code -- skills/doc-kit/kit.css || { echo "error: skills/doc-kit/kit.css drifted from src/kit.css — run make build and stage it" >&2; exit 1; }; \
+	git diff --exit-code -- doc_kit/assets/kit.css || { echo "error: doc_kit/assets/kit.css drifted from src/kit.css — run make build and stage it" >&2; exit 1; }; \
 	after=$$(git ls-files --others --exclude-standard | LC_ALL=C sort); \
 	if [ "$$before" != "$$after" ]; then \
 		echo "error: make build modified untracked files:" >&2; \

@@ -3,8 +3,6 @@
 
 import html
 import html.parser
-import importlib.machinery
-import importlib.util
 import json
 import os
 import pathlib
@@ -18,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
-STUDIO_COMPILER_JS = REPO / "studio" / "js" / "compiler.js"
+STUDIO_COMPILER_JS = REPO / "doc_kit" / "studio" / "js" / "compiler.js"
 STUDIO_JS_PREAMBLE = (
     "const KIT_CSS = ''; const KIT_JS = '';\n"
     "const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
@@ -26,7 +24,7 @@ STUDIO_JS_PREAMBLE = (
     "\n"
 )
 KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
-STUDIO_JS_DIR = REPO / "studio" / "js"
+STUDIO_JS_DIR = REPO / "doc_kit" / "studio" / "js"
 
 
 def studio_js_modules():
@@ -102,15 +100,13 @@ function toggleSyncScroll() {}
 CF_HTML_FIXTURE = REPO / "tests" / "fixtures" / "confluence_export.html"
 
 
-def _load_dockit():
-    loader = importlib.machinery.SourceFileLoader("dockit_fmt_mod", str(DOCKIT_BIN))
-    spec = importlib.util.spec_from_loader("dockit_fmt_mod", loader)
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    return mod
+sys.path.insert(0, str(REPO))
 
-
-dockit = _load_dockit()
+import doc_kit.confluence
+import doc_kit.doctor
+import doc_kit.markdown
+import doc_kit.page
+import doc_kit.pdf
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
@@ -229,7 +225,7 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertEqual(r_bld.returncode, 0, r_bld.stderr)
 
     def test_pdf_rendering_when_chromium_available(self):
-        browser = dockit._find_browser()
+        browser = doc_kit.pdf._find_browser()
         if not browser:
             self.skipTest("No Chromium-family browser installed in this environment")
         with tempfile.TemporaryDirectory() as td:
@@ -419,7 +415,7 @@ class TestAllDocumentFormats(unittest.TestCase):
         js_lists = json.loads(r3.stdout)
         with tempfile.TemporaryDirectory() as td4:
             for name, md_src in list_cases.items():
-                comp = dockit.MarkdownCompiler(pathlib.Path(td4))
+                comp = doc_kit.markdown.MarkdownCompiler(pathlib.Path(td4))
                 _, py_html = comp.compile(md_src)
                 self.assertEqual(js_lists[name].strip(), py_html.strip(), f"CLI vs Studio JS mismatch for {name} task list")
 
@@ -428,7 +424,7 @@ class TestAllDocumentFormats(unittest.TestCase):
         if not node_bin:
             self.skipTest("Node.js not available for Studio workspace runtime test")
 
-        studio_js = REPO / "studio" / "js"
+        studio_js = REPO / "doc_kit" / "studio" / "js"
         modules_src = "\n".join(
             (studio_js / name).read_text(encoding="utf-8")
             for name in ("state.js", "presets.js", "compiler.js", "history.js", "workspace.js")
@@ -876,12 +872,14 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(r.returncode, 0, r.stderr)
         js_scores = json.loads(r.stdout)
         for name, md in docs.items():
-            self.assertEqual(js_scores[name], dockit.diagnose_markdown(md)[0], f"Studio Doctor score differs from dockit doctor for {name}")
+            self.assertEqual(
+                js_scores[name], doc_kit.doctor.diagnose_markdown(md)[0], f"Studio Doctor score differs from dockit doctor for {name}"
+            )
         self.assertLess(js_scores["empty_quoted_lead"], js_scores["quoted_lead"], 'lead: "" is no lead')
 
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
-        browser = dockit._find_browser()
+        browser = doc_kit.pdf._find_browser()
         require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
         if not node_bin or not browser:
             if require:
@@ -976,7 +974,7 @@ process.stdout.write('COMMANDS_OK');
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        compiler_src = (REPO / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
+        compiler_src = (REPO / "doc_kit" / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
         md = (
             "# URI Check\n\n"
             "[js](javascript:alert(1))\n"
@@ -1014,9 +1012,9 @@ process.stdout.write('COMMANDS_OK');
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        compiler_src = (REPO / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
-        preview_src = (REPO / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
-        app_src = (REPO / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        compiler_src = (REPO / "doc_kit" / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
+        preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
+        app_src = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         boot_idx = app_src.index("// Startup runtime bootstrap")
         boot_src = app_src[boot_idx:]
         harness = (
@@ -1120,8 +1118,8 @@ setTimeout(() => {
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "parity.md"
             src.write_text(shared_md, encoding="utf-8")
-            kit_css = (REPO / "skills" / "doc-kit" / "kit.css").read_text(encoding="utf-8").strip()
-            py_html = dockit.build_markdown_file(src, kit_css=kit_css)
+            kit_css = (REPO / "doc_kit" / "assets" / "kit.css").read_text(encoding="utf-8").strip()
+            py_html = doc_kit.page.build_markdown_file(src, kit_css=kit_css)
 
             compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
             js_harness = STUDIO_JS_PREAMBLE + compiler_src + "\nprocess.stdout.write(compileMd(" + json.dumps(shared_md) + ").fullHtml);\n"
@@ -1152,7 +1150,7 @@ setTimeout(() => {
         if not node_bin:
             self.skipTest("Node.js not available")
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-        preview_src = (REPO / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
+        preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
         harness = (
             "const assert = require('assert');\n"
             + STUDIO_JS_PREAMBLE
@@ -1271,8 +1269,8 @@ process.stdout.write('PREVIEW_NAV_GUARD_OK');
             self.skipTest("Node.js not available")
 
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-        presets_src = (REPO / "studio" / "js" / "presets.js").read_text(encoding="utf-8")
-        palette_src = (REPO / "studio" / "js" / "palette.js").read_text(encoding="utf-8")
+        presets_src = (REPO / "doc_kit" / "studio" / "js" / "presets.js").read_text(encoding="utf-8")
+        palette_src = (REPO / "doc_kit" / "studio" / "js" / "palette.js").read_text(encoding="utf-8")
         sn_match = re.search(r"const SNIPPETS = \{[\s\S]*?\n\};", palette_src)
         self.assertIsNotNone(sn_match)
 
@@ -1348,7 +1346,7 @@ process.stdout.write(JSON.stringify(parityOut));
 
         # 2. Verify Python CLI and Studio JS match on stray/non-directive ::: paragraphs
         for key, md in (("p1", "para\n:::\npara"), ("p2", ":::日本語\nx\n:::")):
-            _, py_body = dockit.MarkdownCompiler(REPO).compile(md)
+            _, py_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(md)
             self.assertEqual(
                 js_res[key].strip(),
                 py_body.strip(),
@@ -1360,7 +1358,7 @@ process.stdout.write(JSON.stringify(parityOut));
             "---\ntitle: BOM Title\nlead: Summary line.\n---\n\n# Heading\n\nBody paragraph.\n\n:::warn Heads up\nCheck details.\n:::\n"
         )
         sample_md = (REPO / "src" / "sample.md").read_text(encoding="utf-8").replace("\r\n", "\n")
-        base_cf = dockit.markdown_to_confluence("# T\n\npara one\nline two\n\n```js\nlet a = 1;\nlet b = 2;\n```\n\n- x\n- y\n")
+        base_cf = doc_kit.confluence.markdown_to_confluence("# T\n\npara one\nline two\n\n```js\nlet a = 1;\nlet b = 2;\n```\n\n- x\n- y\n")
 
         def make_variants(txt: str) -> dict:
             return {
@@ -1379,33 +1377,33 @@ process.stdout.write(JSON.stringify(parityOut));
         edge_double_bom = "\ufeff\ufeff# H\n"
 
         # 1. Python CLI: all entrypoints normalize BOM, CRLF, and standalone CR identically
-        ref_meta, ref_body = dockit.MarkdownCompiler(REPO).compile(variants["lf"])
-        ref_cf = dockit.markdown_to_confluence(variants["lf"])
-        ref_doc = dockit.diagnose_markdown(diag_variants["lf"])
-        ref_imp = dockit.confluence_to_markdown(cf_variants["lf"])
+        ref_meta, ref_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(variants["lf"])
+        ref_cf = doc_kit.confluence.markdown_to_confluence(variants["lf"])
+        ref_doc = doc_kit.doctor.diagnose_markdown(diag_variants["lf"])
+        ref_imp = doc_kit.confluence.confluence_to_markdown(cf_variants["lf"])
         self.assertEqual(ref_meta.get("title"), "BOM Title")
         self.assertEqual(ref_meta.get("lead"), "Summary line.")
 
         for name, text in variants.items():
-            meta, body = dockit.MarkdownCompiler(REPO).compile(text)
+            meta, body = doc_kit.markdown.MarkdownCompiler(REPO).compile(text)
             self.assertEqual(meta, ref_meta, f"Python frontmatter mismatch for {name}")
             self.assertEqual(body, ref_body, f"Python HTML body mismatch for {name}")
             self.assertNotIn("\ufeff", body, f"BOM leaked into HTML for {name}")
             self.assertNotIn("\r", body, f"CR leaked into HTML for {name}")
-            self.assertEqual(dockit.markdown_to_confluence(text), ref_cf, f"Python Confluence mismatch for {name}")
+            self.assertEqual(doc_kit.confluence.markdown_to_confluence(text), ref_cf, f"Python Confluence mismatch for {name}")
         for name, text in diag_variants.items():
-            self.assertEqual(dockit.diagnose_markdown(text), ref_doc, f"Python doctor mismatch for {name}")
+            self.assertEqual(doc_kit.doctor.diagnose_markdown(text), ref_doc, f"Python doctor mismatch for {name}")
         for name, raw_cf in cf_variants.items():
-            imp = dockit.confluence_to_markdown(raw_cf)
+            imp = doc_kit.confluence.confluence_to_markdown(raw_cf)
             self.assertEqual(imp, ref_imp, f"Python confluence_to_markdown mismatch for {name}")
             self.assertNotIn("\ufeff", imp)
             self.assertNotIn("\r", imp)
 
         # Edge cases: NUL before BOM and repeated leading BOMs
-        edge_meta, edge_body = dockit.MarkdownCompiler(REPO).compile(edge_nul_bom)
+        edge_meta, edge_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_nul_bom)
         self.assertEqual(edge_meta.get("title"), "Edge")
         self.assertNotIn("title: Edge", edge_body)
-        _, dbl_body = dockit.MarkdownCompiler(REPO).compile(edge_double_bom)
+        _, dbl_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_double_bom)
         self.assertNotIn("\ufeff", dbl_body)
         self.assertIn("<h1", dbl_body)
 
@@ -1529,7 +1527,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             exp_html = norm_tags(exp_path.read_text(encoding="utf-8"))
             expected_py[stem] = exp_html
 
-            comp = dockit.MarkdownCompiler(spec_dir)
+            comp = doc_kit.markdown.MarkdownCompiler(spec_dir)
             meta, py_body = comp.compile(md_text)
             py_titles[stem] = meta.get("title") or comp.h1_text or stem
             self.assertEqual(

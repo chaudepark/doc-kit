@@ -37,32 +37,30 @@ Repository = "https://github.com/chaudepark/doc-kit"
 Documentation = "https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md"
 
 [project.scripts]
-dockit = "dockit_pkg:main"
+dockit = "doc_kit.cli:main"
 
 [tool.setuptools]
 packages = [
-  "dockit_pkg",
-  "dockit_pkg.scripts",
-  "dockit_pkg._studio",
-  "dockit_pkg._studio.js",
-  "dockit_pkg._studio.styles",
+  "doc_kit",
+  "doc_kit.assets",
+  "doc_kit.studio",
+  "doc_kit.studio.js",
+  "doc_kit.studio.styles",
 ]
-package-dir = { "dockit_pkg" = "skills/doc-kit", "dockit_pkg._studio" = "studio" }
 include-package-data = true
 
 [tool.setuptools.package-data]
-dockit_pkg = ["kit.css", "SKILL.md"]
-"dockit_pkg.scripts" = ["dockit"]
-"dockit_pkg._studio" = ["index.html"]
-"dockit_pkg._studio.js" = ["*.js", "manifest.json"]
-"dockit_pkg._studio.styles" = ["*.css"]
+"doc_kit.assets" = ["*.css", "*.js"]
+"doc_kit.studio" = ["index.html"]
+"doc_kit.studio.js" = ["*.js", "manifest.json"]
+"doc_kit.studio.styles" = ["*.css"]
 
 [tool.ruff]
 target-version = "py39"
 line-length = 140
 include = [
   "tests/*.py",
-  "skills/doc-kit/*.py",
+  "doc_kit/**/*.py",
   "skills/doc-kit/scripts/dockit",
   "desktop/scripts/*.py",
   "scripts/*.py",

@@ -26,19 +26,25 @@ import warnings
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
 SRC_CSS = REPO / "src" / "kit.css"
-BUILT_CSS = REPO / "skills" / "doc-kit" / "kit.css"
+BUILT_CSS = REPO / "doc_kit" / "assets" / "kit.css"
 SRC_SAMPLE = REPO / "src" / "sample.md"
 
 
-def _load_dockit():
-    loader = importlib.machinery.SourceFileLoader("dockit_mod", str(DOCKIT_BIN))
-    spec = importlib.util.spec_from_loader("dockit_mod", loader)
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    return mod
+sys.path.insert(0, str(REPO))
 
-
-dockit = _load_dockit()
+import doc_kit.check
+import doc_kit.cli
+import doc_kit.confluence
+import doc_kit.css
+import doc_kit.dev
+import doc_kit.doctor
+import doc_kit.markdown
+import doc_kit.page
+import doc_kit.paths
+import doc_kit.pdf
+import doc_kit.studio
+import doc_kit.text
+import doc_kit.version
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
@@ -52,9 +58,9 @@ def run_cli(*args: str) -> subprocess.CompletedProcess:
 
 class TestDesignSystem(unittest.TestCase):
     def test_built_css_matches_src(self):
-        expected = dockit.minify_css(SRC_CSS.read_text(encoding="utf-8")) + "\n"
+        expected = doc_kit.css.minify_css(SRC_CSS.read_text(encoding="utf-8")) + "\n"
         actual = BUILT_CSS.read_text(encoding="utf-8")
-        self.assertEqual(actual, expected, "skills/doc-kit/kit.css is behind src/kit.css — run dockit minify")
+        self.assertEqual(actual, expected, "doc_kit/assets/kit.css is behind src/kit.css — run dockit minify")
 
     def test_zero_purple_and_zero_framework_bloat(self):
         css = BUILT_CSS.read_text(encoding="utf-8")
@@ -88,14 +94,14 @@ class TestDesignSystem(unittest.TestCase):
         self.assertEqual(required_tokens - set(dark_tokens), set(), "missing required dark WCAG tokens in src/kit.css")
         self.assertEqual(required_tokens - set(light_tokens), set(), "missing required light WCAG tokens in src/kit.css")
 
-        errors = dockit.audit_wcag_css(css)
+        errors = doc_kit.css.audit_wcag_css(css)
         self.assertEqual(errors, [], f"WCAG AA contrast errors: {errors}")
 
         # Verify low-contrast failure is caught with the exact failing token on BOTH dark and light themes
         bad_dark = ":root{--bg-canvas:#111214;--ink-primary:#555555;}"
         bad_light = ':root[data-theme="light"]{--bg-canvas:#f7f8fa;--ink-muted:#aaaaaa;}'
-        dark_errs = dockit.audit_wcag_css(bad_dark)
-        light_errs = dockit.audit_wcag_css(bad_light)
+        dark_errs = doc_kit.css.audit_wcag_css(bad_dark)
+        light_errs = doc_kit.css.audit_wcag_css(bad_light)
         self.assertEqual(len(dark_errs), 1)
         self.assertIn("WCAG AA contrast failure [dark]: --ink-primary", dark_errs[0])
         self.assertEqual(len(light_errs), 1)
@@ -146,8 +152,8 @@ class TestCompilerAndGates(unittest.TestCase):
             self.assertEqual(r_check.returncode, 0, r_check.stderr)
 
     def test_language_detection_ignores_code(self):
-        self.assertFalse(dockit.is_japanese("<p>English prose</p><pre><code>日本語コード</code></pre>"))
-        self.assertTrue(dockit.is_japanese("<p>Settings を開いて Model を選びます。</p>"))
+        self.assertFalse(doc_kit.text.is_japanese("<p>English prose</p><pre><code>日本語コード</code></pre>"))
+        self.assertTrue(doc_kit.text.is_japanese("<p>Settings を開いて Model を選びます。</p>"))
 
     def test_directives_and_views(self):
         md = """---
@@ -395,7 +401,7 @@ Second card.
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
 
         def wrap_body(body: str) -> str:
-            return dockit.assemble_document(title="T", lang="en", body_html=body, kit_css=kit, enable_toc=False)
+            return doc_kit.page.assemble_document(title="T", lang="en", body_html=body, kit_css=kit, enable_toc=False)
 
         gate_cases = [
             ("inline_style", wrap_body('<p style="color:red">bad</p>'), kit, "inline style= forbidden", "<p style=>"),
@@ -436,7 +442,7 @@ Second card.
             ),
         ]
         for label, html_doc, exp_kit, must_have, detail in gate_cases:
-            probs = dockit.check_page_html(html_doc, expected_kit=exp_kit)
+            probs = doc_kit.check.check_page_html(html_doc, expected_kit=exp_kit)
             self.assertEqual(len(probs), 1, f"{label}: expected exactly 1 problem, got {probs!r}")
             self.assertIn(must_have, probs[0], f"{label}: unexpected message {probs[0]!r}")
             if detail:
@@ -444,7 +450,9 @@ Second card.
 
         # External figure keeps its own inline styles safely
         self.assertEqual(
-            dockit.check_page_html(wrap_body('<figure class="dk-fig"><svg><rect style="fill:red"/></svg></figure>'), expected_kit=kit),
+            doc_kit.check.check_page_html(
+                wrap_body('<figure class="dk-fig"><svg><rect style="fill:red"/></svg></figure>'), expected_kit=kit
+            ),
             [],
         )
 
@@ -507,7 +515,7 @@ dockit build release.md
             self.assertIn("file not found", r_missing.stderr)
 
         # Combined bad doc: multiple rules trigger together and penalties accumulate
-        bad_score, bad_findings = dockit.diagnose_markdown(
+        bad_score, bad_findings = doc_kit.doctor.diagnose_markdown(
             "# Bad\n\n#### Skipped\n\n" + ("Very long unformatted sentence without breaks. " * 25) + "\n\n![](img.png)\n"
         )
         self.assertLess(bad_score, 80)
@@ -515,49 +523,51 @@ dockit build release.md
 
         # Rule 1: summary (missing lead / :::tldr on > 900 weighted chars)
         long_lines = "\n".join(f"- Short bullet item number {i} with clear text." for i in range(30))
-        score_s, f_s = dockit.diagnose_markdown(f"# Doc\n\n## Details\n\n{long_lines}\n")
+        score_s, f_s = doc_kit.doctor.diagnose_markdown(f"# Doc\n\n## Details\n\n{long_lines}\n")
         self.assertIn("summary", [cat for cat, _ in f_s])
         self.assertLess(score_s, 100)
-        _, f_s_ok = dockit.diagnose_markdown(f"---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n{long_lines}\n")
+        _, f_s_ok = doc_kit.doctor.diagnose_markdown(f"---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n{long_lines}\n")
         self.assertNotIn("summary", [cat for cat, _ in f_s_ok])
 
         # Rule 2a: skipped heading level (h1 -> h3), but ### inside :::picker / :::cards must NOT trigger
-        _, f_h = dockit.diagnose_markdown("# Title\n\n### Skipped\n")
+        _, f_h = doc_kit.doctor.diagnose_markdown("# Title\n\n### Skipped\n")
         self.assertEqual([cat for cat, _ in f_h], ["heading"])
-        _, f_ui = dockit.diagnose_markdown("# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n")
+        _, f_ui = doc_kit.doctor.diagnose_markdown(
+            "# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n"
+        )
         self.assertNotIn("heading", [cat for cat, _ in f_ui])
 
         # Rule 2b: long unstructured section (> 1800 weighted chars before next heading, no list/table/directive)
         unstructured = "\n\n".join(f"Short paragraph {i} with plain prose text here." for i in range(55))
-        _, f_sec = dockit.diagnose_markdown(f"---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n{unstructured}\n\n## Next\n")
+        _, f_sec = doc_kit.doctor.diagnose_markdown(f"---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n{unstructured}\n\n## Next\n")
         self.assertIn("section", [cat for cat, _ in f_sec])
 
         # Rule 3: wall-of-text paragraph (> 340 weighted chars or >= 5 sentences)
         wall = "One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here."
-        _, f_p = dockit.diagnose_markdown(f"# Title\n\n{wall}\n")
+        _, f_p = doc_kit.doctor.diagnose_markdown(f"# Title\n\n{wall}\n")
         self.assertEqual([cat for cat, _ in f_p], ["paragraph"])
 
         # Rule 4: missing alt text on images
-        _, f_img = dockit.diagnose_markdown("# Title\n\n![](img.png)\n")
+        _, f_img = doc_kit.doctor.diagnose_markdown("# Title\n\n![](img.png)\n")
         self.assertEqual([cat for cat, _ in f_img], ["a11y"])
-        _, f_img_ok = dockit.diagnose_markdown("# Title\n\n![Architecture diagram](img.png)\n")
+        _, f_img_ok = doc_kit.doctor.diagnose_markdown("# Title\n\n![Architecture diagram](img.png)\n")
         self.assertEqual(f_img_ok, [])
 
         # Rule 5: frequent undefined acronyms (>= 3x) vs common_ok & :::glossary
-        _, f_acr = dockit.diagnose_markdown("# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n")
+        _, f_acr = doc_kit.doctor.diagnose_markdown("# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n")
         self.assertEqual([cat for cat, _ in f_acr], ["glossary"])
-        _, f_common = dockit.diagnose_markdown("# Title\n\nUse HTML first, HTML second, and HTML third.\n")
+        _, f_common = doc_kit.doctor.diagnose_markdown("# Title\n\nUse HTML first, HTML second, and HTML third.\n")
         self.assertEqual(f_common, [])
-        _, f_defined = dockit.diagnose_markdown(
+        _, f_defined = doc_kit.doctor.diagnose_markdown(
             "# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n\n:::glossary\n- XYZQ: Custom term.\n:::\n"
         )
         self.assertEqual(f_defined, [])
 
         # Rule 6: long doc (> 3600 weighted chars) without :::deep
         big_bullets = "\n".join(f"- Structured item {i:02d} describing a clear step in the workflow." for i in range(80))
-        _, f_dep = dockit.diagnose_markdown(f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n")
+        _, f_dep = doc_kit.doctor.diagnose_markdown(f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n")
         self.assertIn("depth", [cat for cat, _ in f_dep])
-        _, f_dep_ok = dockit.diagnose_markdown(
+        _, f_dep_ok = doc_kit.doctor.diagnose_markdown(
             f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n\n:::deep Spec\nDetail.\n:::\n"
         )
         self.assertNotIn("depth", [cat for cat, _ in f_dep_ok])
@@ -624,7 +634,7 @@ dockit build release.md
                 'referrerpolicy="no-referrer"',
             ):
                 self.assertIn(hook, pg_html)
-            studio_tpl = (REPO / "studio" / "index.html").read_text(encoding="utf-8")
+            studio_tpl = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
             self.assertNotIn("style=", studio_tpl)
 
     def test_desktop_tauri_security_csp_and_bundle_assets(self):
@@ -654,7 +664,7 @@ dockit build release.md
             self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
 
     def test_slugger_and_frontmatter_units(self):
-        sl = dockit.Slugger()
+        sl = doc_kit.text.Slugger()
         self.assertEqual(sl.slug("日本語 見出し"), "日本語-見出し")
         self.assertEqual(sl.slug("<code>foo</code> &amp; Bar"), "foo-bar")
         self.assertEqual(sl.slug("!!!"), "section")
@@ -662,7 +672,7 @@ dockit build release.md
         self.assertEqual(sl.slug("Setup"), "setup-2")
         self.assertEqual(sl.slug("Setup"), "setup-3")
 
-        meta, body = dockit.parse_frontmatter(
+        meta, body = doc_kit.text.parse_frontmatter(
             "\ufeff---\r\n"
             "# comment line\r\n"
             'title: "Quoted: Title"\r\n'
@@ -682,7 +692,7 @@ dockit build release.md
         self.assertEqual(body, "# Body\n")
 
         unclosed = "---\ntitle: Unclosed\n# Heading\n"
-        self.assertEqual(dockit.parse_frontmatter(unclosed), ({}, unclosed))
+        self.assertEqual(doc_kit.text.parse_frontmatter(unclosed), ({}, unclosed))
 
     def test_build_wrap_flags_and_error_paths(self):
         with tempfile.TemporaryDirectory() as td:
@@ -746,7 +756,7 @@ dockit build release.md
             out_ok = p / "good.min.css"
             r_ok = run_cli("minify", str(good_css), "-o", str(out_ok))
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
-            self.assertEqual(out_ok.read_text(encoding="utf-8"), dockit.minify_css(good_css.read_text(encoding="utf-8")) + "\n")
+            self.assertEqual(out_ok.read_text(encoding="utf-8"), doc_kit.css.minify_css(good_css.read_text(encoding="utf-8")) + "\n")
 
             bad_css = p / "bad.css"
             bad_css.write_text(":root { --bg-canvas: #111214; --ink-primary: #444444; }\n", encoding="utf-8")
@@ -821,10 +831,10 @@ dockit build release.md
             self.assertIn("file not found", r_miss.stderr)
 
             with (
-                unittest.mock.patch.object(dockit, "_find_browser", return_value=None),
+                unittest.mock.patch.object(doc_kit.pdf, "_find_browser", return_value=None),
                 self.assertRaises(SystemExit) as cm_nob,
             ):
-                dockit.cmd_pdf(unittest.mock.Mock(input=str(html_in), out=str(p / "nob.pdf")))
+                doc_kit.pdf.cmd_pdf(unittest.mock.Mock(input=str(html_in), out=str(p / "nob.pdf")))
             self.assertIn("no Chromium-family browser found", str(cm_nob.exception))
 
     def test_list_and_inline_escape_edge_cases(self):
@@ -842,7 +852,7 @@ dockit build release.md
             ":::\n"
             "~~~\n"
         )
-        comp = dockit.MarkdownCompiler(REPO)
+        comp = doc_kit.markdown.MarkdownCompiler(REPO)
         _, body = comp.compile(md)
         self.assertIn("<ul><li>outer<ul><li>mid<ul><li>leaf</li></ul></li></ul></li></ul>", body)
         self.assertIn("<ol><li>ordered one</li><li>ordered two</li></ol>", body)
@@ -867,9 +877,9 @@ dockit build release.md
         samples = []
         for _ in range(3):
             t0 = time.perf_counter()
-            comp = dockit.MarkdownCompiler(SRC_SAMPLE.parent)
+            comp = doc_kit.markdown.MarkdownCompiler(SRC_SAMPLE.parent)
             meta, body = comp.compile(raw)
-            page = dockit.assemble_document(
+            page = doc_kit.page.assemble_document(
                 title=comp.h1_text or "Sample",
                 lang="ja",
                 body_html=body,
@@ -877,7 +887,7 @@ dockit build release.md
                 meta=meta,
                 headings=comp.headings,
             )
-            probs = dockit.check_page_html(page, expected_kit=kit)
+            probs = doc_kit.check.check_page_html(page, expected_kit=kit)
             samples.append((time.perf_counter() - t0) * 1000.0)
             self.assertEqual(probs, [])
         best_ms = min(samples)
@@ -941,9 +951,9 @@ class TestStudioServerSecurity(unittest.TestCase):
                 # Invalid active_file must be rejected up front
                 for bad_active in (makefile, dot_md, hidden_md, sym_md):
                     with self.assertRaises(ValueError):
-                        dockit.make_studio_server(root, active_file=bad_active, port=0)
+                        doc_kit.studio.make_studio_server(root, active_file=bad_active, port=0)
 
-                server, token = dockit.make_studio_server(root, port=0)
+                server, token = doc_kit.studio.make_studio_server(root, port=0)
                 port = server.server_address[1]
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -1071,7 +1081,7 @@ class TestStudioServerSecurity(unittest.TestCase):
                         (b"", 400),
                         (b"Content-Length: abc\r\n", 400),
                         (b"Content-Length: -1\r\n", 400),
-                        (f"Content-Length: {dockit._STUDIO_MAX_POST_BYTES + 1}\r\n".encode("ascii"), 413),
+                        (f"Content-Length: {doc_kit.studio._STUDIO_MAX_POST_BYTES + 1}\r\n".encode("ascii"), 413),
                         (b"Content-Length: " + (b"9" * 5000) + b"\r\n", 413),
                     ):
                         raw_req = (
@@ -1153,7 +1163,7 @@ class TestStudioServerSecurity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             md_path = pathlib.Path(td) / "live.md"
             md_path.write_text("# Dev v1\n\nInitial body.\n", encoding="utf-8")
-            server, stop_event, watcher = dockit.make_dev_server(md_path, port=0, poll_interval=0.02, quiet=True)
+            server, stop_event, watcher = doc_kit.dev.make_dev_server(md_path, port=0, poll_interval=0.02, quiet=True)
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -1256,12 +1266,12 @@ class TestStudioBundler(unittest.TestCase):
         return studio
 
     def test_repo_manifest_lists_every_studio_script_once(self):
-        js_dir = REPO / "studio" / "js"
+        js_dir = REPO / "doc_kit" / "studio" / "js"
         modules = json.loads((js_dir / "manifest.json").read_text(encoding="utf-8"))["modules"]
         self.assertEqual(
             sorted(modules), sorted(p.name for p in js_dir.glob("*.js")), "every studio/js/*.js must be in manifest.json, and only those"
         )
-        self.assertEqual(dockit._studio_js_modules(REPO / "studio"), modules)
+        self.assertEqual(doc_kit.studio._studio_js_modules(REPO / "doc_kit" / "studio"), modules)
         self.assertEqual(modules[0], "state.js", "state.js declares the shared DOM refs and must load first")
         self.assertEqual(modules[-1], "app.js", "app.js runs the startup bootstrap and must load last")
 
@@ -1272,8 +1282,8 @@ class TestStudioBundler(unittest.TestCase):
                 ["b.js", "a.js"],
                 {"a.js": "const A = '__KIT_CSS__ and __STUDIO_TOKEN__';\n", "b.js": "const B = '</script>';\n"},
             )
-            with unittest.mock.patch.object(dockit, "_resolve_studio_dir", return_value=studio):
-                out = dockit._build_playground_html(studio_token='tok"en')
+            with unittest.mock.patch.object(doc_kit.studio, "_resolve_studio_dir", return_value=studio):
+                out = doc_kit.studio._build_playground_html(studio_token='tok"en')
             self.assertLess(out.index("// --- b.js ---"), out.index("// --- a.js ---"))
             self.assertIn("const A = '__KIT_CSS__ and __STUDIO_TOKEN__';", out, "placeholder text inside an inlined script must survive")
             self.assertIn("const B = '<\\/script>';", out)
@@ -1297,11 +1307,11 @@ class TestStudioBundler(unittest.TestCase):
                     mpath.unlink()
                 else:
                     mpath.write_text(manifest, encoding="utf-8")
-                with unittest.mock.patch.object(dockit, "_resolve_studio_dir", return_value=studio):
-                    with self.assertRaises(dockit.StudioAssetError):
-                        dockit._build_playground_html()
+                with unittest.mock.patch.object(doc_kit.studio, "_resolve_studio_dir", return_value=studio):
+                    with self.assertRaises(doc_kit.studio.StudioAssetError):
+                        doc_kit.studio._build_playground_html()
                     with self.assertRaises(SystemExit) as cm:
-                        dockit.cmd_playground(unittest.mock.Mock(template=None, out=str(pathlib.Path(td) / "pg.html")))
+                        doc_kit.studio.cmd_playground(unittest.mock.Mock(template=None, out=str(pathlib.Path(td) / "pg.html")))
                     self.assertIn("dockit playground:", str(cm.exception.code))
 
     def test_studio_server_rebundles_on_each_page_load(self):
@@ -1311,8 +1321,8 @@ class TestStudioBundler(unittest.TestCase):
             root = tdp / "docs"
             root.mkdir()
             (root / "a.md").write_text("# A\n", encoding="utf-8")
-            with unittest.mock.patch.object(dockit, "_resolve_studio_dir", return_value=studio):
-                server, token = dockit.make_studio_server(root, port=0)
+            with unittest.mock.patch.object(doc_kit.studio, "_resolve_studio_dir", return_value=studio):
+                server, token = doc_kit.studio.make_studio_server(root, port=0)
                 port = server.server_address[1]
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -1399,30 +1409,30 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             ]
 
             for md in cases:
-                comp = dockit.MarkdownCompiler(base)
+                comp = doc_kit.markdown.MarkdownCompiler(base)
                 _meta, body = comp.compile(md)
                 self._assert_safe_html(body)
                 payload_json = json.dumps(comp.terms_payload, ensure_ascii=False)
                 self.assertNotIn("\x00", payload_json)
                 self.assertNotIn("\\u0000", payload_json)
 
-                cf = dockit.markdown_to_confluence(md)
+                cf = doc_kit.confluence.markdown_to_confluence(md)
                 self._assert_safe_html(cf)
 
             # Verify specific expected outputs
-            comp_m1 = dockit.MarkdownCompiler(base)
+            comp_m1 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_m1 = comp_m1.compile(":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.")
             self.assertIn("<code>code</code>", body_m1)
             self.assertIn('data-term="glossary-inl0"', body_m1)
 
-            comp_m2 = dockit.MarkdownCompiler(base)
+            comp_m2 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_m2 = comp_m2.compile("[x [[{`c`|b}]] y](https://example.com)")
             self.assertIn("<code>c</code>", body_m2)
             self.assertIn("<ruby>", body_m2)
             self.assertIn('<kbd class="dk-kbd">', body_m2)
             self.assertIn('href="https://example.com"', body_m2)
 
-            comp_m3 = dockit.MarkdownCompiler(base)
+            comp_m3 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_m3 = comp_m3.compile('[ [[a]] onmouseover=1]{tip="d [[k]]"}')
             self.assertNotIn("<kbd", comp_m3.terms_payload["tip-1"]["title"])
             self.assertNotIn("<kbd", comp_m3.terms_payload["tip-1"]["desc"])
@@ -1430,20 +1440,20 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             self.assertIn("d k", comp_m3.terms_payload["tip-1"]["desc"])
             self.assertIn('<kbd class="dk-kbd">a</kbd>', body_m3)
 
-            comp_n2 = dockit.MarkdownCompiler(base)
+            comp_n2 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_n2 = comp_n2.compile("[docs](https://e.com/`a`/b)")
             self.assertIn('href="#"', body_n2)
 
-            comp_m4 = dockit.MarkdownCompiler(base)
+            comp_m4 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_m4 = comp_m4.compile("t ![alt](`a` x)")
             self.assertIn('<img src="#" alt="alt">', body_m4)
 
-            comp_ok = dockit.MarkdownCompiler(base)
+            comp_ok = doc_kit.markdown.MarkdownCompiler(base)
             _, body_ok = comp_ok.compile("[`code`](https://example.com)")
             self.assertIn('<a href="https://example.com"><code>code</code></a>', body_ok)
 
             # Confluence NUL placeholder forgery (CF0)
-            cf_forged = dockit.markdown_to_confluence("[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)")
+            cf_forged = doc_kit.confluence.markdown_to_confluence("[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)")
             self._assert_safe_html(cf_forged)
 
 
@@ -1453,7 +1463,7 @@ class TestTaskListRendering(unittest.TestCase):
             base = pathlib.Path(td)
 
             # 1. Mixed unordered list preserves all items in source order with top-level persistence
-            comp_mix = dockit.MarkdownCompiler(base)
+            comp_mix = doc_kit.markdown.MarkdownCompiler(base)
             _, html_mix = comp_mix.compile("- [ ] task one\n- plain item\n- [x] task two\n")
             self.assertIn('<ul data-checklist="cl-1">', html_mix)
             self.assertIn('data-chk="cl-1-0"', html_mix)
@@ -1463,14 +1473,14 @@ class TestTaskListRendering(unittest.TestCase):
             self.assertLess(html_mix.index("plain item"), html_mix.index("task two"))
 
             # 2. Pure unordered checklist keeps progress bar wrapper & cl-N-i numbering unchanged
-            comp_pure = dockit.MarkdownCompiler(base)
+            comp_pure = doc_kit.markdown.MarkdownCompiler(base)
             _, html_pure = comp_pure.compile("- [ ] first\n- [x] second\n")
             self.assertIn('<div class="dk-check-wrap" data-checklist="cl-1">', html_pure)
             self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_pure)
             self.assertIn('<input type="checkbox" data-chk="cl-1-1" checked>', html_pure)
 
             # 3. Nested task list renders child checkbox outside parent <label> and without data-chk
-            comp_nest = dockit.MarkdownCompiler(base)
+            comp_nest = doc_kit.markdown.MarkdownCompiler(base)
             _, html_nest = comp_nest.compile("- [ ] parent\n  - [x] child\n")
             self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_nest)
             self.assertIn("</label><ul>", html_nest)
@@ -1481,7 +1491,7 @@ class TestTaskListRendering(unittest.TestCase):
             self.assertNotIn('data-chk="cl-1-1"', html_nest)
 
             # 4. Ordered list with tasks preserves numbering container and persists top-level tasks
-            comp_ol = dockit.MarkdownCompiler(base)
+            comp_ol = doc_kit.markdown.MarkdownCompiler(base)
             _, html_ol = comp_ol.compile("1. [ ] step one\n2. plain step\n3. [x] step three\n")
             self.assertIn('<ol data-checklist="cl-1">', html_ol)
             self.assertIn('data-chk="cl-1-0"', html_ol)
@@ -1638,50 +1648,54 @@ class TestCliOutputGuards(unittest.TestCase):
 
 
 class TestInstalledPackagingPaths(unittest.TestCase):
-    def test_resolve_studio_dir_falls_back_to_packaged_assets(self):
+    @staticmethod
+    def _installed(td: str):
+        """The installed layout: site-packages/doc_kit with its studio/, and no src/ beside it."""
+        site = pathlib.Path(td) / "site-packages"
+        pkg_studio = site / "doc_kit" / "studio"
+        return site, pkg_studio, site / "src" / "kit.css"
+
+    def test_installed_package_is_not_a_checkout_and_finds_its_packaged_studio(self):
         with tempfile.TemporaryDirectory() as td:
-            fake_root = pathlib.Path(td) / "lib"
-            fake_skill = fake_root / "site-packages" / "dockit_pkg"
-            pkg_studio = fake_skill / "_studio"
+            site, pkg_studio, src_css = self._installed(td)
             pkg_studio.mkdir(parents=True)
             (pkg_studio / "index.html").write_text("<html>__STUDIO_TOKEN__</html>", encoding="utf-8")
 
             with (
-                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
-                unittest.mock.patch.object(dockit, "SKILL_DIR", fake_skill),
+                unittest.mock.patch.object(doc_kit.paths, "REPO_ROOT", site),
+                unittest.mock.patch.object(doc_kit.paths, "STUDIO_DIR", pkg_studio),
+                unittest.mock.patch.object(doc_kit.paths, "SRC_CSS_PATH", src_css),
             ):
-                self.assertFalse(dockit._is_repo_checkout())
-                self.assertEqual(dockit._resolve_studio_dir(), pkg_studio)
+                self.assertFalse(doc_kit.studio._is_repo_checkout())
+                self.assertEqual(doc_kit.studio._resolve_studio_dir(), pkg_studio)
 
     def test_checkout_only_defaults_fail_cleanly_outside_checkout(self):
         with tempfile.TemporaryDirectory() as td:
-            fake_root = pathlib.Path(td) / "lib"
-            fake_skill = fake_root / "site-packages" / "dockit_pkg"
-            fake_skill.mkdir(parents=True)
-            fake_src_css = fake_root / "src" / "kit.css"
+            site, pkg_studio, src_css = self._installed(td)
+            pkg_studio.mkdir(parents=True)
 
             with (
-                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
-                unittest.mock.patch.object(dockit, "SKILL_DIR", fake_skill),
-                unittest.mock.patch.object(dockit, "SRC_CSS_PATH", fake_src_css),
+                unittest.mock.patch.object(doc_kit.paths, "REPO_ROOT", site),
+                unittest.mock.patch.object(doc_kit.paths, "STUDIO_DIR", pkg_studio),
+                unittest.mock.patch.object(doc_kit.paths, "SRC_CSS_PATH", src_css),
             ):
                 with self.assertRaises(SystemExit) as cm_pg:
-                    dockit.cmd_playground(unittest.mock.Mock(template=None, out=None))
+                    doc_kit.studio.cmd_playground(unittest.mock.Mock(template=None, out=None))
                 self.assertIn("-o", str(cm_pg.exception))
 
                 with self.assertRaises(SystemExit) as cm_bench:
-                    dockit.cmd_bench(unittest.mock.Mock(input=None, iterations=1))
+                    doc_kit.cli.cmd_bench(unittest.mock.Mock(input=None, iterations=1))
                 self.assertIn("no input file", str(cm_bench.exception))
 
                 with self.assertRaises(SystemExit) as cm_min_no_src:
-                    dockit.cmd_minify(unittest.mock.Mock(src=None, out=None))
+                    doc_kit.cli.cmd_minify(unittest.mock.Mock(src=None, out=None))
                 self.assertIn("no input CSS", str(cm_min_no_src.exception))
 
                 # Passing explicit CSS without -o outside checkout must not overwrite site-packages
                 sample_css = pathlib.Path(td) / "custom.css"
                 sample_css.write_text("body { color: #fff; }\n", encoding="utf-8")
                 with self.assertRaises(SystemExit) as cm_min_no_out:
-                    dockit.cmd_minify(unittest.mock.Mock(src=str(sample_css), out=None))
+                    doc_kit.cli.cmd_minify(unittest.mock.Mock(src=str(sample_css), out=None))
                 self.assertIn("-o", str(cm_min_no_out.exception))
 
 
@@ -1721,7 +1735,7 @@ class TestVersionConsistency(unittest.TestCase):
         cargo_ver = self._read_cargo_workspace_version()
         self.assertRegex(cargo_ver, r"^\d+\.\d+\.\d+$")
 
-        py_ver = dockit._read_pyproject_version(REPO / "pyproject.toml")
+        py_ver = doc_kit.version._read_pyproject_version(REPO / "pyproject.toml")
         self.assertEqual(py_ver, cargo_ver)
 
         plugin_data = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
@@ -1749,26 +1763,26 @@ class TestVersionConsistency(unittest.TestCase):
 
     def test_get_version_precedence(self):
         expected = self._read_cargo_workspace_version()
-        with unittest.mock.patch.object(dockit.importlib.metadata, "version", return_value="9.9.9"):
-            self.assertEqual(dockit._get_version(), expected)
+        with unittest.mock.patch.object(doc_kit.version.importlib.metadata, "version", return_value="9.9.9"):
+            self.assertEqual(doc_kit.version._get_version(), expected)
 
         with tempfile.TemporaryDirectory() as td:
             fake_root = pathlib.Path(td)
             with (
-                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
-                unittest.mock.patch.object(dockit.importlib.metadata, "version", return_value="1.2.3"),
+                unittest.mock.patch.object(doc_kit.paths, "REPO_ROOT", fake_root),
+                unittest.mock.patch.object(doc_kit.version.importlib.metadata, "version", return_value="1.2.3"),
             ):
-                self.assertEqual(dockit._get_version(), "1.2.3")
+                self.assertEqual(doc_kit.version._get_version(), "1.2.3")
 
             with (
-                unittest.mock.patch.object(dockit, "REPO_ROOT", fake_root),
+                unittest.mock.patch.object(doc_kit.paths, "REPO_ROOT", fake_root),
                 unittest.mock.patch.object(
-                    dockit.importlib.metadata,
+                    doc_kit.version.importlib.metadata,
                     "version",
-                    side_effect=dockit.importlib.metadata.PackageNotFoundError("doc-kit"),
+                    side_effect=doc_kit.version.importlib.metadata.PackageNotFoundError("doc-kit"),
                 ),
             ):
-                self.assertEqual(dockit._get_version(), "0.0.0+unknown")
+                self.assertEqual(doc_kit.version._get_version(), "0.0.0+unknown")
 
 
 class TestDesktopBundleMetadata(unittest.TestCase):
@@ -2182,9 +2196,11 @@ class TestTddGate(unittest.TestCase):
         repo = pathlib.Path(td).resolve()
         files = {
             "skills/doc-kit/scripts/dockit": "#!/usr/bin/env python3\n",
-            "studio/js/app.js": "// app\n",
-            "studio/index.html": "<!doctype html>\n",
-            "studio/styles/studio.css": "body {}\n",
+            "doc_kit/cli.py": "# cli\n",
+            "doc_kit/assets/enhance.js": "// enhance\n",
+            "doc_kit/studio/js/app.js": "// app\n",
+            "doc_kit/studio/index.html": "<!doctype html>\n",
+            "doc_kit/studio/styles/studio.css": "body {}\n",
             "scripts/release.py": "# release\n",
             "tests/test.py": "# tests\n",
             "tests/test_formats.py": "# format tests\n",
@@ -2202,7 +2218,14 @@ class TestTddGate(unittest.TestCase):
         return repo
 
     def test_implementation_without_its_test_is_stopped_and_with_it_committed(self):
-        for impl in ("skills/doc-kit/scripts/dockit", "studio/js/app.js", "studio/index.html", "scripts/release.py"):
+        for impl in (
+            "skills/doc-kit/scripts/dockit",
+            "doc_kit/cli.py",
+            "doc_kit/assets/enhance.js",
+            "doc_kit/studio/js/app.js",
+            "doc_kit/studio/index.html",
+            "scripts/release.py",
+        ):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
                 self._touch(repo, impl)
@@ -2219,15 +2242,15 @@ class TestTddGate(unittest.TestCase):
         for test in ("tests/test_formats.py", "tests/spec/01-x.md"):
             with self.subTest(test), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
-                self._touch(repo, "studio/js/app.js", test)
-                r = self._sh(repo, f"git commit -q -m x -- studio/js/app.js {test}")
+                self._touch(repo, "doc_kit/studio/js/app.js", test)
+                r = self._sh(repo, f"git commit -q -m x -- doc_kit/studio/js/app.js {test}")
                 self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_only_the_named_paths_are_judged(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            self._touch(repo, "studio/js/app.js", "tests/test.py")
-            r = self._sh(repo, "git add -- tests/test.py && git commit -q -m x -- studio/js/app.js")
+            self._touch(repo, "doc_kit/studio/js/app.js", "tests/test.py")
+            r = self._sh(repo, "git add -- tests/test.py && git commit -q -m x -- doc_kit/studio/js/app.js")
             self.assertEqual(r.returncode, 1, "a test staged but left out of the commit is not the commit's test")
             self.assertEqual(self._subject(repo), "start")
 
@@ -2235,16 +2258,16 @@ class TestTddGate(unittest.TestCase):
         for var in ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT"):
             with self.subTest(unset=var), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
-                self._touch(repo, "studio/js/app.js")
-                r = self._sh(repo, f"unset {var}; git commit -q -m x -- studio/js/app.js")
+                self._touch(repo, "doc_kit/studio/js/app.js")
+                r = self._sh(repo, f"unset {var}; git commit -q -m x -- doc_kit/studio/js/app.js")
                 self.assertEqual(r.returncode, 1, r.stderr)
                 self.assertFalse(var in self.GATE.read_text(encoding="utf-8"), f"{var}: the gate knows nothing of one contributor's tools")
 
     def test_docs_styles_and_deletions_pass(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            self._touch(repo, "docs/syntax.md", "studio/styles/studio.css")
-            self.assertEqual(self._sh(repo, "git commit -q -m docs -- docs/syntax.md studio/styles/studio.css").returncode, 0)
+            self._touch(repo, "docs/syntax.md", "doc_kit/studio/styles/studio.css")
+            self.assertEqual(self._sh(repo, "git commit -q -m docs -- docs/syntax.md doc_kit/studio/styles/studio.css").returncode, 0)
             r = self._sh(repo, "git rm -q scripts/release.py && git commit -q -m gone -- scripts/release.py")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(self._subject(repo), "gone")
@@ -2267,30 +2290,30 @@ class TestTddGate(unittest.TestCase):
             mark = repo / ".git" / "tdd-refactor"
             self.assertTrue(mark.exists(), "the mark lives in .git/, never in the work tree or a commit")
             self.assertEqual(self._sh(repo, "git status --porcelain").stdout, "")
-            self._touch(repo, "studio/js/app.js", "tests/test.py")
-            r = self._sh(repo, "git commit -q -m x -- studio/js/app.js tests/test.py")
+            self._touch(repo, "doc_kit/studio/js/app.js", "tests/test.py")
+            r = self._sh(repo, "git commit -q -m x -- doc_kit/studio/js/app.js tests/test.py")
             self.assertEqual(r.returncode, 1)
             self.assertIn("refactoring", r.stderr)
             self.assertIn("tests/test.py", r.stderr)
-            r = self._sh(repo, "git commit -q -m refactor -- studio/js/app.js")
+            r = self._sh(repo, "git commit -q -m refactor -- doc_kit/studio/js/app.js")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertFalse(mark.exists(), "post-commit must clear the mark so the next change starts with a test")
-            self._touch(repo, "studio/js/app.js")
-            self.assertEqual(self._sh(repo, "git commit -q -m x -- studio/js/app.js").returncode, 1)
+            self._touch(repo, "doc_kit/studio/js/app.js")
+            self.assertEqual(self._sh(repo, "git commit -q -m x -- doc_kit/studio/js/app.js").returncode, 1)
 
     def test_concluding_a_merge_is_not_judged(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
             steps = [
                 "git checkout -q -b side",
-                "printf 'side\\n' > studio/js/app.js && git commit -q --no-verify -am side",
+                "printf 'side\\n' > doc_kit/studio/js/app.js && git commit -q --no-verify -am side",
                 "git checkout -q main",
-                "printf 'main\\n' > studio/js/app.js && git commit -q --no-verify -am main",
+                "printf 'main\\n' > doc_kit/studio/js/app.js && git commit -q --no-verify -am main",
             ]
             for step in steps:
                 self.assertEqual(self._sh(repo, step).returncode, 0, step)
             self.assertNotEqual(self._sh(repo, "git merge -q side").returncode, 0, "expected a conflict")
-            r = self._sh(repo, "printf 'both\\n' > studio/js/app.js && git add studio/js/app.js && git commit -q --no-edit")
+            r = self._sh(repo, "printf 'both\\n' > doc_kit/studio/js/app.js && git add doc_kit/studio/js/app.js && git commit -q --no-edit")
             self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_repository_hooks_run_the_gate(self):
@@ -2449,6 +2472,10 @@ class TestArchitectureInvariants(unittest.TestCase):
         patterns = re.findall(r'"([^"]+)"', m.group(1))
         py_files = sorted({p for pat in patterns for p in REPO.glob(pat) if p.is_file()})
         self.assertGreaterEqual(len(py_files), 9)
+        package_modules = set((REPO / "doc_kit").rglob("*.py"))
+        self.assertGreaterEqual(len(package_modules), 14)
+        self.assertEqual(package_modules - set(py_files), set(), "every doc_kit module must be linted and import-checked")
+        own_package = {"doc_kit"}  # imported by absolute name from the launcher and the tests
 
         stdlib = getattr(sys, "stdlib_module_names", None)
         if stdlib is None:
@@ -2476,16 +2503,14 @@ class TestArchitectureInvariants(unittest.TestCase):
         for py_file in py_files:
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
             rel = py_file.relative_to(REPO).as_posix()
-            is_shipped_cli = rel.startswith("skills/doc-kit/")
-            file_forbidden = (
-                forbidden_cli_net | forbidden_script_loader if is_shipped_cli and rel != "skills/doc-kit/__init__.py" else forbidden_cli_net
-            )
+            is_shipped_cli = rel.startswith(("doc_kit/", "skills/doc-kit/"))
+            file_forbidden = forbidden_cli_net | forbidden_script_loader if is_shipped_cli else forbidden_cli_net
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         top = alias.name.split(".")[0]
                         if stdlib is not None:
-                            self.assertIn(top, stdlib, f"non-stdlib import {alias.name!r} in {rel}")
+                            self.assertIn(top, stdlib | own_package, f"non-stdlib import {alias.name!r} in {rel}")
                         if is_shipped_cli:
                             self.assertNotEqual(alias.name, "importlib", f"bare importlib import in {rel}")
                             self.assertNotIn(alias.name, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
@@ -2493,7 +2518,7 @@ class TestArchitectureInvariants(unittest.TestCase):
                 elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                     top = node.module.split(".")[0]
                     if stdlib is not None:
-                        self.assertIn(top, stdlib, f"non-stdlib import {node.module!r} in {rel}")
+                        self.assertIn(top, stdlib | own_package, f"non-stdlib import {node.module!r} in {rel}")
                     if is_shipped_cli:
                         self.assertNotIn(node.module, file_forbidden, f"outbound net import {node.module!r} in {rel}")
                         self.assertNotIn(top, file_forbidden, f"outbound net import {node.module!r} in {rel}")
@@ -2584,7 +2609,7 @@ class TestArchitectureInvariants(unittest.TestCase):
 
     def test_studio_js_airgap_network_and_storage_static_contract(self):
         allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft"}
-        studio_sources = [REPO / "studio" / "index.html", *sorted((REPO / "studio" / "js").glob("*.js"))]
+        studio_sources = [REPO / "doc_kit" / "studio" / "index.html", *sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js"))]
         for src_file in studio_sources:
             text = src_file.read_text(encoding="utf-8")
             rel = src_file.relative_to(REPO).as_posix()
@@ -2619,7 +2644,7 @@ class TestArchitectureInvariants(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "uri.md"
             src.write_text(md, encoding="utf-8")
-            out = dockit.build_markdown_file(src, kit_css=BUILT_CSS.read_text(encoding="utf-8").strip())
+            out = doc_kit.page.build_markdown_file(src, kit_css=BUILT_CSS.read_text(encoding="utf-8").strip())
         hrefs = re.findall(r'href="([^"]*)"', out, flags=re.I)
         self.assertGreaterEqual(len(hrefs), 5)
         for href in hrefs:
@@ -2628,7 +2653,8 @@ class TestArchitectureInvariants(unittest.TestCase):
                 self.assertFalse(low.startswith(bad), f"dangerous link scheme leaked: {href!r}")
 
     def test_cli_options_documented_in_usage_docstring(self):
-        tree = ast.parse(DOCKIT_BIN.read_text(encoding="utf-8"), filename=str(DOCKIT_BIN))
+        cli_py = REPO / "doc_kit" / "cli.py"
+        tree = ast.parse(cli_py.read_text(encoding="utf-8"), filename=str(cli_py))
         doc = ast.get_docstring(tree) or ""
         self.assertTrue(doc, "dockit CLI must have a top-level usage docstring")
 
@@ -2919,7 +2945,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
 
         # 3. Extract every tauriInvoke('cmd', { ... }) call across studio/js/*.js
         js_calls: dict = {}
-        for js_file in sorted((REPO / "studio" / "js").glob("*.js")):
+        for js_file in sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js")):
             src = js_file.read_text(encoding="utf-8")
             for m in re.finditer(r"\btauriInvoke\s*\(", src):
                 args_text = self._extract_balanced(src, m.end() - 1, "(", ")")
@@ -2951,8 +2977,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
     def test_native_menu_ids_and_dk_native_bridge_match_studio_js(self):
         menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        app_js = (REPO / "studio" / "js" / "app.js").read_text(encoding="utf-8")
-        commands_js = (REPO / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
+        app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
 
         # 1. Menu item IDs (excluding app-quit handled natively in Rust) are exactly the COMMANDS marked menu: true
         menu_ids = set(re.findall(r'menu_item\s*\(\s*app\s*,\s*"([^"]+)"', menu_src))
@@ -2974,7 +3000,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         )
 
         nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
-        self.assertIsNotNone(nm, "missing window.__dkNative definition in studio/js/app.js")
+        self.assertIsNotNone(nm, "missing window.__dkNative definition in doc_kit/studio/js/app.js")
         bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
 
         am = re.search(r"\baction\s*\(([^)]*)\)\s*\{", bridge_body)
