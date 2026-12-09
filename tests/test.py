@@ -2027,6 +2027,65 @@ class TestReleaseAutomation(unittest.TestCase):
         )
 
 
+class TestRepositoryContracts(unittest.TestCase):
+    """Rules about the repository itself, held by a check instead of prose (CONTRIBUTING.md, Rules)."""
+
+    def test_release_workflow_pins_every_action_by_sha_and_scopes_permissions(self):
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        uses = re.findall(r"(?m)^\s*-?\s*uses:\s*([^\s#]+)", wf)
+        self.assertGreater(len(uses), 10)
+        loose = [u for u in uses if not u.startswith("./") and not re.search(r"@[0-9a-f]{40}$", u)]
+        self.assertEqual(loose, [], "release.yml runs with write access: pin every action to a full commit SHA")
+        self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\n", "default token is read-only; jobs widen it themselves")
+        pypi = wf[wf.index("\n  publish-pypi:") :]
+        self.assertRegex(pypi, r"(?m)^    environment: pypi$", "PyPI trusted publishing is bound to the `pypi` environment name")
+        self.assertRegex(pypi, r"(?m)^      id-token: write$")
+
+    def test_pinned_tool_versions_agree_everywhere(self):
+        read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
+        ruff = re.search(r"(?m)^RUFF_VERSION := (\S+)$", read("Makefile")).group(1)
+        for rel in ("Makefile", "CONTRIBUTING.md", ".github/workflows/test.yml"):
+            found = set(re.findall(r"(?i)ruff(?:@|==| |\s\()(\d+\.\d+\.\d+)", read(rel)))
+            found |= set(re.findall(r'(?m)^\s+version: "(\d+\.\d+\.\d+)"', read(rel))) if rel.endswith(".yml") else set()
+            self.assertEqual(found - {ruff}, set(), f"{rel} names a Ruff other than Makefile's RUFF_VERSION {ruff}")
+        tauri = re.search(r'(?m)^  TAURI_CLI_VERSION: "(\S+)"$', read(".github/workflows/release.yml")).group(1)
+        for rel in ("SECURITY.md", "desktop/README.md"):
+            found = set(re.findall(r"tauri-cli --version (\d+\.\d+\.\d+)", read(rel)))
+            self.assertTrue(found, f"{rel} no longer names the tauri-cli version; drop this check with it")
+            self.assertEqual(found - {tauri}, set(), f"{rel} names a tauri-cli other than release.yml's {tauri}")
+
+    def test_contributing_shows_the_tdd_gate_table_the_gate_prints(self):
+        gate = REPO / ".githooks" / "tdd-gate"
+        table = subprocess.run([sys.executable, str(gate), "table"], capture_output=True, text=True, check=True).stdout
+        self.assertTrue(table.startswith("| Implementation staged |"), table)
+        contributing = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        self.assertTrue(table in contributing, "CONTRIBUTING.md's TDD table is a copy of `.githooks/tdd-gate table`; paste it again")
+
+    def test_every_rule_in_the_index_names_a_check_that_exists(self):
+        contributing = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        section = contributing[contributing.index("## Rules") :]
+        section = section[: section.index("\n## ", 4)]
+        rows = [r for r in section.splitlines() if r.startswith("| ") and not r.startswith("| Rule") and not r.startswith("| ---")]
+        self.assertGreater(len(rows), 10)
+        suites = {p.name: p.read_text(encoding="utf-8") for p in (REPO / "tests").glob("test*.py")}
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            self.assertEqual(len(cells), 2, row)
+            refs = re.findall(r"`([^`]+)`", cells[1])
+            self.assertTrue(refs or cells[1] == "judgment", f"a rule names its check or says judgment: {row}")
+            for ref in refs:
+                m = re.fullmatch(r"(test\w*\.py)::(\w+)(?:\.(\w+))?", ref)
+                if m:
+                    src = suites.get(m.group(1), "")
+                    self.assertIn(f"class {m.group(2)}(", src, ref)
+                    if m.group(3):
+                        self.assertIn(f"def {m.group(3)}(", src, ref)
+                else:
+                    self.assertTrue((REPO / ref.split()[0].split("::")[0]).exists() or ref.startswith("make "), f"{ref} does not exist")
+                    if ref.startswith("make "):
+                        self.assertRegex((REPO / "Makefile").read_text(encoding="utf-8"), rf"(?m)^{re.escape(ref[5:])}:", ref)
+
+
 class TestTddGate(unittest.TestCase):
     """.githooks/tdd-gate: implementation is committed together with its test, by anyone (CONTRIBUTING.md, TDD)."""
 

@@ -6,6 +6,7 @@ pre:  an implementation file is committed together with its test, else the commi
       around: implementation without tests, and no test may change.
 post: once a commit has taken implementation, the refactor mark goes, so the next change
       starts with a test again.
+table: print the rules as the Markdown table CONTRIBUTING.md carries (a test keeps the two equal).
 
 Everyone is judged alike, whoever or whatever writes the code. Concluding a merge,
 cherry-pick or revert is not judged.
@@ -22,18 +23,25 @@ from typing import List, Optional, Tuple
 REFACTOR_MARK = "tdd-refactor"  # in the git dir: never in the work tree, never committed
 SUITES = re.compile(r"^tests/(test\.py|test_formats\.py|spec/.+|fixtures/.+)$")
 SUITES_TEXT = "tests/test.py, tests/test_formats.py, tests/spec/ or tests/fixtures/"
-# Implementation file -> what counts as its test. "rust" is a change inside the file's own
-# #[cfg(test)] module; the desktop shell's IPC contract tests also live in tests/test.py.
-RULES: List[Tuple[re.Pattern, str]] = [
-    (re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
-    (re.compile(r"^skills/doc-kit/[^/]+\.py$"), "suites"),
-    (re.compile(r"^studio/js/[^/]+\.js$"), "suites"),
-    (re.compile(r"^studio/index\.html$"), "suites"),
-    (re.compile(r"^(scripts|desktop/scripts)/[^/]+\.py$"), "suites"),
-    (re.compile(r"^\.githooks/[^/]+$"), "suites"),
-    (re.compile(r"^crates/[^/]+/src/.+\.rs$"), "rust"),
-    (re.compile(r"^desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
+# Implementation file (as shown in the table, as matched) -> what counts as its test. "rust" is a
+# change inside the file's own #[cfg(test)] module; the desktop shell's IPC contract tests also
+# live in tests/test.py.
+RULES: List[Tuple[str, re.Pattern, str]] = [
+    ("skills/doc-kit/scripts/dockit", re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
+    ("skills/doc-kit/*.py", re.compile(r"^skills/doc-kit/[^/]+\.py$"), "suites"),
+    ("studio/js/*.js", re.compile(r"^studio/js/[^/]+\.js$"), "suites"),
+    ("studio/index.html", re.compile(r"^studio/index\.html$"), "suites"),
+    ("scripts/*.py", re.compile(r"^scripts/[^/]+\.py$"), "suites"),
+    ("desktop/scripts/*.py", re.compile(r"^desktop/scripts/[^/]+\.py$"), "suites"),
+    (".githooks/*", re.compile(r"^\.githooks/[^/]+$"), "suites"),
+    ("crates/*/src/**/*.rs", re.compile(r"^crates/[^/]+/src/.+\.rs$"), "rust"),
+    ("desktop/src-tauri/src/**/*.rs", re.compile(r"^desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
 ]
+TESTS_OF = {
+    "suites": "a change to `tests/test.py`, `tests/test_formats.py`, `tests/spec/` or `tests/fixtures/`",
+    "rust": "a change inside the file's own `#[cfg(test)]` module",
+    "rust-or-suites": "either of the two above (the IPC contract tests live in `tests/test.py`)",
+}
 CFG_TEST = re.compile(r"^\s*#\[cfg\(test\)\]")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -58,7 +66,7 @@ def concluding() -> bool:
 
 
 def rule_for(path: str) -> Optional[str]:
-    for pattern, kind in RULES:
+    for _glob, pattern, kind in RULES:
         if pattern.match(path):
             return kind
     return None
@@ -137,8 +145,19 @@ def post() -> None:
         git_path(REFACTOR_MARK).unlink(missing_ok=True)
 
 
+def table() -> str:
+    rows = ["| Implementation staged | Its test, in the same commit |", "| --- | --- |"]
+    for kind, tests in TESTS_OF.items():
+        globs = ", ".join(f"`{glob}`" for glob, _pattern, k in RULES if k == kind)
+        rows.append(f"| {globs} | {tests} |")
+    return "\n".join(rows) + "\n"
+
+
 def main(argv: List[str]) -> int:
     what = argv[1] if len(argv) > 1 else ""
+    if what == "table":
+        sys.stdout.write(table())
+        return 0
     if what == "pre":
         stops = pre()
         for stop in stops:
@@ -147,7 +166,7 @@ def main(argv: List[str]) -> int:
     if what == "post":
         post()
         return 0
-    print("usage: tdd-gate pre|post", file=sys.stderr)
+    print("usage: tdd-gate pre|post|table", file=sys.stderr)
     return 2
 
 

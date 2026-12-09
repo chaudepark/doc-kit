@@ -2,15 +2,36 @@
 
 Contributions are warmly welcome — whether it is a typography refinement, an accessibility improvement, a directive enhancement, a Rust desktop feature, or a new showcase example.
 
-## Design & Security Guardrails
+## Rules
 
-Before changing `src/kit.css`, `skills/doc-kit/scripts/dockit`, `studio/`, `crates/dockit-core/`, or `desktop/`, keep these principles intact:
+This table is the one list of the project's rules. A rule with a check is held by that check: the prose elsewhere (README, [SECURITY.md](SECURITY.md)) explains, the check decides. A new rule comes with its check, or is marked *judgment* for reviewers. `tests/test.py::TestRepositoryContracts` keeps every check named here real.
 
-1. **Zero bloated dependencies** — Python 3.9+ stdlib for CLI/compiler; pure-Rust Cargo workspace + Tauri v2 for desktop (no `node_modules` or Electron).
-2. **Strict air-gapped security** — zero outbound network calls, `unsafe_code = "forbid"` in Rust, strict offline CSP in `tauri.conf.json`, `AuthorizedScope` filesystem enforcement, and zero plaintext document drafts in desktop `localStorage` (see [SECURITY.md](SECURITY.md)).
-3. **WCAG AA (≥ 4.5:1) mathematically verified** — every text/surface token on both dark and light themes must pass `dockit minify`.
-4. **Neutral surfaces + action-only accent** — accent colors belong strictly to interactive UI elements.
-5. **4px / 8px relative spacing & optical alignment** — keep all spacing tokens as multiples of `0.25rem` (`4px`).
+| Rule | Held by |
+| --- | --- |
+| Python CLI and tests use the standard library only (Python 3.9+) | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net` |
+| No `node_modules`, Electron or JS bundler | `test.py::TestArchitectureInvariants.test_zero_node_or_electron_bloat` |
+| Rust forbids `unsafe`; desktop crates carry no network, updater or shell capability | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
+| No outbound network from the CLI or Studio | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
+| Desktop runs under a strict offline CSP | `test.py::TestCompilerAndGates.test_desktop_tauri_security_csp_and_bundle_assets` |
+| Desktop `localStorage` holds no drafts or paths | `test_formats.py::TestAllDocumentFormats.test_desktop_localstorage_never_stores_drafts_or_paths` |
+| Both compilers neutralize `javascript:`, `vbscript:`, `data:` and `file:` links | `test.py::TestArchitectureInvariants.test_python_links_neutralize_all_dangerous_uri_schemes`, `test_formats.py::TestAllDocumentFormats.test_studio_js_blocks_all_dangerous_uri_schemes` |
+| Built pages are self-contained: no external assets, no inline `style=` | `test.py::TestCompilerAndGates.test_security_and_consistency_gates_refuse_bad_pages` |
+| `dockit studio` / `dockit dev` serve loopback only, with token, Host and Origin checks | `test.py::TestStudioServerSecurity` |
+| Desktop file access goes through `AuthorizedScope` | `crates/dockit-core/src/scope.rs` |
+| The Python CLI and Studio JS give the same output | `test_formats.py::TestAllDocumentFormats.test_shared_compiler_spec_corpus`, `test_formats.py::TestAllDocumentFormats.test_python_and_studio_js_shared_sanitization_parity` |
+| Every text/surface pair passes WCAG AA (≥ 4.5:1) on dark and light | `test.py::TestDesignSystem.test_wcag_aa_contrast_all_pairs` |
+| Spacing tokens are multiples of 4px (`0.25rem`) | `test.py::TestDesignSystem.test_spacing_tokens_are_multiples_of_4px_in_rem` |
+| Surfaces stay neutral; accent color only marks what can be acted on | judgment |
+| `skills/doc-kit/kit.css` is built from `src/kit.css` | `test.py::TestDesignSystem.test_built_css_matches_src`, `make check-drift` |
+| Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
+| Every commit message is a [Conventional Commit](#commit-message-convention) | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
+| Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
+| `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks` |
+| `release.yml` pins every action by SHA, defaults to a read-only token, publishes to PyPI only from the `pypi` environment | `test.py::TestRepositoryContracts.test_release_workflow_pins_every_action_by_sha_and_scopes_permissions` |
+| A release never overwrites assets; PyPI publishing is opt-in and verified | `test.py::TestReleaseAutomation.test_release_workflow_gates_pypi_and_skill_dir` |
+| Pinned tool versions (Ruff, tauri-cli) agree across files | `test.py::TestRepositoryContracts.test_pinned_tool_versions_agree_everywhere` |
+| The desktop app opens `.md` files only and is ad-hoc signed | `test.py::TestDesktopBundleMetadata.test_info_plist_matches_tauri_file_associations_and_retains_folder`, `test.py::TestDesktopBundleMetadata.test_tauri_bundle_targets_and_adhoc_signing` |
+| Documents lead with the conclusion and stay short (`dockit doctor` helps) | judgment |
 
 ## Developer Setup (Hooks, Linters, Formatters)
 
