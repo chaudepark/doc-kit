@@ -154,10 +154,8 @@ class TestDesignSystem(unittest.TestCase):
         hooks |= set(re.findall(r"var\((--[\w-]+)", css)) - set(re.findall(r"(--[\w-]+)\s*:", css))
         self.assertEqual(sorted(h for h in hooks if not emitted(h)), [], "src/kit.css styles hooks nothing emits")
         self.assertNotRegex(css, r"\.is-active\b", "the current tab is marked with aria-current")
-        header = SRC_CSS.read_text(encoding="utf-8")[:1200]
-        scales = re.findall(r':root\[data-scale="(?:lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+%)', css)
-        self.assertEqual(len(scales), 2)
-        self.assertIn(f"100% / {scales[0]} / {scales[1]}", header, "the header comment names the real reader font scales")
+        reader_font_scales = re.findall(r':root\[data-scale="(?:lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+%)', css)
+        self.assertEqual(reader_font_scales, ["112.5%", "125%"], "the reader font scales are 100% / 112.5% / 125%")
 
     def test_python_keeps_no_leftovers_of_removed_features_issue_50(self):
         pkg = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "doc_kit").glob("*.py")))

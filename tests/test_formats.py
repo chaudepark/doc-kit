@@ -236,7 +236,7 @@ def run_studio_compiler_then_output(epilogue_js: str, result_variable: str) -> s
         return subprocess.run(osascript_command, capture_output=True, text=True, timeout=30)
 
 
-STUDIO_BOOT_MARKERS = ("get_initial_target", "studioReady", "dk-studio-draft", "dk-last-folder")
+STUDIO_BOOT_MARKERS = ("startStudio", "get_initial_target", "studioReady", "dk-studio-draft", "dk-last-folder")
 CONTINUATION_OR_COMMENT_PREFIXES = ("}", ")", "]", "//")
 
 
