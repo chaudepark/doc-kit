@@ -28,12 +28,29 @@ function printPreview() {
 
 async function copyConfluence() {
   closeMenus();
+  const xml = toConfluence(ed.value);
   try {
-    await navigator.clipboard.writeText(toConfluence(ed.value));
+    await navigator.clipboard.writeText(xml);
     showToast('Confluence Storage Format をコピーしました ✓');
-  } catch (e) {
-    showToast('コピーに失敗しました: ' + errorText(e));
+  } catch (_) {
+    // WebKit refuses the clipboard without a user gesture (the native menu has none): copy by hand
+    openCopyByHand(xml);
   }
+}
+
+let copyReturnFocus = null;
+function openCopyByHand(text) {
+  copyReturnFocus = document.activeElement;
+  copyOut.value = text;
+  copyMod.classList.add('open');
+  copyOut.focus();
+  copyOut.select();
+}
+
+function closeCopyByHand() {
+  copyMod.classList.remove('open');
+  restoreFocus(copyReturnFocus, ed);
+  copyReturnFocus = null;
 }
 
 let cfReturnFocus = null;

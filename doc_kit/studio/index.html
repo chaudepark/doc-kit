@@ -211,6 +211,18 @@
   </div>
 </div>
 
+<!-- Copy by hand: shown when the WebView refuses the clipboard (WebKit, when the native menu has no user gesture) -->
+<div class="st-modal-bg" id="copy-modal">
+  <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="copy-title">
+    <h2 id="copy-title">Confluence 形式をコピー</h2>
+    <p>自動ではコピーできませんでした。下のテキストは選択してあります。⌘C（Windows / Linux は Ctrl+C）でコピーしてください。</p>
+    <textarea id="copy-out" readonly aria-label="Confluence Storage Format"></textarea>
+    <div class="st-modal-foot">
+      <button type="button" class="st-btn st-btn-pri" id="copy-close">閉じる</button>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="file-in" accept=".md,.markdown,.txt,.html,.htm,.xml" hidden>
 <div class="st-toast" id="toast" role="status" aria-live="polite"></div>
 <div class="st-drop" id="drop-overlay">

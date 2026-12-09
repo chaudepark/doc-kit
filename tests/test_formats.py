@@ -174,7 +174,7 @@ PREVIEW_OBSERVER_JS = r"""
 STUDIO_PROBE_PRELUDE = r"""
   const out = {};
   // If the virtual-time budget runs out first, the dump still shows how far the probe got
-  const partial = setInterval(() => { document.documentElement.dataset.probe = JSON.stringify(Object.assign({ unfinished: true }, out)); }, 250);
+  const partial = window.__probePartial = setInterval(() => { document.documentElement.dataset.probe = JSON.stringify(Object.assign({ unfinished: true }, out)); }, 250);
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async (f, n = 200) => { for (let i = 0; i < n; i++) { const v = await f(); if (v) return v; await wait(25); } return null; };
   await until(() => document.documentElement.dataset.studioReady);
@@ -1369,7 +1369,7 @@ process.stdout.write('COMMANDS_OK');
                 + STUDIO_PROBE_PRELUDE
                 + probe_body
                 + "\n  out.errors = window.__dkErrors;\n  clearInterval(partial);\n  document.documentElement.dataset.probe = JSON.stringify(out);\n"
-                + "})().catch(e => { document.documentElement.dataset.probe = JSON.stringify({ crash: String(e && e.stack || e) }); });\n</script>"
+                + "})().catch(e => { clearInterval(window.__probePartial); document.documentElement.dataset.probe = JSON.stringify({ crash: String(e && e.stack || e) }); });\n</script>"
             )
             idx = page.rindex("</body>")
             page = page[:idx] + probe + page[idx:]
@@ -1698,6 +1698,48 @@ process.stdout.write('COMMANDS_OK');
             self.assertTrue(res[k], (k, res))
         self.assertGreaterEqual(res["kbdContrast"], 4.5)
         self.assertGreaterEqual(res["subContrast"], 4.5)
+
+    def test_studio_browser_copy_and_folder_drop_fall_back_clearly_in_headless_chrome(self):
+        # #88: a clipboard the WebView refuses (no user gesture, as from a native menu) and a folder
+        # dropped on the browser build both end in something the user can act on
+        body = r"""
+  const $ = id => document.getElementById(id);
+  type('# Copy me\n\nBody text\n');
+  await wait(100);
+  ed.focus();
+  window.__dkNative.action('file-copy-confluence');
+  await until(() => $('copy-modal').classList.contains('open'), 40);
+  const area = $('copy-out');
+  out.copyDialog = $('copy-modal').classList.contains('open');
+  out.copyText = area.value.slice(0, 40);
+  out.copySelected = document.activeElement === area && area.selectionStart === 0 && area.selectionEnd === area.value.length;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  out.copyClosed = !$('copy-modal').classList.contains('open') && document.activeElement === ed;
+
+  const drop = new Event('drop', { cancelable: true, bubbles: true });
+  Object.defineProperty(drop, 'dataTransfer', { value: {
+    items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory: true, isFile: false, name: 'docs' }) }],
+    files: [{ name: 'docs', text: () => Promise.reject(new Error('NotFoundError: A requested file or directory could not be found')) }],
+  } });
+  const before = ed.value;
+  window.dispatchEvent(drop);
+  await wait(50);
+  out.folderToast = $('toast').textContent;
+  out.docKept = ed.value === before;
+"""
+        # WebKit refuses navigator.clipboard.writeText without a user gesture; play that refusal here
+        refuse = (
+            "Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => "
+            "Promise.reject(new DOMException('The request is not allowed by the user agent', 'NotAllowedError')) } });"
+        )
+        res = self._run_studio_probe(body, head_js=refuse, observe_preview=False)
+        self.assertTrue(res["copyDialog"], res)
+        self.assertTrue(res["copyText"].startswith("<h1>Copy me</h1>"), res)
+        self.assertTrue(res["copySelected"], res)
+        self.assertTrue(res["copyClosed"], res)
+        self.assertIn("フォルダ", res["folderToast"])
+        self.assertNotIn("NotFoundError", res["folderToast"])
+        self.assertTrue(res["docKept"])
 
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")

@@ -61,6 +61,9 @@ ed.addEventListener('keydown', e => {
 document.getElementById('cf-cancel').addEventListener('click', closeConfluenceImport);
 document.getElementById('cf-apply').addEventListener('click', () => { closeConfluenceImport(); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
 cfMod.addEventListener('keydown', e => trapTab(e, cfMod.querySelector('[role=dialog]')));
+document.getElementById('copy-close').addEventListener('click', closeCopyByHand);
+copyMod.addEventListener('keydown', e => trapTab(e, copyMod.querySelector('[role=dialog]')));
+copyOut.addEventListener('copy', () => { showToast('Confluence Storage Format をコピーしました ✓'); setTimeout(closeCopyByHand, 0); });
 document.getElementById('file-in').addEventListener('change', async e => {
   const f = e.target.files?.[0];
   if (!f) return;
@@ -110,6 +113,12 @@ if (!IS_TAURI) {
   window.addEventListener('dragleave', () => { dragN = Math.max(0, dragN - 1); if (!dragN) dropEl.classList.remove('open'); });
   window.addEventListener('drop', async e => {
     e.preventDefault(); dragN = 0; dropEl.classList.remove('open');
+    // The browser build reads dropped files only; a folder needs the desktop app
+    const entry = e.dataTransfer?.items?.[0]?.webkitGetAsEntry?.();
+    if (entry && entry.isDirectory) {
+      showToast('フォルダはここでは開けません。.md ファイルをドロップするか、デスクトップ版で開いてください');
+      return;
+    }
     const f = e.dataTransfer?.files?.[0];
     if (!f) return;
     try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast('開けませんでした: ' + errorText(err)); }
@@ -131,6 +140,7 @@ document.addEventListener('keydown', e => {
     if (findBar.classList.contains('open')) closeFind();
     docPop.classList.remove('open');
     if (cfMod.classList.contains('open')) closeConfluenceImport();
+    if (copyMod.classList.contains('open')) closeCopyByHand();
     if (cmdBg.classList.contains('open')) closeCmd();
     return;
   }
