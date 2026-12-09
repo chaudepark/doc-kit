@@ -4172,6 +4172,39 @@ class TestDesktopIpcContracts(unittest.TestCase):
             keys.add(self._snake_to_camel(pname))
         return keys
 
+    def _tauri_commands_with_webview_params_and_body(self, cmd_src: str) -> dict:
+        commands = {}
+        for m in re.finditer(r"#\[tauri::command\]\s*pub\s+(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*\(", cmd_src):
+            param_text = self._extract_balanced(cmd_src, m.end() - 1, "(", ")", quotes='"')
+            body_open = cmd_src.index("{", m.end() + len(param_text))
+            body = self._extract_balanced(cmd_src, body_open, "{", "}", quotes='"')
+            params = [p.split(":", 1)[0].strip() for p in self._split_top_level(param_text, quotes='"')]
+            webview = [p for p in params if self._snake_to_camel(p) in self._ipc_argument_keys(m.group(1), param_text)]
+            commands[m.group(1)] = (webview, body)
+        return commands
+
+    @staticmethod
+    def _names_a_path(param: str, body: str) -> bool:
+        if re.fullmatch(r"path|root|dir|folder|file|\w+_(?:path|root|dir|folder|file)", param):
+            return True
+        return re.search(rf"\b(?:PathBuf::from|Path::new)\(&?{re.escape(param)}\b", body) is not None
+
+    def test_every_desktop_command_that_takes_a_webview_path_authorizes_it_through_authorized_scope(self):
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        commands = self._tauri_commands_with_webview_params_and_body(cmd_src)
+        self.assertGreater(len(commands), 5)
+        file_io = r"\b(?:read_verified|write_verified|write_explicit_atomic|list_markdown|search_files)\("
+        with_a_path = {name: body for name, (webview, body) in commands.items() if any(self._names_a_path(p, body) for p in webview)}
+        self.assertGreaterEqual(len(with_a_path), 3, sorted(commands))
+        for name, (_webview, body) in commands.items():
+            self.assertNotRegex(body, r"\b(?:std::)?fs::", f"{name}: file I/O goes through dockit_core, not std::fs")
+        for name, body in with_a_path.items():
+            grant = re.search(r"\.authorize_(?:read|write|dir)\(", body)
+            self.assertIsNotNone(grant, f"{name} takes a path from the WebView: authorize it through AuthorizedScope")
+            first_io = re.search(file_io, body)
+            self.assertTrue(first_io is None or grant.start() < first_io.start(), f"{name}: authorize the path before any file I/O")
+            self.assertNotIn("write_explicit_atomic(", body, f"{name}: a WebView path is never written without a grant")
+
     def _tauri_invoke_calls_with_a_literal_command_name(self, src: str) -> list:
         calls = []
         for m in re.finditer(r"\btauriInvoke\s*\(", src):
