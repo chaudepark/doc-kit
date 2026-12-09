@@ -114,6 +114,7 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o _site/playground.html
 	$(PYTHON) skills/doc-kit/scripts/dockit build $(SHOWCASE_SRCS) -o _site/showcase
 	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
+	$(PYTHON) scripts/check-site-links.py _site
 
 ci: check-hooks lint test test-py-floor check-drift site ## Run full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
 

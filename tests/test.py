@@ -383,6 +383,43 @@ Second card.
             self.assertIn('class="dk-book dk-book-bottom"', ch1)
             self.assertIn("← Book", ch1)
 
+    def test_single_build_into_another_directory_links_sibling_markdown_as_html(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            (p / "a.md").write_text("# A\n\n[B](b.md) [C](c.md#part) [Gone](z.md) [Home](README.md) [Up](../b.md)\n", encoding="utf-8")
+            for name in ("b.md", "c.md", "README.md"):
+                (p / name).write_text(f"# {name}\n", encoding="utf-8")
+            r = run_cli("build", str(p / "a.md"), "-o", str(p / "site" / "a.html"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            built = (p / "site" / "a.html").read_text(encoding="utf-8")
+            for href in ("b.html", "c.html#part", "z.md", "index.html", "../b.md"):
+                self.assertIn(f'href="{href}"', built, "a sibling .md becomes its page; anything else is left alone")
+            r = run_cli("build", str(p / "a.md"), "-o", str(p / "a.html"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('href="b.md"', (p / "a.html").read_text(encoding="utf-8"), "next to its source, a .md link still opens the .md")
+
+    def test_site_link_check_finds_relative_links_with_no_target(self):
+        script = REPO / "scripts" / "check-site-links.py"
+        with tempfile.TemporaryDirectory() as td:
+            site = pathlib.Path(td)
+            (site / "sub").mkdir()
+            (site / "index.html").write_text(
+                '<a href="sub/page.html#top">ok</a><a href="https://example.com/x.md">ext</a><a href="#here">frag</a>'
+                '<img src="data:image/png;base64,AA"><script>const t = `<a href="${u}">`;</script>',
+                encoding="utf-8",
+            )
+            (site / "sub" / "page.html").write_text('<a href="../index.html">up</a>', encoding="utf-8")
+            ok = subprocess.run([sys.executable, str(script), str(site)], capture_output=True, text=True)
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            (site / "sub" / "page.html").write_text('<a href="../index.html">up</a><a href="syntax.en.md">EN</a>', encoding="utf-8")
+            bad = subprocess.run([sys.executable, str(script), str(site)], capture_output=True, text=True)
+            self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+            self.assertIn("syntax.en.md", bad.stderr)
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(
+            make, r"(?m)^site:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts/check-site-links\.py _site$", "make site checks _site's links"
+        )
+
     def test_asset_inlining_svg_and_png(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)

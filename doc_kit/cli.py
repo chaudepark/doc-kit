@@ -186,7 +186,14 @@ def cmd_build(args) -> int:
         _guard_markdown_overwrite(out_path, force, "build")
         planned = [(src, out_path)]
 
-    book_files = {p.name: _out_name(p) for p in inputs} if is_book else {}
+    if is_book:
+        book_files = {p.name: _out_name(p) for p in inputs}
+    elif out_path.parent.resolve() != src.parent:
+        # Built away from its source (e.g. into a site directory), a link to a sibling .md cannot open it;
+        # point it at that file's page, as a book does. Next to its source, the .md link still works: keep it.
+        book_files = {p.name: _out_name(p) for p in src.parent.glob("*.md") if p.is_file()}
+    else:
+        book_files = {}
 
     titles: List[str] = []
     if is_book:

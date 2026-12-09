@@ -17,6 +17,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Desktop runs under a strict offline CSP | `test.py::TestCompilerAndGates.test_desktop_tauri_security_csp_and_bundle_assets` |
 | Desktop `localStorage` holds no drafts or paths | `test_formats.py::TestAllDocumentFormats.test_desktop_localstorage_never_stores_drafts_or_paths` |
 | Both compilers neutralize `javascript:`, `vbscript:`, `data:` and `file:` links | `test.py::TestArchitectureInvariants.test_python_links_neutralize_all_dangerous_uri_schemes`, `test_formats.py::TestAllDocumentFormats.test_studio_js_blocks_all_dangerous_uri_schemes` |
+| Every relative link on the Pages site (`_site/`) resolves | `scripts/check-site-links.py` (in `make site`), `test.py::TestCompilerAndGates.test_site_link_check_finds_relative_links_with_no_target` |
 | Built pages are self-contained: no external assets, no inline `style=` | `test.py::TestCompilerAndGates.test_security_and_consistency_gates_refuse_bad_pages` |
 | `dockit studio` / `dockit dev` serve loopback only, with token, Host and Origin checks | `test.py::TestStudioServerSecurity` |
 | Desktop file access goes through `AuthorizedScope` | `crates/dockit-core/src/scope.rs` |

@@ -26,7 +26,8 @@ Run via `${CLAUDE_SKILL_DIR}/scripts/dockit` from any working directory (or simp
 # Open a folder or file in the local Studio editor
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
 
-# Build a single Markdown file (runs dark+light WCAG AA + integrity checks in ~3ms)
+# Build a single Markdown file (runs dark+light WCAG AA + integrity checks in ~3ms);
+# built into another directory, links to sibling .md files point at their .html pages
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build <doc.md> -o <out.html>
 
 # Build a multi-chapter book (auto prev/next/TOC + .md -> .html links)
