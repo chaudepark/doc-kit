@@ -1,5 +1,5 @@
-// Custom 200-step Undo / Redo history engine (survives toolbar, slash, preset, and Confluence actions)
 const HIST_MAX = 200;
+const TYPING_STEP_JOIN_MS = 450;
 let hist = [];
 let histIdx = -1;
 let lastTypeAt = 0;
@@ -17,8 +17,7 @@ function resetHistory(val) {
   updateHistUI();
 }
 
-// The text an edit removed and inserted (common prefix and suffix left out)
-function editSpan(before, after) {
+function textRemovedAndInsertedByEdit(before, after) {
   const n = Math.min(before.length, after.length);
   let p = 0;
   while (p < n && before[p] === after[p]) p++;
@@ -31,19 +30,20 @@ function pushHistory(force = false) {
   const v = ed.value, s = ed.selectionStart, e = ed.selectionEnd, now = Date.now();
   const cur = hist[histIdx];
   if (cur && cur.v === v) { cur.s = s; cur.e = e; return; }
-  // Quick small keystrokes join the current step; a line break (typed or removed) starts a new one
-  if (!force && cur && (now - lastTypeAt) < 450) {
-    const [removed, inserted] = editSpan(cur.v, v);
-    if (removed.length + inserted.length <= 2 && !removed.includes('\n') && !inserted.includes('\n')) {
-      cur.v = v; cur.s = s; cur.e = e; lastTypeAt = now; return;
-    }
-  }
+  if (joinsCurrentTypingStep(force, cur, v, now)) { cur.v = v; cur.s = s; cur.e = e; lastTypeAt = now; return; }
   if (histIdx < hist.length - 1) hist = hist.slice(0, histIdx + 1);
   hist.push({ v, s, e });
   if (hist.length > HIST_MAX) hist.shift();
   histIdx = hist.length - 1;
   lastTypeAt = now;
   updateHistUI();
+}
+
+function joinsCurrentTypingStep(force, cur, v, now) {
+  if (force || !cur) return false;
+  if (now - lastTypeAt >= TYPING_STEP_JOIN_MS) return false;
+  const [removed, inserted] = textRemovedAndInsertedByEdit(cur.v, v);
+  return removed.length + inserted.length <= 2 && !removed.includes('\n') && !inserted.includes('\n');
 }
 
 function applyEditorValue(newVal, label = '', selStart = null, selEnd = null) {
