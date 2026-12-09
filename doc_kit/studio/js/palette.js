@@ -70,8 +70,8 @@ function renderSlash(q) {
   slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
   slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
   slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
-  const lineNo = ed.value.slice(0, ed.selectionStart).split('\n').length;
-  slashMenu.style.top = Math.max(12, Math.min(ed.clientHeight - 220, lineNo * (appState.edFontSize * 1.8) - ed.scrollTop + 14)) + 'px';
+  const below = editorLineTop(ed.selectionStart) + editorLineHeight() - ed.scrollTop;
+  slashMenu.style.top = Math.max(12, Math.min(ed.clientHeight - 220, below)) + 'px';
   slashMenu.classList.add('open');
 }
 

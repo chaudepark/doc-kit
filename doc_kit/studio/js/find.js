@@ -10,10 +10,35 @@ let findMatches = [];
 let findCur = -1;
 let findCase = false;
 
+const editorLineHeight = () => appState.edFontSize * 1.8; // font: var(--ed-size)/1.8 in studio.css
+
+// The top of the visual line a text offset is on, measured: long lines wrap, so a line number
+// says little. A hidden copy of the editor (same class, width and scrollbar) holds the text before
+// the offset; its height is where that line ends.
+let edMeasure = null;
+function editorLineTop(pos) {
+  const lh = editorLineHeight();
+  const guess = (ed.value.slice(0, pos).split('\n').length - 1) * lh;
+  const host = ed.parentNode;
+  if (!host || typeof getComputedStyle !== 'function') return guess;
+  if (!edMeasure) {
+    edMeasure = document.createElement('textarea');
+    edMeasure.className = ed.className;
+    edMeasure.tabIndex = -1;
+    edMeasure.setAttribute('aria-hidden', 'true');
+    Object.assign(edMeasure.style, { position: 'absolute', top: '0', left: '0', height: '0', visibility: 'hidden', pointerEvents: 'none' });
+    host.appendChild(edMeasure);
+  }
+  edMeasure.style.width = ed.offsetWidth + 'px';
+  edMeasure.style.overflowY = ed.scrollHeight > ed.clientHeight ? 'scroll' : 'hidden';
+  edMeasure.value = ed.value.slice(0, pos) + '\u200b';
+  const bottom = edMeasure.scrollHeight - (parseFloat(getComputedStyle(ed).paddingBottom) || 0);
+  edMeasure.value = '';
+  return Number.isFinite(bottom) && bottom > 0 ? bottom - lh : guess;
+}
+
 function scrollTextareaToOffset(pos) {
-  const lineIdx = ed.value.slice(0, pos).split('\n').length - 1;
-  const lh = appState.edFontSize * 1.8;
-  ed.scrollTop = Math.max(0, lineIdx * lh - ed.clientHeight * 0.35);
+  ed.scrollTop = Math.max(0, editorLineTop(pos) - ed.clientHeight * 0.35);
 }
 
 function jumpToLine(lineNo) {

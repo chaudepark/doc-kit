@@ -1274,6 +1274,7 @@ process.stdout.write('COMMANDS_OK');
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--virtual-time-budget=30000",
+                "--window-size=1280,900",
                 # Virtual time does not drive a sandboxed frame Chrome puts in its own process, so
                 # messages to the preview would never arrive; in one process the origins stay apart
                 "--disable-features=IsolateSandboxedIframes",
@@ -1415,6 +1416,51 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(res["ticksKept"], [True, True])
         self.assertIn("NEW description", res["balloon"])
         self.assertIn("Chores", res["search"])
+
+    def test_studio_find_and_slash_menu_follow_wrapped_lines_in_headless_chrome(self):
+        # #85: long paragraphs wrap in the editor, so a line number says little about where text is
+        body = r"""
+  const para = i => `Paragraph ${i} ` + 'with many words that wrap over several visual lines in the editor pane '.repeat(6);
+  const target = 40;
+  const doc = '# Wrapping\n\n' + Array.from({ length: 60 }, (_, i) => i === target ? 'ZQXV target ' + para(i) : para(i)).join('\n\n') + '\n';
+  type(doc);
+  await wait(100);
+  // Where the target line really is: the editor itself laid out with the text before it
+  const lh = parseFloat(getComputedStyle(ed).lineHeight);
+  const padBottom = parseFloat(getComputedStyle(ed).paddingBottom);
+  const lineBottomAt = (text, pos) => { const keep = ed.value; ed.value = text.slice(0, pos) + '​'; const y = ed.scrollHeight - padBottom; ed.value = keep; return y; };
+  const pos = doc.indexOf('ZQXV');
+  const bottom = lineBottomAt(doc, pos);
+  out.lineCountGuess = doc.slice(0, pos).split('\n').length * lh;
+  out.realBottom = bottom;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+  const findIn = document.getElementById('find-in');
+  findIn.value = 'ZQXV';
+  findIn.dispatchEvent(new Event('input'));
+  await wait(50);
+  out.findVisible = ed.scrollTop <= bottom - lh && bottom <= ed.scrollTop + ed.clientHeight;
+  out.findView = [ed.scrollTop, ed.clientHeight];
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+  // The slash menu opens just under the line the caret is on
+  const slashDoc = doc.slice(0, pos) + '/\n\n' + doc.slice(pos);
+  const slashBottom = lineBottomAt(slashDoc, pos + 1);
+  ed.value = slashDoc;
+  ed.selectionStart = ed.selectionEnd = pos + 1;
+  ed.scrollTop = slashBottom - 300;
+  ed.dispatchEvent(new Event('input'));
+  await wait(50);
+  const menu = document.getElementById('slash-menu');
+  const caretBottom = slashBottom - ed.scrollTop;
+  out.slashOpen = menu.classList.contains('open');
+  out.slashTop = parseFloat(menu.style.top);
+  out.caretBottom = caretBottom;
+"""
+        res = self._run_studio_probe(body, observe_preview=False)
+        self.assertGreater(res["realBottom"], res["lineCountGuess"] * 2, f"the fixture must wrap: {res}")
+        self.assertTrue(res["findVisible"], res)
+        self.assertTrue(res["slashOpen"], res)
+        self.assertLess(abs(res["slashTop"] - res["caretBottom"]), 12, res)
 
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
