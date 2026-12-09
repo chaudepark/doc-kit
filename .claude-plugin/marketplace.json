@@ -1,6 +1,6 @@
 {
   "name": "doc-kit",
-  "description": "Ultra-fast, low-cognitive-load standalone HTML document generator.",
+  "description": "Markdown to a self-contained HTML page, a PDF or Confluence.",
   "owner": {
     "name": "chaudepark",
     "url": "https://github.com/chaudepark"
@@ -13,7 +13,7 @@
         "repo": "chaudepark/doc-kit",
         "ref": "stable"
       },
-      "description": "Markdown-to-HTML document engine & editorial design system (neutral dark gray, WCAG AA verified, 4/8px relative rhythm, optical alignment, 150ms micro-interactions).",
+      "description": "Markdown to one checked, self-contained HTML page (WCAG AA contrast on dark and light), a PDF or Confluence.",
       "category": "documentation"
     }
   ]

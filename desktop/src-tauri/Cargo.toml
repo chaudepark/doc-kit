@@ -1,6 +1,6 @@
 [package]
 name = "doc-kit-studio"
-description = "Ultra-fast, low-cognitive-load Markdown / PDF / Confluence desktop editor"
+description = "Markdown, PDF and Confluence desktop editor built on doc-kit"
 version.workspace = true
 authors.workspace = true
 license.workspace = true

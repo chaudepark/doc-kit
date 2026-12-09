@@ -1,7 +1,7 @@
 {
   "name": "doc-kit",
   "version": "0.10.1",
-  "description": "Ultra-fast Markdown, PDF & Confluence documentation platform with auto SVG flows, persistent checklists, readability check, browser Playground, WCAG AA (>= 4.5:1) contrast audit, optical alignment, and 150ms ease-out micro-interactions.",
+  "description": "Build Markdown into one checked, self-contained HTML page, a PDF, or Confluence Storage Format with the dockit CLI.",
   "author": {
     "name": "chaudepark",
     "url": "https://github.com/chaudepark"
