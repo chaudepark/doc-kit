@@ -1,48 +1,29 @@
-/* ==========================================================================
-   doc-kit — Zero-Dependency Universal Editorial Design System
-   --------------------------------------------------------------------------
-   Principles:
-   1. Neutral dark-gray surfaces by default (+ optional low-glare light mode).
-      Accent color is strictly reserved for user-interactive UI.
-   2. Every text/surface pair passes WCAG AA (>= 4.5:1) mathematically.
-   3. Strict 4px / 8px spatial scale expressed in relative units (rem / lh / em)
-      so reader font-size scaling (100% / 112.5% / 125%) scales the whole rhythm.
-   4. Explicit typographic intent + JP/EN kerning, bold/italic/dash/ruby polish.
-   5. Optical alignment over mathematical alignment; concentric border radii.
-   6. Tactile 150ms ease-out micro-interactions (respects prefers-reduced-motion).
-   ========================================================================== */
-
 :root {
   color-scheme: dark;
 
-  /* ---- 1. Color Tokens: Neutral Dark Gray + Action-Only Accent ---- */
-  --bg-canvas: #111214;       /* Page ground (L = 0.0056) */
-  --bg-surface: #181a1e;      /* Cards, callouts, tables, TOC (L = 0.0103) */
-  --bg-elevated: #202328;     /* Code blocks, balloons, hover surface (L = 0.0168) */
-  --bg-subtle: #282c33;       /* Inline code, badges, neutral controls (L = 0.0252) */
+  --bg-canvas: #111214;
+  --bg-surface: #181a1e;
+  --bg-elevated: #202328;
+  --bg-subtle: #282c33;
 
-  --border-subtle: #2a2e35;   /* Resting 1px dividers & container edges */
-  --border-strong: #3e4450;   /* Emphasized borders, table head, balloon edge */
+  --border-subtle: #2a2e35;
+  --border-strong: #3e4450;
 
-  /* Ink hierarchy — ZERO opacity dimming; every pair >= 4.5:1 WCAG AA */
-  --ink-primary: #f4f6f9;     /* Headings & strong emphasis (13.0:1 - 17.5:1) */
-  --ink-body: #dde1e8;        /* Sustained body reading (10.7:1 - 14.4:1) */
-  --ink-secondary: #b4bac6;   /* Lead, card copy, blockquotes (7.2:1 - 9.6:1) */
-  --ink-muted: #939aa8;       /* Captions, ruby, metadata, headers (4.96:1 - 6.6:1) */
+  --ink-primary: #f4f6f9;
+  --ink-body: #dde1e8;
+  --ink-secondary: #b4bac6;
+  --ink-muted: #939aa8;
 
-  /* Action Accent — STRICTLY for user-interactive UI */
-  --accent: #6eb4ff;          /* Interactive foreground (6.43:1 - 8.60:1) */
-  --accent-hover: #96caff;    /* Interactive hover foreground (10.5:1+) */
-  --accent-ink: #0c1118;      /* Text on solid --accent button (8.69:1) */
+  --accent: #6eb4ff;
+  --accent-hover: #96caff;
+  --accent-ink: #0c1118;
   --accent-surface: rgba(110, 180, 255, 0.12);
   --accent-border: rgba(110, 180, 255, 0.48);
   --focus-ring: rgba(110, 180, 255, 0.78);
 
-  /* Highlight wash (keeps --ink-primary at AAA contrast) */
   --mark-bg: rgba(240, 180, 90, 0.16);
   --mark-line: rgba(240, 180, 90, 0.55);
 
-  /* Status accents — callout border & label only; body stays neutral ink */
   --status-info: #7cc0ff;
   --status-warn: #f0b45a;
   --status-danger: #f28b82;
@@ -51,30 +32,28 @@
 
   --shadow-balloon: 0 10px 28px rgba(0, 0, 0, 0.52);
 
-  /* ---- 2. Spatial Scale: 4px / 8px Multiples in Relative Units ---- */
-  --s-1: 0.25rem;             /*  4px — micro gap, inline padding */
-  --s-2: 0.5rem;              /*  8px — tight group gap, heading-to-body proximity */
-  --s-3: 0.75rem;             /* 12px — compact control padding */
-  --s-4: 1rem;                /* 16px — base unit, paragraph rhythm */
-  --s-6: 1.5rem;              /* 24px — card & panel padding */
-  --s-8: 2rem;                /* 32px — 2-char height (2em @ 16px), subsection break */
-  --s-10: 2.5rem;             /* 40px — header separation */
-  --s-12: 3rem;               /* 48px — section rhythm */
-  --s-16: 4rem;               /* 64px — page vertical breathing room */
-  --section-gap: clamp(2.5rem, 2lh, 3.5rem); /* >= 2 lines/chars between sections */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-6: 1.5rem;
+  --s-8: 2rem;
+  --s-10: 2.5rem;
+  --s-12: 3rem;
+  --s-16: 4rem;
+  --section-gap: clamp(2.5rem, 2lh, 3.5rem);
 
-  /* ---- 3. Typography Tokens: Explicit Functional Intent ---- */
   --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans CJK JP", "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
-  --text-display: clamp(1.75rem, 1.45rem + 1.25vw, 2.25rem); /* h1: Page anchor */
-  --text-section: 1.375rem;   /* 22px — h2: Mental chapter boundary */
-  --text-sub: 1.0625rem;      /* 17px — h3: Local topic / card title */
-  --text-lead: 1.125rem;      /* 18px — Executive summary / abstract */
-  --text-body: 1rem;          /* 16px — Sustained reading */
-  --text-ui: 0.875rem;        /* 14px — Controls, tables, captions, TOC */
-  --text-meta: 0.75rem;       /* 12px — Badges, keys, eyebrows, balloons */
-  --text-code: 0.875em;       /* Relative to parent so x-height matches optically */
+  --text-display: clamp(1.75rem, 1.45rem + 1.25vw, 2.25rem);
+  --text-section: 1.375rem;
+  --text-sub: 1.0625rem;
+  --text-lead: 1.125rem;
+  --text-body: 1rem;
+  --text-ui: 0.875rem;
+  --text-meta: 0.75rem;
+  --text-code: 0.875em;
 
   --lh-tight: 1.22;
   --lh-heading: 1.32;
@@ -88,25 +67,21 @@
   --ls-body-ja: 0.02em;
   --ls-meta: 0.04em;
 
-  /* ---- 4. Layout Measure ---- */
-  --measure: 42rem;           /* Consistent reading column (~38-42 JP / ~66 EN chars, flush across text sizes) */
-  --page-max: 72rem;          /* 1152px max shell width */
-  --toc-width: 13.5rem;       /* Sticky navigation rail width */
+  --measure: 42rem;
+  --page-max: 72rem;
+  --toc-width: 13.5rem;
 
-  /* ---- 5. Unified Geometry: Concentric Border Radii ---- */
-  --r-xs: 0.25rem;            /*  4px — inline code, kbd */
-  --r-sm: 0.375rem;           /*  6px — buttons, tabs, badges, balloons */
-  --r-md: 0.5rem;             /*  8px — pre, callouts, details, figures, tables */
-  --r-lg: 0.75rem;            /* 12px — cards, tab bar shell */
-  --r-pill: 9999px;           /* Circular step / help indicators */
+  --r-xs: 0.25rem;
+  --r-sm: 0.375rem;
+  --r-md: 0.5rem;
+  --r-lg: 0.75rem;
+  --r-pill: 9999px;
 
-  /* ---- 6. Motion Tokens: Tactile 150ms ease-out ---- */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --t-fast: 150ms;
   --t-base: 220ms;
 }
 
-/* Optional Low-Glare Light Theme (for bright environments & elderly readers; WCAG AA verified) */
 :root[data-theme="light"] {
   color-scheme: light;
   --bg-canvas: #f7f8fa;
@@ -135,8 +110,6 @@
   --shadow-balloon: 0 10px 28px rgba(17, 24, 39, 0.14);
 }
 
-/* The same light theme when the OS prefers light and the reader has not picked a theme (no script needed).
-   Keep it identical to the block above: tests/test.py compares them and the WCAG audit reads both. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     color-scheme: light;
@@ -167,11 +140,9 @@
   }
 }
 
-/* Reader Font-Size Scaling — relative tokens scale rhythm seamlessly */
 :root[data-scale="lg"] { font-size: 112.5%; }
 :root[data-scale="xl"] { font-size: 125%; }
 
-/* ---- Reset & Base ---- */
 *,
 *::before,
 *::after {
@@ -211,7 +182,6 @@ body {
   border-radius: var(--r-xs);
 }
 
-/* ---- Quiet Top Scroll Progress Bar (2px) ---- */
 .dk-progress {
   position: fixed;
   inset-block-start: 0;
@@ -225,7 +195,6 @@ body {
   transition: transform 80ms linear;
 }
 
-/* ---- Page Shell & Eye-Flow Architecture ---- */
 .dk-shell {
   width: 100%;
   max-width: var(--page-max);
@@ -273,7 +242,6 @@ body {
   min-width: 0;
 }
 
-/* ---- Sticky On-Page TOC Rail ---- */
 .dk-toc {
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
@@ -312,7 +280,6 @@ body {
   color: var(--ink-muted);
 }
 
-/* Instant In-Page Search Box (/ shortcut) */
 .dk-search-wrap {
   position: relative;
   margin-block-end: var(--s-4);
@@ -449,7 +416,6 @@ body {
   font-size: var(--text-meta);
 }
 
-/* ---- Header Block & Universal Reader Controls ---- */
 .dk-header {
   padding-block-end: var(--s-6);
   margin-block-end: var(--s-8);
@@ -569,7 +535,6 @@ body {
   background: var(--accent-surface);
 }
 
-/* ---- Typography & Gestalt Vertical Rhythm ---- */
 .dk-header h1,
 .dk-main h1,
 .dk-main h2,
@@ -620,7 +585,6 @@ body {
   border-radius: var(--r-xs);
 }
 
-/* Gentle flash highlight when jumping via Search or Glossary link */
 @keyframes dk-flash {
   0% { box-shadow: 0 0 0 2px var(--accent); background: var(--accent-surface); }
   100% { box-shadow: 0 0 0 2px transparent; }
@@ -674,7 +638,6 @@ body {
   color: var(--accent);
 }
 
-/* Section-level speech button beside h2 (subtle until hovered/focused/active) */
 .dk-speak-sec {
   appearance: none;
   display: inline-flex;
@@ -713,7 +676,6 @@ body {
   background: var(--accent-surface);
 }
 
-/* Calm visual focus highlight while Web Speech reads a block aloud */
 .is-reading {
   background: var(--accent-surface) !important;
   box-shadow: -3px 0 0 0 var(--accent);
@@ -723,7 +685,6 @@ body {
     box-shadow var(--t-fast) var(--ease-out);
 }
 
-/* Paragraphs, Bold, Italic, Highlight, Dash, Ruby */
 .dk-main p {
   margin: 0 0 var(--s-4);
   max-width: var(--measure);
@@ -740,7 +701,6 @@ body {
   font-weight: 700;
 }
 
-/* Editorial emphasis: true italic in Latin, crisp upright dashed underline in Japanese (zero jagged oblique kanji) */
 .dk-main em {
   color: var(--ink-primary);
   font-style: italic;
@@ -752,7 +712,6 @@ html:lang(ja) .dk-main em {
   padding-block-end: 0.05em;
 }
 
-/* Soft high-contrast highlight (==key takeaway==) */
 .dk-mark {
   color: var(--ink-primary);
   background: var(--mark-bg);
@@ -763,7 +722,6 @@ html:lang(ja) .dk-main em {
   -webkit-box-decoration-break: clone;
 }
 
-/* Optically breathed em-dash for parenthetical asides */
 .dk-dash {
   display: inline-block;
   margin-inline: 0.24em;
@@ -771,7 +729,6 @@ html:lang(ja) .dk-main em {
   user-select: none;
 }
 
-/* Japanese Ruby (ふりがな) for universal accessibility */
 .dk-main ruby {
   ruby-position: over;
 }
@@ -804,7 +761,6 @@ html:lang(ja) .dk-main em {
   border-block-start: 1px solid var(--border-subtle);
 }
 
-/* Lists */
 .dk-main ul,
 .dk-main ol {
   margin: 0 0 var(--s-4);
@@ -844,7 +800,6 @@ html:lang(ja) .dk-main em {
   color: var(--ink-secondary);
 }
 
-/* ---- Interactive Links (Accent ONLY for Action) ---- */
 .dk-main a:not(.dk-btn, .dk-tab, .dk-card, .dk-anchor) {
   color: var(--accent);
   text-decoration: underline;
@@ -861,7 +816,6 @@ html:lang(ja) .dk-main em {
   text-decoration-color: var(--accent-hover);
 }
 
-/* ---- Speech-Balloon Jargon Help (? button + shared viewport-clamped floating balloon) ---- */
 .dk-term {
   appearance: none;
   display: inline;
@@ -912,7 +866,6 @@ html:lang(ja) .dk-main em {
   transform: scale(0.92);
 }
 
-/* Single shared fixed speech balloon (auto-positions above or below term, never clips!) */
 .dk-balloon-pop {
   position: fixed;
   z-index: 70;
@@ -971,7 +924,6 @@ html:lang(ja) .dk-main em {
 
 .dk-balloon-more[hidden] { display: none; }
 
-/* ---- Anywhere Glossary Slide Drawer (Pre-read & Mid-read without losing scroll) ---- */
 .dk-drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -1093,7 +1045,6 @@ html:lang(ja) .dk-main em {
 
 .dk-drawer-item[hidden] { display: none; }
 
-/* ---- Interactive Picker / Decision Helper (:::picker) ---- */
 .dk-picker {
   margin: var(--s-6) 0;
   padding: var(--s-6);
@@ -1162,7 +1113,6 @@ html:lang(ja) .dk-main em {
 .dk-picker-panel > :first-child { margin-block-start: 0; }
 .dk-picker-panel > :last-child  { margin-block-end: 0; }
 
-/* ---- Card Category Filter Chips (:::cards filter) ---- */
 .dk-filters {
   display: flex;
   flex-wrap: wrap;
@@ -1198,7 +1148,6 @@ html:lang(ja) .dk-main em {
 
 .dk-card[hidden] { display: none; }
 
-/* ---- Zero-Dependency Auto SVG Flow Diagram (:::flow — Dark/Light/Print Reactive) ---- */
 .dk-flow {
   margin: var(--s-6) 0;
   padding: var(--s-4);
@@ -1266,7 +1215,6 @@ html:lang(ja) .dk-main em {
   color: var(--ink-muted);
 }
 
-/* ---- Interactive Persistent Checklist (- [ ] / - [x]) ---- */
 .dk-check-wrap {
   margin: var(--s-6) 0;
   padding: var(--s-4) var(--s-6);
@@ -1370,7 +1318,6 @@ ol > li.dk-task-li > .dk-check-item {
   margin-inline-start: calc(1.125rem + var(--s-3));
 }
 
-/* ---- TL;DR (3-Point Summary Card) & Numbered Steps & Glossary ---- */
 .dk-tldr {
   margin: var(--s-6) 0 var(--s-8);
   padding: var(--s-6);
@@ -1475,7 +1422,6 @@ ol > li.dk-task-li > .dk-check-item {
   color: var(--ink-secondary);
 }
 
-/* ---- Code & Keyboard Keys (Neutral Surface — Never Accent Colored!) ---- */
 .dk-main code {
   font-family: var(--font-mono);
   font-size: var(--text-code);
@@ -1564,7 +1510,6 @@ ol > li.dk-task-li > .dk-check-item {
   vertical-align: 0.05em;
 }
 
-/* ---- Unified UI Controls: Buttons, Tabs, Badges, Data-Tip ---- */
 .dk-btn {
   display: inline-flex;
   align-items: center;
@@ -1722,7 +1667,6 @@ ol > li.dk-task-li > .dk-check-item {
   background: var(--accent-surface);
 }
 
-/* ---- Cards & Grids ---- */
 .dk-cards {
   display: grid;
   gap: var(--s-4);
@@ -1812,7 +1756,6 @@ a.dk-card:active {
   transform: translateY(0) scale(0.99);
 }
 
-/* ---- Action Line, Before -> After, Value Gallery ---- */
 .dk-how {
   display: flex;
   flex-wrap: wrap;
@@ -1889,7 +1832,6 @@ a.dk-card:active {
 .dk-svg-hi { fill: var(--accent); }
 .dk-svg-dim { fill: var(--border-strong); }
 
-/* ---- Callouts / Alerts ---- */
 .dk-callout {
   margin: var(--s-6) 0;
   padding: var(--s-4) var(--s-4) var(--s-4) calc(var(--s-4) - 2px);
@@ -1918,7 +1860,6 @@ a.dk-card:active {
 .dk-callout-danger { --callout-color: var(--status-danger); }
 .dk-callout-ok     { --callout-color: var(--status-ok); }
 
-/* ---- Analogy Block (:::analogy — Everyday Metaphor for Instant Understanding) ---- */
 .dk-analogy {
   margin: var(--s-6) 0;
   padding: var(--s-4) var(--s-6);
@@ -1942,7 +1883,6 @@ a.dk-card:active {
   margin-block-end: 0;
 }
 
-/* ---- Progressive Disclosure Technical Block (:::deep — Simple vs Full Mode) ---- */
 .dk-deep {
   margin: var(--s-6) 0;
   padding: var(--s-4) var(--s-6);
@@ -1997,7 +1937,6 @@ a.dk-card:active {
 .dk-deep-body > :first-child { margin-block-start: 0; }
 .dk-deep-body > :last-child  { margin-block-end: 0; }
 
-/* In Simple mode: collapse technical blocks cleanly to a 1-line peek bar */
 :root[data-depth="simple"] .dk-deep:not(.is-expanded) {
   padding: var(--s-2) var(--s-4);
   background: transparent;
@@ -2015,7 +1954,6 @@ a.dk-card:active {
   display: inline-flex;
 }
 
-/* Simple-only plain-language summary block (:::simple) */
 .dk-simple {
   margin: var(--s-4) 0;
   padding: var(--s-4) var(--s-6);
@@ -2038,7 +1976,6 @@ a.dk-card:active {
 .dk-simple > :last-child { margin-block-end: 0; }
 :root:not([data-depth="simple"]) .dk-simple { display: none; }
 
-/* Subtle feedback toast (150ms ease-out) for mode switches */
 .dk-toast {
   position: fixed;
   left: 50%;
@@ -2065,7 +2002,6 @@ a.dk-card:active {
   transform: translate(-50%, 0);
 }
 
-/* ---- Collapsible Disclosure (<details>) ---- */
 .dk-main details {
   margin: var(--s-6) 0;
   max-width: var(--measure);
@@ -2128,7 +2064,6 @@ a.dk-card:active {
 .dk-details-body > :first-child { margin-block-start: 0; }
 .dk-details-body > :last-child  { margin-block-end: 0; }
 
-/* ---- Tables (Content-First Column Proportions, Never Crushed by Long Row Labels) ---- */
 .dk-table-wrap {
   margin: var(--s-6) 0;
   overflow-x: auto;
@@ -2189,7 +2124,6 @@ a.dk-card:active {
 .dk-main tbody tr { transition: background-color var(--t-fast) var(--ease-out); }
 .dk-main tbody tr:hover { background: var(--accent-surface); }
 
-/* ---- External Figures ---- */
 .dk-fig { margin: var(--s-6) 0; }
 
 .dk-fig > :is(svg, img) {
@@ -2211,7 +2145,6 @@ a.dk-card:active {
   color: var(--ink-muted);
 }
 
-/* ---- Single-Screen Views ---- */
 .dk-view { display: none; }
 
 .dk-view:target,
@@ -2227,7 +2160,6 @@ a.dk-card:active {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* ---- Multi-Chapter Book Navigation ---- */
 .dk-book {
   display: flex;
   flex-wrap: wrap;
@@ -2257,7 +2189,6 @@ a.dk-card:active {
   margin: 0 0 var(--s-6);
 }
 
-/* ---- Accessibility: Reduced Motion ---- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {
@@ -2267,13 +2198,11 @@ a.dk-card:active {
   }
 }
 
-/* ---- Print & Executive PDF Stylesheet ---- */
 @page {
   margin: 16mm 14mm;
 }
 
 @media print {
-  /* :root:root outranks both light theme selectors, so paper gets this palette whatever was on screen */
   :root:root {
     color-scheme: light;
     --bg-canvas: #ffffff;
@@ -2301,8 +2230,6 @@ a.dk-card:active {
   }
   .dk-progress, .dk-controls, .dk-toc, .dk-tabs, .dk-btn-ghost, .dk-code-bar .dk-btn, .dk-help, .dk-balloon-pop, .dk-drawer, .dk-drawer-backdrop, .dk-search-wrap, .dk-filters, .dk-speak-sec, .dk-deep-toggle { display: none !important; }
   .dk-deep-body, .dk-picker-panel { display: block !important; }
-  /* Paper cannot be clicked open: print what a closed <details> holds (its own rule, as browsers
-     without ::details-content drop the whole rule; enhance.js opens them on beforeprint too) */
   .dk-main details::details-content { content-visibility: visible; }
   .dk-view { display: block !important; break-before: page; }
   .dk-shell { max-width: none; padding: 0; }
