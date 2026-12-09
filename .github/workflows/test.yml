@@ -61,8 +61,6 @@ jobs:
       - name: make lint-js
         run: make lint-js
       - name: make test-py
-        env:
-          DOCKIT_REQUIRE_BROWSER: "1"
         run: make test-py
       - name: make check-drift
         run: make check-drift

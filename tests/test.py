@@ -30,6 +30,7 @@ import urllib.parse
 import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
+os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")
 DIST_NAME = re.search(r'^name = "([^"]+)"', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
 SRC_CSS = REPO / "src" / "kit.css"
@@ -3349,7 +3350,7 @@ class TestRepositoryContracts(unittest.TestCase):
         contributing = read("CONTRIBUTING.md")
         prereq = contributing[contributing.index("### Prerequisites") : contributing.index("### Local gates")]
         self.assertIn(f"sudo apt-get install {' '.join(ci)}", prereq, "CONTRIBUTING's Linux prerequisites follow test.yml")
-        for tool in ("uv python install", "node", "Chromium"):
+        for tool in ("uv python install", "node"):
             self.assertIn(tool, prereq, f"make ci needs {tool}; say so in Prerequisites")
 
     def test_tdd_gate_table_names_every_implementation_glob_the_gate_judges(self):
@@ -3931,7 +3932,21 @@ class TestLocalGates(unittest.TestCase):
         self.assertIn("make lint-commit", step)
 
 
+BROWSER_LAUNCH_MARKERS = tuple("-" + "-" + flag for flag in ("headless", "remote-debugging")) + ("_find_browser" + "()",)
+
+
 class TestArchitectureInvariants(unittest.TestCase):
+    def test_no_test_starts_a_real_browser(self):
+        self.assertEqual(os.environ["DOCKIT_BROWSER"], str(REPO / "tests" / "no-browser-in-tests"))
+        self.assertFalse((REPO / "tests" / "no-browser-in-tests").exists())
+        launching = [
+            f"{path.relative_to(REPO)}:{number}"
+            for path in sorted((REPO / "tests").glob("*.py"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if any(flag in line for flag in BROWSER_LAUNCH_MARKERS)
+        ]
+        self.assertEqual(launching, [], "a test would start a real browser, which reaches the macOS keychain")
+
     def test_cli_imports_nothing_that_reaches_the_network(self):
         pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
         m = re.search(r"(?ms)^\[tool\.ruff\].*?^include\s*=\s*\[(.*?)\]", pyproject)
