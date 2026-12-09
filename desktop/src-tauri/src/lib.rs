@@ -9,9 +9,6 @@ use dockit_core::{
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-/// Ask about unsaved edits before an OS open (drop, Finder / Dock), then open. Asking here,
-/// before anything is authorized, matters because opening a folder replaces the current
-/// workspace's grant: after a cancel the document the user keeps is still saveable.
 fn open_after_confirm(window: tauri::WebviewWindow, request: OpenRequest) {
     let app = window.app_handle().clone();
     let dirty = app
@@ -37,15 +34,15 @@ fn open_after_confirm(window: tauri::WebviewWindow, request: OpenRequest) {
         });
 }
 
-/// Open `request.path` in the running frontend. `opts.ignored` tells Studio how many other
-/// paths came with it unopened; `opts.skipConfirm` that the user already agreed to discard
-/// unsaved edits. The folder walk / file read runs on the blocking pool, never on the event
-/// loop; a failure is shown to the user.
-fn dispatch_request(window: tauri::WebviewWindow, request: OpenRequest, confirmed: bool) {
+fn dispatch_request(
+    window: tauri::WebviewWindow,
+    request: OpenRequest,
+    user_already_agreed_to_discard_unsaved_edits: bool,
+) {
     tauri::async_runtime::spawn_blocking(move || {
         let opts = format!(
             "{{\"ignored\":{},\"skipConfirm\":{}}}",
-            request.ignored, confirmed
+            request.ignored, user_already_agreed_to_discard_unsaved_edits
         );
         let script = match commands::open_request_target(window.app_handle(), &request) {
             Ok(InitialTarget::Folder(folder)) => js_json(&folder).map(|json| {
@@ -66,12 +63,34 @@ fn dispatch_request(window: tauri::WebviewWindow, request: OpenRequest, confirme
 }
 
 fn dispatch_action(app: &tauri::AppHandle, id: &str) {
-    if let Some(window) = app.get_webview_window("main") {
-        if let Some(json_id) = js_json(&id) {
-            let _ = window.eval(format!(
-                "window.__dkNative && window.__dkNative.action({json_id});"
-            ));
-        }
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let Some(json_id) = js_json(&id) else {
+        return;
+    };
+    let _ = window.eval(format!(
+        "window.__dkNative && window.__dkNative.action({json_id});"
+    ));
+}
+
+fn finish_dirty_prompt(app: &tauri::AppHandle, discard: bool) {
+    if let Some(state) = app.try_state::<DirtyState>() {
+        state.0.finish_prompt(discard);
+    }
+}
+
+fn quit_after_prompt(app: &tauri::AppHandle, discard: bool) {
+    finish_dirty_prompt(app, discard);
+    if discard {
+        app.exit(0);
+    }
+}
+
+fn close_after_prompt(app: &tauri::AppHandle, window: &tauri::Window, discard: bool) {
+    finish_dirty_prompt(app, discard);
+    if discard {
+        let _ = window.close();
     }
 }
 
@@ -92,14 +111,7 @@ fn handle_quit_request(app: &tauri::AppHandle) {
                     "破棄して終了".to_string(),
                     "キャンセル".to_string(),
                 ))
-                .show(move |discard| {
-                    if let Some(state) = handle.try_state::<DirtyState>() {
-                        state.0.finish_prompt(discard);
-                    }
-                    if discard {
-                        handle.exit(0);
-                    }
-                });
+                .show(move |discard| quit_after_prompt(&handle, discard));
         }
     }
 }
@@ -127,16 +139,40 @@ fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
                     "破棄して閉じる".to_string(),
                     "キャンセル".to_string(),
                 ))
-                .show(move |discard| {
-                    if let Some(state) = handle.try_state::<DirtyState>() {
-                        state.0.finish_prompt(discard);
-                    }
-                    if discard {
-                        let _ = win.close();
-                    }
-                });
+                .show(move |discard| close_after_prompt(&handle, &win, discard));
         }
     }
+}
+
+fn open_dropped_paths(webview: tauri::WebviewWindow, paths: &[std::path::PathBuf]) {
+    let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
+    let Some(request) = OpenRequest::from_paths(paths.iter().cloned()) else {
+        return;
+    };
+    open_after_confirm(webview, request);
+}
+
+fn handle_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
+    let Some(webview) = window.app_handle().get_webview_window(window.label()) else {
+        return;
+    };
+    match event {
+        tauri::DragDropEvent::Enter { .. } => {
+            let _ = webview.eval("window.__dkNative && window.__dkNative.drag(true);");
+        }
+        tauri::DragDropEvent::Leave => {
+            let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
+        }
+        tauri::DragDropEvent::Drop { paths, .. } => open_dropped_paths(webview, paths),
+        _ => {}
+    }
+}
+
+fn main_frame_navigation_guard_beside_csp_frame_src_none() -> tauri::plugin::TauriPlugin<tauri::Wry>
+{
+    tauri::plugin::Builder::<tauri::Wry>::new("nav-guard")
+        .on_navigation(|_webview, url| is_allowed_webview_navigation(url.as_str()))
+        .build()
 }
 
 pub fn run() {
@@ -147,12 +183,7 @@ pub fn run() {
         .manage(DirtyState::default())
         .manage(ExternalLinkState::default())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(
-            // Main-frame navigation guard (iframe isolation is enforced via CSP `frame-src 'none'`).
-            tauri::plugin::Builder::<tauri::Wry>::new("nav-guard")
-                .on_navigation(|_webview, url| is_allowed_webview_navigation(url.as_str()))
-                .build(),
-        )
+        .plugin(main_frame_navigation_guard_beside_csp_frame_src_none())
         .setup(|app| {
             let app_menu = menu::build_app_menu(app)?;
             app.set_menu(app_menu)?;
@@ -170,26 +201,7 @@ pub fn run() {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 handle_close_request(window, api);
             }
-            tauri::WindowEvent::DragDrop(ev) => {
-                let Some(webview) = window.app_handle().get_webview_window(window.label()) else {
-                    return;
-                };
-                match ev {
-                    tauri::DragDropEvent::Enter { .. } => {
-                        let _ = webview.eval("window.__dkNative && window.__dkNative.drag(true);");
-                    }
-                    tauri::DragDropEvent::Leave => {
-                        let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
-                    }
-                    tauri::DragDropEvent::Drop { paths, .. } => {
-                        let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
-                        if let Some(request) = OpenRequest::from_paths(paths.iter().cloned()) {
-                            open_after_confirm(webview, request);
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            tauri::WindowEvent::DragDrop(ev) => handle_drag_drop(window, ev),
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
@@ -210,9 +222,6 @@ pub fn run() {
         .run(handle_run_event);
 }
 
-/// macOS hands documents opened from Finder or the Dock to the running app as `Opened`.
-/// Before the frontend has asked for its initial target the request waits in [`OpenQueue`];
-/// afterwards it is dispatched at once. Never both.
 #[cfg(target_os = "macos")]
 fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     let tauri::RunEvent::Opened { urls } = event else {
@@ -225,11 +234,13 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     let Some(queue) = app.try_state::<OpenQueue>() else {
         return;
     };
-    if let Some(request) = queue.offer(request) {
-        if let Some(window) = app.get_webview_window("main") {
-            open_after_confirm(window, request);
-        }
-    }
+    let Some(request_to_open_now) = queue.offer(request) else {
+        return;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    open_after_confirm(window, request_to_open_now);
 }
 
 #[cfg(not(target_os = "macos"))]

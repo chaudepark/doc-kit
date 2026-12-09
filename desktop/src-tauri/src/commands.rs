@@ -14,17 +14,12 @@ use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
 
-/// Tracks whether the active `WebView` document has unsaved edits for native close/quit guards.
 #[derive(Default)]
 pub struct DirtyState(pub DirtyGuard);
 
-/// One external-link confirmation at a time, so a page cannot stack dialogs (#109).
 #[derive(Default)]
 pub struct ExternalLinkState(pub PromptGate);
 
-/// Least-privilege filesystem allowlist managed by the Rust backend.
-/// Only paths explicitly granted by the user via OS dialogs, OS drag-and-drop,
-/// macOS Dock drops, or CLI args are authorized for read/write/search.
 #[derive(Default)]
 pub struct ScopeState(pub Mutex<AuthorizedScope>);
 
@@ -34,8 +29,6 @@ impl ScopeState {
     }
 }
 
-/// Run filesystem work on Tauri's blocking pool: never on the main thread (which would freeze
-/// the window) nor on an async worker.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -44,9 +37,6 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())
 }
 
-/// Authorize a path the OS handed over (launch argument, Finder / Dock open, drop) and build
-/// its payload, keeping a folder's listing for project search. Blocking: call it from
-/// [`blocking`] or `spawn_blocking`.
 pub fn open_request_target(
     app: &tauri::AppHandle,
     request: &OpenRequest,
@@ -61,31 +51,33 @@ pub fn open_request_target(
     Ok(target)
 }
 
-/// The frontend asks once it has booted: a path the OS sent before then (macOS Dock /
-/// Finder "Open With"), else the launch argument. From here on [`OpenQueue`] hands later
-/// requests straight to the `WebView`, so none is handled twice.
 #[tauri::command]
 pub async fn get_initial_target(app: tauri::AppHandle) -> Result<Option<InitialOpen>, String> {
     blocking(move || {
-        let pending = app.state::<OpenQueue>().take_on_ready();
+        let held_os_open = app.state::<OpenQueue>().take_on_ready();
         let launch = launch_request_from_args(std::env::args_os());
-        let mut first_error = None;
-        for request in pending.into_iter().chain(launch) {
-            match open_request_target(&app, &request) {
-                Ok(target) => {
-                    return Ok(Some(InitialOpen {
-                        target,
-                        ignored: request.ignored,
-                    }))
-                }
-                Err(err) => {
-                    first_error.get_or_insert(err);
-                }
-            }
-        }
-        first_error.map_or(Ok(None), Err)
+        open_the_first_openable_request(&app, held_os_open.into_iter().chain(launch))
     })
     .await?
+}
+
+fn open_the_first_openable_request(
+    app: &tauri::AppHandle,
+    requests: impl IntoIterator<Item = OpenRequest>,
+) -> Result<Option<InitialOpen>, String> {
+    let mut errors_in_order = Vec::new();
+    for request in requests {
+        match open_request_target(app, &request) {
+            Ok(target) => {
+                return Ok(Some(InitialOpen {
+                    target,
+                    ignored: request.ignored,
+                }))
+            }
+            Err(err) => errors_in_order.push(err),
+        }
+    }
+    errors_in_order.into_iter().next().map_or(Ok(None), Err)
 }
 
 #[tauri::command]
@@ -126,8 +118,6 @@ pub async fn write_text_file(
     Ok(())
 }
 
-/// Search the authorized folder `root`. The folder listing is reused for [`dockit_core::LISTING_TTL`]
-/// so each keystroke reads files but does not walk the tree again; both are bounded.
 #[tauri::command]
 pub async fn search_in_folder(
     root: String,
@@ -271,8 +261,6 @@ pub fn set_dirty_state(dirty: bool, state: tauri::State<'_, DirtyState>) {
     state.0.set_dirty(dirty);
 }
 
-/// The unsaved-changes question (message, confirm label), shared by Studio's own prompt and
-/// the one asked before an OS open.
 pub fn discard_prompt(kind: Option<&str>) -> (&'static str, &'static str) {
     match kind {
         Some("replace") => (
@@ -338,10 +326,6 @@ pub async fn pick_save_html(
     }))
 }
 
-/// Open an http(s) link from the preview in the OS default browser (#109). The `WebView` is not
-/// trusted: the URL is checked here ([`check_external_url`]), one confirmation may be open at a
-/// time, the dialog shows the whole checked URL in ASCII form, and only the answer 「開く」 opens
-/// exactly that URL. `Ok(true)` opened, `Ok(false)` cancelled, `Err` refused or failed (a toast).
 #[tauri::command]
 pub async fn open_external_url(
     app: tauri::AppHandle,
@@ -355,8 +339,6 @@ pub async fn open_external_url(
         .ok_or_else(|| "別の外部リンクを確認しています".to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _one_at_a_time = ticket;
-        // キャンセル is the first button, so it is the default (Return) on every OS; an answer
-        // other than the exact 「開く」 (Escape, closing the window) opens nothing.
         let answer = app
             .dialog()
             .message(url.prompt_message())
@@ -371,7 +353,6 @@ pub async fn open_external_url(
             return Ok(false);
         };
         if label == EXTERNAL_LINK_OPEN {
-            // The opener hands the URL to the OS (ShellExecuteW / `open` / `xdg-open`), no shell
             tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
                 .map(|()| true)
                 .map_err(|e| format!("ブラウザを開けませんでした: {e}"))
