@@ -1,31 +1,13 @@
 #!/usr/bin/env python3
-"""Test-first gate for every commit (CONTRIBUTING.md, "Test-first (TDD)").
-
-pre:  an implementation file is committed together with its test, else the commit stops.
-      With the mark .git/tdd-refactor (a behaviour-preserving refactor) the rule turns
-      around: implementation without tests, and no test may change.
-post: once a commit has taken implementation, the refactor mark goes, so the next change
-      starts with a test again.
-table: print the rules as the Markdown table CONTRIBUTING.md carries (a test keeps the two equal).
-
-Everyone is judged alike, whoever or whatever writes the code. Concluding a merge,
-cherry-pick or revert is not judged.
-The commit is read from the index git gives the hook, so `git commit -- <paths>` is judged
-by exactly the paths it names. Python 3.9+ standard library only.
-"""
-
 import pathlib
 import re
 import subprocess
 import sys
 from typing import List, Optional, Tuple
 
-REFACTOR_MARK = "tdd-refactor"  # in the git dir: never in the work tree, never committed
+REFACTOR_MARK = "tdd-refactor"
 SUITES = re.compile(r"^tests/(test\.py|test_formats\.py|spec/.+|fixtures/.+)$")
 SUITES_TEXT = "tests/test.py, tests/test_formats.py, tests/spec/ or tests/fixtures/"
-# Implementation file (as shown in the table, as matched) -> what counts as its test. "rust" is a
-# change inside the file's own #[cfg(test)] module; the desktop shell's IPC contract tests also
-# live in tests/test.py.
 RULES: List[Tuple[str, re.Pattern, str]] = [
     ("doc_kit/*.py", re.compile(r"^doc_kit/[^/]+\.py$"), "suites"),
     ("doc_kit/assets/*.js", re.compile(r"^doc_kit/assets/[^/]+\.js$"), "suites"),
@@ -74,7 +56,6 @@ def rule_for(path: str) -> Optional[str]:
 
 
 def rust_tests_changed(path: str) -> bool:
-    """True when the staged diff of a .rs file touches lines at or after its #[cfg(test)]."""
     try:
         staged = git("show", f":{path}").splitlines()
     except subprocess.CalledProcessError:
@@ -87,22 +68,44 @@ def rust_tests_changed(path: str) -> bool:
         if not m:
             continue
         start, count = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
-        # count == 0 is a pure deletion just after line `start`
-        last = start + count - 1 if count else start
+        is_pure_deletion_after_start = count == 0
+        last = start if is_pure_deletion_after_start else start + count - 1
         if last >= cfg_line:
             return True
     return False
 
 
 def staged() -> Tuple[List[str], List[str]]:
-    """(changed or added files, every path the commit touches including deletions)."""
-    kept, every = [], []
+    changed_or_added, every_path_including_deletions = [], []
     for row in lines(git("-c", "core.quotePath=false", "diff", "--cached", "--name-status", "--no-renames")):
         status, path = row.split("\t", 1)
-        every.append(path)
+        every_path_including_deletions.append(path)
         if not status.startswith("D"):
-            kept.append(path)
-    return kept, every
+            changed_or_added.append(path)
+    return changed_or_added, every_path_including_deletions
+
+
+def refactor_stops(every: List[str]) -> List[str]:
+    tests = [p for p in every if p.startswith("tests/")]
+    if not tests:
+        return []
+    return [
+        f"TDD: a refactoring (.git/{REFACTOR_MARK}) changes no test, but these are staged: {', '.join(tests)}. "
+        f'Commit the refactoring alone, or rm "$(git rev-parse --git-path {REFACTOR_MARK})" if the behaviour is meant to change.'
+    ]
+
+
+def missing_test_stop(path: str, suites_staged: bool) -> Optional[str]:
+    kind = rule_for(path)
+    if kind == "suites" and not suites_staged:
+        return f"TDD: implementation staged without its test: {path} (its test: a change to {SUITES_TEXT})"
+    if kind == "rust" and not rust_tests_changed(path):
+        return f"TDD: implementation staged without its test: {path} (its test: a change inside its #[cfg(test)] module)"
+    if kind == "rust-or-suites" and not suites_staged and not rust_tests_changed(path):
+        return (
+            f"TDD: implementation staged without its test: {path} (its test: a change inside its #[cfg(test)] module, or to {SUITES_TEXT})"
+        )
+    return None
 
 
 def pre() -> List[str]:
@@ -111,27 +114,9 @@ def pre() -> List[str]:
     kept, every = staged()
     implementation = [p for p in kept if rule_for(p)]
     suites = [p for p in every if SUITES.match(p)]
-    mark = git_path(REFACTOR_MARK)
-    if mark.exists():
-        tests = [p for p in every if p.startswith("tests/")]
-        if tests:
-            return [
-                f"TDD: a refactoring (.git/{REFACTOR_MARK}) changes no test, but these are staged: {', '.join(tests)}. "
-                f'Commit the refactoring alone, or rm "$(git rev-parse --git-path {REFACTOR_MARK})" if the behaviour is meant to change.'
-            ]
-        return []
-    stops = []
-    for path in implementation:
-        kind = rule_for(path)
-        if kind == "suites" and not suites:
-            stops.append(f"TDD: implementation staged without its test: {path} (its test: a change to {SUITES_TEXT})")
-        elif kind == "rust" and not rust_tests_changed(path):
-            stops.append(f"TDD: implementation staged without its test: {path} (its test: a change inside its #[cfg(test)] module)")
-        elif kind == "rust-or-suites" and not suites and not rust_tests_changed(path):
-            stops.append(
-                f"TDD: implementation staged without its test: {path} "
-                f"(its test: a change inside its #[cfg(test)] module, or to {SUITES_TEXT})"
-            )
+    if git_path(REFACTOR_MARK).exists():
+        return refactor_stops(every)
+    stops = [stop for stop in (missing_test_stop(path, bool(suites)) for path in implementation) if stop]
     if stops:
         stops.append(
             f"Write the failing test first, see it fail, then commit it with the change. A behaviour-preserving refactor: "

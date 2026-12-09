@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Zero-dependency Conventional Commits linter (Git commit-msg hook & CI checker).
-
-Usage:
-  .githooks/commit-msg <path-to-commit-msg-file>
-  .githooks/commit-msg --message "feat(desktop): add file tree"
-  .githooks/commit-msg --range origin/main..HEAD   (every commit in the range; a single
-                                                    revision checks that commit only)
-"""
-
 import pathlib
 import re
 import subprocess
@@ -54,7 +45,6 @@ def git(*args: str) -> str:
 
 
 def validate_range(rev: str) -> list[str]:
-    """Errors of every non-merge commit in `rev` (A..B), or of the one commit `rev` names."""
     shas = git("rev-list", "--no-merges", rev) if ".." in rev else git("rev-list", "-1", rev)
     errors: list[str] = []
     for sha in shas.split():

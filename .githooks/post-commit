@@ -1,3 +1,2 @@
 #!/bin/sh
-# After a commit that took implementation: clear the refactor mark (.git/tdd-refactor) so the next change starts with a test
 exec python3 "$(dirname "$0")/tdd-gate" post
