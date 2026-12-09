@@ -1,4 +1,3 @@
-// Zero-flicker in-place preview DOM patcher, telemetry, Doctor badge, and crisp instant scroll sync
 function updateCursorStats() {
   const pos = ed.selectionStart;
   const ls = ed.value.slice(0, pos).split('\n');
@@ -19,12 +18,11 @@ function updateDoctor(md) {
     : `<p class="st-pop-ok">✓ ${d.ja ? '認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！' : 'No cognitive-load issues found. Crisp and scannable!'}</p>`;
 }
 
-// The preview is a sandbox with an opaque origin (no allow-same-origin): Studio never touches its
-// document. It loads one page per srcdoc with a per-load session id and script nonce, and the
-// bridge inside it (#pv-bridge in index.html) and this file exchange a few small messages.
 const PV_BRIDGE_JS = document.getElementById('pv-bridge')?.textContent || '';
 const PV_STORE_KEY = /^dk-(?:theme|scale|depth|chk:[^\n]{0,400})$/;
-const pvMemory = new Map(); // the page script's settings and checklist ticks, for this session only
+const previewSettingsAndChecklistTicksForThisSession = new Map();
+const PREVIEW_STORED_VALUE_MAX_LENGTH = 65536;
+const PREVIEW_STORED_KEYS_MAX = 200;
 
 function pvToken() {
   const b = new Uint8Array(16);
@@ -44,38 +42,64 @@ function syncPreviewScroll() {
   postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, ed.scrollTop / maxEd)) });
 }
 
-// An http(s) link is offered to the OS browser after a confirmation (links.js); a link to a Markdown
-// file of the open workspace opens it in Studio; anything else is not followed
 function onPreviewLink(href) {
   if (/^https?:/i.test(href)) { openExternalLink(href); return; }
   if (typeof workspaceLinkTarget === 'function' && workspaceLinkTarget(href)) { openPreviewLink(href); return; }
   showToast('プレビュー内リンクの画面遷移をブロックしました');
 }
 
-// Only messages from the current preview page, with its session id and a known shape, are read
+const PREVIEW_MESSAGE_HANDLERS = new Map([
+  ['ready', onPreviewReady],
+  ['scroll', rememberPreviewScrollPosition],
+  ['store', keepPreviewSettingForThisSession],
+  ['link', followPreviewLink],
+]);
+
 function onPreviewMessage(ev) {
   const m = ev.data;
-  if (!pv.contentWindow || ev.source !== pv.contentWindow || ev.origin !== 'null') return;
-  if (!m || typeof m !== 'object' || m.dk !== 'pv' || m.s !== appState.pvSession || typeof m.type !== 'string') return;
-  if (m.type === 'ready') {
-    appState.pvLoaded = true;
-    if (appState.syncScroll) syncPreviewScroll();
-    else if (appState.pvScrollY > 0) postToPreview({ type: 'scroll', y: appState.pvScrollY });
-  } else if (m.type === 'scroll') {
-    if (Number.isFinite(m.y) && m.y >= 0) appState.pvScrollY = m.y;
-  } else if (m.type === 'store') {
-    if (typeof m.key !== 'string' || !PV_STORE_KEY.test(m.key)) return;
-    if (m.value === null) pvMemory.delete(m.key);
-    else if (typeof m.value === 'string' && m.value.length <= 65536 && (pvMemory.has(m.key) || pvMemory.size < 200)) pvMemory.set(m.key, m.value);
-  } else if (m.type === 'link') {
-    if (typeof m.href === 'string') onPreviewLink(m.href);
-  }
+  if (!isFromCurrentPreviewWindow(ev)) return;
+  if (!isMessageOfCurrentPreviewSession(m)) return;
+  const handle = PREVIEW_MESSAGE_HANDLERS.get(m.type);
+  if (handle) handle(m);
+}
+
+function isFromCurrentPreviewWindow(ev) {
+  return Boolean(pv.contentWindow) && ev.source === pv.contentWindow && ev.origin === 'null';
+}
+
+function isMessageOfCurrentPreviewSession(m) {
+  return Boolean(m) && typeof m === 'object' && m.dk === 'pv' && m.s === appState.pvSession && typeof m.type === 'string';
+}
+
+function onPreviewReady() {
+  appState.pvLoaded = true;
+  if (appState.syncScroll) { syncPreviewScroll(); return; }
+  if (appState.pvScrollY > 0) postToPreview({ type: 'scroll', y: appState.pvScrollY });
+}
+
+function rememberPreviewScrollPosition(m) {
+  if (Number.isFinite(m.y) && m.y >= 0) appState.pvScrollY = m.y;
+}
+
+function keepPreviewSettingForThisSession(m) {
+  if (typeof m.key !== 'string' || !PV_STORE_KEY.test(m.key)) return;
+  if (m.value === null) { previewSettingsAndChecklistTicksForThisSession.delete(m.key); return; }
+  if (previewValueFitsSessionMemory(m)) previewSettingsAndChecklistTicksForThisSession.set(m.key, m.value);
+}
+
+function previewValueFitsSessionMemory(m) {
+  const memory = previewSettingsAndChecklistTicksForThisSession;
+  return typeof m.value === 'string' && m.value.length <= PREVIEW_STORED_VALUE_MAX_LENGTH && (memory.has(m.key) || memory.size < PREVIEW_STORED_KEYS_MAX);
+}
+
+function followPreviewLink(m) {
+  if (typeof m.href === 'string') onPreviewLink(m.href);
 }
 window.addEventListener('message', onPreviewMessage);
 
 function previewDocument(c, session, nonce) {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
-  const store = esc(JSON.stringify(Object.fromEntries(pvMemory)));
+  const store = esc(JSON.stringify(Object.fromEntries(previewSettingsAndChecklistTicksForThisSession)));
   const bridge = `<script nonce="${nonce}" data-session="${session}" data-store="${store}">${PV_BRIDGE_JS}</` + 'script>';
   const kitTag = `<script>${KIT_JS}</` + 'script>';
   let html = c.fullHtml.replace('<head>', () => `<head>${csp}`).replace('</head>', () => '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
@@ -85,9 +109,6 @@ function previewDocument(c, session, nonce) {
   return html;
 }
 
-// What a typing edit changes is cut out of the page: its title, the H1, the TOC entries, the <main>
-// body and the page data (search, terms, glossary). When the rest is unchanged the preview is patched
-// with those parts; any other change (badge, lead, controls, glossary size) reloads the page script.
 function previewParts(c) {
   const html = c.fullHtml;
   const cuts = [];
@@ -100,11 +121,9 @@ function previewParts(c) {
     return b;
   };
   cut('title', '<title>', '</title>', 0);
-  const hdr = html.indexOf('<header class="dk-header">');
-  if (hdr >= 0) {
-    const h1 = html.indexOf('<h1', hdr);
-    if (h1 >= 0) cut('h1', html.slice(h1, html.indexOf('>', h1) + 1), '</h1>', h1);
-  }
+  const headerStart = html.indexOf('<header class="dk-header">');
+  const h1Start = headerStart < 0 ? -1 : html.indexOf('<h1', headerStart);
+  if (h1Start >= 0) cut('h1', html.slice(h1Start, html.indexOf('>', h1Start) + 1), '</h1>', h1Start);
   cut('toc', '<ol>', '</ol>', html.indexOf('<aside class="dk-toc">'));
   cut('main', '<main class="dk-main" id="all">', '</main>', 0);
   cut('data', '<script id="dk-data" type="application/json">', '</' + 'script>', 0);
@@ -138,10 +157,12 @@ function render() {
   updateCursorStats();
   if (findBar.classList.contains('open')) refreshFindMatches(false);
   stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;
-  // Never leave plaintext confidential documents in WebView localStorage on desktop!
-  if (!IS_TAURI) {
-    try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
-  }
+  keepBrowserDraftButNeverOnDesktop();
+}
+
+function keepBrowserDraftButNeverOnDesktop() {
+  if (IS_TAURI) return;
+  try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
 }
 
 ed.addEventListener('scroll', () => {
