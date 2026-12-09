@@ -5,7 +5,7 @@ import pathlib
 import re
 import sys
 import time
-from typing import List
+from typing import List, Tuple
 
 from .files import _guard_markdown_overwrite, _guard_output_not_input, _resolve_output_path
 from .markdown import (
@@ -41,6 +41,23 @@ def markdown_to_confluence(src: str) -> str:
             return "#"
         return html.escape(url.strip(), quote=True)
 
+    def emphasis_cf(text: str) -> str:
+        text = re.sub(r"==(.+?)==", r"<strong>\1</strong>", text)
+        text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+        text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
+        return re.sub(r"~~(.+?)~~", r"<s>\1</s>", text)
+
+    def image_cf(alt: str, url: str) -> str:
+        """An http(s) image by URL, a local one as a page attachment (its file name), anything else as its alt text."""
+        a = html.escape(alt, quote=True)
+        if re.match(r"(?i)^https?://", url) and safe_cf_url(url) != "#":
+            return f'<ac:image ac:alt="{a}"><ri:url ri:value="{html.escape(url, quote=True)}" /></ac:image>'
+        if not re.match(r"^[A-Za-z][A-Za-z0-9+.-]+:", url) and "\x00" not in url:
+            name = re.split(r"[/\\]", re.split(r"[?#]", url, maxsplit=1)[0])[-1]
+            if name:
+                return f'<ac:image ac:alt="{a}"><ri:attachment ri:filename="{html.escape(name, quote=True)}" /></ac:image>'
+        return html.escape(alt, quote=False)
+
     def inline_cf(text: str) -> str:
         # Strip doc-kit specific inline wrappers into strict Confluence XHTML
         text = text.replace("\x00", "")
@@ -51,6 +68,7 @@ def markdown_to_confluence(src: str) -> str:
             return f"\x00CF{len(placeholders) - 1}\x00"
 
         text = re.sub(r"`([^`\n]+)`", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
+        text = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", lambda m: hold(image_cf(m.group(1), m.group(2).strip())), text)
         text = re.sub(r"\{([^|{}\n]+)\|([^|{}\n]+)\}", r"\1(\2)", text)
         text = re.sub(
             r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
@@ -67,18 +85,15 @@ def markdown_to_confluence(src: str) -> str:
         )
         text = re.sub(
             r"\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}",
-            lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}"><strong>{html.escape(m.group(1))}</strong></a>'),
+            lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}"><strong>{emphasis_cf(html.escape(m.group(1), quote=False))}</strong></a>'),
             text,
         )
         text = re.sub(
             r"\[([^\]]+)\]\(([^)]+)\)",
-            lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}">{html.escape(m.group(1))}</a>'),
+            lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}">{emphasis_cf(html.escape(m.group(1), quote=False))}</a>'),
             text,
         )
-        text = html.escape(text, quote=False)
-        text = re.sub(r"==(.+?)==", r"<strong>\1</strong>", text)
-        text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
-        text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
+        text = emphasis_cf(html.escape(text, quote=False))
         text = re.sub(r"(?:^|\s)---(?:\s|$)", " — ", text)
         text = re.sub(r"(?<=\d)--(?=\d)", "–", text)
         return _restore_placeholders(text, placeholders, "CF")
@@ -86,6 +101,62 @@ def markdown_to_confluence(src: str) -> str:
     def macro(name: str, body_html: str, title: str = "") -> str:
         t_param = f'<ac:parameter ac:name="title">{html.escape(title)}</ac:parameter>' if title else ""
         return f'<ac:structured-macro ac:name="{name}">{t_param}<ac:rich-text-body>{body_html}</ac:rich-text-body></ac:structured-macro>'
+
+    def list_cf(blk_lines: List[str], start: int) -> Tuple[str, int]:
+        """A list as the HTML compiler reads it: nested by indent, continuation lines joined, blank lines between
+        items and blocks indented under an item kept in the list."""
+        is_ol = bool(_OL_RE.match(blk_lines[start]))
+        pat = _OL_RE if is_ol else _UL_RE
+        base = len(pat.match(blk_lines[start]).group(1))
+        n = len(blk_lines)
+
+        def indent(line: str) -> int:
+            return len(line) - len(line.lstrip())
+
+        def next_filled(j: int) -> int:
+            while j < n and not blk_lines[j].strip():
+                j += 1
+            return j
+
+        lis: List[str] = []
+        i = start
+        while i < n:
+            m = pat.match(blk_lines[i])
+            if not m or len(m.group(1)) != base:
+                break
+            text, sub = [m.group(2).strip()], ""
+            i += 1
+            while i < n and blk_lines[i].strip():
+                nu, no = _UL_RE.match(blk_lines[i]), _OL_RE.match(blk_lines[i])
+                if (nu and len(nu.group(1)) > base) or (no and len(no.group(1)) > base):
+                    nested, i = list_cf(blk_lines, i)
+                    sub += nested
+                    continue
+                if nu or no:
+                    break
+                if blk_lines[i].startswith(" " * (base + 2)) and not _FENCE_RE.match(blk_lines[i].strip()):
+                    text.append(blk_lines[i].strip())
+                    i += 1
+                else:
+                    break
+            j = next_filled(i)
+            if j < n and indent(blk_lines[j]) >= base + 2:
+                block: List[str] = []
+                while i < n and (not blk_lines[i].strip() or indent(blk_lines[i]) >= base + 2):
+                    if not blk_lines[i].strip() and (next_filled(i) >= n or indent(blk_lines[next_filled(i)]) < base + 2):
+                        break
+                    block.append(blk_lines[i])
+                    i += 1
+                cut = min(indent(b) for b in block if b.strip())
+                sub += render_cf([b[cut:] for b in block])
+            txt = re.sub(r"^\[([ xX])\]\s+", lambda m: "☑ " if m.group(1).lower() == "x" else "☐ ", " ".join(text))
+            lis.append(f"<li>{inline_cf(txt)}{sub}</li>")
+            j = next_filled(i)
+            nm = pat.match(blk_lines[j]) if j < n else None
+            if j > i and nm and len(nm.group(1)) == base:
+                i = j
+        tag = "ol" if is_ol else "ul"
+        return f"<{tag}>{''.join(lis)}</{tag}>", i
 
     def render_cf(blk_lines: List[str]) -> str:
         out: List[str] = []
@@ -106,7 +177,13 @@ def markdown_to_confluence(src: str) -> str:
                 elif kind == "ok":
                     out.append(macro("tip", render_cf(inner), arg or ("ポイント" if ja else "Tip")))
                 elif kind in ("tldr", "summary", "analogy", "simple"):
-                    out.append(macro("panel", render_cf(inner), arg or kind.upper()))
+                    panel_titles = {
+                        "tldr": "このページでわかること" if ja else "Key takeaways",
+                        "summary": "このページでわかること" if ja else "Key takeaways",
+                        "analogy": "たとえ話" if ja else "Everyday analogy",
+                        "simple": "かんたん説明" if ja else "In plain words",
+                    }
+                    out.append(macro("panel", render_cf(inner), arg or panel_titles[kind]))
                 elif kind in ("details", "deep"):
                     out.append(macro("expand", render_cf(inner), arg or ("詳細を見る" if ja else "Details")))
                 elif kind == "glossary":
@@ -177,16 +254,8 @@ def markdown_to_confluence(src: str) -> str:
                 continue
 
             if _UL_RE.match(blk_lines[i]) or _OL_RE.match(blk_lines[i]):
-                is_ol = bool(_OL_RE.match(blk_lines[i]))
-                pat = _OL_RE if is_ol else _UL_RE
-                lis = []
-                while i < n and pat.match(blk_lines[i]):
-                    txt = pat.match(blk_lines[i]).group(2).strip()
-                    txt = re.sub(r"^\[([ xX])\]\s+", lambda m: "☑ " if m.group(1).lower() == "x" else "☐ ", txt)
-                    lis.append(f"<li>{inline_cf(txt)}</li>")
-                    i += 1
-                tag = "ol" if is_ol else "ul"
-                out.append(f"<{tag}>{''.join(lis)}</{tag}>")
+                list_html, i = list_cf(blk_lines, i)
+                out.append(list_html)
                 continue
 
             pl = []
@@ -201,6 +270,7 @@ def markdown_to_confluence(src: str) -> str:
                     or blk_lines[i].strip().startswith(">")
                     or _UL_RE.match(blk_lines[i])
                     or _OL_RE.match(blk_lines[i])
+                    or ("|" in blk_lines[i] and i + 1 < n and _TABLE_SEP_RE.match(blk_lines[i + 1].strip()))
                 )
             ):
                 pl.append(blk_lines[i].strip())
@@ -211,7 +281,8 @@ def markdown_to_confluence(src: str) -> str:
     head_parts = []
     if meta.get("lead"):
         head_parts.append(macro("info", f"<p>{html.escape(meta['lead'])}</p>", meta.get("badge", "")))
-    return "\n".join(head_parts + [render_cf(lines)]) + "\n"
+    # Characters XML 1.0 does not allow (\x0b, \x0c, other C0 controls) would make the page ill-formed
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", "\n".join(head_parts + [render_cf(lines)])) + "\n"
 
 
 _REF_AMP = re.compile(r"&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")

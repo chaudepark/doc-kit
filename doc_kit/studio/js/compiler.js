@@ -736,21 +736,31 @@ function toConfluence(md) {
   const { meta, body } = _splitFrontmatter(md);
   const ja = _isJa(body);
 
+  const emphasisCf = t => t.replace(/==(.+?)==/g, '<strong>$1</strong>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>').replace(/~~(.+?)~~/g, '<s>$1</s>');
+  // The CLI's image_cf: an http(s) image by URL, a local one as a page attachment, anything else as its alt text
+  const imageCf = (alt, url) => {
+    const a = _escAttr(alt);
+    if (/^https?:\/\//i.test(url) && _safeUrl(url) !== '#') return `<ac:image ac:alt="${a}"><ri:url ri:value="${_escAttr(url)}" /></ac:image>`;
+    if (!/^[A-Za-z][A-Za-z0-9+.-]+:/.test(url) && !url.includes('\x00')) {
+      const name = url.split(/[?#]/)[0].split(/[/\\]/).pop();
+      if (name) return `<ac:image ac:alt="${a}"><ri:attachment ri:filename="${_escAttr(name)}" /></ac:image>`;
+    }
+    return _escText(alt);
+  };
   const inlineCf = txt => {
     txt = txt.replace(/\x00/g, '');
     const ph = [];
     const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
     txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
+    txt = txt.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, u) => hold(imageCf(alt, u.trim())));
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, '$1($2)');
     txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${_escAttr(l)}</strong></a>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${_escAttr(l)}</a>`));
-    txt = _escText(txt);
-    txt = txt.replace(/==(.+?)==/g, '<strong>$1</strong>');
-    txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${emphasisCf(_escText(l))}</strong></a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${emphasisCf(_escText(l))}</a>`));
+    txt = emphasisCf(_escText(txt));
     txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, ' — ');
     txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
     return _restorePh(txt, ph, 'CF');
@@ -758,6 +768,43 @@ function toConfluence(md) {
   const macro = (name, innerHtml, title = '') => {
     const tp = title ? `<ac:parameter ac:name="title">${_escAttr(title)}</ac:parameter>` : '';
     return `<ac:structured-macro ac:name="${name}">${tp}<ac:rich-text-body>${innerHtml}</ac:rich-text-body></ac:structured-macro>`;
+  };
+  // The CLI's list_cf: nested by indent, continuation lines joined, blank lines between items and blocks
+  // indented under an item kept in the list
+  const listCf = (ls, start) => {
+    const isOl = _OL_RE.test(ls[start]), pat = isOl ? _OL_RE : _UL_RE, base = ls[start].match(pat)[1].length, lis = [];
+    const indent = l => l.length - l.trimStart().length;
+    const nextFilled = j => { while (j < ls.length && !ls[j].trim()) j++; return j; };
+    let i = start;
+    while (i < ls.length) {
+      const m = ls[i].match(pat);
+      if (!m || m[1].length !== base) break;
+      const text = [m[2].trim()];
+      let sub = '';
+      i++;
+      while (i < ls.length && ls[i].trim()) {
+        const nu = ls[i].match(_UL_RE), no = ls[i].match(_OL_RE);
+        if ((nu && nu[1].length > base) || (no && no[1].length > base)) { const [nested, next] = listCf(ls, i); sub += nested; i = next; continue; }
+        if (nu || no) break;
+        if (ls[i].startsWith(' '.repeat(base + 2)) && !_FENCE_RE.test(ls[i].trim())) { text.push(ls[i].trim()); i++; } else break;
+      }
+      let j = nextFilled(i);
+      if (j < ls.length && indent(ls[j]) >= base + 2) {
+        const block = [];
+        while (i < ls.length && (!ls[i].trim() || indent(ls[i]) >= base + 2)) {
+          if (!ls[i].trim() && (nextFilled(i) >= ls.length || indent(ls[nextFilled(i)]) < base + 2)) break;
+          block.push(ls[i]); i++;
+        }
+        const cut = Math.min(...block.filter(b => b.trim()).map(indent));
+        sub += renderCf(block.map(b => b.slice(cut)));
+      }
+      const txt = text.join(' ').replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
+      lis.push(`<li>${inlineCf(txt)}${sub}</li>`);
+      j = nextFilled(i);
+      const nm = j < ls.length ? ls[j].match(pat) : null;
+      if (j > i && nm && nm[1].length === base) i = j;
+    }
+    return [`<${isOl ? 'ol' : 'ul'}>${lis.join('')}</${isOl ? 'ol' : 'ul'}>`, i];
   };
   const renderCf = ls => {
     const out = [];
@@ -772,7 +819,10 @@ function toConfluence(md) {
         if (['info', 'note', 'tip'].includes(kind)) out.push(macro('info', renderCf(inner), arg || (ja ? '補足' : 'Note')));
         else if (['warn', 'warning', 'danger'].includes(kind)) out.push(macro('warning', renderCf(inner), arg || (ja ? '注意' : 'Warning')));
         else if (kind === 'ok') out.push(macro('tip', renderCf(inner), arg || (ja ? 'ポイント' : 'Tip')));
-        else if (['tldr', 'summary', 'analogy', 'simple'].includes(kind)) out.push(macro('panel', renderCf(inner), arg || kind.toUpperCase()));
+        else if (['tldr', 'summary', 'analogy', 'simple'].includes(kind)) {
+          const pt = { tldr: ja ? 'このページでわかること' : 'Key takeaways', analogy: ja ? 'たとえ話' : 'Everyday analogy', simple: ja ? 'かんたん説明' : 'In plain words' };
+          out.push(macro('panel', renderCf(inner), arg || pt[kind === 'summary' ? 'tldr' : kind]));
+        }
         else if (['details', 'deep'].includes(kind)) out.push(macro('expand', renderCf(inner), arg || (ja ? '詳細を見る' : 'Details')));
         else if (kind === 'glossary') {
           const rows = [];
@@ -816,27 +866,25 @@ function toConfluence(md) {
         continue;
       }
       if (_UL_RE.test(ls[i]) || _OL_RE.test(ls[i])) {
-        const isOl = _OL_RE.test(ls[i]), pat = isOl ? _OL_RE : _UL_RE, lis = [];
-        while (i < ls.length && pat.test(ls[i])) {
-          const txt = ls[i].match(pat)[2].trim().replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
-          lis.push(`<li>${inlineCf(txt)}</li>`);
-          i++;
-        }
-        out.push(`<${isOl ? 'ol' : 'ul'}>${lis.join('')}</${isOl ? 'ol' : 'ul'}>`);
+        const [lh, next] = listCf(ls, i);
+        out.push(lh);
+        i = next;
         continue;
       }
       const pl = [];
       while (
         i < ls.length && ls[i].trim() &&
         !(_DIR_OPEN_RE.test(ls[i].trim()) || _FENCE_RE.test(ls[i].trim()) || _HEADING_RE.test(ls[i].trim()) || _HR_RE.test(ls[i].trim()) ||
-          ls[i].trim().startsWith('>') || _UL_RE.test(ls[i]) || _OL_RE.test(ls[i]))
+          ls[i].trim().startsWith('>') || _UL_RE.test(ls[i]) || _OL_RE.test(ls[i]) ||
+          (ls[i].includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim())))
       ) { pl.push(ls[i].trim()); i++; }
       out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
     }
     return out.join('\n');
   };
   const head = meta.lead ? [macro('info', `<p>${_escAttr(meta.lead)}</p>`, meta.badge || '')] : [];
-  return [...head, renderCf(body.split('\n'))].join('\n') + '\n';
+  // Characters XML 1.0 does not allow (\x0b, \x0c, other C0 controls) would make the page ill-formed
+  return [...head, renderCf(body.split('\n'))].join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '') + '\n';
 }
 
 // Line-for-line port of the CLI's confluence_to_markdown (doc_kit/confluence.py): code is held until the whole

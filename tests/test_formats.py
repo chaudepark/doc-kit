@@ -977,6 +977,27 @@ process.stdout.write('COMMANDS_OK');
                 score, findings = doc_kit.doctor.diagnose_markdown(md)
                 self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit doctor for {name}")
 
+    def test_confluence_export_keeps_common_syntax(self):
+        """#70: images, nested and continued lists, a table after a paragraph, ~~del~~, formatted link labels, h5."""
+        md = (REPO / "tests" / "spec" / "34-confluence-common-syntax.md").read_text(encoding="utf-8")
+        cf = doc_kit.confluence.markdown_to_confluence(md)
+        assert_strict_confluence_xhtml(cf)
+        self.assertIn('<ac:image ac:alt="Diagram"><ri:url ri:value="https://example.com/d.png" /></ac:image>', cf)
+        self.assertIn('<ac:image ac:alt="Local"><ri:attachment ri:filename="shot.png" /></ac:image>', cf)
+        self.assertNotIn("javascript", cf)
+        self.assertNotIn("!<a", cf)
+        self.assertIn(
+            "<ol><li>one<ul><li>sub a</li><li>sub b</li></ul></li><li>two continued line</li><li>three after a blank</li></ol>", cf
+        )
+        self.assertIn("<p>A paragraph right before a table.</p>\n<table>", cf)
+        self.assertIn("<s>gone</s>", cf)
+        self.assertIn('<a href="https://example.com"><strong>bold</strong> link</a>', cf)
+        self.assertNotIn("\x0b", cf)
+        self.assertIn("<h5>Five</h5>", cf)
+        self.assertIn('<ac:parameter ac:name="title">Key takeaways</ac:parameter>', cf)
+        ja = doc_kit.confluence.markdown_to_confluence(":::tldr\n- 要点です\n:::\n\n日本語の文書です。\n")
+        self.assertIn('<ac:parameter ac:name="title">このページでわかること</ac:parameter>', ja)
+
     def test_studio_confluence_matches_the_cli(self):
         """#52: Studio's Confluence export and import give the CLI's output byte for byte."""
         node_bin = shutil.which("node")
