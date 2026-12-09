@@ -3597,7 +3597,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         # ...naming the whole path: a drive root or "/" has no file name to show.
         self.assertIn('format!("{}: {e}", request.path.display())', cmd_src)
         self.assertRegex(app_js, r"notice\(message\)\s*\{\s*showToast\(")
-        self.assertRegex(app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ e\); \}")
+        self.assertRegex(app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ errorText\(e\)\); \}")
         # Project search: an answer to an older query never overwrites a newer one; a capped listing says so.
         self.assertIn("const seq = ++projSeq;", workspace_js)
         self.assertIn("if (seq !== projSeq", workspace_js)

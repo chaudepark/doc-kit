@@ -554,7 +554,7 @@ global.document = {
   createElement: tag => makeEl(tag),
 };
 global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-global.URL = { createObjectURL: () => 'blob:mock' };
+global.URL = { createObjectURL: () => 'blob:mock', revokeObjectURL() {} };
 global.Blob = class Blob { constructor(parts) { this.parts = parts; } };
 function closeMenus() {}
 function render() {}
@@ -909,6 +909,112 @@ process.stdout.write('UNDO_GROUPING_OK');
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "UNDO_GROUPING_OK")
+
+    def test_studio_tells_the_user_when_saving_loading_or_exporting_fails(self):
+        # #87: a refused save, open or export must reach the user as a notice, not vanish
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        common = r"""
+const created = [], revoked = [];
+URL.createObjectURL = () => { const u = 'blob:' + created.length; created.push(u); return u; };
+URL.revokeObjectURL = u => revoked.push(u);
+const later = [];
+const realSetTimeout = setTimeout;
+const flushLater = () => { while (later.length) later.shift()(); };
+"""
+        browser = r"""
+__DOM_STUB__
+__MODULES__
+__COMMON__
+(async () => {
+  while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1));
+  // A save into a file handle that the browser refuses
+  setDocument({ name: 'a.md', text: '# A', handle: { name: 'a.md', createWritable: async () => { throw new Error('NotAllowedError: denied'); } } });
+  toastEl.textContent = '';
+  await runCommand('file-save');
+  assert.ok(/保存に失敗/.test(toastEl.textContent), 'refused save: ' + toastEl.textContent);
+
+  // Save As: cancelling the picker is silent, a failed write is not
+  setDocument({ name: 'b.md', text: '# B' });
+  window.showSaveFilePicker = async () => { const e = new Error('The user aborted a request.'); e.name = 'AbortError'; throw e; };
+  toastEl.textContent = '';
+  await runCommand('file-save-as');
+  assert.strictEqual(toastEl.textContent, '', 'a cancelled picker says nothing');
+  window.showSaveFilePicker = async () => ({ name: 'b.md', createWritable: async () => { throw new Error('disk full'); } });
+  await runCommand('file-save-as');
+  assert.ok(/保存に失敗.*disk full/.test(toastEl.textContent), 'failed Save As: ' + toastEl.textContent);
+  window.showSaveFilePicker = undefined;
+
+  // Opening: a picked file that cannot be read
+  window.showOpenFilePicker = async () => [{ getFile: async () => { throw new Error('NotReadableError'); } }];
+  toastEl.textContent = '';
+  await runCommand('file-open');
+  assert.ok(/開けませんでした.*NotReadableError/.test(toastEl.textContent), 'unreadable file: ' + toastEl.textContent);
+  window.showOpenFilePicker = undefined;
+
+  // Downloads free their object URL afterwards
+  global.setTimeout = (fn, ms) => (ms >= 1000 ? later.push(fn) : realSetTimeout(fn, ms));
+  await runCommand('file-save');
+  await runCommand('file-export-html');
+  global.setTimeout = realSetTimeout;
+  assert.strictEqual(created.length, 2);
+  flushLater();
+  assert.deepStrictEqual(revoked, created, 'every download URL is revoked');
+  process.stdout.write('BROWSER_OK');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+        tauri = r"""
+const STUB_TAURI = true;
+__DOM_STUB__
+__MODULES__
+__COMMON__
+const fail = new Set();
+window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+  if (fail.has(cmd)) throw 'permission denied: ' + cmd;
+  if (cmd === 'confirm_discard_unsaved') return true;
+  if (cmd === 'pick_save_file') return { name: 'n.md', path: '/w/n.md' };
+  if (cmd === 'pick_save_html') return { name: 'n.html', path: '/w/n.html' };
+  return null;
+};
+(async () => {
+  while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1));
+  setDocument({ name: 'a.md', path: '/w/a.md', text: '# A', dirty: true });
+  for (const [cmd, id, re] of [
+    ['write_text_file', 'file-save', /保存に失敗.*permission denied/],
+    ['pick_save_file', 'file-save-as', /保存に失敗.*permission denied/],
+    ['pick_save_html', 'file-export-html', /書き出しに失敗.*permission denied/],
+    ['pick_open_file', 'file-open', /開けませんでした.*permission denied/],
+    ['pick_open_folder', 'file-open-folder', /開けませんでした.*permission denied/],
+  ]) {
+    fail.clear(); fail.add(cmd);
+    toastEl.textContent = '';
+    await runCommand(id);
+    assert.ok(re.test(toastEl.textContent), `${cmd} failing must be shown, got: ${JSON.stringify(toastEl.textContent)}`);
+  }
+  assert.strictEqual(appState.isDirty, true, 'a failed save leaves the document dirty');
+  // The unsaved-changes question itself failing is reported, and nothing is replaced
+  fail.clear(); fail.add('confirm_discard_unsaved');
+  toastEl.textContent = '';
+  assert.strictEqual(await newDocument(), false);
+  assert.ok(/確認できませんでした/.test(toastEl.textContent), toastEl.textContent);
+  // Any command that throws is reported by the command runner
+  COMMAND_BY_ID.get('view-doctor').run = () => { throw new Error('boom'); };
+  toastEl.textContent = '';
+  await runCommand('view-doctor');
+  assert.ok(/boom/.test(toastEl.textContent), toastEl.textContent);
+  process.stdout.write('TAURI_OK');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+        for name, src, token in (("browser", browser, "BROWSER_OK"), ("tauri", tauri, "TAURI_OK")):
+            script = src.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src).replace("__COMMON__", common)
+            with tempfile.TemporaryDirectory() as td:
+                p = pathlib.Path(td) / f"test_failures_{name}.js"
+                p.write_text(script, encoding="utf-8")
+                r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, f"{name}: {r.stderr[-3000:]}")
+            self.assertEqual(r.stdout, token)
 
     def test_studio_command_table_drives_shortcuts_native_menu_and_palette(self):
         node_bin = shutil.which("node")

@@ -32,7 +32,7 @@ async function copyConfluence() {
     await navigator.clipboard.writeText(toConfluence(ed.value));
     showToast('Confluence Storage Format をコピーしました ✓');
   } catch (e) {
-    showToast('コピーに失敗しました: ' + e);
+    showToast('コピーに失敗しました: ' + errorText(e));
   }
 }
 
@@ -87,9 +87,16 @@ function runCommand(id) {
   if (!c) return;
   if (!commandAvailable(c)) {
     if (c.unavailable) showToast(c.unavailable);
-    return;
+    return Promise.resolve();
   }
-  return c.run();
+  // Commands report their own failures; anything that still escapes is shown, never lost
+  const failed = e => showToast(`「${c.label}」を実行できませんでした: ${errorText(e)}`);
+  try {
+    return Promise.resolve(c.run()).catch(failed);
+  } catch (e) {
+    failed(e);
+    return Promise.resolve();
+  }
 }
 
 // 'mod+shift+s' -> ⇧⌘S on macOS, Ctrl+Shift+S elsewhere

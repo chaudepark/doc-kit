@@ -54,7 +54,12 @@ ed.addEventListener('keydown', e => {
 // Buttons with data-cmd are bound in commands.js; these are the dialog-local ones
 document.getElementById('cf-cancel').addEventListener('click', () => cfMod.classList.remove('open'));
 document.getElementById('cf-apply').addEventListener('click', () => { cfMod.classList.remove('open'); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
-document.getElementById('file-in').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; await loadIncomingText(f.name, await f.text()); e.target.value = ''; });
+document.getElementById('file-in').addEventListener('change', async e => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast('開けませんでした: ' + errorText(err)); }
+  e.target.value = '';
+});
 
 // The OS can hand over several paths at once (drop, Finder "Open With"); Studio opens the first
 function noteIgnoredPaths(n) {
@@ -99,7 +104,8 @@ if (!IS_TAURI) {
   window.addEventListener('drop', async e => {
     e.preventDefault(); dragN = 0; dropEl.classList.remove('open');
     const f = e.dataTransfer?.files?.[0];
-    if (f) await loadIncomingText(f.name, await f.text());
+    if (!f) return;
+    try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast('開けませんでした: ' + errorText(err)); }
   });
   window.addEventListener('beforeunload', e => {
     if (appState.isDirty) {
@@ -142,7 +148,7 @@ refreshCommandUi();
       const init = await tauriInvoke('get_initial_target');
       if (init && init.kind === 'folder') { if (await applyOpenedFolder(init)) noteIgnoredPaths(init.ignored); return; }
       if (init && init.kind === 'file') { await window.__dkNative.openFile(init, { ignored: init.ignored }); return; }
-    } catch (e) { showToast('開けませんでした: ' + e); }
+    } catch (e) { showToast('開けませんでした: ' + errorText(e)); }
     setDocument({ name: 'untitled.md', path: null, handle: null, text: PRESETS.ja, dirty: false });
     return;
   }

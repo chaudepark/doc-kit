@@ -40,7 +40,7 @@ async function runProjectSearch() {
     hits = await tauriInvoke('search_in_folder', { root: appState.workspaceRoot, query: q });
   } catch (e) {
     hits = [];
-    if (seq === projSeq) showToast('検索に失敗しました: ' + e);
+    if (seq === projSeq) showToast('検索に失敗しました: ' + errorText(e));
   }
   if (seq !== projSeq || appState.sideTab !== 'search') return;
   if (!hits.length) { sideList.innerHTML = '<div class="st-side-empty">一致する箇所がありません</div>'; return; }
@@ -107,7 +107,8 @@ async function confirmDiscardUnsaved(kind = 'discard') {
   if (IS_TAURI) {
     try {
       return Boolean(await tauriInvoke('confirm_discard_unsaved', { kind }));
-    } catch (_) {
+    } catch (e) {
+      showToast('未保存の変更を確認できませんでした: ' + errorText(e));
       return false;
     }
   }
@@ -196,7 +197,7 @@ async function openByPath(path, name, { skipConfirm = false } = {}) {
     });
     return true;
   } catch (e) {
-    showToast('読み込みに失敗しました: ' + e);
+    showToast('読み込みに失敗しました: ' + errorText(e));
     return false;
   }
 }
@@ -206,7 +207,7 @@ async function openFile() {
   if (IS_TAURI) {
     if (!(await confirmDiscardUnsaved('discard'))) return;
     let res = null;
-    try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast('開けませんでした: ' + e); }
+    try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast('開けませんでした: ' + errorText(e)); }
     if (res) await window.__dkNative.openFile(res, { skipConfirm: true });
     return;
   }
@@ -216,8 +217,10 @@ async function openFile() {
       const [h] = await window.showOpenFilePicker({ types: [{ description: 'Markdown / Confluence', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'], 'text/html': ['.html', '.htm', '.xml'] } }] });
       const f = await h.getFile();
       await loadIncomingText(f.name, await f.text(), h, { skipConfirm: true });
-      return;
-    } catch (_) { return; }
+    } catch (e) {
+      if (!isPickerCancel(e)) showToast('開けませんでした: ' + errorText(e));
+    }
+    return;
   }
   document.getElementById('file-in').click();
 }
@@ -227,7 +230,7 @@ async function openFolder() {
   if (IS_TAURI) {
     if (!(await confirmDiscardUnsaved('discard'))) return;
     let res = null;
-    try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast('開けませんでした: ' + e); }
+    try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast('開けませんでした: ' + errorText(e)); }
     if (res) await applyOpenedFolder(res, { skipConfirm: true });
     return;
   }
@@ -239,7 +242,7 @@ async function openFolder() {
       bodyEl.classList.remove('no-side');
       renderSidebar(d.files, d.root);
     } catch (e) {
-      showToast('フォルダ一覧の取得に失敗しました: ' + e);
+      showToast('フォルダ一覧の取得に失敗しました: ' + errorText(e));
     }
     return;
   }
@@ -250,8 +253,29 @@ async function saveFileAs() {
   await saveFile(true);
 }
 
+// A file picker the user closed is not a failure
+const isPickerCancel = e => Boolean(e && e.name === 'AbortError');
+
+// Save or export by download; the object URL is freed once the browser has taken the file
+function downloadBlob(name, blob) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function saveFile(forceSaveAs = false) {
   closeMenus();
+  try {
+    await saveFileNow(forceSaveAs);
+  } catch (e) {
+    if (!isPickerCancel(e)) showToast('保存に失敗しました: ' + errorText(e));
+  }
+}
+
+async function saveFileNow(forceSaveAs) {
   const asNew = forceSaveAs === true;
   const content = ed.value;
   const startDoc = appState.docSeq;
@@ -288,7 +312,7 @@ async function saveFile(forceSaveAs = false) {
       if (r.ok) { clearDirtyIfSame(); showToast('保存しました ✓'); }
       else showToast('保存に失敗しました (HTTP ' + r.status + ')');
     } catch (e) {
-      showToast('保存に失敗しました: ' + e);
+      showToast('保存に失敗しました: ' + errorText(e));
     }
     return;
   }
@@ -298,17 +322,12 @@ async function saveFile(forceSaveAs = false) {
     clearDirtyIfSame(); showToast('保存しました ✓'); return;
   }
   if (window.showSaveFilePicker) {
-    try {
-      const h = await window.showSaveFilePicker({ suggestedName: appState.currentName, types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }] });
-      const w = await h.createWritable();
-      await w.write(content); await w.close();
-      applySavedMeta(h.name, null, h); showToast(h.name + ' に保存しました ✓'); return;
-    } catch (_) { return; }
+    const h = await window.showSaveFilePicker({ suggestedName: appState.currentName, types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }] });
+    const w = await h.createWritable();
+    await w.write(content); await w.close();
+    applySavedMeta(h.name, null, h); showToast(h.name + ' に保存しました ✓'); return;
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }));
-  a.download = appState.currentName;
-  a.click();
+  downloadBlob(appState.currentName, new Blob([content], { type: 'text/markdown;charset=utf-8' }));
   clearDirtyIfSame();
   showToast(appState.currentName + ' をダウンロードしました');
 }
@@ -317,14 +336,15 @@ async function exportHtml() {
   closeMenus();
   const htmlName = appState.currentName.replace(/\.(md|markdown|txt)$/i, '') + '.html';
   if (IS_TAURI) {
-    const saved = await tauriInvoke('pick_save_html', { defaultName: htmlName, content: appState.lastHtml });
-    if (saved) showToast(saved.name + ' を出力しました ✓');
+    try {
+      const saved = await tauriInvoke('pick_save_html', { defaultName: htmlName, content: appState.lastHtml });
+      if (saved) showToast(saved.name + ' を出力しました ✓');
+    } catch (e) {
+      showToast('書き出しに失敗しました: ' + errorText(e));
+    }
     return;
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([appState.lastHtml], { type: 'text/html;charset=utf-8' }));
-  a.download = htmlName;
-  a.click();
+  downloadBlob(htmlName, new Blob([appState.lastHtml], { type: 'text/html;charset=utf-8' }));
   showToast(htmlName + ' を出力しました ✓');
 }
 
