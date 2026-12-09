@@ -1,4 +1,3 @@
-// Starter document templates
 const PRESETS = {
   ja: `---
 badge: doc-kit Studio

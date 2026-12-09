@@ -1,4 +1,3 @@
-// Shared Studio state, DOM references, runtime detection, and tiny helpers
 const KIT_CSS = document.getElementById('kit-css').textContent;
 const KIT_JS = document.getElementById('kit-js').textContent;
 
@@ -79,11 +78,9 @@ try {
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const visW = s => [...s.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-// A rejection from the desktop bridge is a plain string; anything else an Error
 const errorText = e => (e && typeof e === 'object' && e.message ? e.message : String(e));
 const isImeComposing = e => Boolean(e && (e.isComposing || e.keyCode === 229 || e.key === 'Process'));
 
-// Keyboard focus helpers for dialogs (aria-modal): Tab stays inside, and focus goes back on close
 const focusablesIn = root => [...root.querySelectorAll('button, input, textarea, select, [tabindex="0"]')]
   .filter(el => !el.disabled && !el.hidden && el.offsetParent !== null);
 function trapTab(e, root) {
@@ -95,7 +92,6 @@ function trapTab(e, root) {
   else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
 }
-// An item of a menu that has closed cannot take focus back: its menu button does
 function restoreFocus(el, fallback) {
   const shown = x => x && x !== document.body && x.isConnected !== false && typeof x.focus === 'function' && x.offsetParent !== null;
   const owner = el && el.closest ? el.closest('.st-menu-wrap')?.querySelector('[aria-haspopup]') : null;

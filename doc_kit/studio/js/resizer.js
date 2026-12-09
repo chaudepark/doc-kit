@@ -1,6 +1,3 @@
-// Draggable Workspace Sidebar resizer (#side-handle) and Split Pane resizer (#split-handle).
-// Each is a focusable separator: pointer (mouse, pen, touch) drags it, ← → move it, Home / End
-// go to the ends, Enter or a double click resets it; aria-valuenow follows.
 function initResizers() {
   const sideLimits = () => [160, Math.round(Math.min(460, Math.max(240, bodyEl.getBoundingClientRect().width * 0.45)))];
   const SIZES = {

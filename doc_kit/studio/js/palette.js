@@ -1,4 +1,3 @@
-// Snippets, Notion-style Slash Commands (/), Popover Menus, and Command Palette (⌘K)
 const SNIPPETS = {
   h2: ['\n## ', '見出し', '\n'],
   bold: ['**', '重要な言葉', '**'],
@@ -69,7 +68,6 @@ function renderSlash(q) {
   slashFiltered = SLASH_ITEMS.filter(it => !ql || it.kw.toLowerCase().includes(ql) || it.name.includes(q) || it.key.includes(ql));
   if (!slashFiltered.length) { closeSlash(); return; }
   slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
-  // A listbox the editor drives: focus stays in the editor, which names the active option
   slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
   ed.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
   slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
@@ -87,8 +85,6 @@ function checkSlashTrigger() {
   else closeSlash();
 }
 
-// Menu buttons: click toggles; ↓ / ↑ open and focus the first / last item; in the menu ↑ ↓ Home End
-// move, Esc closes and returns to the button, Tab closes
 const menuItems = menu => [...menu.querySelectorAll('[role=menuitem]')].filter(b => !b.hidden);
 function openMenu(btn, menu) {
   closeMenus();
@@ -130,7 +126,6 @@ document.addEventListener('click', e => {
   if (!docPop.contains(e.target) && e.target !== docBtn) { docPop.classList.remove('open'); docBtn.setAttribute('aria-expanded', 'false'); }
 });
 
-// Command Palette (⌘K)
 let cmdItems = [], cmdIdx = 0;
 function buildCmdItems() {
   return [
