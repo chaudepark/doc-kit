@@ -684,6 +684,25 @@ Second card.
         self.assertIn("<![CDATA[:::]]>", cf, "the Confluence export reads fences the same way")
         self.assertIn("<p>after the fence</p></ac:rich-text-body>", cf)
 
+    def test_headings_lift_the_first_h1_avoid_page_ids_and_speak_the_page_language(self):
+        """#67: one <h1> wherever the first H1 sits; heading ids never collide with the page's own; ja anchor labels."""
+        kit = BUILT_CSS.read_text(encoding="utf-8").strip()
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "h.md"
+            src.write_text(":::tldr\n- a\n:::\n\n# Real Title\n\n## All\n\nx\n\n## dk-search\n\ny\n", encoding="utf-8")
+            page = doc_kit.page.build_markdown_file(src, kit_css=kit)
+            src.write_text("# 見出し\n\n## 設定する\n\n本文です。\n", encoding="utf-8")
+            ja = doc_kit.page.build_markdown_file(src, kit_css=kit)
+        self.assertEqual(page.count("<h1"), 1, "the first H1 becomes the page title, once")
+        self.assertIn("<title>Real Title</title>", page)
+        self.assertRegex(page, r'<header class="dk-header">.*<h1>Real Title</h1>')
+        self.assertIn('<h2 id="all-2">', page)
+        self.assertIn('<h2 id="dk-search-2">', page)
+        self.assertEqual(doc_kit.check.check_page_html(page, expected_kit=kit), [])
+        self.assertIn('aria-label="設定するへのリンク"', ja)
+        dup = doc_kit.page.assemble_document(title="T", lang="en", body_html='<p id="x">a</p><p id="x">b</p>', kit_css=kit)
+        self.assertEqual(doc_kit.check.check_page_html(dup, expected_kit=kit), ["duplicate id: x (line 16)"])
+
     _RUNBOOK_MD = """---
 badge: v1.0
 lead: Quick runbook with flow and checklist.

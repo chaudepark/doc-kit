@@ -32,9 +32,18 @@ def estimate_reading_minutes(text: str) -> int:
 # ---------------------------------------------------------------------------
 # Slug Generation (Unicode-safe for Japanese & English headings)
 # ---------------------------------------------------------------------------
+# ids the page itself uses (page.py, enhance.js): a heading called "All" or "dk-search" gets all-2 / dk-search-2
+PAGE_IDS = tuple(
+    (
+        "all home dk-search dk-search-res dk-balloon dk-balloon-t dk-balloon-b dk-balloon-m"
+        " dk-drawer dk-drawer-bg dk-drawer-h dk-drawer-in dk-drawer-list dk-data"
+    ).split()
+)
+
+
 class Slugger:
-    def __init__(self):
-        self.counts: Dict[str, int] = {}
+    def __init__(self, reserved: Tuple[str, ...] = ()):
+        self.counts: Dict[str, int] = dict.fromkeys(reserved, 1)
 
     def slug(self, heading_text: str) -> str:
         plain = re.sub(r"<[^>]+>", "", heading_text)

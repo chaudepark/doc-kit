@@ -28,6 +28,7 @@ class _PageInspector(html.parser.HTMLParser):
         self.in_style = False
         self.in_fig = 0
         self.ids: set = set()
+        self.duplicate_ids: List[str] = []
         self.internal_links: List[Tuple[str, int]] = []
         self.inline_styles: List[str] = []
         self.external_fetches: List[str] = []
@@ -49,6 +50,8 @@ class _PageInspector(html.parser.HTMLParser):
         classes = set((ad.get("class") or "").split())
 
         if "id" in ad and ad["id"]:
+            if ad["id"] in self.ids:
+                self.duplicate_ids.append(self._loc(ad["id"]))
             self.ids.add(ad["id"])
 
         if tag == "figure" and ("dk-fig" in classes or self.in_fig):
@@ -159,6 +162,9 @@ def check_page_html(page_html: str, expected_kit: Optional[str] = None) -> List[
         problems.append("script-capable markup forbidden (event handlers, script URLs): " + ", ".join(insp.script_markup[:5]))
     if insp.external_fetches:
         problems.append("external fetch forbidden (page must be self-contained): " + ", ".join(insp.external_fetches[:5]))
+
+    for dup in insp.duplicate_ids:
+        problems.append(f"duplicate id: {dup}")
 
     for target, line_no in insp.internal_links:
         if target not in insp.ids:

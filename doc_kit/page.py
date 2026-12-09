@@ -131,10 +131,11 @@ def assemble_document(
 
     header_parts: List[str] = [f'<div class="dk-topbar"><div class="dk-eyebrow">{"".join(eyebrow_items)}</div>{controls_html}</div>']
 
-    h1_match = re.match(r"^\s*(<h1\b[^>]*>[\s\S]*?</h1>)\s*", body_html)
+    # The first H1 is the page title wherever it sits (after a :::tldr, say): one <h1>, in the header
+    h1_match = re.search(r"\s*(<h1\b[^>]*>[\s\S]*?</h1>)\s*", body_html)
     if h1_match:
         header_parts.append(h1_match.group(1))
-        body_html = body_html[h1_match.end() :]
+        body_html = body_html[: h1_match.start()] + ("\n" if h1_match.start() else "") + body_html[h1_match.end() :]
     elif title:
         header_parts.append(f"<h1>{html.escape(title)}</h1>")
 

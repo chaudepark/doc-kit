@@ -6,13 +6,13 @@ import pathlib
 import re
 from typing import Dict, List, Optional, Set, Tuple
 
-from .text import Slugger, is_japanese, parse_frontmatter
+from .text import PAGE_IDS, Slugger, is_japanese, parse_frontmatter
 
 # ---------------------------------------------------------------------------
 # Fast Markdown + Universal Readability Directives Compiler
 # ---------------------------------------------------------------------------
 _DIRECTIVE_OPEN = re.compile(r"^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$")
-_HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*$")
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
 _FENCE_RE = re.compile(r"^(`{3,}|~{3,})([^\s`~]*)(.*)$")
 _HR_RE = re.compile(r"^(?:[-*_]\s*){3,}$")
 _UL_RE = re.compile(r"^(\s*)[-*+]\s+(.*)$")
@@ -193,7 +193,7 @@ class MarkdownCompiler:
     def __init__(self, base_dir: pathlib.Path, book_files: Optional[Dict[str, str]] = None):
         self.base_dir = base_dir
         self.book_files = book_files or {}
-        self.slugger = Slugger()
+        self.slugger = Slugger(reserved=PAGE_IDS)
         self.headings: List[Tuple[int, str, str]] = []
         self.views: List[Tuple[str, str]] = []
         self.h1_text: Optional[str] = None
@@ -545,7 +545,8 @@ class MarkdownCompiler:
                         self._sec_num += 1
                         num_html = f'<span class="dk-sec-num" aria-hidden="true">{self._sec_num:02d}</span>'
                     aria_title = html.escape(plain_title, quote=True)
-                    anchor = f'<a class="dk-anchor" href="#{slug}" aria-label="Link to {aria_title}">#</a>' if level in (2, 3) else ""
+                    link_lbl = f"{aria_title}へのリンク" if self.ja else f"Link to {aria_title}"
+                    anchor = f'<a class="dk-anchor" href="#{slug}" aria-label="{link_lbl}">#</a>' if level in (2, 3) else ""
                     speak_btn = ""
                     if level == 2 and top_level:
                         sp_lbl = "聴く" if self.ja else "Listen"

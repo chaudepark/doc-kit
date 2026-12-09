@@ -105,9 +105,12 @@ function _unescapeHtml(s) {
     return v === undefined ? m : v;
   });
 }
-// Heading/glossary ids like the CLI's Slugger: Unicode word characters, repeated ids get -2, -3, ...
-function _makeSlugger() {
-  const counts = new Map();
+// ids the page itself uses (the CLI's PAGE_IDS): a heading called "All" or "dk-search" gets all-2 / dk-search-2
+const _PAGE_IDS = ['all', 'home', 'dk-search', 'dk-search-res', 'dk-balloon', 'dk-balloon-t', 'dk-balloon-b', 'dk-balloon-m',
+  'dk-drawer', 'dk-drawer-bg', 'dk-drawer-h', 'dk-drawer-in', 'dk-drawer-list', 'dk-data'];
+// Heading/glossary ids like the CLI's Slugger: Unicode word characters, repeated (or reserved) ids get -2, -3, ...
+function _makeSlugger(reserved = []) {
+  const counts = new Map(reserved.map(r => [r, 1]));
   return text => {
     const plain = _unescapeHtml(String(text).replace(/<[^>]+>/g, '')).trim().toLowerCase();
     const base = plain.replace(/[^\p{L}\p{N}_\u3040-\u30ff\u4e00-\u9fff-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
@@ -151,7 +154,7 @@ function _rawHtmlSafe(h) {
     /srcdoc|formaction|@import/i.test(flat)
   );
 }
-const _HEADING_RE = /^(#{1,4})\s+(.+?)\s*#*$/;
+const _HEADING_RE = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
 const _FENCE_RE = /^(`{3,}|~{3,})([^\s`~]*)(.*)$/;
 const _UL_RE = /^(\s*)[-*+]\s+(.*)$/;
 const _OL_RE = /^(\s*)\d+[.)]\s+(.*)$/;
@@ -319,7 +322,7 @@ function compileMd(raw) {
     const e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return /^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_])${e}(?![A-Za-z0-9_])` : e;
   }).join('|'), 'g') : null;
-  const seenSec = new Set(), headings = [], search = [], slug = _makeSlugger();
+  const seenSec = new Set(), headings = [], search = [], slug = _makeSlugger(_PAGE_IDS);
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0, pendingSearch = null;
   gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 100), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
 
@@ -637,7 +640,7 @@ function compileMd(raw) {
           }
           const num = lv === 2 && top && !/^\d+[.)\s]/.test(plain) ? `<span class="dk-sec-num" aria-hidden="true">${String(++secNum).padStart(2, '0')}</span>` : '';
           const aria = _escAttr(plain);
-          const anchor = lv === 2 || lv === 3 ? `<a class="dk-anchor" href="#${sl}" aria-label="Link to ${aria}">#</a>` : '';
+          const anchor = lv === 2 || lv === 3 ? `<a class="dk-anchor" href="#${sl}" aria-label="${ja ? `${aria}へのリンク` : `Link to ${aria}`}">#</a>` : '';
           const speak = lv === 2 && top
             ? `<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="${ja ? `${aria}を読み上げる` : `Read ${aria} aloud`}">${ja ? '聴く' : 'Listen'}</button>`
             : '';
@@ -675,7 +678,7 @@ function compileMd(raw) {
         i < ls.length &&
         ls[i].trim() &&
         !_DIR_OPEN_RE.test(ls[i].trim()) &&
-        !/^(#{1,4}\s|>)/.test(ls[i].trim()) &&
+        !/^(#{1,6}\s|>)/.test(ls[i].trim()) &&
         !_UL_RE.test(ls[i]) && !_OL_RE.test(ls[i]) &&
         !_FENCE_RE.test(ls[i].trim()) &&
         !_RAW_HTML_OPEN.test(ls[i].trim()) &&
@@ -698,9 +701,10 @@ function compileMd(raw) {
   // bodyHtml is the compiled body like the CLI's (leading h1 included); mainHtml is what goes in <main>
   const bodyHtml = blocks(lines, true);
   const title = meta.title || h1 || 'doc-kit';
-  const h1m = bodyHtml.match(/^\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/);
+  // The first H1 is the page title wherever it sits, as in the CLI's assemble_document: one <h1>, in the header
+  const h1m = bodyHtml.match(/\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/);
   const h1Html = h1m ? h1m[1] : `<h1>${esc(title)}</h1>`;
-  const mainHtml = h1m ? bodyHtml.slice(h1m[0].length) : bodyHtml;
+  const mainHtml = h1m ? bodyHtml.slice(0, h1m.index) + (h1m.index ? '\n' : '') + bodyHtml.slice(h1m.index + h1m[0].length) : bodyHtml;
   const lang = ja ? 'ja' : 'en';
   const depthCtrl = hasDeep ? `<div class="dk-seg"><button type="button" data-set-depth="simple" aria-pressed="false">${ja ? 'かんたん' : 'Simple'}</button><button type="button" data-set-depth="full" aria-pressed="true">${ja ? 'くわしく' : 'Full'}</button></div>` : '';
   const glossCtrl = gloss.length ? `<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false">${ja ? '用語' : 'Terms'}<span class="dk-count">${gloss.length}</span></button></div>` : '';
