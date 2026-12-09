@@ -1,9 +1,3 @@
-//! Pure-Rust domain crate for doc-kit Studio.
-//!
-//! Intentionally free of any Tauri / `WebView` dependency so core workspace indexing,
-//! project-wide Markdown search, path authorization, and serialization can be
-//! unit-tested in milliseconds via `cargo test -p dockit-core`.
-
 pub mod dirty;
 pub mod external;
 pub mod launch;
@@ -29,8 +23,7 @@ pub use workspace::{
 };
 
 #[cfg(test)]
-mod root_api_tests {
-    //! The desktop shell imports from the crate root; these names are its contract.
+mod desktop_shell_imports_these_names_from_the_crate_root {
     #[test]
     fn crate_root_exposes_the_launch_bridge() {
         let queue = crate::OpenQueue::default();
@@ -62,12 +55,11 @@ mod root_api_tests {
         let scope = std::sync::Mutex::new(crate::AuthorizedScope::default());
         assert!(crate::open_target(&scope, missing).is_err());
         assert!(!crate::is_refused_root(missing));
-        // Saves answer with the same { name, path } shape as a listing entry.
-        let saved: crate::FileEntry = crate::FileEntry {
+        let saved_file_answer_has_the_listing_entry_shape: crate::FileEntry = crate::FileEntry {
             name: "a.md".into(),
             path: "/r/a.md".into(),
         };
-        assert_eq!(saved.name, "a.md");
+        assert_eq!(saved_file_answer_has_the_listing_entry_shape.name, "a.md");
     }
 
     #[test]
