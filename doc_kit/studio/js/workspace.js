@@ -127,10 +127,10 @@ async function applyOpenedFolder(res, { skipConfirm = false } = {}) {
   renderSidebar(res.files, res.name);
   const more = res.truncated ? '。多すぎるため一部だけ表示しています' : '';
   showToast(`📁 ${res.name}（${res.files.length} 件の .md${more}）を開きました`);
-  if (res.files.length) {
-    const pick = res.files.find(f => /^readme\.md$/i.test(f.name)) || res.files[0];
-    await openByPath(pick.path, pick.name, { skipConfirm: true });
-  }
+  const pick = res.files.find(f => /^readme\.md$/i.test(f.name)) || res.files[0];
+  if (pick && (await openByPath(pick.path, pick.name, { skipConfirm: true }))) return true;
+  // The document on screen belonged to the workspace just replaced (its grant is gone)
+  setDocument({ name: 'untitled.md', text: PRESETS.blank });
   return true;
 }
 

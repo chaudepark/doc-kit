@@ -1,8 +1,9 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, launch_request_from_args, list_markdown, open_target,
-    read_verified, search_files, write_explicit_atomic, write_verified, AuthorizedScope,
-    DirtyGuard, FilePayload, FolderPayload, InitialOpen, InitialTarget, ListingCache, OpenQueue,
-    OpenRequest, SavedFile, SearchHit, SearchLimits, WalkLimits,
+    build_folder_payload, file_name_of, is_refused_root, launch_request_from_args, list_markdown,
+    open_target, read_verified, search_files, write_explicit_atomic, write_verified,
+    AuthorizedScope, DirtyGuard, FilePayload, FolderPayload, InitialOpen, InitialTarget,
+    ListingCache, OpenQueue, OpenRequest, SavedFile, ScopeError, SearchHit, SearchLimits,
+    WalkLimits,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -206,9 +207,13 @@ pub async fn pick_open_folder(
         return Ok(None);
     };
     let root = fp.into_path().map_err(|e| e.to_string())?;
-    let canon = scope
-        .authorize_path(&root)
-        .ok_or_else(|| "Access denied: unable to authorize selected folder".to_string())?;
+    let canon = scope.authorize_path(&root).ok_or_else(|| {
+        if is_refused_root(&root) {
+            ScopeError::RefusedRoot.to_string()
+        } else {
+            "Access denied: unable to authorize selected folder".to_string()
+        }
+    })?;
     let folder = blocking(move || build_folder_payload(&canon)).await?;
     listing.store(Path::new(&folder.root), &folder.files, Instant::now());
     Ok(Some(folder))
@@ -261,12 +266,10 @@ pub fn set_dirty_state(dirty: bool, state: tauri::State<'_, DirtyState>) {
     state.0.set_dirty(dirty);
 }
 
-#[tauri::command]
-pub async fn confirm_discard_unsaved(
-    app: tauri::AppHandle,
-    kind: Option<String>,
-) -> Result<bool, String> {
-    let (message, ok_label) = match kind.as_deref() {
+/// The unsaved-changes question (message, confirm label), shared by Studio's own prompt and
+/// the one asked before an OS open.
+pub fn discard_prompt(kind: Option<&str>) -> (&'static str, &'static str) {
+    match kind {
         Some("replace") => (
             "未保存の変更があります。現在の内容を置き換えますか？",
             "置き換える",
@@ -275,7 +278,15 @@ pub async fn confirm_discard_unsaved(
             "未保存の変更があります。破棄して続けますか？",
             "破棄して続ける",
         ),
-    };
+    }
+}
+
+#[tauri::command]
+pub async fn confirm_discard_unsaved(
+    app: tauri::AppHandle,
+    kind: Option<String>,
+) -> Result<bool, String> {
+    let (message, ok_label) = discard_prompt(kind.as_deref());
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .message(message)

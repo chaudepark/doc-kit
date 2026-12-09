@@ -1,5 +1,6 @@
 use crate::scope::{
-    is_hidden_name, read_verified, AuthorizedScope, ScopeError, MAX_TEXT_FILE_BYTES,
+    is_hidden_name, is_refused_root, read_verified, AuthorizedScope, ScopeError,
+    MAX_TEXT_FILE_BYTES,
 };
 use serde::Serialize;
 use std::collections::HashSet;
@@ -348,7 +349,13 @@ pub fn open_target(
 ) -> Result<InitialTarget, ScopeError> {
     let lock = || scope.lock().map_err(|_| ScopeError::AccessDenied);
     if path.is_dir() {
-        let canon = lock()?.allow_dir(path).ok_or(ScopeError::AccessDenied)?;
+        let canon = lock()?.allow_dir(path).ok_or_else(|| {
+            if is_refused_root(path) {
+                ScopeError::RefusedRoot
+            } else {
+                ScopeError::AccessDenied
+            }
+        })?;
         return Ok(InitialTarget::Folder(build_folder_payload(&canon)));
     }
     if !path.is_file() {
@@ -547,6 +554,14 @@ mod tests {
             Ok(InitialTarget::File(ref f)) if f.content == "# Explicit Dot\n"
         ));
         assert!(dot_scope.lock().unwrap().is_file_allowed_read(&dot));
+
+        // A whole drive / home folder is refused with a reason the user can act on
+        let root_scope = Mutex::new(AuthorizedScope::default());
+        assert!(matches!(
+            open_target(&root_scope, Path::new("/")),
+            Err(ScopeError::RefusedRoot)
+        ));
+        assert!(!root_scope.lock().unwrap().is_dir_allowed(Path::new("/")));
 
         // Non-existent path is an error and authorizes nothing
         let missing_scope = Mutex::new(AuthorizedScope::default());

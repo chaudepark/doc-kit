@@ -14,8 +14,8 @@ pub use dirty::{CloseDecision, DirtyGuard};
 pub use launch::{launch_request_from_args, InitialOpen, OpenQueue, OpenRequest};
 pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
-    read_verified, write_explicit_atomic, write_verified, AuthorizedPath, AuthorizedScope,
-    ScopeError, MAX_TEXT_FILE_BYTES,
+    is_refused_root, read_verified, write_explicit_atomic, write_verified, AuthorizedPath,
+    AuthorizedScope, ScopeError, MAX_TEXT_FILE_BYTES,
 };
 pub use workspace::{
     build_folder_payload, file_name_of, js_json, list_markdown, open_target, search_files,
@@ -56,6 +56,7 @@ mod root_api_tests {
         );
         let scope = std::sync::Mutex::new(crate::AuthorizedScope::default());
         assert!(crate::open_target(&scope, missing).is_err());
+        assert!(!crate::is_refused_root(missing));
     }
 }
 

@@ -9,12 +9,44 @@ use dockit_core::{
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+/// Ask about unsaved edits before an OS open (drop, Finder / Dock), then open. Asking here,
+/// before anything is authorized, matters because opening a folder replaces the current
+/// workspace's grant: after a cancel the document the user keeps is still saveable.
+fn open_after_confirm(window: tauri::WebviewWindow, request: OpenRequest) {
+    let app = window.app_handle().clone();
+    let dirty = app
+        .try_state::<DirtyState>()
+        .is_some_and(|state| state.0.is_dirty());
+    if !dirty {
+        dispatch_request(window, request, false);
+        return;
+    }
+    let (message, ok_label) = commands::discard_prompt(None);
+    app.dialog()
+        .message(message)
+        .title("doc-kit Studio")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            ok_label.to_string(),
+            "キャンセル".to_string(),
+        ))
+        .show(move |discard| {
+            if discard {
+                dispatch_request(window, request, true);
+            }
+        });
+}
+
 /// Open `request.path` in the running frontend. `opts.ignored` tells Studio how many other
-/// paths came with it unopened. The folder walk / file read runs on the blocking pool, never
-/// on the event loop; a failure is shown to the user.
-fn dispatch_request(window: tauri::WebviewWindow, request: OpenRequest) {
+/// paths came with it unopened; `opts.skipConfirm` that the user already agreed to discard
+/// unsaved edits. The folder walk / file read runs on the blocking pool, never on the event
+/// loop; a failure is shown to the user.
+fn dispatch_request(window: tauri::WebviewWindow, request: OpenRequest, confirmed: bool) {
     tauri::async_runtime::spawn_blocking(move || {
-        let opts = format!("{{\"ignored\":{}}}", request.ignored);
+        let opts = format!(
+            "{{\"ignored\":{},\"skipConfirm\":{}}}",
+            request.ignored, confirmed
+        );
         let script = match commands::open_request_target(window.app_handle(), &request) {
             Ok(InitialTarget::Folder(folder)) => js_json(&folder).map(|json| {
                 format!("window.__dkNative && window.__dkNative.openFolder({json}, {opts});")
@@ -152,7 +184,7 @@ pub fn run() {
                     tauri::DragDropEvent::Drop { paths, .. } => {
                         let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
                         if let Some(request) = OpenRequest::from_paths(paths.iter().cloned()) {
-                            dispatch_request(webview, request);
+                            open_after_confirm(webview, request);
                         }
                     }
                     _ => {}
@@ -194,7 +226,7 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     };
     if let Some(request) = queue.offer(request) {
         if let Some(window) = app.get_webview_window("main") {
-            dispatch_request(window, request);
+            open_after_confirm(window, request);
         }
     }
 }

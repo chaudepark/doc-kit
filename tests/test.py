@@ -3225,6 +3225,33 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn("if (seq !== projSeq", workspace_js)
         self.assertIn("res.truncated", workspace_js)
 
+    def test_os_opens_ask_before_replacing_the_workspace_grant(self):
+        # #96: opening a folder replaces the previous workspace's grant, so a drop or Finder open
+        # asks about unsaved edits in Rust before it authorizes anything (a cancel then leaves
+        # the current document saveable), and Studio does not ask a second time.
+        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        m = re.search(r"fn open_after_confirm\([^)]*\) \{", lib_src)
+        self.assertIsNotNone(m, "lib.rs must route OS opens through open_after_confirm")
+        body = self._extract_balanced(lib_src, m.end() - 1, "{", "}")
+        self.assertIn(".is_dirty()", body)
+        self.assertIn("discard_prompt(", body)
+        self.assertLess(body.index(".is_dirty()"), body.index("dispatch_request("))
+        self.assertEqual(lib_src.count("dispatch_request("), 1 + body.count("dispatch_request("), "only open_after_confirm dispatches")
+        self.assertIn('\\"skipConfirm\\":{}', lib_src)
+        self.assertIn("fn discard_prompt(", cmd_src)
+        self.assertIn("discard_prompt(kind.as_deref())", cmd_src)
+        # A refused folder (drive, volume, home) is reported as such, not as a bare denial.
+        self.assertIn("ScopeError::RefusedRoot", cmd_src)
+        self.assertIn("is_refused_root(", cmd_src)
+        # The previous document belonged to the replaced workspace: when the new folder opens no
+        # document of its own, Studio starts a blank one instead of keeping an unsaveable path.
+        workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
+        fm = re.search(r"async function applyOpenedFolder\([^)]*\) \{", workspace_js)
+        folder_body = self._extract_balanced(workspace_js, fm.end() - 1, "{", "}")
+        self.assertRegex(folder_body, r"if \(pick && \(await openByPath\(")
+        self.assertRegex(folder_body, r"setDocument\(\{ name: 'untitled\.md', text: PRESETS\.blank \}\)")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

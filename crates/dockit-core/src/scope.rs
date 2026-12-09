@@ -48,6 +48,8 @@ impl AuthorizedPath {
 #[derive(Debug)]
 pub enum ScopeError {
     AccessDenied,
+    /// A filesystem, volume or home root was offered as a workspace (see [`is_refused_root`]).
+    RefusedRoot,
     /// The file is larger than the read cap (both in bytes).
     TooLarge {
         size: u64,
@@ -62,6 +64,9 @@ impl fmt::Display for ScopeError {
             Self::AccessDenied => {
                 f.write_str("Access denied: path is outside authorized workspace")
             }
+            Self::RefusedRoot => f.write_str(
+                "Refusing to open a whole drive, volume or home folder: open a folder inside it",
+            ),
             Self::TooLarge { size, limit } => {
                 const MB: u64 = 1024 * 1024;
                 write!(
@@ -79,7 +84,7 @@ impl fmt::Display for ScopeError {
 impl std::error::Error for ScopeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::AccessDenied | Self::TooLarge { .. } => None,
+            Self::AccessDenied | Self::RefusedRoot | Self::TooLarge { .. } => None,
             Self::Io(err) => Some(err),
         }
     }
@@ -93,6 +98,56 @@ impl From<io::Error> for ScopeError {
 
 pub(crate) fn is_hidden_name(name: &OsStr) -> bool {
     name.as_encoded_bytes().first() == Some(&b'.')
+}
+
+/// Extensions a workspace root grants access to: the documents Studio opens and saves.
+/// Anything else under the root (`Makefile`, scripts, `package.json`, ...) stays out of reach
+/// of the `WebView` unless the user picks that file explicitly.
+const DOCUMENT_EXTENSIONS: [&str; 6] = ["md", "markdown", "txt", "html", "htm", "xml"];
+
+fn has_document_extension(p: &Path) -> bool {
+    p.extension().and_then(OsStr::to_str).is_some_and(|ext| {
+        DOCUMENT_EXTENSIONS
+            .iter()
+            .any(|d| ext.eq_ignore_ascii_case(d))
+    })
+}
+
+/// Whether `dir` is too broad to grant as a workspace: a filesystem or drive root, a mounted
+/// volume's root, the user's home folder, or any folder that contains the home folder.
+/// The user opens a folder inside it instead.
+#[must_use]
+pub fn is_refused_root(dir: &Path) -> bool {
+    let Some(canon) = canonicalize_existing(dir) else {
+        return false;
+    };
+    let home = std::env::home_dir()
+        .filter(|h| !h.as_os_str().is_empty())
+        .and_then(|h| canonicalize_existing(&h));
+    refused_with_home(&canon, home.as_deref())
+}
+
+fn refused_with_home(canon: &Path, home: Option<&Path>) -> bool {
+    let Some(parent) = canon.parent() else {
+        return true;
+    };
+    home.is_some_and(|h| h.starts_with(canon)) || is_mount_point(canon, parent)
+}
+
+#[cfg(unix)]
+fn is_mount_point(dir: &Path, parent: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (fs::metadata(dir), fs::metadata(parent)) {
+        (Ok(d), Ok(p)) => d.dev() != p.dev(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_mount_point(_dir: &Path, _parent: &Path) -> bool {
+    // Drive roots have no parent and are refused above; std offers no volume identity here
+    // without extra crates or unsafe code.
+    false
 }
 
 fn has_hidden_component(p: &Path) -> bool {
@@ -449,17 +504,20 @@ pub fn write_explicit_atomic(path: &Path, content: &str) -> Result<(), ScopeErro
 }
 
 impl AuthorizedScope {
+    /// Grant `dir` as the workspace, replacing every earlier grant (the previous workspace and
+    /// files opened one by one). Refused roots ([`is_refused_root`]) and missing folders grant
+    /// nothing and leave the current grants in place.
     pub fn allow_dir(&mut self, dir: &Path) -> Option<PathBuf> {
         let canon = canonicalize_existing(dir)?;
-        if !canon.is_dir() {
+        if !canon.is_dir() || is_refused_root(&canon) {
             return None;
         }
-        if !self.roots.contains(&canon) {
-            self.roots.push(canon.clone());
-        }
+        self.roots = vec![canon.clone()];
+        self.files.clear();
         Some(canon)
     }
 
+    /// Grant one file the user picked, in addition to the workspace.
     pub fn allow_file(&mut self, file: &Path) -> Option<PathBuf> {
         let canon = canonicalize_explicit_file(file)?;
         self.files.insert(canon.clone());
@@ -500,13 +558,7 @@ impl AuthorizedScope {
         if self.files.contains(&canon) {
             return Some(AuthorizedPath(canon));
         }
-        self.roots
-            .iter()
-            .any(|root| {
-                canon
-                    .strip_prefix(root)
-                    .is_ok_and(|rel| !has_hidden_component(rel))
-            })
+        self.root_grants_file(&canon)
             .then_some(AuthorizedPath(canon))
     }
 
@@ -516,14 +568,18 @@ impl AuthorizedScope {
         if self.files.contains(&canon) {
             return Some(AuthorizedPath(canon));
         }
-        self.roots
-            .iter()
-            .any(|root| {
+        self.root_grants_file(&canon)
+            .then_some(AuthorizedPath(canon))
+    }
+
+    /// A file reached through the workspace root: inside it, not hidden, and a document.
+    fn root_grants_file(&self, canon: &Path) -> bool {
+        has_document_extension(canon)
+            && self.roots.iter().any(|root| {
                 canon
                     .strip_prefix(root)
                     .is_ok_and(|rel| !has_hidden_component(rel))
             })
-            .then_some(AuthorizedPath(canon))
     }
 
     #[must_use]
@@ -1043,6 +1099,136 @@ mod tests {
         // Readable when asked for, but not listed: a lossy name could not be opened again.
         let payload = crate::workspace::build_folder_payload(&root);
         assert_eq!(payload.files, Vec::new());
+    }
+
+    #[test]
+    fn refuses_filesystem_volume_and_home_roots_as_workspaces() {
+        let mut scope = AuthorizedScope::default();
+        let fs_root = std::env::current_dir()
+            .unwrap()
+            .ancestors()
+            .last()
+            .unwrap()
+            .to_path_buf();
+        assert!(is_refused_root(&fs_root));
+        assert_eq!(scope.allow_dir(&fs_root), None);
+        if let Some(home) = std::env::home_dir().filter(|h| h.is_dir()) {
+            assert!(is_refused_root(&home));
+            assert_eq!(scope.allow_dir(&home), None);
+        }
+
+        // The home folder and every folder above it are refused; folders inside it are not.
+        let base = temp_dir("refuse-home");
+        let home = base.join("home");
+        let project = home.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let canon = |p: &Path| fs::canonicalize(p).unwrap();
+        let fake_home = canon(&home);
+        assert!(refused_with_home(&canon(&home), Some(&fake_home)));
+        assert!(refused_with_home(&canon(&base), Some(&fake_home)));
+        assert!(!refused_with_home(&canon(&project), Some(&fake_home)));
+        assert!(!refused_with_home(&canon(&project), None));
+        assert!(!is_refused_root(&project));
+        assert!(scope.allow_dir(&project).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_mounted_volume_root() {
+        use std::os::unix::fs::MetadataExt;
+
+        // Any directory on a different device from its parent is a volume root (/Volumes/X,
+        // /mnt/usb, ...). Find one on this machine rather than mounting one.
+        let candidates = ["/dev", "/proc", "/sys", "/System/Volumes/Data", "/Volumes"];
+        let mount = candidates.iter().map(Path::new).find(|p| {
+            let (Ok(m), Some(parent)) = (fs::metadata(p), p.parent()) else {
+                return false;
+            };
+            fs::metadata(parent).is_ok_and(|pm| pm.dev() != m.dev())
+        });
+        if let Some(mount) = mount {
+            assert!(
+                is_refused_root(mount),
+                "{} is a mount point",
+                mount.display()
+            );
+        }
+    }
+
+    #[test]
+    fn root_access_is_limited_to_document_extensions() {
+        let root = temp_dir("doc-ext");
+        let docs = [
+            "a.md",
+            "B.MARKDOWN",
+            "notes.txt",
+            "page.html",
+            "p.HTM",
+            "c.xml",
+        ];
+        let others = [
+            "Makefile",
+            "package.json",
+            "run.sh",
+            "script.js",
+            "x.md.bak",
+        ];
+        for name in docs.iter().chain(&others) {
+            fs::write(root.join(name), "x").unwrap();
+        }
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+        for name in docs {
+            assert!(scope.is_file_allowed_read(&root.join(name)), "{name}");
+            assert!(scope.is_file_allowed_write(&root.join(name)), "{name}");
+        }
+        assert!(scope.is_file_allowed_write(&root.join("new.md")));
+        for name in others {
+            assert!(!scope.is_file_allowed_read(&root.join(name)), "{name}");
+            assert!(!scope.is_file_allowed_write(&root.join(name)), "{name}");
+        }
+        assert!(!scope.is_file_allowed_write(&root.join("new.sh")));
+        // A file the user picked explicitly stays theirs to open, whatever its extension.
+        scope.allow_file(&root.join("Makefile")).unwrap();
+        assert!(scope.is_file_allowed_read(&root.join("Makefile")));
+    }
+
+    #[test]
+    fn opening_a_folder_replaces_earlier_grants() {
+        let a = temp_dir("replace-a");
+        let b = temp_dir("replace-b");
+        let elsewhere = temp_dir("replace-file");
+        fs::write(a.join("a.md"), "a").unwrap();
+        fs::write(b.join("b.md"), "b").unwrap();
+        fs::write(elsewhere.join("x.md"), "x").unwrap();
+
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&a).unwrap();
+        scope.allow_file(&elsewhere.join("x.md")).unwrap();
+        assert!(scope.is_file_allowed_read(&a.join("a.md")));
+        assert!(scope.is_file_allowed_read(&elsewhere.join("x.md")));
+
+        scope.allow_dir(&b).unwrap();
+        assert!(scope.is_file_allowed_read(&b.join("b.md")));
+        assert!(!scope.is_file_allowed_read(&a.join("a.md")));
+        assert!(!scope.is_dir_allowed(&a));
+        assert!(!scope.is_file_allowed_read(&elsewhere.join("x.md")));
+
+        // A refused or missing folder leaves the current workspace in place.
+        assert_eq!(scope.allow_dir(Path::new("/")), None);
+        assert_eq!(scope.allow_dir(&b.join("missing")), None);
+        assert!(scope.is_file_allowed_read(&b.join("b.md")));
+        // Opening a single file keeps the workspace (its sidebar stays usable).
+        scope.allow_file(&elsewhere.join("x.md")).unwrap();
+        assert!(scope.is_file_allowed_read(&b.join("b.md")));
+    }
+
+    #[test]
+    fn refused_root_error_says_what_to_do() {
+        assert_eq!(
+            ScopeError::RefusedRoot.to_string(),
+            "Refusing to open a whole drive, volume or home folder: open a folder inside it"
+        );
     }
 
     #[test]
