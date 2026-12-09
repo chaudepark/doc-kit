@@ -1,11 +1,3 @@
-// One command table. Toolbar/menu buttons ([data-cmd]), native menu items (__dkNative.action),
-// browser keyboard shortcuts and the ⌘K palette are all generated from COMMANDS, together with
-// the hosts each command works on.
-//
-// Fields: id (= native menu id when menu: true), label, group, keys (first one is shown),
-// menu (the desktop app's native menu has an item with this id and handles its accelerator),
-// when (host check; hidden everywhere when false), keyWhen (extra check for the shortcut only),
-// palette: false (keep out of the palette), unavailable (toast shown when run where it can't work).
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
 const HOST = {
@@ -22,8 +14,8 @@ const undoKeysApply = () => !cmdBg.classList.contains('open') && !cfMod.classLis
 function printPreview() {
   closeMenus();
   pv.contentWindow?.focus();
-  // The preview is cross-origin to Studio: ask the page inside it to print itself
-  if (!postToPreview({ type: 'print' })) showToast('プレビューの準備ができてから、もう一度お試しください');
+  const askedCrossOriginPreviewToPrintItself = postToPreview({ type: 'print' });
+  if (!askedCrossOriginPreviewToPrintItself) showToast('プレビューの準備ができてから、もう一度お試しください');
 }
 
 async function copyConfluence() {
@@ -33,7 +25,6 @@ async function copyConfluence() {
     await navigator.clipboard.writeText(xml);
     showToast('Confluence Storage Format をコピーしました ✓');
   } catch (_) {
-    // WebKit refuses the clipboard without a user gesture (the native menu has none): copy by hand
     openCopyByHand(xml);
   }
 }
@@ -114,41 +105,60 @@ function runCommand(id) {
     if (c.unavailable) showToast(c.unavailable);
     return Promise.resolve();
   }
-  // Commands report their own failures; anything that still escapes is shown, never lost
-  const failed = e => showToast(`「${c.label}」を実行できませんでした: ${errorText(e)}`);
+  const showFailureThatEscapedTheCommand = e => showToast(`「${c.label}」を実行できませんでした: ${errorText(e)}`);
   try {
-    return Promise.resolve(c.run()).catch(failed);
+    return Promise.resolve(c.run()).catch(showFailureThatEscapedTheCommand);
   } catch (e) {
-    failed(e);
+    showFailureThatEscapedTheCommand(e);
     return Promise.resolve();
   }
 }
 
-// 'mod+shift+s' -> ⇧⌘S on macOS, Ctrl+Shift+S elsewhere
+function modifiersAndKeyOfShortcut(spec) {
+  const modifiers = spec.split('+');
+  let key = modifiers.pop();
+  if (key === '' && spec.endsWith('++')) { modifiers.pop(); key = '+'; }
+  return { modifiers, key };
+}
+
 function formatKeys(spec) {
   if (!spec) return '';
-  const parts = spec.split('+');
-  let key = parts.pop();
-  if (key === '' && spec.endsWith('++')) { parts.pop(); key = '+'; }
-  const has = m => parts.includes(m);
+  const { modifiers, key } = modifiersAndKeyOfShortcut(spec);
   const label = key.length === 1 ? key.toUpperCase() : key;
-  if (IS_MAC) return (has('alt') ? '⌥' : '') + (has('shift') ? '⇧' : '') + (has('mod') ? '⌘' : '') + label;
+  if (IS_MAC) return macShortcutLabel(modifiers, label);
+  return ctrlShortcutLabel(modifiers, label);
+}
+
+function macShortcutLabel(modifiers, label) {
+  const has = m => modifiers.includes(m);
+  return (has('alt') ? '⌥' : '') + (has('shift') ? '⇧' : '') + (has('mod') ? '⌘' : '') + label;
+}
+
+function ctrlShortcutLabel(modifiers, label) {
+  const has = m => modifiers.includes(m);
   return [has('mod') && 'Ctrl', has('alt') && 'Alt', has('shift') && 'Shift', label].filter(Boolean).join('+');
 }
 
 function keyMatches(spec, e) {
-  const parts = spec.split('+');
-  let key = parts.pop();
-  if (key === '' && spec.endsWith('++')) { parts.pop(); key = '+'; }
-  if (Boolean(e.metaKey || e.ctrlKey) !== parts.includes('mod')) return false;
-  if (Boolean(e.altKey) !== parts.includes('alt')) return false;
-  if (/^[a-z]$/.test(key)) {
-    if (Boolean(e.shiftKey) !== parts.includes('shift')) return false;
-    const ek = (e.key || '').toLowerCase();
-    // ⌥ changes e.key on macOS (⌥⌘F gives 'ƒ'), so fall back to the physical key only then
-    return /^[a-z]$/.test(ek) ? ek === key : e.code === 'Key' + key.toUpperCase();
-  }
-  // For digits and symbols Shift is part of the character itself ('+' is Shift+'=')
+  const { modifiers, key } = modifiersAndKeyOfShortcut(spec);
+  if (Boolean(e.metaKey || e.ctrlKey) !== modifiers.includes('mod')) return false;
+  if (Boolean(e.altKey) !== modifiers.includes('alt')) return false;
+  if (/^[a-z]$/.test(key)) return letterKeyMatches(key, modifiers, e);
+  return digitOrSymbolKeyMatchesTypedCharacterShiftIncluded(key, e);
+}
+
+function letterKeyMatches(key, modifiers, e) {
+  if (Boolean(e.shiftKey) !== modifiers.includes('shift')) return false;
+  const typedLetter = (e.key || '').toLowerCase();
+  if (/^[a-z]$/.test(typedLetter)) return typedLetter === key;
+  return physicalLetterKeyMatchesWhenOptionChangedTheTypedCharacter(key, e);
+}
+
+function physicalLetterKeyMatchesWhenOptionChangedTheTypedCharacter(key, e) {
+  return e.code === 'Key' + key.toUpperCase();
+}
+
+function digitOrSymbolKeyMatchesTypedCharacterShiftIncluded(key, e) {
   return e.key === key;
 }
 
@@ -165,20 +175,20 @@ function paletteCommands() {
     .map(c => ({ label: c.label, group: c.group, kbd: formatKeys(c.keys && c.keys[0]), run: () => runCommand(c.id) }));
 }
 
-// Hide buttons and tabs for commands this host cannot run (call again once the host is known)
 function refreshCommandUi() {
   document.querySelectorAll('[data-cmd]').forEach(el => {
     el.hidden = !commandAvailable(COMMAND_BY_ID.get(el.dataset.cmd));
   });
   const tab = document.getElementById('tab-search');
   if (tab) tab.hidden = !commandAvailable(COMMAND_BY_ID.get('edit-find-project'));
-  // Only the desktop app can take a dropped folder; the browser reads a dropped file's text
-  if (!IS_TAURI) {
-    const dropMsg = document.querySelector('#drop-overlay span');
-    if (dropMsg) dropMsg.textContent = '.md・Confluence HTML をドロップして開く';
-    const empty = document.querySelector('#side-list .st-side-empty');
-    if (empty && !appState.isStudioServer) empty.textContent = 'フォルダの一覧はデスクトップ版または dockit studio で使えます。.md ファイルはドラッグ＆ドロップで開けます。';
-  }
+  if (!IS_TAURI) explainBrowserTakesDroppedFilesButNotFolders();
+}
+
+function explainBrowserTakesDroppedFilesButNotFolders() {
+  const dropMsg = document.querySelector('#drop-overlay span');
+  if (dropMsg) dropMsg.textContent = '.md・Confluence HTML をドロップして開く';
+  const empty = document.querySelector('#side-list .st-side-empty');
+  if (empty && !appState.isStudioServer) empty.textContent = 'フォルダの一覧はデスクトップ版または dockit studio で使えます。.md ファイルはドラッグ＆ドロップで開けます。';
 }
 
 document.querySelectorAll('[data-cmd]').forEach(el => el.addEventListener('click', () => {
