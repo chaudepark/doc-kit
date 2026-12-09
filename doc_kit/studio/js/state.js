@@ -39,6 +39,9 @@ const cfMod = document.getElementById('cf-modal');
 const cfIn = document.getElementById('cf-in');
 const copyMod = document.getElementById('copy-modal');
 const copyOut = document.getElementById('copy-out');
+const linkMod = document.getElementById('link-modal');
+const linkUrlEl = document.getElementById('link-url');
+const linkCancelBtn = document.getElementById('link-cancel');
 
 const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
 const tauriInvoke = (cmd, args = {}) => window.__TAURI_INTERNALS__.invoke(cmd, args);

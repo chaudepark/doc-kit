@@ -63,6 +63,9 @@ document.getElementById('cf-apply').addEventListener('click', () => { closeConfl
 cfMod.addEventListener('keydown', e => trapTab(e, cfMod.querySelector('[role=dialog]')));
 document.getElementById('copy-close').addEventListener('click', closeCopyByHand);
 copyMod.addEventListener('keydown', e => trapTab(e, copyMod.querySelector('[role=dialog]')));
+document.getElementById('link-cancel').addEventListener('click', closeLinkConfirm);
+document.getElementById('link-open').addEventListener('click', confirmLinkOpen);
+linkMod.addEventListener('keydown', e => trapTab(e, linkMod.querySelector('[role=alertdialog]')));
 copyOut.addEventListener('copy', () => { showToast('Confluence Storage Format をコピーしました ✓'); setTimeout(closeCopyByHand, 0); });
 document.getElementById('file-in').addEventListener('change', async e => {
   const f = e.target.files?.[0];
@@ -141,6 +144,7 @@ document.addEventListener('keydown', e => {
     docPop.classList.remove('open');
     if (cfMod.classList.contains('open')) closeConfluenceImport();
     if (copyMod.classList.contains('open')) closeCopyByHand();
+    if (linkMod.classList.contains('open')) closeLinkConfirm();
     if (cmdBg.classList.contains('open')) closeCmd();
     return;
   }

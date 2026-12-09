@@ -9,6 +9,7 @@
     "find.js",
     "palette.js",
     "workspace.js",
+    "links.js",
     "resizer.js",
     "commands.js",
     "app.js"

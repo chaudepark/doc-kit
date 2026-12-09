@@ -318,6 +318,7 @@ button, input, select, textarea { font-family: inherit; }
 .st-modal p { margin: 0; font-size: .8125rem; color: var(--fg2); line-height: 1.55; }
 .st-modal textarea { width: 100%; height: 12rem; padding: .75rem; border-radius: var(--r-md); border: 1px solid var(--bd2); background: var(--bg); color: var(--fg); font: 400 .8125rem/1.55 var(--mono); outline: none; }
 .st-modal textarea:focus { border-color: var(--acc-bd); }
+.st-modal .st-link-url { max-height: 40vh; overflow: auto; padding: .75rem; border-radius: var(--r-md); border: 1px solid var(--bd2); background: var(--bg); color: var(--fg); font: 400 .8125rem/1.55 var(--mono); overflow-wrap: anywhere; word-break: break-all; user-select: all; }
 .st-modal-foot { display: flex; justify-content: flex-end; gap: .5rem; }
 
 .st-toast {

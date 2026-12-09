@@ -7,7 +7,7 @@ A small (the `.dmg`, `.exe` and `.deb` installers are about **1.2–1.7 MB**), z
 - **Real desktop editor fundamentals**: Full OS native menu bar (`ファイル / 編集 / 表示 / ウインドウ / ヘルプ`; the Studio UI and its menus are Japanese, and each native menu item reads as the same command does in Studio), 200-step custom Undo/Redo (`⌘Z` / `⌘⇧Z`), Command Palette (`⌘K`), Notion-style `/` slash block menu, In-File Find & Replace (`⌘F` / `⌥⌘F`), Project-wide Search (`⇧⌘F`), Editor Zoom (`⌘=` / `⌘-` / `⌘0`), smart Markdown list continuation, and draggable Workspace Sidebar + Split Pane resizers.
 - **Zero-flicker live preview**: In-place DOM patching with crisp instant scroll sync and live `Doctor` readability score.
 - **Native workspace drag-and-drop**: Drop any project folder directly from Finder / Windows Explorer / Linux Files onto the window — or onto the macOS Dock icon — to open the grouped Markdown file tree.
-- **Air-gapped security**: Zero outbound network requests (strict WebView CSP), least-privilege Rust `AuthorizedScope` filesystem sandbox (blocking outside paths and hidden dotfiles like `.env` / `.ssh`), zero credentials, and zero plaintext `localStorage` draft storage. See [SECURITY.md](../SECURITY.md).
+- **Air-gapped security**: Zero outbound network requests (strict WebView CSP; a link in the preview opens in your own browser only after a native confirmation that shows the whole URL), least-privilege Rust `AuthorizedScope` filesystem sandbox (blocking outside paths and hidden dotfiles like `.env` / `.ssh`), zero credentials, and zero plaintext `localStorage` draft storage. See [SECURITY.md](../SECURITY.md).
 
 ## macOS First Launch (Ad-Hoc Signed, Unnotarized Open-Source Build)
 

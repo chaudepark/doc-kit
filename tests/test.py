@@ -3578,19 +3578,57 @@ class TestArchitectureInvariants(unittest.TestCase):
             self._dep_tables(studio_toml),
             {
                 "[build-dependencies]": {"tauri-build"},
-                "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog"},
+                # tauri-plugin-opener: hands a checked http(s) URL to the OS browser after a native confirm (#109)
+                "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog", "tauri-plugin-opener"},
             },
         )
         self.assertRegex(studio_text, r'(?m)^tauri\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
+        # Default features: the GTK backend on Linux. rfd's zenity backend (`xdg-portal`) reports a dialog
+        # closed with Escape as the second custom button, which in the external-link confirm is 「開く」.
+        self.assertRegex(studio_text, r'(?m)^tauri-plugin-dialog = "2"$')
+        self.assertRegex(studio_text, r'(?m)^tauri-plugin-opener = "2"$')
         self.assertRegex(studio_text, r'(?m)^tauri-build\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
 
         cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
-        # Studio invokes only the app's own commands (allowed without a capability); the dialog
-        # plugin is driven from Rust. No core or plugin permission is granted to the WebView.
+        # Studio invokes only the app's own commands (allowed without a capability); the dialog and
+        # opener plugins are driven from Rust. No core or plugin permission is granted to the WebView.
         self.assertEqual(cap.get("permissions"), [])
+        # The opener is not even registered as a plugin: its free function is called from Rust only
+        lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        self.assertNotIn("tauri_plugin_opener", lib_rs)
+        rust_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "desktop" / "src-tauri" / "src").glob("*.rs")))
+        self.assertEqual(re.findall(r"tauri_plugin_opener::\w+", rust_src), ["tauri_plugin_opener::open_url"])
 
         tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         self.assertFalse(tauri_conf.get("app", {}).get("withGlobalTauri", False))
+
+    def test_external_links_open_only_after_the_rust_check_and_a_native_confirm(self):
+        # #109: the WebView is not trusted. open_external_url checks the URL in Rust, lets one
+        # confirmation be open at a time, shows the checked URL in full, and opens exactly that URL
+        # only when the answer is 「開く」. The checks themselves are unit-tested in dockit-core.
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        start = cmd_src.index("pub async fn open_external_url(")
+        body = cmd_src[start : cmd_src.index("\n}\n", start)]
+        steps = [
+            "check_external_url(&url)",
+            ".try_begin()",
+            "spawn_blocking(",
+            ".message(url.prompt_message())",
+            ".title(EXTERNAL_LINK_TITLE)",
+            "OkCancelCustom(\n                EXTERNAL_LINK_CANCEL.to_string(),\n                EXTERNAL_LINK_OPEN.to_string(),",
+            ".blocking_show_with_result()",
+            "if label == EXTERNAL_LINK_OPEN",
+            "tauri_plugin_opener::open_url(url.as_str(), None::<&str>)",
+        ]
+        at = [body.find(step) for step in steps]
+        self.assertNotIn(-1, at, dict(zip(steps, at)))
+        self.assertEqual(at, sorted(at), "check, then one dialog at a time, then ask, then open only on 「開く」")
+        self.assertEqual(body.count("open_url("), 1)
+        self.assertRegex(lib_src, r"\.manage\(ExternalLinkState::default\(\)\)")
+        # The capability file grants the WebView nothing, so it cannot reach the opener plugin itself
+        cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
+        self.assertEqual(cap.get("permissions"), [])
 
     def test_studio_js_airgap_network_and_storage_static_contract(self):
         allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft"}

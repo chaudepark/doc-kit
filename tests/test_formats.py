@@ -1087,6 +1087,96 @@ let confirmAnswer = true;
         self.assertEqual(r.returncode, 0, r.stderr[-3000:])
         self.assertEqual(r.stdout, "PREVIEW_LINKS_OK")
 
+    def test_studio_external_links_ask_before_a_new_tab_in_the_browser_host(self):
+        # #109, browser host (dockit studio / playground): an http(s) link is checked like the desktop
+        # app checks it, shown in full (look-alike hosts in punycode) in a dialog whose default is
+        # キャンセル, one at a time, and opened only by 開く, in a new tab without opener or referrer
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        harness = r"""
+__DOM_STUB__
+const opened = [];
+window.open = (...args) => { opened.push(args); return null; };
+__MODULES__
+(async () => {
+  while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1));
+  const modal = document.getElementById('link-modal');
+  const shown = () => document.getElementById('link-url').textContent;
+  const isOpen = () => modal.classList.contains('open');
+  // Accepted, in the normalized ASCII form the browser will get
+  for (const [raw, want] of [
+    ['https://example.com', 'https://example.com/'],
+    ['HTTP://Example.COM/a?b=1#c', 'http://example.com/a?b=1#c'],
+    ['https://\u0430pple.com/x', 'https://xn--pple-43d.com/x'],
+    ['https://例え.テスト/資料', 'https://xn--r8jz45g.xn--zckzah/%E8%B3%87%E6%96%99'],
+    ['https://ex%61mple.com/', 'https://example.com/'],
+  ]) assert.deepStrictEqual(checkExternalUrl(raw), { url: want }, raw);
+  // Refused, with the same reasons the desktop app gives
+  const refusals = {
+    '': '空',
+    'javascript:alert(1)': 'http',
+    'file:///etc/passwd': 'http',
+    'smb://server/share': 'http',
+    'data:text/html,x': 'http',
+    'https:example.com': 'http',
+    'http:///example.com': '接続先',
+    'https://': '接続先',
+    'https://user:pass@example.com/': 'ユーザー名',
+    'https://example.com@evil.example/': 'ユーザー名',
+    'https://example.com/\r\nx': '見えない',
+    'https://example.com/a b': '見えない',
+    'https://example.com/\u202Egpj.exe': '見えない',
+    'https://exa\u200Bmple.com/': '見えない',
+    'https://example.com\\@evil.example/': '見えない',
+    ['https://example.com/' + 'a'.repeat(2029)]: '長すぎ',
+    ['https://example.com/' + '資'.repeat(600)]: '長すぎ',
+  };
+  for (const [raw, why] of Object.entries(refusals)) {
+    const r = checkExternalUrl(raw);
+    assert.ok(r.error && r.error.includes(why), JSON.stringify(raw.slice(0, 40)) + ' -> ' + JSON.stringify(r));
+    toastEl.textContent = '';
+    openExternalLink(raw);
+    assert.ok(toastEl.textContent.includes('外部リンクを開けませんでした'), toastEl.textContent);
+    assert.strictEqual(isOpen(), false, raw.slice(0, 40));
+  }
+  assert.strictEqual(checkExternalUrl('https://example.com/' + 'a'.repeat(2028)).url.length, 2048);
+  // Cancel: nothing opens
+  openExternalLink('https://\u0430pple.com/x');
+  assert.strictEqual(isOpen(), true);
+  assert.strictEqual(shown(), 'https://xn--pple-43d.com/x');
+  // One dialog at a time: a second link while it is open is refused and changes nothing
+  toastEl.textContent = '';
+  openExternalLink('https://other.example/');
+  assert.strictEqual(shown(), 'https://xn--pple-43d.com/x');
+  assert.ok(toastEl.textContent.includes('確認'), toastEl.textContent);
+  document.getElementById('link-cancel').dispatch('click', {});
+  assert.strictEqual(isOpen(), false);
+  // Escape cancels too
+  openExternalLink('https://example.com/esc');
+  document.dispatch('keydown', { key: 'Escape', isComposing: false, keyCode: 27, preventDefault() {} });
+  assert.strictEqual(isOpen(), false);
+  assert.deepStrictEqual(opened, []);
+  // 開く: exactly the shown URL, in a new tab, without opener or referrer
+  openExternalLink('https://example.com/a?b=1#c');
+  document.getElementById('link-open').dispatch('click', {});
+  assert.strictEqual(isOpen(), false);
+  assert.deepStrictEqual(opened, [['https://example.com/a?b=1#c', '_blank', 'noopener,noreferrer']]);
+  // 開く after the dialog closed does nothing more
+  document.getElementById('link-open').dispatch('click', {});
+  assert.strictEqual(opened.length, 1);
+  process.stdout.write('EXTERNAL_LINKS_OK');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_external_links.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+        self.assertEqual(r.stdout, "EXTERNAL_LINKS_OK")
+
     def test_studio_command_table_drives_shortcuts_native_menu_and_palette(self):
         node_bin = shutil.which("node")
         if not node_bin:
@@ -1474,7 +1564,9 @@ process.stdout.write('COMMANDS_OK');
     def test_studio_preview_is_an_opaque_sandbox_that_still_syncs_in_headless_chrome(self):
         # Desktop stand-in: the app window has a Tauri bridge and app data in localStorage
         head_js = (
-            "window.__TAURI_INTERNALS__ = { invoke: async cmd => (cmd === 'confirm_discard_unsaved' ? true : null) };"
+            "window.__dkInvoked = [];"
+            "window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => { window.__dkInvoked.push([cmd, args]);"
+            " return cmd === 'confirm_discard_unsaved' || cmd === 'open_external_url' ? true : null; } };"
             "try { localStorage.setItem('dk-app-secret', 'TOPSECRET'); } catch (_) {}"
         )
         body = r"""
@@ -1486,10 +1578,14 @@ process.stdout.write('COMMANDS_OK');
   out.sandboxAttr = pv.getAttribute('sandbox');
   out.attack = await ask('attack');
 
-  // Links: external and relative ones are stopped in the preview and reported to the app
+  // Links: external and relative ones are stopped in the preview and reported to the app; an
+  // external one goes to the desktop bridge as written (#109), and neither window navigates
+  const appUrl = location.href;
   await ask('click', 'a[href="https://example.com"]');
   await wait(50);
+  out.bridgeExternal = window.__dkInvoked.filter(([cmd]) => cmd === 'open_external_url');
   out.toastExternal = document.getElementById('toast').textContent;
+  out.appStayed = location.href === appUrl;
   await ask('click', 'a[href="other.md"]');
   await wait(50);
   out.toastRelative = document.getElementById('toast').textContent;
@@ -1532,7 +1628,8 @@ process.stdout.write('COMMANDS_OK');
         self.assertTrue(attack["evalRan"].startswith("blocked:"), attack["evalRan"])
         self.assertEqual(attack["inlineHandlerRan"], "0")
         self.assertEqual(attack["scriptWithoutNonceRan"], "0")
-        self.assertIn("オフライン保護", res["toastExternal"])
+        self.assertEqual(res["bridgeExternal"], [["open_external_url", {"url": "https://example.com"}]])
+        self.assertTrue(res["appStayed"])
         self.assertIn("画面遷移", res["toastRelative"])
         self.assertEqual(json.loads(res["fragmentScroll"]), {"behavior": "smooth", "block": "start"}, "#109: TOC jumps scroll smoothly")
         self.assertTrue(res["stayedOnPage"])
@@ -1543,6 +1640,56 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(res["tickAfterReload"], [True, False])
         self.assertIn("1 / 2", res["countAfterReload"])
         self.assertEqual(res["appStorageKeys"], ["dk-app-secret"])
+
+    def test_studio_external_link_asks_then_opens_a_new_tab_in_headless_chrome(self):
+        # #109, browser host: a click on an external link in the sandboxed preview shows the whole URL in
+        # Studio's own dialog, with キャンセル focused; only 開く opens it, in a new tab, and neither the
+        # preview nor the app window navigates. A non-http(s) link is refused with a notice.
+        head_js = "window.__dkOpened = []; window.open = (...a) => { window.__dkOpened.push(a); return null; };"
+        body = r"""
+  const doc = '# Links\n\n[ext](https://\u0430pple.com/a?b=1#c) [mail](mailto:a@example.com) [frag](#links)\n';
+  type(doc);
+  let st = await ask('state', null, r => r.h1 === 'Links');
+  const gen = st && st.gen;
+  const appUrl = location.href;
+  const modal = document.getElementById('link-modal');
+  await ask('click', 'a[href^="https://"]');
+  await until(() => modal.classList.contains('open'), 40);
+  out.dialogOpen = modal.classList.contains('open');
+  out.shownUrl = document.getElementById('link-url').textContent;
+  out.title = document.getElementById('link-title').textContent;
+  out.focused = document.activeElement && document.activeElement.id;
+  out.openedBeforeAnswer = window.__dkOpened.length;
+  document.getElementById('link-cancel').click();
+  out.closedByCancel = !modal.classList.contains('open');
+  out.openedAfterCancel = window.__dkOpened.length;
+  await ask('click', 'a[href^="https://"]');
+  await until(() => modal.classList.contains('open'), 40);
+  document.getElementById('link-open').click();
+  out.opened = window.__dkOpened;
+  out.closedByOpen = !modal.classList.contains('open');
+  await ask('click', 'a[href^="mailto:"]');
+  await wait(50);
+  out.toastMail = document.getElementById('toast').textContent;
+  out.dialogForMail = modal.classList.contains('open');
+  st = await ask('state');
+  out.previewStayed = Boolean(st) && st.gen === gen;
+  out.appStayed = location.href === appUrl;
+"""
+        res = self._run_studio_probe(body, head_js=head_js)
+        self.assertTrue(res["dialogOpen"], res)
+        self.assertEqual(res["shownUrl"], "https://xn--pple-43d.com/a?b=1#c")
+        self.assertEqual(res["title"], "外部リンクを開きますか？")
+        self.assertEqual(res["focused"], "link-cancel")
+        self.assertEqual(res["openedBeforeAnswer"], 0)
+        self.assertTrue(res["closedByCancel"])
+        self.assertEqual(res["openedAfterCancel"], 0)
+        self.assertEqual(res["opened"], [["https://xn--pple-43d.com/a?b=1#c", "_blank", "noopener,noreferrer"]])
+        self.assertTrue(res["closedByOpen"])
+        self.assertIn("画面遷移", res["toastMail"])
+        self.assertFalse(res["dialogForMail"])
+        self.assertTrue(res["previewStayed"])
+        self.assertTrue(res["appStayed"])
 
     def test_studio_preview_page_script_stays_current_after_edits_in_headless_chrome(self):
         # #84: a body edit patches <main> in place; anything else on the page reloads it, so the page
@@ -2182,6 +2329,7 @@ setTimeout(() => {
             self.skipTest("Node.js not available")
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
         preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
+        links_src = (REPO / "doc_kit" / "studio" / "js" / "links.js").read_text(encoding="utf-8")
         harness = (
             "const assert = require('assert');\n"
             + STUDIO_JS_PREAMBLE
@@ -2190,6 +2338,10 @@ const toasts = [];
 function showToast(msg) { toasts.push(msg); }
 function refreshFindMatches() {}
 const IS_TAURI = true;
+const invoked = [];
+let bridgeAnswer = () => true;
+const tauriInvoke = async (cmd, args) => { invoked.push([cmd, args]); return bridgeAnswer(); };
+const errorText = e => (e && typeof e === 'object' && e.message ? e.message : String(e));
 global.performance = { now: () => 0 };
 global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
 global.requestAnimationFrame = () => 1;
@@ -2215,6 +2367,10 @@ const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
 
 __COMPILER_SRC__
 __PREVIEW_SRC__
+__LINKS_SRC__
+const PV_BRIDGE_SOURCE = __PV_BRIDGE_SOURCE__;
+
+(async () => {
 
 assert.strictEqual(typeof onMessage, 'function', 'preview.js must listen for messages');
 render();
@@ -2260,13 +2416,38 @@ assert.strictEqual(pv.srcdoc, doc1, 'no reload for a body edit');
 assert.strictEqual(posted[1][0].type, 'patch');
 assert.ok(posted[1][0].main.includes('Body changed'));
 
-// Links are reported, never followed
-from(msg('link', { href: 'https://example.com' }));
+// Links are reported, never followed. An http(s) link goes to the desktop bridge as written (Rust
+// checks it and asks); every other scheme stays refused here and never reaches the bridge (#109)
+const tick = () => new Promise(r => setTimeout(r, 0));
+from(msg('link', { href: 'https://example.com/a?b=1#c' }));
+from(msg('link', { href: 'HTTP://Example.com' }));
 from(msg('link', { href: 'other.md' }));
+from(msg('link', { href: 'javascript:alert(1)' }));
+from(msg('link', { href: 'file:///etc/passwd' }));
+from(msg('link', { href: 'smb://server/share' }));
 from(msg('link', { href: 42 }));
-assert.strictEqual(toasts.length, 2);
-assert.ok(toasts[0].includes('オフライン保護'), toasts[0]);
-assert.ok(toasts[1].includes('画面遷移'), toasts[1]);
+await tick();
+assert.deepStrictEqual(invoked, [
+  ['open_external_url', { url: 'https://example.com/a?b=1#c' }],
+  ['open_external_url', { url: 'HTTP://Example.com' }],
+]);
+assert.strictEqual(toasts.length, 4, toasts.join(' | '));
+for (const t of toasts) assert.ok(t.includes('画面遷移'), t);
+// A refusal or failure from Rust is shown, with its reason
+toasts.length = 0;
+bridgeAnswer = () => { throw 'ユーザー名やパスワードを含む URL は開けません'; };
+from(msg('link', { href: 'https://user:pw@example.com/' }));
+await tick();
+assert.strictEqual(toasts.length, 1);
+assert.ok(toasts[0].includes('外部リンクを開けませんでした') && toasts[0].includes('ユーザー名'), toasts[0]);
+// An over-long link arrives one character past the limit (the bridge never cuts it to a shorter,
+// different URL) and is refused before the bridge
+assert.ok(/href\.slice\(0, 2049\)/.test(PV_BRIDGE_SOURCE), 'the preview bridge keeps the overflow visible');
+invoked.length = 0; toasts.length = 0;
+from(msg('link', { href: 'https://example.com/' + 'a'.repeat(2029) }));
+await tick();
+assert.deepStrictEqual(invoked, []);
+assert.ok(toasts[0].includes('長すぎます'), toasts[0]);
 
 // The page script's settings live in memory: only its own keys, bounded, never in localStorage
 from(msg('store', { key: 'dk-theme', value: 'light' }));
@@ -2296,9 +2477,19 @@ from(msg('ready'));
 assert.strictEqual(postToPreview({ type: 'print' }), true);
 assert.strictEqual(posted[posted.length - 1][0].type, 'print');
 process.stdout.write('PREVIEW_MESSAGES_OK');
+})().catch(e => { console.error(e); process.exit(1); });
 """
         )
-        script = harness.replace("__COMPILER_SRC__", compiler_src).replace("__PREVIEW_SRC__", preview_src)
+        page_src = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
+        bridge_src = page_src[
+            page_src.index('<script id="pv-bridge"') : page_src.index("</script>", page_src.index('<script id="pv-bridge"'))
+        ]
+        script = (
+            harness.replace("__COMPILER_SRC__", compiler_src)
+            .replace("__PREVIEW_SRC__", preview_src)
+            .replace("__LINKS_SRC__", links_src)
+            .replace("__PV_BRIDGE_SOURCE__", json.dumps(bridge_src))
+        )
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_preview_messages.js"
             p.write_text(script, encoding="utf-8")

@@ -1,7 +1,7 @@
 mod commands;
 mod menu;
 
-use commands::{DirtyState, ScopeState};
+use commands::{DirtyState, ExternalLinkState, ScopeState};
 use dockit_core::{
     is_allowed_webview_navigation, js_json, CloseDecision, InitialTarget, ListingCache, OpenQueue,
     OpenRequest,
@@ -145,6 +145,7 @@ pub fn run() {
         .manage(ListingCache::default())
         .manage(ScopeState::default())
         .manage(DirtyState::default())
+        .manage(ExternalLinkState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             // Main-frame navigation guard (iframe isolation is enforced via CSP `frame-src 'none'`).
@@ -202,6 +203,7 @@ pub fn run() {
             commands::pick_save_html,
             commands::set_dirty_state,
             commands::confirm_discard_unsaved,
+            commands::open_external_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while building doc-kit Studio")

@@ -1,18 +1,26 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, is_refused_root, launch_request_from_args, list_markdown,
-    open_target, read_verified, search_files, write_explicit_atomic, write_verified,
-    AuthorizedScope, DirtyGuard, FileEntry, FilePayload, FolderPayload, InitialOpen, InitialTarget,
-    ListingCache, OpenQueue, OpenRequest, ScopeError, SearchHit, SearchLimits, WalkLimits,
+    build_folder_payload, check_external_url, file_name_of, is_refused_root,
+    launch_request_from_args, list_markdown, open_target, read_verified, search_files,
+    write_explicit_atomic, write_verified, AuthorizedScope, DirtyGuard, FileEntry, FilePayload,
+    FolderPayload, InitialOpen, InitialTarget, ListingCache, OpenQueue, OpenRequest, PromptGate,
+    ScopeError, SearchHit, SearchLimits, WalkLimits, EXTERNAL_LINK_CANCEL, EXTERNAL_LINK_OPEN,
+    EXTERNAL_LINK_TITLE,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{
+    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 
 /// Tracks whether the active `WebView` document has unsaved edits for native close/quit guards.
 #[derive(Default)]
 pub struct DirtyState(pub DirtyGuard);
+
+/// One external-link confirmation at a time, so a page cannot stack dialogs (#109).
+#[derive(Default)]
+pub struct ExternalLinkState(pub PromptGate);
 
 /// Least-privilege filesystem allowlist managed by the Rust backend.
 /// Only paths explicitly granted by the user via OS dialogs, OS drag-and-drop,
@@ -328,4 +336,49 @@ pub async fn pick_save_html(
         name: file_name_of(&path),
         path: path.to_string_lossy().into_owned(),
     }))
+}
+
+/// Open an http(s) link from the preview in the OS default browser (#109). The `WebView` is not
+/// trusted: the URL is checked here ([`check_external_url`]), one confirmation may be open at a
+/// time, the dialog shows the whole checked URL in ASCII form, and only the answer 「開く」 opens
+/// exactly that URL. `Ok(true)` opened, `Ok(false)` cancelled, `Err` refused or failed (a toast).
+#[tauri::command]
+pub async fn open_external_url(
+    app: tauri::AppHandle,
+    url: String,
+    links: tauri::State<'_, ExternalLinkState>,
+) -> Result<bool, String> {
+    let url = check_external_url(&url).map_err(|e| e.to_string())?;
+    let ticket = links
+        .0
+        .try_begin()
+        .ok_or_else(|| "別の外部リンクを確認しています".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _one_at_a_time = ticket;
+        // キャンセル is the first button, so it is the default (Return) on every OS; an answer
+        // other than the exact 「開く」 (Escape, closing the window) opens nothing.
+        let answer = app
+            .dialog()
+            .message(url.prompt_message())
+            .title(EXTERNAL_LINK_TITLE)
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                EXTERNAL_LINK_CANCEL.to_string(),
+                EXTERNAL_LINK_OPEN.to_string(),
+            ))
+            .blocking_show_with_result();
+        let MessageDialogResult::Custom(label) = answer else {
+            return Ok(false);
+        };
+        if label == EXTERNAL_LINK_OPEN {
+            // The opener hands the URL to the OS (ShellExecuteW / `open` / `xdg-open`), no shell
+            tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+                .map(|()| true)
+                .map_err(|e| format!("ブラウザを開けませんでした: {e}"))
+        } else {
+            Ok(false)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

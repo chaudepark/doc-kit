@@ -44,10 +44,10 @@ function syncPreviewScroll() {
   postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, ed.scrollTop / maxEd)) });
 }
 
-// External links stay blocked (Studio is offline by design); a link to a Markdown file of the open
-// workspace opens it in Studio; anything else is not followed
+// An http(s) link is offered to the OS browser after a confirmation (links.js); a link to a Markdown
+// file of the open workspace opens it in Studio; anything else is not followed
 function onPreviewLink(href) {
-  if (/^https?:/i.test(href)) { showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました'); return; }
+  if (/^https?:/i.test(href)) { openExternalLink(href); return; }
   if (typeof workspaceLinkTarget === 'function' && workspaceLinkTarget(href)) { openPreviewLink(href); return; }
   showToast('プレビュー内リンクの画面遷移をブロックしました');
 }

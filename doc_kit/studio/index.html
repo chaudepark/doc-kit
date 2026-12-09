@@ -223,6 +223,19 @@
   </div>
 </div>
 
+<!-- External link from the preview (browser host; the desktop app asks natively): the whole URL, then a new tab -->
+<div class="st-modal-bg" id="link-modal">
+  <div class="st-modal" role="alertdialog" aria-modal="true" aria-labelledby="link-title" aria-describedby="link-msg link-url">
+    <h2 id="link-title">外部リンクを開きますか？</h2>
+    <p id="link-msg">次の URL を新しいタブで開きます:</p>
+    <p class="st-link-url" id="link-url"></p>
+    <div class="st-modal-foot">
+      <button type="button" class="st-btn" id="link-cancel">キャンセル</button>
+      <button type="button" class="st-btn st-btn-pri" id="link-open">開く</button>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="file-in" accept=".md,.markdown,.txt,.html,.htm,.xml" hidden>
 <div class="st-toast" id="toast" role="status" aria-live="polite"></div>
 <div class="st-drop" id="drop-overlay">
@@ -275,7 +288,8 @@ const onLink = ev => {
     location.hash = href;
     return;
   }
-  send('link', { href: href.slice(0, 2048) });
+  // One character past Studio's 2048 limit, so an over-long link is refused, never cut to another URL
+  send('link', { href: href.slice(0, 2049) });
 };
 document.addEventListener('click', onLink, true);
 document.addEventListener('auxclick', onLink, true);
