@@ -165,6 +165,30 @@ class TestDesignSystem(unittest.TestCase):
         self.assertNotRegex(pkg, r"JS \(~[0-9.]+ KB")
         self.assertEqual(doc_kit.text.estimate_reading_minutes("word " * 440), 2)
 
+    def test_os_light_scheme_reuses_the_light_theme_and_is_audited(self):
+        # #92: the light theme also applies, without script, when the OS prefers light and the reader
+        # has made no choice; that block is the light block word for word, and the audit reads it.
+        css = SRC_CSS.read_text(encoding="utf-8")
+        screen = css[: css.index("@media print")]
+        light = re.search(r':root\[data-theme="light"\]\s*\{([^}]+)\}', screen)
+        os_light = re.search(r"@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme\]\) \{([^}]+)\}\s*\}", screen)
+        self.assertIsNotNone(light)
+        self.assertIsNotNone(os_light, "src/kit.css needs @media (prefers-color-scheme: light) { :root:not([data-theme]) {...} }")
+        self.assertEqual(os_light.group(1).split(), light.group(1).split())
+        self.assertIn("color-scheme: light", os_light.group(1))
+        built = BUILT_CSS.read_text(encoding="utf-8")
+        self.assertEqual(doc_kit.css.audit_wcag_css(built), [])
+        os_at = built.index("@media (prefers-color-scheme:light)")
+        bad = built[:os_at] + built[os_at:].replace("--ink-muted:", "--ink-muted:#bbbbbb;--x:", 1)
+        errs = doc_kit.css.audit_wcag_css(bad)
+        self.assertTrue(errs)
+        for err in errs:
+            self.assertIn("WCAG AA contrast failure [light (OS)]: --ink-muted", err)
+        gone = built[:os_at] + built[os_at:].replace(":root:not([data-theme])", ":root:not([data-x])", 1)
+        self.assertIn(
+            "WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))", doc_kit.css.audit_wcag_css(gone)
+        )
+
     def test_spacing_tokens_are_multiples_of_4px_in_rem(self):
         css = SRC_CSS.read_text(encoding="utf-8")
         tokens = re.findall(r"(--s-\d+)\s*:\s*([0-9.]+)rem", css)

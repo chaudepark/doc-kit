@@ -16,7 +16,7 @@ Write clean Markdown for any reader (regardless of expertise or age). Build a si
 3. **Conclusion first, clear emphasis.**
    Open with frontmatter `lead` + a 3-bullet `:::tldr`, highlight key takeaways sparingly with `==highlight==` and `**bold**`, and use `:::steps` / `:::cards` / `:::ba` instead of walls of text.
 4. **Neutral dark gray + action-only accent (WCAG AA verified).**
-   Never add purple themes, inline `style=`, or external URLs. Both default dark gray and optional low-glare light mode are mathematically verified for WCAG AA (≥ 4.5:1) on every build.
+   Never add purple themes, inline `style=`, or external URLs. Both the dark gray and the low-glare light theme (used when the OS prefers light, until the reader picks one) are mathematically verified for WCAG AA (≥ 4.5:1) on every build.
 
 ## Commands
 

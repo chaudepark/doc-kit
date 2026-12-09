@@ -1810,6 +1810,75 @@ process.stdout.write('COMMANDS_OK');
         self.assertNotIn("NotFoundError", res["folderToast"])
         self.assertTrue(res["docKept"])
 
+    def test_page_theme_follows_the_os_until_the_reader_picks_one_in_headless_chrome(self):
+        # #92: with no stored choice a page takes the OS colour scheme, from CSS alone (no script
+        # needed); the theme button starts from what is shown and a choice, either way, sticks.
+        browser = doc_kit.pdf._find_browser()
+        require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
+        if not browser:
+            if require:
+                self.fail("DOCKIT_REQUIRE_BROWSER=1 but no Chromium-family browser was found")
+            self.skipTest("a Chromium-family browser is not available")
+        probe = (
+            "<script>(() => { const R = document.documentElement, th = document.querySelector('[data-toggle-theme]');"
+            "const now = () => ({ bg: getComputedStyle(R).getPropertyValue('--bg-canvas').trim(), scheme: getComputedStyle(R).colorScheme,"
+            " attr: R.getAttribute('data-theme') || '', pressed: th ? th.getAttribute('aria-pressed') : null, label: th ? th.textContent : null });"
+            "const o = { start: now() }; if (th && window.__click) { th.click(); o.after = now(); o.stored = localStorage.getItem('dk-theme'); }"
+            "R.dataset.probe = JSON.stringify(o); })();</script>"
+        )
+        dark, light = "#111214", "#f7f8fa"
+        with tempfile.TemporaryDirectory() as td:
+            tdp = pathlib.Path(td)
+            (tdp / "p.md").write_text("# Title\n\nHello world, in English.\n", encoding="utf-8")
+            r = run_cli("build", str(tdp / "p.md"), "-o", str(tdp / "p.html"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            built = (tdp / "p.html").read_text(encoding="utf-8")
+
+            def run(os_light: bool, scripts: bool, stored: str = "", click: bool = False) -> dict:
+                page = built if scripts else re.sub(r"<script\b[\s\S]*?</script>", "", built)
+                head = "<script>" + (f"localStorage.setItem('dk-theme', '{stored}');" if stored else "localStorage.clear();")
+                head += f"window.__click = {str(click).lower()};</script>"
+                page = page.replace("<head>", "<head>" + head, 1) if scripts else page
+                page = page.replace("</body>", probe + "</body>", 1)
+                (tdp / "probe.html").write_text(page, encoding="utf-8")
+                cmd = [
+                    browser,
+                    "--headless=new",
+                    "--disable-gpu",
+                    f"--user-data-dir={tdp / 'profile'}",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    f"--blink-settings=preferredColorScheme={1 if os_light else 0}",
+                    "--virtual-time-budget=5000",
+                    "--dump-dom",
+                    (tdp / "probe.html").as_uri(),
+                ]
+                if os.environ.get("CI"):
+                    cmd.insert(1, "--no-sandbox")
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                m = re.search(r'data-probe="([^"]*)"', out.stdout)
+                if not m and not require and ("sandbox" in out.stderr.lower() or "Operation not permitted" in out.stderr):
+                    self.skipTest("Headless Chromium blocked by OS sandbox")
+                self.assertIsNotNone(m, out.stderr[-1500:])
+                return json.loads(html.unescape(m.group(1)))
+
+            # Without script: the OS decides, through CSS alone
+            self.assertEqual(run(os_light=True, scripts=False)["start"]["bg"], light)
+            self.assertEqual(run(os_light=True, scripts=False)["start"]["scheme"], "light")
+            self.assertEqual(run(os_light=False, scripts=False)["start"]["bg"], dark)
+            # With script and no stored choice: the button starts from what is shown; a click picks the other
+            res = run(os_light=True, scripts=True, click=True)
+            self.assertEqual(res["start"], {"bg": light, "scheme": "light", "attr": "", "pressed": "true", "label": "Dark"})
+            self.assertEqual(res["after"], {"bg": dark, "scheme": "dark", "attr": "dark", "pressed": "false", "label": "Light"})
+            self.assertEqual(res["stored"], "dark")
+            res = run(os_light=False, scripts=True, click=True)
+            self.assertEqual(res["start"], {"bg": dark, "scheme": "dark", "attr": "", "pressed": "false", "label": "Light"})
+            self.assertEqual((res["after"]["bg"], res["after"]["attr"], res["stored"]), (light, "light", "light"))
+            # A stored choice wins over the OS, either way
+            self.assertEqual(run(os_light=True, scripts=True, stored="dark")["start"]["bg"], dark)
+            res = run(os_light=False, scripts=True, stored="light")["start"]
+            self.assertEqual((res["bg"], res["pressed"], res["label"]), (light, "true", "Dark"))
+
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
         if node_bin:

@@ -107,7 +107,7 @@ def _token_block(css: str, selector: str) -> Optional[Dict[str, str]]:
 
 
 def audit_wcag_css(css: str) -> List[str]:
-    """Verify WCAG AA (>= 4.5:1) for every text/surface pair of the dark (:root), light and print themes.
+    """Verify WCAG AA (>= 4.5:1) for every text/surface pair of the dark (:root), light (chosen or OS) and print themes.
 
     Finding nothing to audit is a failure: a missing theme block, or a required token that is missing or is not a
     plain hex colour, is reported instead of passing silently.
@@ -123,6 +123,11 @@ def audit_wcag_css(css: str) -> List[str]:
         errors.append("WCAG audit: no :root[data-theme=light] theme tokens found")
     else:
         errors.extend(_audit_token_map("light", {**dark, **light}))
+    os_light = _token_block(screen, r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{\s*:root:not\(\[data-theme\]\)")
+    if os_light is None:
+        errors.append("WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))")
+    else:
+        errors.extend(_audit_token_map("light (OS)", {**dark, **os_light}))
     if print_m:
         printed = _token_block(print_m.group(1), r":root")
         if printed:

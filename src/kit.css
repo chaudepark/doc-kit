@@ -135,6 +135,38 @@
   --shadow-balloon: 0 10px 28px rgba(17, 24, 39, 0.14);
 }
 
+/* The same light theme when the OS prefers light and the reader has not picked a theme (no script needed).
+   Keep it identical to the block above: tests/test.py compares them and the WCAG audit reads both. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg-canvas: #f7f8fa;
+    --bg-surface: #ffffff;
+    --bg-elevated: #eff1f5;
+    --bg-subtle: #e6e9ef;
+    --border-subtle: #dcdfe6;
+    --border-strong: #b4bccb;
+    --ink-primary: #14171d;
+    --ink-body: #232730;
+    --ink-secondary: #434b59;
+    --ink-muted: #596273;
+    --accent: #0f5cc0;
+    --accent-hover: #0a4696;
+    --accent-ink: #ffffff;
+    --accent-surface: rgba(15, 92, 192, 0.1);
+    --accent-border: rgba(15, 92, 192, 0.45);
+    --focus-ring: rgba(15, 92, 192, 0.72);
+    --mark-bg: rgba(217, 150, 26, 0.18);
+    --mark-line: rgba(180, 118, 12, 0.55);
+    --status-info: #0f5cc0;
+    --status-warn: #9a5b00;
+    --status-danger: #b42318;
+    --status-ok: #087443;
+    --status-analogy: #0e7466;
+    --shadow-balloon: 0 10px 28px rgba(17, 24, 39, 0.14);
+  }
+}
+
 /* Reader Font-Size Scaling — relative tokens scale rhythm seamlessly */
 :root[data-scale="lg"] { font-size: 112.5%; }
 :root[data-scale="xl"] { font-size: 125%; }

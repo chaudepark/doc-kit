@@ -1,5 +1,10 @@
 (()=>{
 const R=document.documentElement,JA=R.lang==='ja';
+// The theme shown: the reader's choice (data-theme), else the OS, which kit.css follows without script
+const OS_LIGHT=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):{matches:false};
+const isLight=()=>{const t=R.getAttribute('data-theme');return t?t==='light':OS_LIGHT.matches;};
+const showTheme=()=>{const th=document.querySelector('[data-toggle-theme]');if(!th)return;const l=isLight();
+th.setAttribute('aria-pressed',String(l));th.textContent=JA?(l?'暗':'明'):(l?'Dark':'Light');};
 const dataEl=document.getElementById('dk-data');
 // Page data is read again whenever its text changes (Studio's live preview updates it in place)
 let dSrc=null,dVal=null,drwBuilt=false;
@@ -233,11 +238,8 @@ if(sc){const v=sc.dataset.setScale;v==='md'?R.removeAttribute('data-scale'):R.se
 document.querySelectorAll('[data-set-scale]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setScale===v)));
 try{localStorage.setItem('dk-scale',v);}catch{}return;}
 const th=e.target.closest('[data-toggle-theme]');
-if(th){const light=R.getAttribute('data-theme')==='light';
-light?R.removeAttribute('data-theme'):R.setAttribute('data-theme','light');
-th.setAttribute('aria-pressed',String(!light));
-th.textContent=JA?(light?'明':'暗'):(light?'Light':'Dark');
-try{localStorage.setItem('dk-theme',light?'dark':'light');}catch{}return;}
+if(th){const next=isLight()?'dark':'light';R.setAttribute('data-theme',next);showTheme();
+try{localStorage.setItem('dk-theme',next);}catch{}return;}
 const b=e.target.closest('[data-copy]');if(!b)return;
 const pre=b.closest('.dk-code')?.querySelector('pre');if(!pre)return;
 try{await navigator.clipboard.writeText(pre.textContent||'');
@@ -247,10 +249,11 @@ setTimeout(()=>b.textContent=o,1200);}catch{}
 try{
 const sv=localStorage.getItem('dk-scale');if(sv&&sv!=='md'){R.setAttribute('data-scale',sv);
 document.querySelectorAll('[data-set-scale]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.setScale===sv)));}
-const st=localStorage.getItem('dk-theme');if(st==='light'){R.setAttribute('data-theme','light');
-const th=document.querySelector('[data-toggle-theme]');if(th){th.setAttribute('aria-pressed','true');th.textContent=JA?'暗':'Dark';}}
+const st=localStorage.getItem('dk-theme');if(st==='light'||st==='dark')R.setAttribute('data-theme',st);
 const sd=localStorage.getItem('dk-depth');if(sd&&document.querySelector('[data-set-depth]'))setDepth(sd);
 }catch{}
+showTheme();
+try{OS_LIGHT.addEventListener('change',showTheme);}catch{}
 const syncChecklists=()=>{
 const pKey='dk-chk:'+location.pathname+':'+document.title;
 let saved={};try{saved=JSON.parse(localStorage.getItem(pKey)||'{}');}catch{}
