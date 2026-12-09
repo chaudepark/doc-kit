@@ -1,5 +1,3 @@
-"""Output-path resolution and the guards that keep a command from overwriting its own input."""
-
 import os
 import pathlib
 import sys
@@ -23,23 +21,28 @@ def _norm_filename_key(name: str) -> str:
     return unicodedata.normalize("NFC", name).casefold()
 
 
+def _ends_with_path_separator(raw_out: str) -> bool:
+    separators = [os.sep, "/"] + ([os.altsep] if os.altsep is not None else [])
+    return any(raw_out.endswith(separator) for separator in separators)
+
+
+def _output_path_from_argument(raw_out: str, default_filename: str, cmd: str) -> pathlib.Path:
+    candidate = pathlib.Path(raw_out)
+    names_a_directory = _ends_with_path_separator(raw_out) or candidate.is_dir()
+    if not names_a_directory:
+        return candidate
+    if candidate.exists() and not candidate.is_dir():
+        sys.exit(f"dockit {cmd}: output directory path is an existing file: {candidate}")
+    return candidate / default_filename
+
+
 def _resolve_output_path(
     raw_out: Optional[str],
     default_path: pathlib.Path,
     default_filename: str,
     cmd: str,
 ) -> pathlib.Path:
-    if not raw_out:
-        out_path = default_path
-    else:
-        wants_dir = raw_out.endswith("/") or raw_out.endswith(os.sep) or (os.altsep is not None and raw_out.endswith(os.altsep))
-        cand = pathlib.Path(raw_out)
-        if wants_dir or cand.is_dir():
-            if cand.exists() and not cand.is_dir():
-                sys.exit(f"dockit {cmd}: output directory path is an existing file: {cand}")
-            out_path = cand / default_filename
-        else:
-            out_path = cand
+    out_path = _output_path_from_argument(raw_out, default_filename, cmd) if raw_out else default_path
     if out_path.exists() and out_path.is_dir():
         sys.exit(f"dockit {cmd}: output path is an existing directory: {out_path}")
     return out_path
@@ -51,19 +54,24 @@ def _guard_output_not_input(out_path: pathlib.Path, inputs: List[pathlib.Path], 
             sys.exit(f"dockit {cmd}: output path must not overwrite input file: {out_path}")
 
 
+MARKDOWN_SUFFIXES = (".md", ".markdown")
+
+
 def _refuse_markdown_output(out_path: pathlib.Path, cmd: str) -> None:
-    """A page or XML is never written into a .md path: that file is someone's writing."""
-    if out_path.suffix.lower() in (".md", ".markdown"):
+    if out_path.suffix.lower() in MARKDOWN_SUFFIXES:
         sys.exit(f"dockit {cmd}: will not write into a Markdown file: {out_path} (name the output .html or .xml)")
 
 
+def _path_is_taken(path: pathlib.Path) -> bool:
+    return path.exists() or path.is_symlink()
+
+
 def free_path(path: pathlib.Path) -> pathlib.Path:
-    """`path` if nothing is there, else the first free `name-2.md`, `name-3.md`, ... beside it."""
-    if not path.exists() and not path.is_symlink():
+    if not _path_is_taken(path):
         return path
-    n = 2
+    number_suffix = 2
     while True:
-        cand = path.with_name(f"{path.stem}-{n}{path.suffix}")
-        if not cand.exists() and not cand.is_symlink():
-            return cand
-        n += 1
+        numbered_sibling = path.with_name(f"{path.stem}-{number_suffix}{path.suffix}")
+        if not _path_is_taken(numbered_sibling):
+            return numbered_sibling
+        number_suffix += 1

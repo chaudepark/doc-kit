@@ -1,5 +1,3 @@
-"""dockit pdf: print a page to PDF with a local Chromium-family browser."""
-
 import os
 import pathlib
 import shutil
@@ -14,9 +12,6 @@ from .files import _guard_output_not_input, _resolve_output_path
 from .interactive import need_file, tell_written
 from .page import build_markdown_file
 
-# ---------------------------------------------------------------------------
-# Executive PDF Export (dockit pdf — zero external PDF libraries!)
-# ---------------------------------------------------------------------------
 _BROWSERS = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
@@ -61,7 +56,7 @@ def cmd_pdf(args) -> int:
             page = build_markdown_file(src, kit_css=kit_css, enable_toc=False)
             html_file = pathlib.Path(td) / "print.html"
             html_file.write_text(page, encoding="utf-8")
-        printed = pathlib.Path(td) / "print.pdf"  # moved over `out` only once the browser has written it
+        pdf_written_in_temp_dir = pathlib.Path(td) / "print.pdf"
         profile_dir = pathlib.Path(td) / "browser-profile"
         profile_dir.mkdir(exist_ok=True)
         r = subprocess.run(
@@ -73,17 +68,17 @@ def cmd_pdf(args) -> int:
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--no-pdf-header-footer",
-                f"--print-to-pdf={printed}",
+                f"--print-to-pdf={pdf_written_in_temp_dir}",
                 html_file.as_uri(),
             ],
             capture_output=True,
             text=True,
             timeout=60,
         )
-        if r.returncode != 0 or not printed.is_file() or printed.stat().st_size == 0:
+        if r.returncode != 0 or not pdf_written_in_temp_dir.is_file() or pdf_written_in_temp_dir.stat().st_size == 0:
             detail = " ".join(r.stderr.split())[:200] or "it wrote no PDF"
             sys.exit(f"dockit pdf: browser failed ({r.returncode}), no PDF written: {detail}")
-        shutil.move(str(printed), str(out))
+        shutil.move(str(pdf_written_in_temp_dir), str(out))
     ms = (time.perf_counter() - t0) * 1000.0
     size = out.stat().st_size
     tell_written(f"exported {out} ({size / 1024:.1f} KB) in {ms:.0f}ms", out, size)

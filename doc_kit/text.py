@@ -1,21 +1,32 @@
-"""Plain-text helpers: language detection, reading time, heading slugs, input normalization, frontmatter."""
-
 import html
 import math
 import re
 from typing import Dict, Tuple
 
-# ---------------------------------------------------------------------------
-# Language Detection & Reading Time Estimation
-# ---------------------------------------------------------------------------
-# Not prose: comments, style/script/pre/code elements, Markdown code fences and inline code (#59), tags, references.
-# An opener's scan stops at the next opener (and a tag at the next "<"), so unclosed runs cost O(n), not O(n^2) (#110).
+_HTML_COMMENT_SCAN_STOPPING_AT_NEXT_OPENER = r"<!--(?:(?!<!--).)*?-->"
+_STYLE_SCRIPT_PRE_CODE_ELEMENT_SCAN_STOPPING_AT_NEXT_OPENER = r"<(style|script|pre|code)\b(?:(?!<\1\b).)*?</\1>"
+_MARKDOWN_CODE_FENCE = r"(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)"
+_MARKDOWN_INLINE_CODE = r"`[^`\n]+`"
+_TAG_SCAN_STOPPING_AT_NEXT_TAG_OPENER = r"<[^<>]*>"
+_CHARACTER_REFERENCE = r"&#?[0-9a-z]+;"
 _PROSE_STRIP = re.compile(
-    r"(?is)<!--(?:(?!<!--).)*?-->|<(style|script|pre|code)\b(?:(?!<\1\b).)*?</\1>"
-    r"|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;"
+    "(?is)"
+    + "|".join(
+        (
+            _HTML_COMMENT_SCAN_STOPPING_AT_NEXT_OPENER,
+            _STYLE_SCRIPT_PRE_CODE_ELEMENT_SCAN_STOPPING_AT_NEXT_OPENER,
+            _MARKDOWN_CODE_FENCE,
+            _MARKDOWN_INLINE_CODE,
+            _TAG_SCAN_STOPPING_AT_NEXT_TAG_OPENER,
+            _CHARACTER_REFERENCE,
+        )
+    )
 )
 _JP_CHARS = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 _LATIN_CHARS = re.compile(r"[A-Za-z]")
+_LATIN_WORD = re.compile(r"[A-Za-z0-9]+")
+JAPANESE_CHARACTERS_READ_PER_MINUTE = 500.0
+LATIN_WORDS_READ_PER_MINUTE = 220.0
 
 
 def is_japanese(text: str) -> bool:
@@ -25,18 +36,12 @@ def is_japanese(text: str) -> bool:
 
 
 def estimate_reading_minutes(text: str) -> int:
-    """Estimate reading time from prose (JP ~500 chars/min, Latin ~220 words/min)."""
     prose = _PROSE_STRIP.sub(" ", text)
-    jp_chars = len(_JP_CHARS.findall(prose))
-    en_words = len(re.findall(r"[A-Za-z0-9]+", prose))
-    mins = (jp_chars / 500.0) + (en_words / 220.0)
-    return max(1, math.ceil(mins))
+    japanese_minutes = len(_JP_CHARS.findall(prose)) / JAPANESE_CHARACTERS_READ_PER_MINUTE
+    latin_minutes = len(_LATIN_WORD.findall(prose)) / LATIN_WORDS_READ_PER_MINUTE
+    return max(1, math.ceil(japanese_minutes + latin_minutes))
 
 
-# ---------------------------------------------------------------------------
-# Slug Generation (Unicode-safe for Japanese & English headings)
-# ---------------------------------------------------------------------------
-# ids the page itself uses (page.py, enhance.js): a heading called "All" or "dk-search" gets all-2 / dk-search-2
 PAGE_IDS = tuple(
     (
         "all home dk-search dk-search-res dk-balloon dk-balloon-t dk-balloon-b dk-balloon-m"
@@ -61,43 +66,39 @@ class Slugger:
 
 
 def _normalize_text_input(src: str) -> str:
-    """Strip NUL bytes, leading UTF-8 BOMs, and normalize CRLF/CR line endings at compile time."""
     return src.replace("\x00", "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
 
 
-# ---------------------------------------------------------------------------
-# Frontmatter Parser (YAML-lite)
-# ---------------------------------------------------------------------------
 _FRONTMATTER_RE = re.compile(r"^---\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)")
 _FRONTMATTER_KEY = re.compile(r"^[^\s:#\"'-][^:]*:")
+_QUOTED_YAML_VALUE_WITH_OPTIONAL_TRAILING_COMMENT = re.compile(r"""^(["'])(.*)\1(?:\s+#.*)?$""")
+_UNQUOTED_YAML_TRAILING_COMMENT = re.compile(r"(?:^|\s+)#.*$")
 
 
-def _frontmatter_value(v: str) -> str:
-    """A value as YAML reads it: a quoted value keeps its inside (and may carry a comment after), else ' #…' is a comment."""
-    v = v.strip()
-    q = re.match(r"""^(["'])(.*)\1(?:\s+#.*)?$""", v)
-    if q:
-        return q.group(2)
-    return re.sub(r"(?:^|\s+)#.*$", "", v).strip()
+def _frontmatter_value(raw_value: str) -> str:
+    value = raw_value.strip()
+    quoted = _QUOTED_YAML_VALUE_WITH_OPTIONAL_TRAILING_COMMENT.match(value)
+    if quoted:
+        return quoted.group(2)
+    return _UNQUOTED_YAML_TRAILING_COMMENT.sub("", value).strip()
+
+
+def _is_blank_or_yaml_comment(line: str) -> bool:
+    return not line or line.startswith("#")
 
 
 def parse_frontmatter(src: str) -> Tuple[Dict[str, str], str]:
-    """Split leading `---` frontmatter (YAML-lite `key: value`, `# comments`) from the body.
-
-    The closing fence is a whole `---` line. A block whose lines are not all `key: value` pairs or comments is
-    not frontmatter (a document that opens with a `---` rule keeps its text).
-    """
     src = _normalize_text_input(src)
-    m = _FRONTMATTER_RE.match(src)
-    if not m:
+    frontmatter_block = _FRONTMATTER_RE.match(src)
+    if not frontmatter_block:
         return {}, src
     meta: Dict[str, str] = {}
-    for line in (m.group(1) or "").split("\n"):
-        line = line.strip()
-        if not line or line.startswith("#"):
+    for raw_line in (frontmatter_block.group(1) or "").split("\n"):
+        line = raw_line.strip()
+        if _is_blank_or_yaml_comment(line):
             continue
         if not _FRONTMATTER_KEY.match(line):
             return {}, src
-        k, v = line.split(":", 1)
-        meta[k.strip().lower()] = _frontmatter_value(v)
-    return meta, src[m.end() :]
+        key, value = line.split(":", 1)
+        meta[key.strip().lower()] = _frontmatter_value(value)
+    return meta, src[frontmatter_block.end() :]
