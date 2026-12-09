@@ -288,6 +288,40 @@ def markdown_to_confluence(src: str) -> str:
 _REF_AMP = re.compile(r"&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
 
 
+_CALLOUT_MACROS = {"info": "info", "note": "info", "warning": "warn", "tip": "ok", "expand": "details", "panel": "info"}
+_INNERMOST_MACRO = re.compile(r"(?is)<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)</ac:structured-macro>")
+_INNERMOST_LIST = re.compile(r"(?is)<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)</\1>")
+_CALLOUT_DIV = re.compile(r'(?i)<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>')
+_LIST_LINE = "\x02"  # marks a line a converted list wrote, so the item around a nested list can indent it
+
+
+def _div_inner(s: str, pos: int) -> Tuple[str, int]:
+    """The content of the <div> whose start tag ends at `pos`, up to its own </div>, and where that end tag ends."""
+    depth = 1
+    for m in re.finditer(r"(?i)<(/?)div\b[^>]*>", s[pos:]):
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            return s[pos : pos + m.start()], pos + m.end()
+    return s[pos:], len(s)
+
+
+def _attr(tag_text: str, name: str) -> str:
+    m = re.search(r"(?<![\w:-])" + re.escape(name) + r'="([^"]*)"', tag_text)
+    return m.group(1) if m else ""
+
+
+def _md_image(alt: str, url: str) -> str:
+    alt = re.sub(r"[\[\]\n]", "", alt).strip()
+    url = url.strip().replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+    return f"![{alt}]({url})" if url else alt
+
+
+def _flat_text(fragment: str) -> str:
+    """A fragment as one line: block tags become spaces, other tags go, whitespace collapses."""
+    fragment = re.sub(r"(?i)</?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>", " ", fragment)
+    return " ".join(re.sub(r"<[^>]+>", "", fragment).split())
+
+
 def confluence_to_markdown(raw: str) -> str:
     """Convert Atlassian Confluence Storage Format (XHTML) or exported HTML into clean doc-kit Markdown."""
     held: List[str] = []
@@ -306,10 +340,13 @@ def _cf_to_md(s: str, held: List[str]) -> str:
         held.append(markdown)
         return f"\x00CK{len(held) - 1}\x00"
 
-    # Extract <body> if full HTML export
+    # Extract <body> if full HTML export, and of a Confluence HTML export only the page content (#71)
     bm = re.search(r"(?is)<body\b[^>]*>([\s\S]*?)</body>", s)
     if bm:
         s = bm.group(1)
+    mc = re.search(r'(?i)<div\b[^>]*\bid="main-content"[^>]*>', s)
+    if mc:
+        s = _div_inner(s, mc.end())[0]
     # Remove scripts, styles, TOC macros, Confluence chrome
     s = re.sub(r"(?is)<(script|style|nav|footer)\b[\s\S]*?</\1>", "", s)
     s = re.sub(r'(?is)<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?</ac:structured-macro>', "", s)
@@ -325,61 +362,65 @@ def _cf_to_md(s: str, held: List[str]) -> str:
 
     s = re.sub(r'(?is)<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?</ac:structured-macro>', repl_code, s)
 
-    # 2. Info / Warning / Tip / Note / Expand / Panel macros -> doc-kit :::directives
-    macro_map = {"info": "info", "note": "info", "warning": "warn", "tip": "ok", "expand": "details", "panel": "info"}
+    # 2. Page links, images and tasks (#71)
+    def repl_ac_link(m: re.Match) -> str:
+        lb = re.search(r"(?is)<ac:(plain-text-)?link-body>([\s\S]*?)</ac:(?:plain-text-)?link-body>", m.group(1))
+        if lb:
+            cd = re.fullmatch(r"\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*", lb.group(2))
+            return html.escape(cd.group(1), quote=False) if cd else lb.group(2)
+        tm = re.search(r'ri:(?:content-title|filename|value)="([^"]*)"', m.group(1))
+        return tm.group(1) if tm else ""
 
+    s = re.sub(r"(?is)<ac:link\b[^>]*>([\s\S]*?)</ac:link>", repl_ac_link, s)
+    s = re.sub(
+        r"(?is)<ac:image\b([^>]*)>([\s\S]*?)</ac:image>",
+        lambda m: _md_image(_attr(m.group(1), "ac:alt"), _attr(m.group(2), "ri:value") or _attr(m.group(2), "ri:filename")),
+        s,
+    )
+    s = re.sub(r"(?is)<img\b([^>]*)>", lambda m: _md_image(_attr(m.group(1), "alt"), _attr(m.group(1), "src")), s)
+
+    def repl_task(m: re.Match) -> str:
+        st = re.search(r"(?is)<ac:task-status>\s*([^<]*?)\s*</ac:task-status>", m.group(1))
+        tb = re.search(r"(?is)<ac:task-body>([\s\S]*?)</ac:task-body>", m.group(1))
+        return f"<li>{'[x]' if st and st.group(1).lower() == 'complete' else '[ ]'} {tb.group(1) if tb else ''}</li>"
+
+    s = re.sub(r"(?is)<ac:task\b[^>]*>([\s\S]*?)</ac:task>", repl_task, s)
+    s = re.sub(r"(?is)<(/?)ac:task-list\b[^>]*>", r"<\1ul>", s)
+
+    # 3. Macros, innermost first so a macro inside another keeps its own place: info / warning / tip / note / expand /
+    # panel -> doc-kit :::directives, status -> [.badge], any other macro -> its body without its parameters
     def repl_macro(m: re.Match) -> str:
-        kind = macro_map.get(m.group(1).lower(), "info")
+        name = _attr(m.group(1), "ac:name").lower()
         inner = m.group(2)
-        tm = re.search(r'ac:name="title"[^>]*>([^<]+)<', inner)
-        title = f" {tm.group(1).strip()}" if tm else ""
+        tm = re.search(r'(?is)<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)<', inner)
+        title = tm.group(1).strip() if tm else ""
+        if name == "status":
+            return f"[{title}]{{.badge}}" if title else ""
         rm = re.search(r"(?is)<ac:rich-text-body>([\s\S]*?)</ac:rich-text-body>", inner)
-        content = rm.group(1) if rm else inner
-        return f"\n\n:::{kind}{title}\n{_cf_to_md(content, held).strip()}\n:::\n\n"
+        content = rm.group(1) if rm else re.sub(r"(?is)<ac:parameter\b[^>]*>[\s\S]*?</ac:parameter>", "", inner)
+        if name in _CALLOUT_MACROS:
+            return f"\n\n:::{_CALLOUT_MACROS[name]}{' ' + title if title else ''}\n{_cf_to_md(content, held).strip()}\n:::\n\n"
+        body = _cf_to_md(content, held).strip()
+        return f"\n\n{body}\n\n" if body else ""
 
-    s = re.sub(
-        r'(?is)<ac:structured-macro[^>]*ac:name="(info|note|warning|tip|expand|panel)"[^>]*>([\s\S]*?)</ac:structured-macro>',
-        repl_macro,
-        s,
-    )
+    while True:
+        nxt = _INNERMOST_MACRO.sub(repl_macro, s)
+        if nxt == s:
+            break
+        s = nxt
 
-    # 3. Exported Confluence HTML div callouts
-    def repl_div_macro(m: re.Match) -> str:
-        cls = m.group(1).lower()
+    # 4. Exported Confluence HTML div callouts (the whole div, however many divs it holds)
+    while True:
+        cm = _CALLOUT_DIV.search(s)
+        if not cm:
+            break
+        inner, after = _div_inner(s, cm.end())
+        cls = cm.group(1).lower()
         kind = "warn" if "warning" in cls else ("ok" if "tip" in cls else "info")
-        return f"\n\n:::{kind}\n{_cf_to_md(m.group(2), held).strip()}\n:::\n\n"
+        s = s[: cm.start()] + f"\n\n:::{kind}\n{_cf_to_md(inner, held).strip()}\n:::\n\n" + s[after:]
 
-    s = re.sub(r'(?is)<div[^>]*class="[^"]*confluence-information-macro([^"]*)"[^>]*>([\s\S]*?)</div>', repl_div_macro, s)
-
-    # 4. Status macro -> [.badge]
-    s = re.sub(
-        r'(?is)<ac:structured-macro[^>]*ac:name="status"[^>]*>[\s\S]*?ac:name="title"[^>]*>([^<]+)<[\s\S]*?</ac:structured-macro>',
-        lambda m: f"[{m.group(1).strip()}]{{.badge}}",
-        s,
-    )
-
-    # 5. Tables -> Markdown tables
-    def repl_table(m: re.Match) -> str:
-        trs = re.findall(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>", m.group(1))
-        md_rows = []
-        for tr in trs:
-            cells = re.findall(r"(?is)<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>", tr)
-            cleaned = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", c)).strip().replace("|", "\\|") for c in cells]
-            if cleaned:
-                md_rows.append(cleaned)
-        if not md_rows:
-            return ""
-        ncols = max(len(r) for r in md_rows)
-        norm = [r + [""] * (ncols - len(r)) for r in md_rows]
-        out = ["| " + " | ".join(norm[0]) + " |", "| " + " | ".join(["---"] * ncols) + " |"]
-        for r in norm[1:]:
-            out.append("| " + " | ".join(r) + " |")
-        return "\n\n" + "\n".join(out) + "\n\n"
-
-    s = re.sub(r"(?is)<table\b[^>]*>([\s\S]*?)</table>", repl_table, s)
-
-    # 6. Headings, lists, pre, blockquote, inline tags
-    for lvl in range(1, 5):
+    # 5. Headings, pre, blockquote, inline tags
+    for lvl in range(1, 7):
         s = re.sub(
             rf"(?is)<h{lvl}\b[^>]*>([\s\S]*?)</h{lvl}>",
             lambda m, lv=lvl: f"\n\n{'#' * lv} {re.sub(r'<[^>]+>', '', m.group(1)).strip()}\n\n",
@@ -403,7 +444,47 @@ def _cf_to_md(s: str, held: List[str]) -> str:
     s = re.sub(r"(?is)<(strong|b)\b[^>]*>([\s\S]*?)</\1>", r"**\2**", s)
     s = re.sub(r"(?is)<(em|i)\b[^>]*>([\s\S]*?)</\1>", r"*\2*", s)
     s = re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: hold(f"`{html.unescape(re.sub(r'<[^>]+>', '', m.group(1)))}`"), s)
-    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + " ".join(re.sub(r"<[^>]+>", "", m.group(1)).split()), s)
+
+    # 6. Tables -> Markdown tables; a cell keeps its links and code, its paragraphs become spaces
+    def repl_table(m: re.Match) -> str:
+        trs = re.findall(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>", m.group(1))
+        md_rows = []
+        for tr in trs:
+            cells = re.findall(r"(?is)<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>", tr)
+            cleaned = [_flat_text(c).replace("|", "\\|") for c in cells]
+            if cleaned:
+                md_rows.append(cleaned)
+        if not md_rows:
+            return ""
+        ncols = max(len(r) for r in md_rows)
+        norm = [r + [""] * (ncols - len(r)) for r in md_rows]
+        out = ["| " + " | ".join(norm[0]) + " |", "| " + " | ".join(["---"] * ncols) + " |"]
+        for r in norm[1:]:
+            out.append("| " + " | ".join(r) + " |")
+        return "\n\n" + "\n".join(out) + "\n\n"
+
+    s = re.sub(r"(?is)<table\b[^>]*>([\s\S]*?)</table>", repl_table, s)
+
+    # 7. Lists, innermost first: numbered, nested under their item, task boxes kept
+    def repl_list(m: re.Match) -> str:
+        ordered, tasks = m.group(1).lower() == "ol", "inline-task-list" in m.group(2)
+        out: List[str] = []
+        for k, li in enumerate(re.finditer(r"(?is)<li\b([^>]*)>([\s\S]*?)</li>", m.group(3))):
+            marker = f"{k + 1}. " if ordered else "- "
+            box = ("[x] " if re.search(r'class="[^"]*\bchecked\b', li.group(1)) else "[ ] ") if tasks else ""
+            lines = li.group(2).split("\n")
+            text = _flat_text("\n".join(l for l in lines if not l.startswith(_LIST_LINE)))
+            out.append(_LIST_LINE + marker + box + text)
+            out.extend(_LIST_LINE + " " * len(marker) + l[1:] for l in lines if l.startswith(_LIST_LINE))
+        return "\n\n" + "\n".join(out) + "\n\n"
+
+    while True:
+        nxt = _INNERMOST_LIST.sub(repl_list, s)
+        if nxt == s:
+            break
+        s = nxt
+    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + _flat_text(m.group(1)), s)
+    s = s.replace(_LIST_LINE, "")
     s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
     s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
     s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)

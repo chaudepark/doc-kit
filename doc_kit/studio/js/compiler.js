@@ -894,10 +894,37 @@ function fromConfluence(raw) {
   const held = [];
   return _restorePh(_cfToMd(_normalizeInput(raw), held), held, 'CK');
 }
+const _CALLOUT_MACROS = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
+const _INNERMOST_MACRO = /<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)<\/ac:structured-macro>/gi;
+const _INNERMOST_LIST = /<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)<\/\1>/gi;
+const _CALLOUT_DIV = /<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>/i;
+const _LIST_LINE = '\x02'; // marks a line a converted list wrote, so the item around a nested list can indent it
+const _untilFixed = (s, re, fn) => { for (let prev = null; prev !== s;) { prev = s; s = s.replace(re, fn); } return s; };
+// The content of the <div> whose start tag ends at pos, up to its own </div>, and where that end tag ends
+function _divInner(s, pos) {
+  const re = /<(\/?)div\b[^>]*>/gi;
+  re.lastIndex = pos;
+  let depth = 1, m;
+  while ((m = re.exec(s))) {
+    depth += m[1] ? -1 : 1;
+    if (!depth) return [s.slice(pos, m.index), m.index + m[0].length];
+  }
+  return [s.slice(pos), s.length];
+}
+const _cfAttr = (tag, name) => { const m = tag.match(new RegExp(`(?<![\\w:-])${name}="([^"]*)"`)); return m ? m[1] : ''; };
+const _mdImage = (alt, url) => {
+  alt = alt.replace(/[[\]\n]/g, '').trim();
+  url = url.trim().replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return url ? `![${alt}](${url})` : alt;
+};
+// A fragment as one line: block tags become spaces, other tags go, whitespace collapses
+const _flatText = f => f.replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, '').split(/\s+/).filter(Boolean).join(' ');
 function _cfToMd(s, held) {
   const hold = md => { held.push(md); return `\x00CK${held.length - 1}\x00`; };
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (bm) s = bm[1];
+  const mc = /<div\b[^>]*\bid="main-content"[^>]*>/i.exec(s);
+  if (mc) s = _divInner(s, mc.index + mc[0].length)[0];
   const noTags = t => t.replace(/<[^>]+>/g, '');
   s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
   s = s.replace(/<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, '');
@@ -907,27 +934,38 @@ function _cfToMd(s, held) {
     const code = cm ? cm[1] : noTags(b);
     return '\n\n' + hold(`\`\`\`${lm ? lm[1].trim() : ''}\n${code.trim()}\n\`\`\``) + '\n\n';
   });
-  const mmap = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
-  s = s.replace(/<ac:structured-macro[^>]*ac:name="(info|note|warning|tip|expand|panel)"[^>]*>([\s\S]*?)<\/ac:structured-macro>/gi, (_, k, inner) => {
-    const tm = inner.match(/ac:name="title"[^>]*>([^<]+)</);
+  s = s.replace(/<ac:link\b[^>]*>([\s\S]*?)<\/ac:link>/gi, (_, b) => {
+    const lb = b.match(/<ac:(plain-text-)?link-body>([\s\S]*?)<\/ac:(?:plain-text-)?link-body>/i);
+    if (lb) {
+      const cd = lb[2].match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
+      return cd ? cd[1].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : lb[2];
+    }
+    const tm = b.match(/ri:(?:content-title|filename|value)="([^"]*)"/);
+    return tm ? tm[1] : '';
+  });
+  s = s.replace(/<ac:image\b([^>]*)>([\s\S]*?)<\/ac:image>/gi, (_, a, b) => _mdImage(_cfAttr(a, 'ac:alt'), _cfAttr(b, 'ri:value') || _cfAttr(b, 'ri:filename')));
+  s = s.replace(/<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
+  s = s.replace(/<ac:task\b[^>]*>([\s\S]*?)<\/ac:task>/gi, (_, b) => {
+    const st = b.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/i), tb = b.match(/<ac:task-body>([\s\S]*?)<\/ac:task-body>/i);
+    return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb[1] : ''}</li>`;
+  });
+  s = s.replace(/<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
+  s = _untilFixed(s, _INNERMOST_MACRO, (_, a, inner) => {
+    const name = _cfAttr(a, 'ac:name').toLowerCase();
+    const tm = inner.match(/<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)</i), title = tm ? tm[1].trim() : '';
+    if (name === 'status') return title ? `[${title}]{.badge}` : '';
     const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
-    return `\n\n:::${mmap[k.toLowerCase()] || 'info'}${tm ? ' ' + tm[1].trim() : ''}\n${_cfToMd(rm ? rm[1] : inner, held).trim()}\n:::\n\n`;
+    const content = rm ? rm[1] : inner.replace(/<ac:parameter\b[^>]*>[\s\S]*?<\/ac:parameter>/gi, '');
+    if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_cfToMd(content, held).trim()}\n:::\n\n`;
+    const body = _cfToMd(content, held).trim();
+    return body ? `\n\n${body}\n\n` : '';
   });
-  s = s.replace(/<div[^>]*class="[^"]*confluence-information-macro([^"]*)"[^>]*>([\s\S]*?)<\/div>/gi, (_, cls, b) => {
-    const c = cls.toLowerCase(), kind = c.includes('warning') ? 'warn' : (c.includes('tip') ? 'ok' : 'info');
-    return `\n\n:::${kind}\n${_cfToMd(b, held).trim()}\n:::\n\n`;
-  });
-  s = s.replace(/<ac:structured-macro[^>]*ac:name="status"[^>]*>[\s\S]*?ac:name="title"[^>]*>([^<]+)<[\s\S]*?<\/ac:structured-macro>/gi, (_, t) => `[${t.trim()}]{.badge}`);
-  s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tbl) => {
-    const trs = [...tbl.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m =>
-      [...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => noTags(c[1]).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
-    ).filter(r => r.length);
-    if (!trs.length) return '';
-    const cols = Math.max(...trs.map(r => r.length));
-    const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
-    return '\n\n' + ['| ' + norm[0].join(' | ') + ' |', '| ' + Array(cols).fill('---').join(' | ') + ' |', ...norm.slice(1).map(r => '| ' + r.join(' | ') + ' |')].join('\n') + '\n\n';
-  });
-  for (let lv = 1; lv <= 4; lv++) {
+  for (let cm; (cm = _CALLOUT_DIV.exec(s));) {
+    const [inner, after] = _divInner(s, cm.index + cm[0].length), c = cm[1].toLowerCase();
+    const kind = c.includes('warning') ? 'warn' : (c.includes('tip') ? 'ok' : 'info');
+    s = s.slice(0, cm.index) + `\n\n:::${kind}\n${_cfToMd(inner, held).trim()}\n:::\n\n` + s.slice(after);
+  }
+  for (let lv = 1; lv <= 6; lv++) {
     s = s.replace(new RegExp(`<h${lv}\\b[^>]*>([\\s\\S]*?)<\\/h${lv}>`, 'gi'), (_, t) => `\n\n${'#'.repeat(lv)} ${noTags(t).trim()}\n\n`);
   }
   s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(noTags(t)).trim()}\n\`\`\``) + '\n\n');
@@ -935,7 +973,27 @@ function _cfToMd(s, held) {
   s = s.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${noTags(t).trim()}](${u})`);
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
   s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(noTags(t))}\``));
-  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + noTags(t).split(/\s+/).filter(Boolean).join(' '));
+  s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tbl) => {
+    const trs = [...tbl.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m =>
+      [...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => _flatText(c[1]).replace(/\|/g, '\\|'))
+    ).filter(r => r.length);
+    if (!trs.length) return '';
+    const cols = Math.max(...trs.map(r => r.length));
+    const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
+    return '\n\n' + ['| ' + norm[0].join(' | ') + ' |', '| ' + Array(cols).fill('---').join(' | ') + ' |', ...norm.slice(1).map(r => '| ' + r.join(' | ') + ' |')].join('\n') + '\n\n';
+  });
+  s = _untilFixed(s, _INNERMOST_LIST, (_, tag, attrs, body) => {
+    const ordered = tag.toLowerCase() === 'ol', tasks = attrs.includes('inline-task-list'), out = [];
+    [...body.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].forEach((li, k) => {
+      const marker = ordered ? `${k + 1}. ` : '- ';
+      const box = tasks ? (/class="[^"]*\bchecked\b/.test(li[1]) ? '[x] ' : '[ ] ') : '';
+      const lines = li[2].split('\n');
+      out.push(_LIST_LINE + marker + box + _flatText(lines.filter(l => !l.startsWith(_LIST_LINE)).join('\n')));
+      lines.filter(l => l.startsWith(_LIST_LINE)).forEach(l => out.push(_LIST_LINE + ' '.repeat(marker.length) + l.slice(1)));
+    });
+    return '\n\n' + out.join('\n') + '\n\n';
+  });
+  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + _flatText(t)).split(_LIST_LINE).join('');
   s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
   s = s.replace(/<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
   s = _unescapeHtml(noTags(s)).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
