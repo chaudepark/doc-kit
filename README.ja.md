@@ -7,7 +7,6 @@
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
-![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-16a34a.svg)
 ![Air-Gapped Offline](https://img.shields.io/badge/Network-0%20Outbound-0f5cc0.svg)
 
 **[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ設計](SECURITY.md)**
@@ -16,7 +15,7 @@
 
 ## 特徴
 
-- **約 5 ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。約 5 ms は 1 つのプロセス内でのコンパイル・組み立て・WCAG 検証の時間で、シェルから `dockit html` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms かかります（Apple M3・Python 3.15 で実測。計測方法は [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
+- **約 5 ms ビルド**: Python 3.9+。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。約 5 ms は 1 つのプロセス内でのコンパイル・組み立て・WCAG 検証の時間で、シェルから `dockit html` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms かかります（Apple M3・Python 3.15 で実測。計測方法は [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
 - **超軽量デスクトップアプリ（約 1.5 MB）**: Electron 不使用・純 Rust **Tauri v2 製「doc-kit Studio」**（macOS / Windows / Linux）。OS ネイティブメニューバー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` スラッシュ挿入、`⌘K` コマンドパレット、200 ステップ Undo/Redo、ファイル内検索/置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ドラッグ幅調整を備えています。
 - **HTML・PDF・Confluence をローカル完結で相互変換**: 1 つの Markdown から印刷用 PDF（`dockit pdf`）を作り、Atlassian Confluence とも双方向に変換できます（`dockit confluence`）。
 - **社外秘・貸与端末でも安心の完全オフライン設計**: 外部通信ゼロ（厳格な CSP）、Rust 側最小権限ファイルサンドボックス（`AuthorizedScope`）、認証情報不要、デスクトップ版での `localStorage` 平文下書き非保存を徹底しています。詳細は [SECURITY.md](SECURITY.md) をご覧ください。

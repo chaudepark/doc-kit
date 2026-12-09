@@ -33,7 +33,7 @@ toc: true
 
 :::steps
 1. **Markdown で書く** --- 冗長な HTML や CSS は不要です。本文の末尾に `:::glossary` を書くだけで、本文中の専門用語に `?` バルーンが自動付与されます。
-2. **数ミリ秒でビルドする** --- `dockit html` は Python 標準ライブラリだけで動作し、HTML 生成と WCAG AA 検証の処理は約 5 ms です（Python の起動を含むコマンド 1 回では約 50 ms）。
+2. **数ミリ秒でビルドする** --- `dockit html` の HTML 生成と WCAG AA 検証の処理は約 5 ms です（Python の起動を含むコマンド 1 回では約 50 ms）。
 3. **HTML・PDF・Confluence へそのまま展開する** --- 1 枚の自己完結 HTML に加え、`dockit pdf` で印刷用 PDF、`dockit confluence` で Confluence とも双方向変換できます。
 :::
 

@@ -85,11 +85,14 @@ jobs:
         env:
           COMMIT_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || (github.event.before && github.event.before != '0000000000000000000000000000000000000000') && format('{0}..{1}', github.event.before, github.sha) || github.sha }}
         run: make lint-commit
-      - name: Install pinned Ruff (0.17.6)
-        uses: astral-sh/ruff-action@4919ec5cf1f49eff0871dbcea0da843445b837e6 # v3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          version: "0.17.6"
-          args: "--version"
+          node-version: "24"
+          cache: pnpm
+      - name: make deps
+        run: make deps
       - name: Install pypa/build
         run: python3 -m pip install build
       - name: make lint-py

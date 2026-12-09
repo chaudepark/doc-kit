@@ -131,7 +131,7 @@ Use `:::steps` for numbered visual sequences. Wrapping specs or advanced interna
 ```markdown
 :::steps
 1. **Write Markdown** --- mix plain prose with `:::directives`.
-2. **Build in ~5 ms** --- run `dockit html` with zero dependencies (~50 ms for the whole command, Python start-up included).
+2. **Build in ~5 ms** --- run `dockit html` (~50 ms for the whole command, Python start-up included).
 3. **Share anywhere** --- single offline HTML file, mobile & print ready.
 :::
 

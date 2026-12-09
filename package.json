@@ -1,0 +1,8 @@
+{
+  "name": "doc-kit-dev",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "devDependencies": {
+    "oxlint": "1.96.0"
+  }
+}

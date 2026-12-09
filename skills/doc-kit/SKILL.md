@@ -1,6 +1,6 @@
 ---
 name: doc-kit
-description: Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform for clean, universally readable, low-cognitive-load documents. Compiles Markdown + :::directives into offline HTML, executive PDF, or Atlassian Confluence Storage Format in milliseconds with auto SVG flow diagrams, persistent checklists, zero-LLM readability check, auto-ballooned jargon glossary + drawer, furigana ruby, reader scaling & dark/light WCAG AA (>= 4.5:1) audit.
+description: Ultra-fast Markdown, PDF & Confluence documentation platform for clean, universally readable, low-cognitive-load documents. Compiles Markdown + :::directives into offline HTML, executive PDF, or Atlassian Confluence Storage Format in milliseconds with auto SVG flow diagrams, persistent checklists, zero-LLM readability check, auto-ballooned jargon glossary + drawer, furigana ruby, reader scaling & dark/light WCAG AA (>= 4.5:1) audit.
 ---
 
 # doc-kit

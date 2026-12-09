@@ -2,12 +2,11 @@
 
 English | [日本語](README.ja.md)
 
-**Fast (a page compiles and checks in ~5 ms; one `dockit` run, Python start-up included, takes ~50 ms), zero-dependency Markdown, PDF & Confluence documentation platform — with a ~1.5 MB native desktop editor built for minimal cognitive load and strict air-gapped security.**
+**Fast (a page compiles and checks in ~5 ms; one `dockit` run, Python start-up included, takes ~50 ms) Markdown, PDF & Confluence documentation platform — with a ~1.5 MB native desktop editor built for minimal cognitive load and strict air-gapped security.**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
-![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-16a34a.svg)
 ![Air-Gapped Offline](https://img.shields.io/badge/Network-0%20Outbound-0f5cc0.svg)
 
 **[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security Architecture](SECURITY.md)**
@@ -16,7 +15,7 @@ English | [日本語](README.ja.md)
 
 ## Why doc-kit?
 
-- **~5 ms builds in-process (~50 ms per CLI run), zero bloat**: Pure Python 3.9+ standard library (`node_modules` / Tailwind / bundler free) — outputs a single offline HTML file with inline CSS, SVGs, and images.
+- **~5 ms builds in-process (~50 ms per CLI run)**: Python 3.9+ — outputs a single offline HTML file with inline CSS, SVGs, and images.
 - **Timing, measured** (Apple M3, Python 3.15, the maintainer benchmark in [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)): compile + assemble + WCAG check of the 92 KB sample page ~5 ms inside one process; a whole `dockit html` from the shell ~50 ms, of which Python start-up is ~11 ms and imports most of the rest.
 - **Native desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows, and Linux built with pure-Rust **Tauri v2** (zero Electron); its interface is in Japanese. Includes OS native menus, Finder/Explorer/Dock folder drag-and-drop, `/` slash block menu, `⌘K` command palette, 200-step Undo/Redo, Find/Replace (`⌘F`), Project Search (`⇧⌘F`), and draggable sidebar/split resizers.
 - **One source → HTML, PDF & Confluence**: Export print-ready PDFs (`dockit pdf`) and convert both ways with Atlassian Confluence (`dockit confluence`) 100% locally.
@@ -72,7 +71,7 @@ claude plugin install doc-kit@doc-kit
 ```text
 crates/dockit-core/      # Pure-Rust domain logic (workspace scan, project search, AuthorizedScope sandbox)
 desktop/src-tauri/       # Thin Tauri v2 OS adapter (native menu bar, dialogs, Info.plist, strict CSP)
-doc_kit/                 # Zero-dependency Python package behind the dockit CLI (compiler, page, checks, servers)
+doc_kit/                 # Python package behind the dockit CLI (compiler, page, checks, servers)
 doc_kit/assets/          # Built kit.css (from src/kit.css) & the page enhancement script (enhance.js)
 doc_kit/studio/          # Modular Studio frontend (HTML / CSS / 11 focused JS modules in js/manifest.json order, zero Node.js)
 skills/doc-kit/          # Claude Code skill (SKILL.md) & its scripts/dockit launcher

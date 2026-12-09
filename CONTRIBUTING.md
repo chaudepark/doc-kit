@@ -1,7 +1,7 @@
 # Contributing to doc-kit
 
 ```sh
-make setup   # once: enable the Git hooks
+make setup   # once: install the dev tools, enable the Git hooks
 make ci      # everything CI checks, run here
 ```
 
@@ -13,12 +13,10 @@ This table is the one list of the project's rules. A rule with a check is held b
 
 | Rule | Held by |
 | --- | --- |
-| Python CLI and tests use the standard library only | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net` |
 | Everything runs on Python 3.9 (`requires-python`) | `make test-py-floor`, `test.py::TestRepositoryContracts.test_make_ci_runs_the_suites_on_the_oldest_supported_python` |
 | The package builds with the oldest setuptools it allows (`setuptools>=77` reads the SPDX `license = "MIT"`) | `test.py::TestRepositoryContracts.test_build_backend_floor_reads_the_spdx_license_string` |
-| No `node_modules`, Electron or JS bundler | `test.py::TestArchitectureInvariants.test_zero_node_or_electron_bloat` |
 | Rust forbids `unsafe`; desktop crates carry no network, updater or shell capability (the opener is called from Rust only, never granted to the WebView) | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
-| No outbound network from the CLI or Studio | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
+| No outbound network from the CLI or Studio | `test.py::TestArchitectureInvariants.test_cli_imports_nothing_that_reaches_the_network`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
 | Desktop runs under a strict offline CSP | `test.py::TestCompilerAndGates.test_desktop_tauri_security_csp_and_bundle_assets` |
 | The Studio preview is an opaque-origin sandbox: no `allow-same-origin`, a nonce-only script CSP, and `postMessage` checked by source, origin, session and shape | `test_formats.py::TestAllDocumentFormats.test_studio_preview_is_an_opaque_sandbox_that_still_syncs_in_headless_chrome`, `test_formats.py::TestAllDocumentFormats.test_studio_preview_messages_are_checked_and_narrow` |
 | Desktop `localStorage` holds no drafts or paths | `test_formats.py::TestAllDocumentFormats.test_desktop_localstorage_never_stores_drafts_or_paths` |
@@ -50,7 +48,8 @@ This table is the one list of the project's rules. A rule with a check is held b
 | A release has commits and CHANGELOG entries, which are its notes | `test.py::TestReleaseAutomation.test_a_release_has_content_and_its_notes_come_from_the_changelog` |
 | A published tag is never released again, and PyPI's copy is installed and run after publishing (tags are also immutable by GitHub ruleset; PyPI waits for a reviewer) | `test.py::TestReleaseAutomation.test_release_workflow_never_re_releases_a_tag_and_smoke_tests_pypi` |
 | A release never overwrites assets; PyPI publishing is opt-in and verified | `test.py::TestReleaseAutomation.test_release_workflow_gates_pypi_and_skill_dir` |
-| Pinned tool versions (Ruff, tauri-cli) agree across files | `test.py::TestRepositoryContracts.test_pinned_tool_versions_agree_everywhere` |
+| The lockfiles (`uv.lock`, `pnpm-lock.yaml`) pin the dev tools; Renovate updates them | `test.py::TestMakeTargets.test_dev_tools_come_from_the_lockfiles` |
+| The tauri-cli version agrees across files | `test.py::TestRepositoryContracts.test_tauri_cli_version_agrees_everywhere` |
 | The desktop app opens `.md` files only and is ad-hoc signed | `test.py::TestDesktopBundleMetadata.test_info_plist_matches_tauri_file_associations_and_retains_folder`, `test.py::TestDesktopBundleMetadata.test_tauri_bundle_targets_and_adhoc_signing` |
 | Documents lead with the conclusion and stay short (`dockit check` on the `.md` helps) | judgment |
 | No new user-facing flags: prefer a safe default or an interactive question | `test.py::TestFriendlyCli.test_user_cli_has_only_these_commands_and_no_flag_but_out` |
@@ -61,14 +60,14 @@ This table is the one list of the project's rules. A rule with a check is held b
 
 `make ci` (which `pre-push` runs) needs all of these:
 
-- **Python 3.9+** (standard library only for runtime/tests).
-- **[`uv`](https://docs.astral.sh/uv/)** — `make test-py-floor` runs the suites on Python 3.9 found by uv (`uv python install 3.9` once), and `Makefile` runs Ruff as `uvx ruff@0.17.6` unless `ruff 0.17.6` is on `PATH`. `uvx` fetches Ruff from PyPI on first run; pre-warm it before working offline.
+- **Python 3.9+**.
+- **[`uv`](https://docs.astral.sh/uv/)** — runs the Python dev tools from `uv.lock`, and `make test-py-floor` runs the suites on Python 3.9 (`uv python install 3.9` once).
 - **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (bumped by hand: Dependabot sends security alerts and fixes only, no routine version-update PRs).
 - **Linux only**: the WebKitGTK headers Tauri builds against, the same list CI installs:
   ```sh
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
   ```
-- **Node.js** (any recent version; no packages are installed) — `make lint-js` runs `node --check` on the Studio scripts, and the Studio runtime tests run under it.
+- **Node.js 24** and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
 - **Chrome / Chromium** (or Edge) — the headless Studio boot and PDF tests skip without one locally; CI sets `DOCKIT_REQUIRE_BROWSER=1` so they fail there instead.
 
 `make lint` builds what it needs first (`desktop/dist/index.html`); the Pages pages (`docs/syntax*.html`, the showcase, the playground) are not committed — `make site` builds them into `_site/`.
@@ -99,7 +98,7 @@ Checks run on your machine before anything leaves it; CI runs the same make targ
 ### Everyday Commands
 
 ```sh
-make fmt     # Format Rust workspace (rustfmt) & Python (ruff 0.17.6 format)
+make fmt     # Format Rust workspace (rustfmt) & Python (ruff format)
 make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + format --check, node --check on Studio JS, and commit-lint
 make build   # Rebuild minified kit.css (dockit minify) and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/

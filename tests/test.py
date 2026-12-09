@@ -13,7 +13,6 @@ import os
 import pathlib
 import plistlib
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -25,7 +24,6 @@ import unicodedata
 import unittest
 import unittest.mock
 import urllib.parse
-import warnings
 import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -3249,13 +3247,8 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertTrue(re.search(r"(?m)^ci: [^#]*\btest-py-floor\b", make), "make ci runs the suites on the floor Python too")
         self.assertTrue(f"PYTHON_FLOOR := {floor}" in make, f"Makefile's PYTHON_FLOOR follows requires-python >={floor}")
 
-    def test_pinned_tool_versions_agree_everywhere(self):
+    def test_tauri_cli_version_agrees_everywhere(self):
         read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
-        ruff = re.search(r"(?m)^RUFF_VERSION := (\S+)$", read("Makefile")).group(1)
-        for rel in ("Makefile", "CONTRIBUTING.md", ".github/workflows/test.yml"):
-            found = set(re.findall(r"(?i)ruff(?:@|==| |\s\()(\d+\.\d+\.\d+)", read(rel)))
-            found |= set(re.findall(r'(?m)^\s+version: "(\d+\.\d+\.\d+)"', read(rel))) if rel.endswith(".yml") else set()
-            self.assertEqual(found - {ruff}, set(), f"{rel} names a Ruff other than Makefile's RUFF_VERSION {ruff}")
         tauri = re.search(r'(?m)^  TAURI_CLI_VERSION: "(\S+)"$', read(".github/workflows/release.yml")).group(1)
         for rel in ("SECURITY.md", "desktop/README.md"):
             found = set(re.findall(r"tauri-cli --version (\d+\.\d+\.\d+)", read(rel)))
@@ -3382,38 +3375,25 @@ class TestMakeTargets(unittest.TestCase):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^smoke-installed: .*## .+\n\t\$\(PYTHON\) scripts/smoke-installed\.py")
 
-    def test_lint_py_runs_only_the_pinned_ruff_and_says_quietly_when_there_is_none(self):
-        pinned = re.search(r"(?m)^RUFF_VERSION := (\S+)$", (REPO / "Makefile").read_text(encoding="utf-8")).group(1)
-        make = shutil.which("make")
-        self.assertIsNotNone(make)
-        with tempfile.TemporaryDirectory() as td:
-            bin_dir = pathlib.Path(td)
-
-            def tool(name: str, body: str) -> None:
-                (bin_dir / name).write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
-                (bin_dir / name).chmod(0o755)
-
-            def lint() -> subprocess.CompletedProcess:
-                path = os.pathsep.join([str(bin_dir), os.path.dirname(make), "/usr/bin", "/bin"])
-                return subprocess.run([make, "-s", "lint-py"], cwd=REPO, capture_output=True, text=True, env={**os.environ, "PATH": path})
-
-            tool("ruff", 'echo "mise ERROR No version is set for shim: ruff" >&2; exit 1')
-            tool("uvx", 'echo "uvx $*"')
-            r = lint()
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout, f"uvx ruff@{pinned} check\nuvx ruff@{pinned} format --check\n")
-            self.assertEqual(r.stderr, "", "a broken or other ruff on PATH is passed over without noise")
-            tool("ruff", f'[ "$1" = --version ] && echo "ruff {pinned}" || echo "ruff $*"')
-            self.assertEqual(lint().stdout, "ruff check\nruff format --check\n")
-            tool("ruff", 'echo "ruff 0.0.1"')
-            (bin_dir / "uvx").unlink()
-            if shutil.which("uvx", path=os.pathsep.join([os.path.dirname(make), "/usr/bin", "/bin"])):
-                self.skipTest("uvx sits next to make; cannot hide it")
-            r = lint()
-            self.assertNotEqual(r.returncode, 0)
-            self.assertIn(f"ruff {pinned}", r.stderr)
-            self.assertIn("ruff 0.0.1", r.stderr, "the error names the ruff it found")
-            self.assertIn("https://docs.astral.sh/uv/", r.stderr)
+    def test_dev_tools_come_from_the_lockfiles(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        package = json.loads((REPO / "package.json").read_text(encoding="utf-8"))
+        self.assertNotRegex(make, r"\b(uvx|npx)\b|@\d+\.\d+", "the lockfiles pin the tools, not the Makefile")
+        self.assertRegex(make, r"(?m)^setup: deps\b")
+        self.assertRegex(make, r"(?m)^deps: .*## .+\n\tuv sync --locked --only-group dev\b.*\n\tpnpm install --frozen-lockfile$")
+        self.assertRegex(make, r"(?m)^UV_RUN := uv run --locked --only-group dev\b")
+        self.assertRegex(make, r"(?m)^lint-py: .*\n\t\$\(UV_RUN\) ruff check\b")
+        self.assertRegex(package["packageManager"], r"^pnpm@\d+\.\d+\.\d+$")
+        dev_group = re.search(r"(?ms)^\[dependency-groups\]\ndev = \[(.*?)\]$", pyproject).group(1)
+        uv_lock = (REPO / "uv.lock").read_text(encoding="utf-8")
+        for tool in ("ruff", "uncomment"):
+            self.assertIn(f'"{tool}==', dev_group)
+            self.assertIn(f'name = "{tool}"', uv_lock)
+        pnpm_lock = (REPO / "pnpm-lock.yaml").read_text(encoding="utf-8")
+        for tool in package["devDependencies"]:
+            self.assertIn(f"  {tool}:", pnpm_lock)
+        self.assertIn("node_modules/", (REPO / ".gitignore").read_text(encoding="utf-8").splitlines())
 
 
 class TestTddGate(unittest.TestCase):
@@ -3712,20 +3692,8 @@ class TestLocalGates(unittest.TestCase):
 
 
 class TestArchitectureInvariants(unittest.TestCase):
-    def test_python_zero_external_dependencies_and_cli_no_outbound_net(self):
+    def test_cli_imports_nothing_that_reaches_the_network(self):
         pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
-        # No runtime [project].dependencies declared
-        in_project = False
-        for line in pyproject.splitlines():
-            st = line.strip()
-            if st.startswith("["):
-                in_project = st == "[project]"
-            elif in_project:
-                self.assertFalse(
-                    re.match(r"^dependencies\s*=", st),
-                    "pyproject.toml must not declare third-party runtime dependencies",
-                )
-
         m = re.search(r"(?ms)^\[tool\.ruff\].*?^include\s*=\s*\[(.*?)\]", pyproject)
         self.assertIsNotNone(m, "missing [tool.ruff].include in pyproject.toml")
         patterns = re.findall(r'"([^"]+)"', m.group(1))
@@ -3734,15 +3702,6 @@ class TestArchitectureInvariants(unittest.TestCase):
         package_modules = set((REPO / "doc_kit").rglob("*.py"))
         self.assertGreaterEqual(len(package_modules), 14)
         self.assertEqual(package_modules - set(py_files), set(), "every doc_kit module must be linted and import-checked")
-        own_package = {"doc_kit"}  # imported by absolute name from the launcher and the tests
-
-        stdlib = getattr(sys, "stdlib_module_names", None)
-        if stdlib is None:
-            warnings.warn(
-                "Python < 3.10 lacks sys.stdlib_module_names; stdlib-only import check skipped (CI enforces on 3.12)",
-                RuntimeWarning,
-                stacklevel=2,
-            )
         forbidden_cli_net = {
             "urllib.request",
             "http.client",
@@ -3768,16 +3727,12 @@ class TestArchitectureInvariants(unittest.TestCase):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         top = alias.name.split(".")[0]
-                        if stdlib is not None:
-                            self.assertIn(top, stdlib | own_package, f"non-stdlib import {alias.name!r} in {rel}")
                         if is_shipped_cli:
                             self.assertNotEqual(alias.name, "importlib", f"bare importlib import in {rel}")
                             self.assertNotIn(alias.name, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
                             self.assertNotIn(top, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
                 elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                     top = node.module.split(".")[0]
-                    if stdlib is not None:
-                        self.assertIn(top, stdlib | own_package, f"non-stdlib import {node.module!r} in {rel}")
                     if is_shipped_cli:
                         self.assertNotIn(node.module, file_forbidden, f"outbound net import {node.module!r} in {rel}")
                         self.assertNotIn(top, file_forbidden, f"outbound net import {node.module!r} in {rel}")
@@ -3802,16 +3757,6 @@ class TestArchitectureInvariants(unittest.TestCase):
                         forbidden_dynamic_import_names,
                         f"dynamic import attribute {node.attr!r} in {rel}",
                     )
-
-    def test_zero_node_or_electron_bloat(self):
-        forbidden_files = {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb"}
-        skip_dirs = {".git", "target", "_site", ".venv", "__pycache__"}
-        for dirpath, dirnames, filenames in os.walk(REPO):
-            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
-            rel_dir = pathlib.Path(dirpath).relative_to(REPO).as_posix()
-            self.assertNotIn("node_modules", dirnames, f"unexpected node_modules in {rel_dir}")
-            hits = forbidden_files.intersection(filenames)
-            self.assertEqual(hits, set(), f"unexpected Node/JS manifest(s) {sorted(hits)} in {rel_dir}")
 
     @staticmethod
     def _parse_cargo_tables(cargo_toml: pathlib.Path) -> dict:

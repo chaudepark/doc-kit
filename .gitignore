@@ -13,3 +13,4 @@ desktop/src-tauri/gen/
 _site/
 # Maintainer's local drafts for the showcase
 showcase/local/
+node_modules/

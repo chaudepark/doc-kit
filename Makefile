@@ -1,18 +1,12 @@
-.PHONY: help setup check-hooks fmt lint lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag
+.PHONY: help setup deps check-hooks fmt lint lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag
 
 PYTHON ?= python3
-RUFF_VERSION := 0.17.6
 PYTHON_FLOOR := 3.9
 STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_kit/studio/js/manifest.json doc_kit/studio/styles/*.css doc_kit/assets/* doc_kit/*.py) src/kit.css skills/doc-kit/scripts/dockit
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
-RUFF_FOUND = $(shell ruff --version 2>/dev/null)
-RUFF = $(if $(findstring ruff $(RUFF_VERSION),$(RUFF_FOUND)),ruff,$(if $(shell command -v uvx 2>/dev/null),uvx ruff@$(RUFF_VERSION)))
-
-define run_ruff
-	@$(if $(RUFF),$(RUFF) $(1),echo "error: needs ruff $(RUFF_VERSION) (found: $(or $(RUFF_FOUND),none)). Install uv (https://docs.astral.sh/uv/) to run uvx ruff@$(RUFF_VERSION) or install ruff==$(RUFF_VERSION)." >&2; exit 1)
-endef
+UV_RUN := uv run --locked --only-group dev --python '>=3.11'
 
 desktop/dist/index.html: $(STUDIO_SRCS)
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o $@
@@ -20,10 +14,14 @@ desktop/dist/index.html: $(STUDIO_SRCS)
 help: ## Show available targets and descriptions
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## Enable the repository's Git hooks (pre-commit, commit-msg, post-commit, pre-push)
+setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-commit, commit-msg, post-commit, pre-push)
 	chmod +x .githooks/*
 	git config core.hooksPath .githooks
 	@echo "✓ Git hooks enabled: $$(ls .githooks | tr '\n' ' ')"
+
+deps: ## Install the dev tools the lockfiles pin (uv.lock, pnpm-lock.yaml)
+	uv sync --locked --only-group dev --python '>=3.11'
+	pnpm install --frozen-lockfile
 
 check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, whose clones run none
 	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: Git hooks are local"; exit 0; fi; \
@@ -32,13 +30,13 @@ check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, wh
 	for h in .githooks/*; do [ -x "$$h" ] || { echo "error: $$h is not executable; run make setup" >&2; exit 1; }; done; \
 	echo "✓ Git hooks enabled"
 
-fmt: ## Format Rust workspace (rustfmt) and Python files (ruff 0.17.6)
+fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
 	cargo fmt --all
-	$(call run_ruff,format)
+	$(UV_RUN) ruff format
 
-lint-py: ## Run pinned ruff check and format --check across all Python files
-	$(call run_ruff,check)
-	$(call run_ruff,format --check)
+lint-py: ## Run ruff check and format --check across all Python files
+	$(UV_RUN) ruff check
+	$(UV_RUN) ruff format --check
 
 lint-js: ## Syntax-check every Studio script and the page script with node --check (the bundled whole is checked in test-py)
 	@command -v node >/dev/null 2>&1 || { echo "error: node is required for make lint-js (Studio scripts are plain JS; no packages are installed)" >&2; exit 1; }

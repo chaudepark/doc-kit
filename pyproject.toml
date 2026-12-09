@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "doc-kit-studio"
 version = "0.10.1"
-description = "Fast (~5 ms per page in-process), zero-dependency Markdown, PDF & Confluence documentation platform with a WCAG AA verified universal design system."
+description = "Fast (~5 ms per page in-process) Markdown, PDF & Confluence documentation platform with a WCAG AA verified universal design system."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
@@ -19,7 +19,6 @@ keywords = [
   "typography",
   "wcag",
   "accessibility",
-  "zero-dependencies",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -38,6 +37,9 @@ Documentation = "https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.
 
 [project.scripts]
 dockit = "doc_kit.cli:main"
+
+[dependency-groups]
+dev = ["ruff==0.17.6", "uncomment==3.12.1; python_version >= '3.11'"]
 
 [tool.setuptools]
 packages = [
