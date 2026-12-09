@@ -19,86 +19,81 @@ function updateDoctor(md) {
     : `<p class="st-pop-ok">✓ ${d.ja ? '認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！' : 'No cognitive-load issues found. Crisp and scannable!'}</p>`;
 }
 
+// The preview is a sandbox with an opaque origin (no allow-same-origin): Studio never touches its
+// document. It loads one page per srcdoc with a per-load session id and script nonce, and the
+// bridge inside it (#pv-bridge in index.html) and this file exchange a few small messages.
+const PV_BRIDGE_JS = document.getElementById('pv-bridge')?.textContent || '';
+const PV_STORE_KEY = /^dk-(?:theme|scale|depth|chk:[^\n]{0,400})$/;
+const pvMemory = new Map(); // the page script's settings and checklist ticks, for this session only
+
+function pvToken() {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+}
+
+function postToPreview(msg) {
+  if (!appState.pvLoaded || !pv.contentWindow) return false;
+  pv.contentWindow.postMessage(Object.assign({ dk: 'studio', s: appState.pvSession }, msg), '*');
+  return true;
+}
+
 function syncPreviewScroll() {
-  if (!appState.syncScroll || !pv.contentDocument?.documentElement) return;
+  if (!appState.syncScroll) return;
   const maxEd = Math.max(1, ed.scrollHeight - ed.clientHeight);
-  const ratio = Math.max(0, Math.min(1, ed.scrollTop / maxEd));
-  const doc = pv.contentDocument.documentElement;
-  const maxPv = Math.max(0, doc.scrollHeight - pv.clientHeight);
-  doc.scrollTop = Math.round(ratio * maxPv);
+  postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, ed.scrollTop / maxEd)) });
+}
+
+function onPreviewLink(href) {
+  if (/^https?:/i.test(href)) showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました');
+  else showToast('プレビュー内リンクの画面遷移をブロックしました');
+}
+
+// Only messages from the current preview page, with its session id and a known shape, are read
+function onPreviewMessage(ev) {
+  const m = ev.data;
+  if (!pv.contentWindow || ev.source !== pv.contentWindow || ev.origin !== 'null') return;
+  if (!m || typeof m !== 'object' || m.dk !== 'pv' || m.s !== appState.pvSession || typeof m.type !== 'string') return;
+  if (m.type === 'ready') {
+    appState.pvLoaded = true;
+    if (appState.syncScroll) syncPreviewScroll();
+    else if (appState.pvScrollY > 0) postToPreview({ type: 'scroll', y: appState.pvScrollY });
+  } else if (m.type === 'scroll') {
+    if (Number.isFinite(m.y) && m.y >= 0) appState.pvScrollY = m.y;
+  } else if (m.type === 'store') {
+    if (typeof m.key !== 'string' || !PV_STORE_KEY.test(m.key)) return;
+    if (m.value === null) pvMemory.delete(m.key);
+    else if (typeof m.value === 'string' && m.value.length <= 65536 && (pvMemory.has(m.key) || pvMemory.size < 200)) pvMemory.set(m.key, m.value);
+  } else if (m.type === 'link') {
+    if (typeof m.href === 'string') onPreviewLink(m.href);
+  }
+}
+window.addEventListener('message', onPreviewMessage);
+
+function previewDocument(c, session, nonce) {
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+  const store = esc(JSON.stringify(Object.fromEntries(pvMemory)));
+  const bridge = `<script nonce="${nonce}" data-session="${session}" data-store="${store}">${PV_BRIDGE_JS}</` + 'script>';
+  const kitTag = `<script>${KIT_JS}</` + 'script>';
+  let html = c.fullHtml.replace('<head>', () => `<head>${csp}`).replace('</head>', () => '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
+  const at = html.lastIndexOf(kitTag);
+  if (at >= 0) html = html.slice(0, at) + bridge + `<script nonce="${nonce}">${KIT_JS}</` + 'script>' + html.slice(at + kitTag.length);
+  else html = html.replace('</body>', () => bridge + '</body>');
+  return html;
 }
 
 function render() {
   const t0 = performance.now();
   const c = compileMd(ed.value);
   appState.lastHtml = c.fullHtml;
-  const pdoc = pv.contentDocument;
 
-  if (appState.pvLoaded && pdoc && c.sig === appState.pvSig && pdoc.querySelector('main.dk-main')) {
-    const main = pdoc.querySelector('main.dk-main');
-    const hdr = pdoc.querySelector('header.dk-header');
-    const toc = pdoc.querySelector('aside.dk-toc');
-    if (main) main.innerHTML = c.mainHtml;
-    if (hdr) {
-      const tmp = pdoc.createElement('div');
-      tmp.innerHTML = c.header;
-      const newH1 = tmp.querySelector('h1'), oldH1 = hdr.querySelector('h1');
-      if (newH1 && oldH1) oldH1.innerHTML = newH1.innerHTML;
-      const newLead = tmp.querySelector('.dk-lead'), oldLead = hdr.querySelector('.dk-lead');
-      if (newLead && oldLead) oldLead.innerHTML = newLead.innerHTML;
-      else if (newLead && !oldLead) hdr.appendChild(newLead);
-      else if (!newLead && oldLead) oldLead.remove();
-    }
-    if (toc && c.tocHtml) {
-      const tmp = pdoc.createElement('div');
-      tmp.innerHTML = c.tocHtml;
-      const newOl = tmp.querySelector('ol'), oldOl = toc.querySelector('ol');
-      if (newOl && oldOl) oldOl.innerHTML = newOl.innerHTML;
-    }
+  if (appState.pvLoaded && c.sig === appState.pvSig) {
+    postToPreview({ type: 'patch', main: c.mainHtml, header: c.header, toc: c.tocHtml || '' });
   } else {
-    const prevTheme = pdoc?.documentElement?.getAttribute('data-theme') || '';
-    const prevScale = pdoc?.documentElement?.getAttribute('data-scale') || '';
-    const prevDepth = pdoc?.documentElement?.getAttribute('data-depth') || '';
-    const prevY = pdoc?.documentElement?.scrollTop || 0;
-    const pvCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
-    const previewHtml = c.fullHtml.replace('</head>', `${pvCsp}<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>`);
     appState.pvLoaded = false;
     appState.pvSig = c.sig;
-    pv.onload = () => {
-      appState.pvLoaded = true;
-      const doc = pv.contentDocument;
-      const d = doc?.documentElement;
-      if (doc && !doc.__dkNavGuarded) {
-        doc.__dkNavGuarded = true;
-        const onPreviewLink = ev => {
-          if (ev.type === 'auxclick' && ev.button !== 1) return;
-          const a = ev.target?.closest?.('a[href]');
-          if (!a) return;
-          const href = (a.getAttribute('href') || '').trim();
-          ev.preventDefault();
-          if (href === '#') return;
-          if (href.startsWith('#')) {
-            if (pv.contentWindow) pv.contentWindow.location.hash = href;
-            return;
-          }
-          if (/^https?:/i.test(href)) {
-            showToast('オフライン保護のためプレビューからの外部アクセスをブロックしました');
-          } else {
-            showToast('プレビュー内リンクの画面遷移をブロックしました');
-          }
-        };
-        doc.addEventListener('click', onPreviewLink, true);
-        doc.addEventListener('auxclick', onPreviewLink, true);
-      }
-      if (d) {
-        if (prevTheme) d.setAttribute('data-theme', prevTheme);
-        if (prevScale) d.setAttribute('data-scale', prevScale);
-        if (prevDepth) d.setAttribute('data-depth', prevDepth);
-        if (appState.syncScroll) syncPreviewScroll();
-        else if (prevY > 0) d.scrollTop = prevY;
-      }
-    };
-    pv.srcdoc = previewHtml;
+    appState.pvSession = pvToken();
+    pv.srcdoc = previewDocument(c, appState.pvSession, pvToken());
   }
 
   updateDoctor(ed.value);

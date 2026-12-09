@@ -159,7 +159,7 @@
 
       <!-- Right: Live Preview Pane -->
       <section class="st-pane st-pane-pv">
-        <iframe id="pv" class="st-preview" title="Live preview" sandbox="allow-scripts allow-same-origin allow-modals" referrerpolicy="no-referrer"></iframe>
+        <iframe id="pv" class="st-preview" title="Live preview" sandbox="allow-scripts allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
       </section>
     </div>
   </div>
@@ -220,6 +220,84 @@
 
 <script id="kit-css" type="text/plain">__KIT_CSS__</script>
 <script id="kit-js" type="text/plain">__KIT_JS__</script>
+<!-- Runs inside the preview, which is a sandbox with an opaque origin: it cannot touch this window,
+     its storage or the desktop bridge, so it talks to Studio by postMessage only (preview.js).
+     Kept as an element here so the desktop build hashes it into the window's CSP like the kit JS. -->
+<script id="pv-bridge" type="text/plain">(() => {
+const me = document.currentScript;
+const S = (me && me.dataset.session) || '';
+const up = window.parent;
+const send = (type, data) => { try { up.postMessage(Object.assign({ dk: 'pv', s: S, type }, data), '*'); } catch (_) {} };
+// The page script's settings and checklist ticks live in Studio's memory, never in browser storage
+let seed = {};
+try { seed = JSON.parse((me && me.dataset.store) || '{}') || {}; } catch (_) {}
+const mem = new Map(Object.entries(seed).filter(([, v]) => typeof v === 'string'));
+const store = {
+  get length() { return mem.size; },
+  key: i => [...mem.keys()][i] ?? null,
+  getItem: k => (mem.has(String(k)) ? mem.get(String(k)) : null),
+  setItem: (k, v) => { mem.set(String(k), String(v)); send('store', { key: String(k), value: String(v) }); },
+  removeItem: k => { mem.delete(String(k)); send('store', { key: String(k), value: null }); },
+  clear: () => { [...mem.keys()].forEach(k => store.removeItem(k)); },
+};
+try { Object.defineProperty(window, 'localStorage', { value: store, configurable: true }); } catch (_) {}
+// Links never navigate the preview: #fragments scroll in place, the rest goes to Studio
+const onLink = ev => {
+  if (ev.type === 'auxclick' && ev.button !== 1) return;
+  const a = ev.target && ev.target.closest && ev.target.closest('a[href]');
+  if (!a) return;
+  const href = (a.getAttribute('href') || '').trim();
+  ev.preventDefault();
+  if (href === '#') return;
+  if (href.startsWith('#')) { location.hash = href; return; }
+  send('link', { href: href.slice(0, 2048) });
+};
+document.addEventListener('click', onLink, true);
+document.addEventListener('auxclick', onLink, true);
+let tick = 0;
+addEventListener('scroll', () => {
+  if (!tick) tick = setTimeout(() => { tick = 0; send('scroll', { y: Math.round(scrollY) }); }, 100);
+}, { passive: true });
+const patch = m => {
+  const main = document.querySelector('main.dk-main');
+  if (!main) return;
+  main.innerHTML = m.main;
+  const hdr = document.querySelector('header.dk-header');
+  if (hdr) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = m.header;
+    const newH1 = tmp.querySelector('h1'), oldH1 = hdr.querySelector('h1');
+    if (newH1 && oldH1) oldH1.innerHTML = newH1.innerHTML;
+    const newLead = tmp.querySelector('.dk-lead'), oldLead = hdr.querySelector('.dk-lead');
+    if (newLead && oldLead) oldLead.innerHTML = newLead.innerHTML;
+    else if (newLead && !oldLead) hdr.appendChild(newLead);
+    else if (!newLead && oldLead) oldLead.remove();
+  }
+  const toc = document.querySelector('aside.dk-toc');
+  if (toc && m.toc) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = m.toc;
+    const newOl = tmp.querySelector('ol'), oldOl = toc.querySelector('ol');
+    if (newOl && oldOl) oldOl.innerHTML = newOl.innerHTML;
+  }
+};
+addEventListener('message', ev => {
+  const m = ev.data;
+  if (ev.source !== up || !m || m.dk !== 'studio' || m.s !== S) return;
+  if (m.type === 'scroll') {
+    const R = document.documentElement;
+    const max = Math.max(0, R.scrollHeight - innerHeight);
+    const y = typeof m.ratio === 'number' ? m.ratio * max : m.y;
+    if (Number.isFinite(y)) R.scrollTop = Math.round(Math.max(0, Math.min(max, y)));
+  } else if (m.type === 'patch' && typeof m.main === 'string' && typeof m.header === 'string' && typeof m.toc === 'string') {
+    patch(m);
+  } else if (m.type === 'print') {
+    print();
+  }
+});
+addEventListener('DOMContentLoaded', () => send('ready'));
+})();
+</script>
 <script>__STUDIO_JS__</script>
 </body>
 </html>

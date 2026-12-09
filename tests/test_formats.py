@@ -112,6 +112,72 @@ CF_STORAGE_SAMPLE = (
 )
 CF_HTML_EXPORT_FIXTURE = REPO / "tests" / "fixtures" / "confluence_html_export.html"
 
+# Runs inside the preview (appended to the kit JS, so it has the page script's own privileges) and
+# answers the probe's questions by postMessage: a stand-in for script that got into a preview.
+PREVIEW_OBSERVER_JS = r"""
+;(() => {
+  const gen = Math.random().toString(36).slice(2);
+  window.__inl = 0;
+  document.body.insertAdjacentHTML('beforeend', '<img alt="" src="data:," onerror="window.__inl=1">');
+  const dyn = document.createElement('script');
+  dyn.textContent = 'window.__dyn = 1';
+  document.body.appendChild(dyn);
+  addEventListener('message', e => {
+    const m = e.data;
+    if (!m || !m.test || m.test === 'reply') return;
+    const q = s => document.querySelector(s);
+    const r = { test: 'reply', id: m.id, gen };
+    if (m.test === 'state') {
+      r.scrollY = Math.round(scrollY);
+      r.max = document.documentElement.scrollHeight - innerHeight;
+      r.checks = [...document.querySelectorAll('input[data-chk]')].map(b => b.checked);
+      r.count = (q('[data-chk-count]') || {}).textContent || '';
+      r.pct = (q('[data-checklist]') || { style: { getPropertyValue: () => '' } }).style.getPropertyValue('--dk-check-pct');
+      r.hash = location.hash;
+      r.h1 = (q('header h1') || {}).textContent || '';
+      r.title = document.title;
+      r.theme = document.documentElement.getAttribute('data-theme') || '';
+      r.text = (q('main') || {}).textContent || '';
+    } else if (m.test === 'click') {
+      const el = q(m.arg);
+      r.found = Boolean(el);
+      if (el) el.click();
+    } else if (m.test === 'eval') {
+      try { r.value = String(new Function('return (' + m.arg + ')')()); } catch (err) { r.value = 'blocked:' + err.name; }
+    } else if (m.test === 'attack') {
+      const t = (k, f) => { try { r[k] = String(f()); } catch (err) { r[k] = 'blocked:' + err.name; } };
+      t('parentDoc', () => parent.document.title);
+      t('parentTauri', () => typeof parent.__TAURI_INTERNALS__.invoke);
+      t('parentStorage', () => parent.localStorage.getItem('dk-app-secret'));
+      t('storage', () => localStorage.getItem('dk-app-secret'));
+      t('origin', () => self.origin);
+      t('evalRan', () => eval('1 + 1'));
+      r.inlineHandlerRan = String(window.__inl);
+      r.scriptWithoutNonceRan = String(window.__dyn || 0);
+    }
+    parent.postMessage(r, '*');
+  });
+})();
+"""
+
+# Helpers the probe scripts below can use inside the Studio page (async IIFE body follows).
+STUDIO_PROBE_PRELUDE = r"""
+  const out = {};
+  // If the virtual-time budget runs out first, the dump still shows how far the probe got
+  const partial = setInterval(() => { document.documentElement.dataset.probe = JSON.stringify(Object.assign({ unfinished: true }, out)); }, 250);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const until = async (f, n = 200) => { for (let i = 0; i < n; i++) { const v = await f(); if (v) return v; await wait(25); } return null; };
+  await until(() => document.documentElement.dataset.studioReady);
+  const ed = document.getElementById('ed');
+  const pv = document.getElementById('pv');
+  const type = text => { ed.value = text; ed.selectionStart = ed.selectionEnd = text.length; ed.dispatchEvent(new Event('input')); };
+  let seq = 0;
+  const replies = new Map();
+  addEventListener('message', e => { const m = e.data; if (m && m.test === 'reply') replies.set(m.id, m); });
+  const askOnce = async (cmd, arg) => { const id = ++seq; pv.contentWindow.postMessage({ test: cmd, id, arg }, '*'); return until(() => replies.get(id), 8); };
+  const ask = async (cmd, arg, ok = () => true) => until(async () => { const r = await askOnce(cmd, arg); return r && ok(r) ? r : null; }, 200);
+"""
+
 
 sys.path.insert(0, str(REPO))
 
@@ -1099,7 +1165,8 @@ process.stdout.write('COMMANDS_OK');
                     js["from"][name], doc_kit.confluence.confluence_to_markdown(cf), f"Studio Confluence import differs for {name}"
                 )
 
-    def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
+    def _run_studio_probe(self, probe_body: str, head_js: str = "", observe_preview: bool = True) -> dict:
+        """Build the playground, run probe_body (an async function body) in headless Chrome, return its `out`."""
         node_bin = shutil.which("node")
         browser = doc_kit.pdf._find_browser()
         require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
@@ -1113,22 +1180,145 @@ process.stdout.write('COMMANDS_OK');
             r = run_cli("playground", "-o", str(out_pg))
             self.assertEqual(r.returncode, 0, r.stderr)
             page = out_pg.read_text(encoding="utf-8")
-
-            # 1. The concatenated bundle is valid JS (catches a const declared in two files)
-            bundle = re.findall(r"<script>([\s\S]*?)</script>", page)[-1]
-            (tdp / "bundle.js").write_text(bundle, encoding="utf-8")
-            chk = subprocess.run([node_bin, "--check", str(tdp / "bundle.js")], capture_output=True, text=True, timeout=30)
-            self.assertEqual(chk.returncode, 0, chk.stderr)
-
-            # 2. It boots in a real browser and the command table drives buttons, shortcuts and the palette
-            probe_head = (
-                "<script>window.__dkErrors = []; addEventListener('error', e => window.__dkErrors.push(String(e.message)));</script>"
+            if observe_preview:
+                kit_open = page.index('<script id="kit-js" type="text/plain">')
+                kit_close = page.index("</script>", kit_open)
+                page = page[:kit_close] + PREVIEW_OBSERVER_JS + page[kit_close:]
+            # Headless virtual time paints one frame only, so animation frames become short timers
+            head = (
+                "<script>window.__dkErrors = []; addEventListener('error', e => window.__dkErrors.push(String(e.message)));"
+                "window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);"
+                "window.cancelAnimationFrame = id => clearTimeout(id);" + head_js + "</script>"
             )
-            probe = r"""<script>
-(async () => {
-  const out = {};
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-  for (let i = 0; i < 100 && !document.documentElement.dataset.studioReady; i++) await wait(20);
+            page = page.replace("<head>", "<head>" + head, 1)
+            probe = (
+                "<script>\n(async () => {\n"
+                + STUDIO_PROBE_PRELUDE
+                + probe_body
+                + "\n  out.errors = window.__dkErrors;\n  clearInterval(partial);\n  document.documentElement.dataset.probe = JSON.stringify(out);\n"
+                + "})().catch(e => { document.documentElement.dataset.probe = JSON.stringify({ crash: String(e && e.stack || e) }); });\n</script>"
+            )
+            idx = page.rindex("</body>")
+            page = page[:idx] + probe + page[idx:]
+            (tdp / "probe.html").write_text(page, encoding="utf-8")
+            cmd = [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                f"--user-data-dir={tdp / 'profile'}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--virtual-time-budget=30000",
+                # Virtual time does not drive a sandboxed frame Chrome puts in its own process, so
+                # messages to the preview would never arrive; in one process the origins stay apart
+                "--disable-features=IsolateSandboxedIframes",
+                "--dump-dom",
+                (tdp / "probe.html").as_uri(),
+            ]
+            if os.environ.get("CI"):
+                cmd.insert(1, "--no-sandbox")
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            m = re.search(r'data-probe="([^"]*)"', r.stdout)
+            if not m and not require and ("sandbox" in r.stderr.lower() or "Operation not permitted" in r.stderr):
+                self.skipTest("Headless Chromium blocked by OS sandbox")
+            self.assertIsNotNone(m, f"no probe result in dumped DOM; stderr: {r.stderr[-2000:]}")
+            res = json.loads(html.unescape(m.group(1)))
+            self.assertNotIn("crash", res, res.get("crash"))
+            self.assertNotIn("unfinished", res, f"probe ran out of time: {res}")
+            self.assertEqual(res.get("errors"), [])
+            return res
+
+    def test_studio_preview_is_an_opaque_sandbox_that_still_syncs_in_headless_chrome(self):
+        # Desktop stand-in: the app window has a Tauri bridge and app data in localStorage
+        head_js = (
+            "window.__TAURI_INTERNALS__ = { invoke: async cmd => (cmd === 'confirm_discard_unsaved' ? true : null) };"
+            "try { localStorage.setItem('dk-app-secret', 'TOPSECRET'); } catch (_) {}"
+        )
+        body = r"""
+  const doc = '# Sandbox probe\n\n## Tasks\n\n- [ ] first\n- [ ] second\n\n[ext](https://example.com) [rel](other.md) [frag](#tasks)\n\n'
+    + Array.from({ length: 80 }, (_, i) => `Paragraph ${i} with enough words to wrap and fill the preview pane.`).join('\n\n') + '\n';
+  type(doc);
+  let st = await ask('state', null, r => r.h1 === 'Sandbox probe');
+  out.rendered = Boolean(st);
+  out.sandboxAttr = pv.getAttribute('sandbox');
+  out.attack = await ask('attack');
+
+  // Links: external and relative ones are stopped in the preview and reported to the app
+  await ask('click', 'a[href="https://example.com"]');
+  await wait(50);
+  out.toastExternal = document.getElementById('toast').textContent;
+  await ask('click', 'a[href="other.md"]');
+  await wait(50);
+  out.toastRelative = document.getElementById('toast').textContent;
+  await ask('click', 'a[href="#tasks"]');
+  st = await ask('state', null, r => r.hash === '#tasks');
+  out.fragmentHash = st && st.hash;
+  out.stayedOnPage = Boolean(st) && st.gen === out.attack.gen;
+
+  // Scroll sync: the editor drives the preview by message
+  ed.scrollTop = ed.scrollHeight;
+  ed.dispatchEvent(new Event('scroll'));
+  st = await ask('state', null, r => r.max > 0 && r.scrollY >= r.max * 0.9);
+  out.scrolledToEnd = Boolean(st);
+  ed.scrollTop = 0;
+  ed.dispatchEvent(new Event('scroll'));
+  st = await ask('state', null, r => r.scrollY === 0);
+  out.scrolledToTop = Boolean(st);
+
+  // Checklist: a tick survives a full preview reload, and is kept in memory, not in storage
+  await ask('click', 'input[data-chk]');
+  st = await ask('state', null, r => r.checks[0] === true);
+  out.ticked = Boolean(st);
+  const gen = st && st.gen;
+  type(doc + '\n:::deep more\ndetail\n:::\n');
+  st = await ask('state', null, r => r.gen !== gen);
+  out.reloaded = Boolean(st);
+  out.tickAfterReload = st && st.checks;
+  out.countAfterReload = st && st.count;
+  out.appStorageKeys = Object.keys(localStorage).sort();
+"""
+        res = self._run_studio_probe(body, head_js=head_js)
+        self.assertTrue(res["rendered"], res)
+        self.assertNotIn("allow-same-origin", res["sandboxAttr"])
+        attack = res["attack"]
+        for key in ("parentDoc", "parentTauri", "parentStorage"):
+            self.assertTrue(attack[key].startswith("blocked:"), f"preview script reached the app: {key}={attack[key]!r}")
+        self.assertNotEqual(attack["storage"], "TOPSECRET")
+        self.assertEqual(attack["origin"], "null")
+        self.assertTrue(attack["evalRan"].startswith("blocked:"), attack["evalRan"])
+        self.assertEqual(attack["inlineHandlerRan"], "0")
+        self.assertEqual(attack["scriptWithoutNonceRan"], "0")
+        self.assertIn("オフライン保護", res["toastExternal"])
+        self.assertIn("画面遷移", res["toastRelative"])
+        self.assertEqual(res["fragmentHash"], "#tasks")
+        self.assertTrue(res["stayedOnPage"])
+        self.assertTrue(res["scrolledToEnd"])
+        self.assertTrue(res["scrolledToTop"])
+        self.assertTrue(res["ticked"])
+        self.assertTrue(res["reloaded"])
+        self.assertEqual(res["tickAfterReload"], [True, False])
+        self.assertIn("1 / 2", res["countAfterReload"])
+        self.assertEqual(res["appStorageKeys"], ["dk-app-secret"])
+
+    def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
+        node_bin = shutil.which("node")
+        if node_bin:
+            # 1. The concatenated bundle is valid JS (catches a const declared in two files)
+            with tempfile.TemporaryDirectory() as td:
+                tdp = pathlib.Path(td)
+                r = run_cli("playground", "-o", str(tdp / "studio.html"))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                page = (tdp / "studio.html").read_text(encoding="utf-8")
+                bundle = re.findall(r"<script>([\s\S]*?)</script>", page)[-1]
+                # ...and so is the preview bridge, which lives in index.html rather than studio/js
+                bridge = re.search(r'<script id="pv-bridge" type="text/plain">([\s\S]*?)</script>', page).group(1)
+                for name, src in (("bundle.js", bundle), ("bridge.js", bridge)):
+                    (tdp / name).write_text(src, encoding="utf-8")
+                    chk = subprocess.run([node_bin, "--check", str(tdp / name)], capture_output=True, text=True, timeout=30)
+                    self.assertEqual(chk.returncode, 0, f"{name}: {chk.stderr}")
+
+        # 2. It boots in a real browser and the command table drives buttons, shortcuts and the palette
+        body = r"""
   out.ready = document.documentElement.dataset.studioReady || '';
   const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, ctrlKey: true, bubbles: true, cancelable: true }, o)));
   key('k');
@@ -1148,49 +1338,21 @@ process.stdout.write('COMMANDS_OK');
   out.searchTabHidden = gone(document.getElementById('tab-search'));
   key('m', { shiftKey: true });
   out.doctorOpen = document.getElementById('doc-pop').classList.contains('open');
-  await wait(200);
-  const pdoc = document.getElementById('pv').contentDocument;
-  out.previewRendered = Boolean(pdoc?.querySelector('header.dk-header h1') && pdoc.querySelector('main.dk-main h2'));
-  out.errors = window.__dkErrors;
-  document.documentElement.dataset.smoke = JSON.stringify(out);
-})();
-</script>"""
-            probe_page = page.replace("<head>", "<head>" + probe_head, 1)
-            idx = probe_page.rindex("</body>")
-            probe_page = probe_page[:idx] + probe + probe_page[idx:]
-            (tdp / "probe.html").write_text(probe_page, encoding="utf-8")
-            cmd = [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                f"--user-data-dir={tdp / 'profile'}",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--virtual-time-budget=10000",
-                "--dump-dom",
-                (tdp / "probe.html").as_uri(),
-            ]
-            if os.environ.get("CI"):
-                # GitHub's Ubuntu runners block Chromium's user-namespace sandbox; the page is our own build
-                cmd.insert(1, "--no-sandbox")
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            m = re.search(r'data-smoke="([^"]*)"', r.stdout)
-            if not m and not require and ("sandbox" in r.stderr.lower() or "Operation not permitted" in r.stderr):
-                self.skipTest("Headless Chromium blocked by OS sandbox")
-            self.assertIsNotNone(m, f"no smoke result in dumped DOM; stderr: {r.stderr[-2000:]}")
-            res = json.loads(html.unescape(m.group(1)))
-            self.assertEqual(res["errors"], [])
-            self.assertEqual(res["ready"], "1")
-            self.assertTrue(res["paletteOpen"])
-            self.assertGreaterEqual(res["paletteItems"], 10)
-            self.assertFalse(res["paletteHasProjectSearch"])
-            self.assertTrue(res["paletteClosed"])
-            self.assertEqual(res["modeAfterKey"], "edit")
-            self.assertEqual(res["modeAfterClick"], "split")
-            self.assertTrue(res["folderButtonsHidden"])
-            self.assertTrue(res["searchTabHidden"])
-            self.assertTrue(res["doctorOpen"])
-            self.assertTrue(res["previewRendered"])
+  const st = await ask('state', null, r => r.h1 && r.text.length > 0);
+  out.previewRendered = Boolean(st);
+"""
+        res = self._run_studio_probe(body)
+        self.assertEqual(res["ready"], "1")
+        self.assertTrue(res["paletteOpen"])
+        self.assertGreaterEqual(res["paletteItems"], 10)
+        self.assertFalse(res["paletteHasProjectSearch"])
+        self.assertTrue(res["paletteClosed"])
+        self.assertEqual(res["modeAfterKey"], "edit")
+        self.assertEqual(res["modeAfterClick"], "split")
+        self.assertTrue(res["folderButtonsHidden"])
+        self.assertTrue(res["searchTabHidden"])
+        self.assertTrue(res["doctorOpen"])
+        self.assertTrue(res["previewRendered"])
 
     def test_studio_js_blocks_all_dangerous_uri_schemes(self):
         node_bin = shutil.which("node")
@@ -1253,7 +1415,7 @@ global.localStorage = {
   setItem(k, v) { setCalls.push([k, v]); store.set(k, String(v)); },
   removeItem(k) { store.delete(k); },
 };
-global.window = { __TAURI_INTERNALS__: { invoke: async () => null } };
+global.window = { __TAURI_INTERNALS__: { invoke: async () => null }, addEventListener() {} };
 global.location = { protocol: 'tauri:' };
 global.performance = { now: () => 0 };
 global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
@@ -1263,7 +1425,7 @@ const IS_TAURI = true;
 const STUDIO_TOKEN = '';
 const PRESETS = { ja: '# Default' };
 const ed = { value: '# Secret M&A memo', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
-const pv = { contentDocument: null, srcdoc: '', onload: null, clientHeight: 100 };
+const pv = { contentWindow: null, srcdoc: '', clientHeight: 100 };
 const stat = { textContent: '' };
 const statPos = { textContent: '' };
 const statCount = { textContent: '' };
@@ -1376,7 +1538,8 @@ setTimeout(() => {
             )
         self.assertEqual(image_srcs["python"], image_srcs["studio_js"], "both compilers neutralize the same image sources")
 
-    def test_studio_preview_link_navigation_guard(self):
+    def test_studio_preview_messages_are_checked_and_narrow(self):
+        # The preview is cross-origin (opaque); Studio reads only its own frame's messages of a known shape
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
@@ -1394,7 +1557,12 @@ global.performance = { now: () => 0 };
 global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
 global.requestAnimationFrame = () => 1;
 global.cancelAnimationFrame = () => {};
-const ed = { value: '# Title\n\n## Features\n\nBody', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
+const stored = [];
+global.localStorage = { getItem: () => null, setItem: (k, v) => stored.push([k, v]), removeItem() {} };
+let onMessage = null;
+global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; } };
+global.document = { getElementById: id => (id === 'pv-bridge' ? { textContent: '/*bridge*/' } : null) };
+const ed = { value: '# Title\n\n## Features\n\nBody', selectionStart: 0, scrollHeight: 300, clientHeight: 100, scrollTop: 100, addEventListener() {} };
 const stat = { textContent: '' };
 const statPos = { textContent: '' };
 const statCount = { textContent: '' };
@@ -1403,96 +1571,103 @@ const docTitle = { textContent: '' };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
 const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
-const appState = { lastHtml: '', syncScroll: false, scrollRaf: 0, pvLoaded: false, pvSig: '', currentName: 'README.md' };
-
-const listeners = [];
-const mockDoc = {
-  documentElement: { getAttribute: () => '', setAttribute() {}, scrollTop: 0, scrollHeight: 400 },
-  addEventListener(type, fn, capture) { listeners.push({ type, fn, capture }); },
-  querySelector: () => null,
-};
-const mockWin = { location: { hash: '' } };
-const pv = { contentDocument: mockDoc, contentWindow: mockWin, srcdoc: '', onload: null, clientHeight: 100 };
+const appState = { lastHtml: '', syncScroll: true, scrollRaf: 0, pvLoaded: false, pvSig: '', pvSession: '', pvScrollY: 0, currentName: 'README.md' };
+const posted = [];
+const frameWin = { postMessage: (m, o) => posted.push([m, o]) };
+const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
 
 __COMPILER_SRC__
 __PREVIEW_SRC__
 
+assert.strictEqual(typeof onMessage, 'function', 'preview.js must listen for messages');
 render();
-assert.strictEqual(typeof pv.onload, 'function');
-pv.onload();
-// Calling pv.onload a second time on the same document must NOT attach duplicate listeners
-pv.onload();
-assert.strictEqual(listeners.length, 2, 'must attach click + auxclick exactly once per document');
-assert.deepStrictEqual(
-  listeners.map(l => [l.type, l.capture]),
-  [['click', true], ['auxclick', true]],
-  'must register click and auxclick in capture phase'
-);
+const doc1 = pv.srcdoc;
+const session1 = appState.pvSession;
+assert.ok(/^[0-9a-f]{32}$/.test(session1), 'per-load session id');
+const csp = doc1.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+assert.ok(csp, 'the preview carries its own CSP');
+const scriptSrc = csp[1].split(';').map(x => x.trim()).find(x => x.startsWith('script-src'));
+assert.ok(/^script-src 'nonce-[0-9a-f]{32}'$/.test(scriptSrc), 'scripts run by nonce only: ' + scriptSrc);
+const nonce = scriptSrc.match(/nonce-([0-9a-f]+)/)[1];
+const scripts = [...doc1.matchAll(/<script([^>]*)>/g)].map(m => m[1]).filter(a => !/type="application\/json"/.test(a));
+assert.strictEqual(scripts.length, 2, 'bridge + page script: ' + scripts);
+for (const a of scripts) assert.ok(a.includes(`nonce="${nonce}"`), 'every script has the nonce: ' + a);
+assert.ok(doc1.includes(`data-session="${session1}"`) && doc1.includes('/*bridge*/'), 'bridge is injected with the session id');
+assert.ok(doc1.indexOf('Content-Security-Policy') < doc1.indexOf('<style'), 'CSP comes before any content');
 
-function dispatch(type, href, button = 0) {
-  const anchor = { getAttribute: (k) => (k === 'href' ? href : null) };
-  const ev = {
-    type,
-    button,
-    defaultPrevented: false,
-    preventDefault() { this.defaultPrevented = true; },
-    target: { closest: (sel) => (sel === 'a[href]' ? anchor : null) },
-  };
-  for (const l of listeners) {
-    if (l.type === type) l.fn(ev);
-  }
-  return ev;
-}
+const from = (data, o = {}) => onMessage(Object.assign({ data, source: frameWin, origin: 'null' }, o));
+const msg = (type, extra = {}) => Object.assign({ dk: 'pv', s: appState.pvSession, type }, extra);
 
-// 1. TOC / internal #fragment click scrolls in-place via location.hash without toast
-let ev = dispatch('click', '#features', 0);
-assert.strictEqual(ev.defaultPrevented, true);
-assert.strictEqual(mockWin.location.hash, '#features');
-assert.strictEqual(toasts.length, 0);
+// Ignored: another window, a non-opaque origin, a stale or missing session, an unknown shape
+from(msg('ready'), { source: {} });
+from(msg('ready'), { origin: 'http://127.0.0.1:8000' });
+from(Object.assign(msg('ready'), { s: 'stale' }));
+from({ type: 'ready' });
+from('ready');
+from(null);
+from(msg('link', { href: 'https://example.com' }), { source: {} });
+assert.strictEqual(appState.pvLoaded, false);
+assert.deepStrictEqual(toasts, []);
+assert.deepStrictEqual(posted, []);
 
-// 2. Middle-click (auxclick button === 1) on #fragment also prevented and handled cleanly
-ev = dispatch('auxclick', '#install', 1);
-assert.strictEqual(ev.defaultPrevented, true);
-assert.strictEqual(mockWin.location.hash, '#install');
-assert.strictEqual(toasts.length, 0);
+// ready -> loaded, and the editor's scroll position is sent along
+from(msg('ready'));
+assert.strictEqual(appState.pvLoaded, true);
+assert.deepStrictEqual(posted.map(([m, o]) => [m.type, m.s, o]), [['scroll', session1, '*']]);
+assert.strictEqual(posted[0][0].ratio, 0.5);
 
-// 2b. Right-click (auxclick button === 2) must be ignored by JS handler (CSP frame-src 'none' handles context-menu open)
-ev = dispatch('auxclick', 'other.md', 2);
-assert.strictEqual(ev.defaultPrevented, false);
-assert.strictEqual(toasts.length, 0);
+// Same shape of page -> a patch message, not a reload
+ed.value = '# Title\n\n## Features\n\nBody changed';
+render();
+assert.strictEqual(pv.srcdoc, doc1, 'no reload for a body edit');
+assert.strictEqual(posted[1][0].type, 'patch');
+assert.ok(posted[1][0].main.includes('Body changed'));
 
-// 3. Bare '#' (e.g. .dk-balloon-more) prevented without mutating hash or showing toast
-ev = dispatch('click', '#', 0);
-assert.strictEqual(ev.defaultPrevented, true);
-assert.strictEqual(mockWin.location.hash, '#install');
-assert.strictEqual(toasts.length, 0);
-
-// 4. Relative links (other.md and /) prevented with relative-link toast (single toast only)
-ev = dispatch('click', 'other.md', 0);
-assert.strictEqual(ev.defaultPrevented, true);
-assert.strictEqual(toasts.length, 1);
-assert.ok(toasts[0].includes('画面遷移'), 'expected relative-link toast, got: ' + toasts[0]);
-
-ev = dispatch('auxclick', '/', 1);
-assert.strictEqual(ev.defaultPrevented, true);
+// Links are reported, never followed
+from(msg('link', { href: 'https://example.com' }));
+from(msg('link', { href: 'other.md' }));
+from(msg('link', { href: 42 }));
 assert.strictEqual(toasts.length, 2);
+assert.ok(toasts[0].includes('オフライン保護'), toasts[0]);
+assert.ok(toasts[1].includes('画面遷移'), toasts[1]);
 
-// 5. External http(s) links prevented with offline protection toast
-ev = dispatch('click', 'https://example.com', 0);
-assert.strictEqual(ev.defaultPrevented, true);
-assert.strictEqual(toasts.length, 3);
-assert.ok(toasts[2].includes('オフライン保護'), 'expected offline toast, got: ' + toasts[2]);
+// The page script's settings live in memory: only its own keys, bounded, never in localStorage
+from(msg('store', { key: 'dk-theme', value: 'light' }));
+from(msg('store', { key: 'dk-chk:srcdoc:Title', value: '{"cl-1-0":true}' }));
+from(msg('store', { key: 'dk-studio-draft', value: 'pwned' }));
+from(msg('store', { key: 'dk-ed-size', value: '99' }));
+from(msg('store', { key: 'dk-theme2', value: 'x' }));
+from(msg('store', { key: 'dk-scale', value: 'x'.repeat(70000) }));
+from(msg('store', { key: 'dk-depth', value: 7 }));
+assert.deepStrictEqual(stored, [], 'nothing reaches localStorage');
 
-process.stdout.write('PREVIEW_NAV_GUARD_OK');
+// A new page (different shape) gets a new session; the old one is no longer heard
+ed.value = '# Title\n\n## Features\n\nBody\n\n## More\n\nText';
+render();
+assert.notStrictEqual(pv.srcdoc, doc1);
+assert.notStrictEqual(appState.pvSession, session1);
+assert.strictEqual(appState.pvLoaded, false);
+const store = JSON.parse(pv.srcdoc.match(/data-store="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+assert.deepStrictEqual(store, { 'dk-theme': 'light', 'dk-chk:srcdoc:Title': '{"cl-1-0":true}' });
+const nToasts = toasts.length;
+from(Object.assign(msg('link', { href: 'other.md' }), { s: session1 }));
+assert.strictEqual(toasts.length, nToasts, 'messages of the previous page are ignored');
+
+// Print goes to the page as a message; before the page is ready nothing is sent
+assert.strictEqual(postToPreview({ type: 'print' }), false);
+from(msg('ready'));
+assert.strictEqual(postToPreview({ type: 'print' }), true);
+assert.strictEqual(posted[posted.length - 1][0].type, 'print');
+process.stdout.write('PREVIEW_MESSAGES_OK');
 """
         )
         script = harness.replace("__COMPILER_SRC__", compiler_src).replace("__PREVIEW_SRC__", preview_src)
         with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td) / "test_preview_nav.js"
+            p = pathlib.Path(td) / "test_preview_messages.js"
             p.write_text(script, encoding="utf-8")
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout, "PREVIEW_NAV_GUARD_OK")
+        self.assertEqual(r.stdout, "PREVIEW_MESSAGES_OK")
 
     def test_studio_js_compiler_terminates_and_matches_cli_on_stray_colons(self):
         node_bin = shutil.which("node")

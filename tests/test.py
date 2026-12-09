@@ -984,10 +984,14 @@ dockit build release.md
                 "data-preview-calm",
                 'data-ins="tldr"',
                 "pick_open_file",
-                'sandbox="allow-scripts allow-same-origin allow-modals"',
+                'sandbox="allow-scripts allow-modals"',
+                'id="pv-bridge"',
                 'referrerpolicy="no-referrer"',
             ):
                 self.assertIn(hook, pg_html)
+            # The preview gets an opaque origin: it must never share the app's origin, storage or bridge
+            pv_tag = re.search(r'<iframe id="pv"[^>]*>', pg_html).group(0)
+            self.assertNotIn("allow-same-origin", pv_tag)
             studio_tpl = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
             self.assertNotIn("style=", studio_tpl)
 

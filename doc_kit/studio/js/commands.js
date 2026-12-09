@@ -22,7 +22,8 @@ const undoKeysApply = () => !cmdBg.classList.contains('open') && !cfMod.classLis
 function printPreview() {
   closeMenus();
   pv.contentWindow?.focus();
-  pv.contentWindow?.print();
+  // The preview is cross-origin to Studio: ask the page inside it to print itself
+  if (!postToPreview({ type: 'print' })) showToast('プレビューの準備ができてから、もう一度お試しください');
 }
 
 async function copyConfluence() {

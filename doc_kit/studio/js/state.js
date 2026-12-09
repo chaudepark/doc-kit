@@ -58,6 +58,8 @@ const appState = {
   sideTab: 'files',
   pvLoaded: false,
   pvSig: '',
+  pvSession: '',
+  pvScrollY: 0,
   scrollRaf: 0,
   edFontSize: 14.4,
 };
