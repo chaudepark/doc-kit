@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Multi-format rendering verification suite (HTML, strict Confluence XHTML, Import, PDF, Studio)."""
-
 import html
 import html.parser
 import json
@@ -26,23 +24,22 @@ STUDIO_JS_PREAMBLE = (
 )
 KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
 STUDIO_JS_DIR = REPO / "doc_kit" / "studio" / "js"
+DANGEROUS_URI_SCHEMES = ("javascript:", "vbscript:", "data:", "file:")
 
 
-def studio_js_modules():
-    """Studio script load order, from the same manifest dockit bundles with."""
+def studio_js_modules_in_the_load_order_dockit_bundles_with():
     return json.loads((STUDIO_JS_DIR / "manifest.json").read_text(encoding="utf-8"))["modules"]
 
 
-def studio_js_source(exclude=()):
-    """Concatenate the Studio scripts in manifest order, leaving out the ones a harness stubs."""
-    unknown = set(exclude) - set(studio_js_modules())
+def studio_js_source_in_manifest_order(leaving_out_modules_the_harness_stubs=()):
+    load_order = studio_js_modules_in_the_load_order_dockit_bundles_with()
+    unknown = set(leaving_out_modules_the_harness_stubs) - set(load_order)
     assert not unknown, f"not in studio/js/manifest.json: {sorted(unknown)}"
-    return "\n".join((STUDIO_JS_DIR / n).read_text(encoding="utf-8") for n in studio_js_modules() if n not in exclude)
+    return "\n".join((STUDIO_JS_DIR / n).read_text(encoding="utf-8") for n in load_order if n not in leaving_out_modules_the_harness_stubs)
 
 
-# Minimal DOM for running the Studio UI scripts in Node (preview.js and resizer.js are stubbed out).
-# Define `const STUB_TAURI = true;` before it to run as the desktop app.
-STUDIO_DOM_STUB = r"""const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
+STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES = ("preview.js", "resizer.js")
+STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE = r"""const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
 const assert = require('assert');
 function makeEl(id = '') {
   const classes = new Set();
@@ -115,9 +112,7 @@ CF_STORAGE_SAMPLE = (
 )
 CF_HTML_EXPORT_FIXTURE = REPO / "tests" / "fixtures" / "confluence_html_export.html"
 
-# Runs inside the preview (appended to the kit JS, so it has the page script's own privileges) and
-# answers the probe's questions by postMessage: a stand-in for script that got into a preview.
-PREVIEW_OBSERVER_JS = r"""
+PREVIEW_INJECTED_SCRIPT_WITH_PAGE_SCRIPT_PRIVILEGES_ANSWERING_PROBE_MESSAGES = r"""
 ;(() => {
   const gen = Math.random().toString(36).slice(2);
   const siv = Element.prototype.scrollIntoView;
@@ -174,8 +169,11 @@ PREVIEW_OBSERVER_JS = r"""
 })();
 """
 
-# Helpers the probe scripts below can use inside the Studio page (async IIFE body follows).
-STUDIO_PROBE_PRELUDE = r"""
+ANIMATION_FRAMES_AS_SHORT_TIMERS_BECAUSE_HEADLESS_VIRTUAL_TIME_PAINTS_ONE_FRAME_JS = (
+    "window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);window.cancelAnimationFrame = id => clearTimeout(id);"
+)
+KEEP_SANDBOXED_PREVIEW_IN_PROCESS_SO_VIRTUAL_TIME_DELIVERS_ITS_MESSAGES_ORIGINS_STAY_APART = "--disable-features=IsolateSandboxedIframes"
+STUDIO_PAGE_PROBE_HELPERS_OPENING_AN_ASYNC_FUNCTION_BODY = r"""
   const out = {};
   // If the virtual-time budget runs out first, the dump still shows how far the probe got
   const partial = window.__probePartial = setInterval(() => { document.documentElement.dataset.probe = JSON.stringify(Object.assign({ unfinished: true }, out)); }, 250);
@@ -213,9 +211,101 @@ def run_cli(*args: str) -> subprocess.CompletedProcess:
 
 
 def assert_strict_confluence_xhtml(xml_fragment: str) -> ET.Element:
-    """Wrap fragment with Atlassian namespaces and parse strictly as XML (same gate as Confluence)."""
-    wrapped = f'<root xmlns:ac="http://atlassian.com/content" xmlns:ri="http://atlassian.com/resource/identifier">{xml_fragment}</root>'
-    return ET.fromstring(wrapped)
+    fragment_under_atlassian_namespaces = (
+        f'<root xmlns:ac="http://atlassian.com/content" xmlns:ri="http://atlassian.com/resource/identifier">{xml_fragment}</root>'
+    )
+    return ET.fromstring(fragment_under_atlassian_namespaces)
+
+
+def osascript_when_on_macos():
+    if sys.platform != "darwin":
+        return None
+    return shutil.which("osascript")
+
+
+def run_studio_compiler_then_output(epilogue_js: str, result_variable: str) -> subprocess.CompletedProcess:
+    node_bin = shutil.which("node")
+    script_before_output = STUDIO_JS_PREAMBLE + STUDIO_COMPILER_JS.read_text(encoding="utf-8") + epilogue_js
+    with tempfile.TemporaryDirectory() as td:
+        script_path = pathlib.Path(td) / "run_compiler.js"
+        if node_bin:
+            script_path.write_text(script_before_output + f"process.stdout.write({result_variable});\n", encoding="utf-8")
+            return subprocess.run([node_bin, str(script_path)], capture_output=True, text=True, timeout=30)
+        script_path.write_text(script_before_output + f"{result_variable};\n", encoding="utf-8")
+        osascript_command = [osascript_when_on_macos(), "-l", "JavaScript", str(script_path)]
+        return subprocess.run(osascript_command, capture_output=True, text=True, timeout=30)
+
+
+STUDIO_BOOT_MARKERS = ("get_initial_target", "studioReady", "dk-studio-draft", "dk-last-folder")
+CONTINUATION_OR_COMMENT_PREFIXES = ("}", ")", "]", "//")
+
+
+def starts_a_top_level_statement(line: str) -> bool:
+    return bool(line.strip()) and not line[0].isspace() and not line.startswith(CONTINUATION_OR_COMMENT_PREFIXES)
+
+
+def studio_boot_source(app_src: str) -> str:
+    boot_statement_offsets = []
+    current_statement_offset = 0
+    line_offset = 0
+    for line in app_src.splitlines(keepends=True):
+        if starts_a_top_level_statement(line):
+            current_statement_offset = line_offset
+        if any(marker in line for marker in STUDIO_BOOT_MARKERS):
+            boot_statement_offsets.append(current_statement_offset)
+        line_offset += len(line)
+    assert boot_statement_offsets, f"none of {STUDIO_BOOT_MARKERS} found in studio/js/app.js"
+    return app_src[min(boot_statement_offsets) :]
+
+
+def browser_is_required() -> bool:
+    return os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
+
+
+def chromium_blocked_by_os_sandbox(stderr: str) -> bool:
+    return "sandbox" in stderr.lower() or "Operation not permitted" in stderr
+
+
+SPEC_EXPECTATION_SUFFIXES_LONGEST_FIRST = (".studio.html", ".meta.json", ".html")
+
+
+def spec_case_stem_of_expectation_file(file_name: str):
+    for suffix in SPEC_EXPECTATION_SUFFIXES_LONGEST_FIRST:
+        if file_name.endswith(suffix):
+            return file_name[: -len(suffix)]
+    return None
+
+
+def collapse_whitespace_between_tags_only(html_fragment: str) -> str:
+    return re.sub(r">\s+<", "><", html_fragment.strip())
+
+
+def seconds_to_run(fn, argument) -> float:
+    t0 = time.perf_counter()
+    fn(argument)
+    return time.perf_counter() - t0
+
+
+def run_node_script(node_bin: str, script: str, file_name: str) -> subprocess.CompletedProcess:
+    with tempfile.TemporaryDirectory() as td:
+        script_path = pathlib.Path(td) / file_name
+        script_path.write_text(script, encoding="utf-8")
+        return subprocess.run([node_bin, str(script_path)], capture_output=True, text=True, timeout=30)
+
+
+class EventAttributeAndHtmlInHrefCollector(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.bad_events = []
+        self.bad_hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            kl = (k or "").lower()
+            if kl.startswith("on"):
+                self.bad_events.append((tag, k, v))
+            if kl == "href" and v and "<" in v:
+                self.bad_hrefs.append((tag, v))
 
 
 class TestAllDocumentFormats(unittest.TestCase):
@@ -226,8 +316,7 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             page = out_html.read_text(encoding="utf-8")
 
-            # Verify every major visual/semantic component rendered cleanly
-            for expected in (
+            for every_major_visual_or_semantic_construct in (
                 '<section class="dk-tldr"',
                 '<figure class="dk-flow"',
                 "<svg ",
@@ -246,16 +335,18 @@ class TestAllDocumentFormats(unittest.TestCase):
                 '<mark class="dk-mark">ハイライト</mark>',
                 '<kbd class="dk-kbd">⌘</kbd>',
             ):
-                self.assertIn(expected, page, f"Missing expected HTML construct: {expected}")
+                self.assertIn(
+                    every_major_visual_or_semantic_construct,
+                    page,
+                    f"Missing expected HTML construct: {every_major_visual_or_semantic_construct}",
+                )
 
-            # XSS neutralization & self-contained verification
-            self.assertNotIn("javascript:", page)
-            self.assertEqual(run_cli("check", str(out_html)).returncode, 0)
+            self.assertNotIn("javascript:", page, "XSS: javascript: URLs are neutralized")
+            self.assertEqual(run_cli("check", str(out_html)).returncode, 0, "the page passes dockit check (self-contained)")
 
-            # Readability coach runs cleanly on full kitchen-sink doc
-            r_doc = run_cli("check", str(KITCHEN_SINK))
-            self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
-            self.assertIn("Readability Score", r_doc.stdout)
+            readability_coach_on_kitchen_sink = run_cli("check", str(KITCHEN_SINK))
+            self.assertEqual(readability_coach_on_kitchen_sink.returncode, 0, readability_coach_on_kitchen_sink.stderr)
+            self.assertIn("Readability Score", readability_coach_on_kitchen_sink.stdout)
 
     def test_confluence_storage_format_strict_xml_well_formedness(self):
         with tempfile.TemporaryDirectory() as td:
@@ -264,7 +355,6 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             xml_text = out_xml.read_text(encoding="utf-8")
 
-            # STRICT XML PARSE (catches unclosed tags, bad & escapes, broken CDATA, malformed macros!)
             root = assert_strict_confluence_xhtml(xml_text)
 
             ac_ns = "{http://atlassian.com/content}"
@@ -272,51 +362,51 @@ class TestAllDocumentFormats(unittest.TestCase):
             for expected_macro in ("info", "warning", "tip", "panel", "expand", "code", "status"):
                 self.assertIn(expected_macro, macros, f"Missing Confluence macro: {expected_macro}")
 
-            # Verify query-string ampersand is NOT double-escaped and javascript: URL is blocked
-            self.assertIn("https://example.com/search?a=1&amp;b=2", xml_text)
-            self.assertNotIn("&amp;amp;b=2", xml_text)
-            self.assertNotIn("javascript:", xml_text)
+            self.assertIn("https://example.com/search?a=1&amp;b=2", xml_text, "a query-string & is escaped once")
+            self.assertNotIn("&amp;amp;b=2", xml_text, "a query-string & is not escaped twice")
+            self.assertNotIn("javascript:", xml_text, "a javascript: URL is blocked")
 
-            # Verify CDATA ]]> split escape, checklists, tables, and self-closing <hr />
-            self.assertIn("]]]]><![CDATA[>", xml_text)
-            self.assertIn("☑ HTML レンダリング検証", xml_text)
-            self.assertIn("☐ Confluence 貼り付け実機確認", xml_text)
-            self.assertIn("<hr />", xml_text)
+            self.assertIn("]]]]><![CDATA[>", xml_text, "]]> inside CDATA is split")
+            self.assertIn("☑ HTML レンダリング検証", xml_text, "a done checklist item")
+            self.assertIn("☐ Confluence 貼り付け実機確認", xml_text, "an open checklist item")
+            self.assertIn("<hr />", xml_text, "a self-closing <hr />")
             self.assertGreaterEqual(len(root.findall(".//table")), 2)
 
     def test_confluence_import_roundtrip_xml_and_html_export(self):
         with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td)
-            # 1. Round-trip exported Storage Format XML -> Markdown -> valid HTML
-            cf_xml = p / "exported.xml"
-            rt_md = p / "roundtrip.md"
-            rt_html = p / "roundtrip.html"
-            self.assertEqual(run_cli("confluence", str(KITCHEN_SINK), "-o", str(cf_xml)).returncode, 0)
-            self.assertEqual(run_cli("confluence", str(cf_xml), "-o", str(rt_md)).returncode, 0)
-            rt_text = rt_md.read_text(encoding="utf-8")
-            self.assertIn("# 全形式レンダリング検証ドキュメント", rt_text)
-            self.assertIn(":::warn 注意事項", rt_text)
-            self.assertIn("```xml", rt_text)
-            self.assertEqual(run_cli("html", str(rt_md), "-o", str(rt_html)).returncode, 0)
+            self._assert_storage_format_xml_round_trips_to_markdown_and_valid_html(pathlib.Path(td))
+            self._assert_confluence_html_export_imports_to_markdown_and_valid_html(pathlib.Path(td))
 
-            # 2. Import realistic Confluence HTML Export -> Markdown -> valid HTML
-            imp_md = p / "from_cf_html.md"
-            imp_html = p / "from_cf_html.html"
-            r_imp = run_cli("confluence", str(CF_HTML_FIXTURE), "-o", str(imp_md))
-            self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
-            md_text = imp_md.read_text(encoding="utf-8")
-            self.assertIn("# 社内運用マニュアル（Confluence 出力）", md_text)
-            self.assertIn(":::warn", md_text)
-            self.assertIn(":::info 前提条件", md_text)
-            self.assertIn(":::details トラブルシューティング", md_text)
-            self.assertIn("| 項目 | 設定値 |", md_text)
-            self.assertIn("```sh", md_text)
-            # Scripts and styles from Confluence export chrome must be stripped
-            self.assertNotIn("should be stripped", md_text)
-            self.assertNotIn(".confluence-chrome", md_text)
-            # Rebuilt HTML must pass full WCAG AA + self-contained check
-            r_bld = run_cli("html", str(imp_md), "-o", str(imp_html))
-            self.assertEqual(r_bld.returncode, 0, r_bld.stderr)
+    def _assert_storage_format_xml_round_trips_to_markdown_and_valid_html(self, p: pathlib.Path):
+        cf_xml = p / "exported.xml"
+        rt_md = p / "roundtrip.md"
+        rt_html = p / "roundtrip.html"
+        self.assertEqual(run_cli("confluence", str(KITCHEN_SINK), "-o", str(cf_xml)).returncode, 0)
+        self.assertEqual(run_cli("confluence", str(cf_xml), "-o", str(rt_md)).returncode, 0)
+        rt_text = rt_md.read_text(encoding="utf-8")
+        self.assertIn("# 全形式レンダリング検証ドキュメント", rt_text)
+        self.assertIn(":::warn 注意事項", rt_text)
+        self.assertIn("```xml", rt_text)
+        self.assertEqual(run_cli("html", str(rt_md), "-o", str(rt_html)).returncode, 0)
+
+    def _assert_confluence_html_export_imports_to_markdown_and_valid_html(self, p: pathlib.Path):
+        imp_md = p / "from_cf_html.md"
+        imp_html = p / "from_cf_html.html"
+        r_imp = run_cli("confluence", str(CF_HTML_FIXTURE), "-o", str(imp_md))
+        self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
+        md_text = imp_md.read_text(encoding="utf-8")
+        self.assertIn("# 社内運用マニュアル（Confluence 出力）", md_text)
+        self.assertIn(":::warn", md_text)
+        self.assertIn(":::info 前提条件", md_text)
+        self.assertIn(":::details トラブルシューティング", md_text)
+        self.assertIn("| 項目 | 設定値 |", md_text)
+        self.assertIn("```sh", md_text)
+        self.assertNotIn("should be stripped", md_text, "scripts from the Confluence export chrome are stripped")
+        self.assertNotIn(".confluence-chrome", md_text, "styles from the Confluence export chrome are stripped")
+        rebuild_through_wcag_aa_and_self_contained_gates = run_cli("html", str(imp_md), "-o", str(imp_html))
+        self.assertEqual(
+            rebuild_through_wcag_aa_and_self_contained_gates.returncode, 0, rebuild_through_wcag_aa_and_self_contained_gates.stderr
+        )
 
     def test_pdf_rendering_when_chromium_available(self):
         browser = doc_kit.pdf._find_browser()
@@ -340,7 +430,6 @@ class TestAllDocumentFormats(unittest.TestCase):
             r = run_cli("playground", "-o", str(out_pg))
             self.assertEqual(r.returncode, 0, r.stderr)
             bundle = out_pg.read_text(encoding="utf-8")
-            # Confirm upgraded strict XHTML Confluence converter is bundled into Studio
             self.assertIn("function toConfluence(", bundle)
             self.assertIn("function _safeUrl(", bundle)
             self.assertIn("]]]]><![CDATA[>", bundle)
@@ -348,15 +437,15 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertIn("☑ ", bundle)
 
     def test_studio_js_runtime_html_and_strict_confluence_parity(self):
-        node_bin = shutil.which("node")
-        osascript_bin = shutil.which("osascript") if sys.platform == "darwin" else None
-        if not node_bin and not osascript_bin:
+        if not shutil.which("node") and not osascript_when_on_macos():
             self.skipTest("No JavaScript runtime (node or macOS osascript) available")
+        self._assert_studio_kitchen_sink_html_strict_confluence_export_and_import()
+        self._assert_studio_resists_placeholder_forgery_and_nesting_issue_78()
+        self._assert_cli_and_studio_render_pure_mixed_and_ordered_task_lists_alike_issue_62()
 
-        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+    def _assert_studio_kitchen_sink_html_strict_confluence_export_and_import(self):
         md_json = json.dumps(KITCHEN_SINK.read_text(encoding="utf-8"))
         cf_html_json = json.dumps(CF_HTML_FIXTURE.read_text(encoding="utf-8"))
-        prelude = STUDIO_JS_PREAMBLE
         epilogue = (
             f"\nconst _md = {md_json};\n"
             f"const _cfHtml = {cf_html_json};\n"
@@ -367,20 +456,11 @@ class TestAllDocumentFormats(unittest.TestCase):
             "  doctor: diagnoseMd(_md),\n"
             "});\n"
         )
-
-        with tempfile.TemporaryDirectory() as td:
-            script_path = pathlib.Path(td) / "run_compiler.js"
-            if node_bin:
-                script_path.write_text(prelude + compiler_src + epilogue + "process.stdout.write(_out);\n", encoding="utf-8")
-                r = subprocess.run([node_bin, str(script_path)], capture_output=True, text=True, timeout=30)
-            else:
-                script_path.write_text(prelude + compiler_src + epilogue + "_out;\n", encoding="utf-8")
-                r = subprocess.run([osascript_bin, "-l", "JavaScript", str(script_path)], capture_output=True, text=True, timeout=30)
-
+        r = run_studio_compiler_then_output(epilogue, "_out")
         self.assertEqual(r.returncode, 0, r.stderr)
         res = json.loads(r.stdout)
 
-        # 1. Studio live HTML compiler output
+        studio_live_html = res["html"]
         for expected in (
             'class="dk-tldr"',
             'class="dk-flow"',
@@ -390,10 +470,9 @@ class TestAllDocumentFormats(unittest.TestCase):
             'class="dk-glossary"',
             "<ruby>漢字",
         ):
-            self.assertIn(expected, res["html"], f"Studio JS HTML missing: {expected}")
-        self.assertNotIn("javascript:", res["html"])
+            self.assertIn(expected, studio_live_html, f"Studio JS HTML missing: {expected}")
+        self.assertNotIn("javascript:", studio_live_html)
 
-        # 2. Studio JS toConfluence() must pass STRICT XML parsing!
         root = assert_strict_confluence_xhtml(res["cfXml"])
         ac_ns = "{http://atlassian.com/content}"
         macros = [el.attrib.get(f"{ac_ns}name") for el in root.findall(f".//{ac_ns}structured-macro")]
@@ -405,16 +484,16 @@ class TestAllDocumentFormats(unittest.TestCase):
         self.assertIn("]]]]><![CDATA[>", res["cfXml"])
         self.assertIn("☑ HTML レンダリング検証", res["cfXml"])
 
-        # 3. Studio JS fromConfluence() import output
-        self.assertIn("# 社内運用マニュアル（Confluence 出力）", res["importedMd"])
-        self.assertIn(":::warn", res["importedMd"])
-        self.assertIn(":::info 前提条件", res["importedMd"])
-        self.assertIn(":::details トラブルシューティング", res["importedMd"])
-        self.assertIn("| 項目 | 設定値 |", res["importedMd"])
-        self.assertNotIn("should be stripped", res["importedMd"])
+        imported_markdown = res["importedMd"]
+        self.assertIn("# 社内運用マニュアル（Confluence 出力）", imported_markdown)
+        self.assertIn(":::warn", imported_markdown)
+        self.assertIn(":::info 前提条件", imported_markdown)
+        self.assertIn(":::details トラブルシューティング", imported_markdown)
+        self.assertIn("| 項目 | 設定値 |", imported_markdown)
+        self.assertNotIn("should be stripped", imported_markdown)
         self.assertGreaterEqual(res["doctor"]["score"], 70)
 
-        # 4. Studio JS placeholder forgery & nesting regression tests (#78)
+    def _assert_studio_resists_placeholder_forgery_and_nesting_issue_78(self):
         sec_cases = {
             "nulLink": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00I0\x00)",
             "nulCf": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)",
@@ -434,45 +513,22 @@ class TestAllDocumentFormats(unittest.TestCase):
             "}\n"
             "const _secOut = JSON.stringify(_sec);\n"
         )
-        with tempfile.TemporaryDirectory() as td2:
-            sec_script = pathlib.Path(td2) / "run_sec.js"
-            if node_bin:
-                sec_script.write_text(prelude + compiler_src + sec_epilogue + "process.stdout.write(_secOut);\n", encoding="utf-8")
-                r2 = subprocess.run([node_bin, str(sec_script)], capture_output=True, text=True, timeout=30)
-            else:
-                sec_script.write_text(prelude + compiler_src + sec_epilogue + "_secOut;\n", encoding="utf-8")
-                r2 = subprocess.run([osascript_bin, "-l", "JavaScript", str(sec_script)], capture_output=True, text=True, timeout=30)
+        r2 = run_studio_compiler_then_output(sec_epilogue, "_secOut")
         self.assertEqual(r2.returncode, 0, r2.stderr)
         sec_res = json.loads(r2.stdout)
-
-        class AttrChecker(html.parser.HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.bad_events = []
-                self.bad_hrefs = []
-
-            def handle_starttag(self, tag, attrs):
-                for k, v in attrs:
-                    kl = (k or "").lower()
-                    if kl.startswith("on"):
-                        self.bad_events.append((tag, k, v))
-                    if kl == "href" and v and "<" in v:
-                        self.bad_hrefs.append((tag, v))
 
         for name, out_obj in sec_res.items():
             for field in ("body", "full", "cf"):
                 txt = out_obj[field]
                 self.assertNotIn("\x00", txt, f"NUL leaked in Studio JS {name}.{field}")
                 self.assertNotIn("\\u0000", txt, f"escaped NUL leaked in Studio JS {name}.{field}")
-                chk = AttrChecker()
+                chk = EventAttributeAndHtmlInHrefCollector()
                 chk.feed(txt)
                 self.assertEqual(chk.bad_events, [], f"event attr in Studio JS {name}.{field}: {chk.bad_events}")
                 self.assertEqual(chk.bad_hrefs, [], f"HTML in href in Studio JS {name}.{field}: {chk.bad_hrefs}")
 
-        # Strict XML check on Confluence outputs for forged inputs
         assert_strict_confluence_xhtml(sec_res["nulCf"]["cf"])
         assert_strict_confluence_xhtml(sec_res["nestedUrl"]["cf"])
-        # Specific assertions for M1, M2, M3, N2, and normal nested labels
         self.assertNotIn("undefined", sec_res["nulOob"]["body"])
         self.assertNotIn("undefined", sec_res["nulOob"]["cf"])
         self.assertIn("<code>code</code>", sec_res["glossaryI"]["body"])
@@ -485,7 +541,7 @@ class TestAllDocumentFormats(unittest.TestCase):
         self.assertIn('"title":" a onmouseover=1"', sec_res["tipKbd"]["full"])
         self.assertIn('"desc":"d k"', sec_res["tipKbd"]["full"])
 
-        # 5. Python CLI vs Studio JS structural parity for pure, mixed, and ordered task lists (#62)
+    def _assert_cli_and_studio_render_pure_mixed_and_ordered_task_lists_alike_issue_62(self):
         list_cases = {
             "pure": "- [ ] first\n- [x] second\n",
             "mixed": "- [ ] task one\n- plain item\n- [x] task two\n",
@@ -497,14 +553,7 @@ class TestAllDocumentFormats(unittest.TestCase):
             "for (const [k, v] of Object.entries(_lcases)) { _lres[k] = compileMd(v).bodyHtml; }\n"
             "const _lout = JSON.stringify(_lres);\n"
         )
-        with tempfile.TemporaryDirectory() as td3:
-            l_script = pathlib.Path(td3) / "run_lists.js"
-            if node_bin:
-                l_script.write_text(prelude + compiler_src + list_epilogue + "process.stdout.write(_lout);\n", encoding="utf-8")
-                r3 = subprocess.run([node_bin, str(l_script)], capture_output=True, text=True, timeout=30)
-            else:
-                l_script.write_text(prelude + compiler_src + list_epilogue + "_lout;\n", encoding="utf-8")
-                r3 = subprocess.run([osascript_bin, "-l", "JavaScript", str(l_script)], capture_output=True, text=True, timeout=30)
+        r3 = run_studio_compiler_then_output(list_epilogue, "_lout")
         self.assertEqual(r3.returncode, 0, r3.stderr)
         js_lists = json.loads(r3.stdout)
         with tempfile.TemporaryDirectory() as td4:
@@ -780,7 +829,7 @@ async function runTauriSuite() {
         if not node_bin:
             self.skipTest("Node.js not available for Studio IME runtime test")
 
-        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        modules_src = studio_js_source_in_manifest_order(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES)
         harness = r"""
 __DOM_STUB__
 __MODULES__
@@ -851,7 +900,9 @@ for (const props of [
 
 process.stdout.write('IME_GUARD_OK');
 """
-        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        script = harness.replace("__DOM_STUB__", STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE).replace(
+            "__MODULES__", modules_src
+        )
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_ime.js"
             p.write_text(script, encoding="utf-8")
@@ -859,12 +910,11 @@ process.stdout.write('IME_GUARD_OK');
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "IME_GUARD_OK")
 
-    def test_studio_undo_groups_typing_by_what_was_typed(self):
-        # #82: whether keystrokes merge into one undo step depends on the typed text, not on the document's end
+    def test_studio_undo_groups_typing_by_what_was_typed_not_by_how_the_document_ends_issue_82(self):
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        modules_src = studio_js_source_in_manifest_order(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES)
         harness = r"""
 __DOM_STUB__
 __MODULES__
@@ -908,7 +958,9 @@ typeAt(2, 'cd');
 assert.strictEqual(hist.length, 3);
 process.stdout.write('UNDO_GROUPING_OK');
 """
-        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        script = harness.replace("__DOM_STUB__", STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE).replace(
+            "__MODULES__", modules_src
+        )
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_undo.js"
             p.write_text(script, encoding="utf-8")
@@ -916,12 +968,11 @@ process.stdout.write('UNDO_GROUPING_OK');
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "UNDO_GROUPING_OK")
 
-    def test_studio_tells_the_user_when_saving_loading_or_exporting_fails(self):
-        # #87: a refused save, open or export must reach the user as a notice, not vanish
+    def test_studio_tells_the_user_with_a_notice_when_saving_opening_or_exporting_fails_issue_87(self):
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        modules_src = studio_js_source_in_manifest_order(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES)
         common = r"""
 const created = [], revoked = [];
 URL.createObjectURL = () => { const u = 'blob:' + created.length; created.push(u); return u; };
@@ -1014,7 +1065,11 @@ window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
 })().catch(e => { console.error(e); process.exit(1); });
 """
         for name, src, token in (("browser", browser, "BROWSER_OK"), ("tauri", tauri, "TAURI_OK")):
-            script = src.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src).replace("__COMMON__", common)
+            script = (
+                src.replace("__DOM_STUB__", STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE)
+                .replace("__MODULES__", modules_src)
+                .replace("__COMMON__", common)
+            )
             with tempfile.TemporaryDirectory() as td:
                 p = pathlib.Path(td) / f"test_failures_{name}.js"
                 p.write_text(script, encoding="utf-8")
@@ -1023,13 +1078,11 @@ window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
             self.assertEqual(r.stdout, token)
 
     def test_studio_preview_links_to_workspace_markdown_open_in_studio(self):
-        # #109: a relative link to a .md file of the open workspace opens it (after the unsaved-changes
-        # question); anything outside the listed workspace files is refused
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
-        harness = r"""
+        modules_src = studio_js_source_in_manifest_order(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES)
+        harness_opening_workspace_md_links_after_the_unsaved_changes_question_and_refusing_the_rest_issue_109 = r"""
 const STUB_TAURI = true;
 __DOM_STUB__
 __MODULES__
@@ -1079,7 +1132,9 @@ let confirmAnswer = true;
   process.stdout.write('PREVIEW_LINKS_OK');
 })().catch(e => { console.error(e); process.exit(1); });
 """
-        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        script = harness_opening_workspace_md_links_after_the_unsaved_changes_question_and_refusing_the_rest_issue_109.replace(
+            "__DOM_STUB__", STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE
+        ).replace("__MODULES__", modules_src)
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_preview_links.js"
             p.write_text(script, encoding="utf-8")
@@ -1088,14 +1143,11 @@ let confirmAnswer = true;
         self.assertEqual(r.stdout, "PREVIEW_LINKS_OK")
 
     def test_studio_external_links_ask_before_a_new_tab_in_the_browser_host(self):
-        # #109, browser host (dockit studio / playground): an http(s) link is checked like the desktop
-        # app checks it, shown in full (look-alike hosts in punycode) in a dialog whose default is
-        # キャンセル, one at a time, and opened only by 開く, in a new tab without opener or referrer
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
-        harness = r"""
+        modules_src = studio_js_source_in_manifest_order(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES)
+        harness_checking_like_the_desktop_then_showing_the_full_punycode_url_one_dialog_at_a_time_cancel_first_issue_109 = r"""
 __DOM_STUB__
 const opened = [];
 window.open = (...args) => { opened.push(args); return null; };
@@ -1169,7 +1221,9 @@ __MODULES__
   process.stdout.write('EXTERNAL_LINKS_OK');
 })().catch(e => { console.error(e); process.exit(1); });
 """
-        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        script = harness_checking_like_the_desktop_then_showing_the_full_punycode_url_one_dialog_at_a_time_cancel_first_issue_109.replace(
+            "__DOM_STUB__", STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE
+        ).replace("__MODULES__", modules_src)
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_external_links.js"
             p.write_text(script, encoding="utf-8")
@@ -1248,16 +1302,14 @@ document.activeElement = null;
 assert.strictEqual(key('b'), false, 'bold shortcut only applies in the editor');
 process.stdout.write('COMMANDS_OK');
 """
-        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        modules_src = studio_js_source_in_manifest_order(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES)
         for tauri in (False, True):
+            stub_tauri_line = f"const STUB_TAURI = {'true' if tauri else 'false'};\n"
+            script = harness.replace(
+                "__DOM_STUB__", stub_tauri_line + STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE
+            ).replace("__MODULES__", modules_src)
             with self.subTest(desktop=tauri):
-                script = harness.replace("__DOM_STUB__", f"const STUB_TAURI = {'true' if tauri else 'false'};\n" + STUDIO_DOM_STUB).replace(
-                    "__MODULES__", modules_src
-                )
-                with tempfile.TemporaryDirectory() as td:
-                    p = pathlib.Path(td) / "test_commands.js"
-                    p.write_text(script, encoding="utf-8")
-                    r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+                r = run_node_script(node_bin, script, "test_commands.js")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout, "COMMANDS_OK")
 
@@ -1289,8 +1341,9 @@ process.stdout.write('COMMANDS_OK');
             )
         self.assertLess(js_scores["empty_quoted_lead"], js_scores["quoted_lead"], 'lead: "" is no lead')
 
-    def test_frontmatter_parses_alike_in_both_compilers_and_drops_trailing_comments(self):
-        """#63: the documented `key: value   # comment` form works; only a whole `---` line closes; prose is not frontmatter."""
+    def test_frontmatter_parses_alike_in_both_compilers_drops_trailing_comments_closes_only_on_a_whole_dash_line_and_skips_prose_issue_63(
+        self,
+    ):
         cases = {
             "comments": (
                 "---\ntoc: auto      # auto (>= 2 H2s) | true | false\ndepth: simple # simple | full\n"
@@ -1337,8 +1390,7 @@ process.stdout.write('COMMANDS_OK');
             ["frontmatter toc: 'maybe' is not auto, true or false", "frontmatter depth: 'deep' is not simple or full"],
         )
 
-    def test_studio_doctor_matches_the_cli(self):
-        """#52: Studio's Doctor gives the same score and the same findings as dockit check on a .md file."""
+    def test_studio_doctor_gives_the_same_score_and_findings_as_dockit_check_on_a_markdown_file_issue_52(self):
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
@@ -1388,8 +1440,9 @@ process.stdout.write('COMMANDS_OK');
                 score, findings = doc_kit.doctor.diagnose_markdown(md)
                 self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit check for {name}")
 
-    def test_confluence_export_keeps_common_syntax(self):
-        """#70: images, nested and continued lists, a table after a paragraph, ~~del~~, formatted link labels, h5."""
+    def test_confluence_export_keeps_images_nested_and_continued_lists_a_table_after_a_paragraph_strikethrough_link_labels_and_h5_issue_70(
+        self,
+    ):
         md = (REPO / "tests" / "spec" / "34-confluence-common-syntax.md").read_text(encoding="utf-8")
         cf = doc_kit.confluence.markdown_to_confluence(md)
         assert_strict_confluence_xhtml(cf)
@@ -1409,8 +1462,7 @@ process.stdout.write('COMMANDS_OK');
         ja = doc_kit.confluence.markdown_to_confluence(":::tldr\n- 要点です\n:::\n\n日本語の文書です。\n")
         self.assertIn('<ac:parameter ac:name="title">このページでわかること</ac:parameter>', ja)
 
-    def test_confluence_import_keeps_structure(self):
-        """#71: ordered and nested lists, h5/h6, nested macros, images, links, tasks and table cells survive import."""
+    def test_confluence_import_keeps_ordered_and_nested_lists_h5_h6_nested_macros_images_links_tasks_and_table_cells_issue_71(self):
         md = doc_kit.confluence.confluence_to_markdown(CF_HTML_EXPORT_FIXTURE.read_text(encoding="utf-8"))
         self.assertIn("##### Five\n\n###### Six", md)
         self.assertIn("1. first\n2. second\n   - b\n   - c\n3. third", md)
@@ -1428,8 +1480,7 @@ process.stdout.write('COMMANDS_OK');
         self.assertIn("- [x] done thing\n- [ ] open thing", md2)
         self.assertIn(":::details More\n:::info\nInner\n:::\n\nOuter tail\n:::", md2)
 
-    def test_studio_confluence_matches_the_cli(self):
-        """#52: Studio's Confluence export and import give the CLI's output byte for byte."""
+    def test_studio_confluence_export_and_import_match_the_cli_byte_for_byte_issue_52(self):
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
@@ -1447,7 +1498,7 @@ process.stdout.write('COMMANDS_OK');
             )
         }
         html_docs = {f"export:{k}": doc_kit.confluence.markdown_to_confluence(v) for k, v in md_docs.items()}
-        html_docs["escaped_text"] = (  # test.py::_CF_ESCAPED_TEXT (#64)
+        html_docs["escaped_text_same_as_test_py_CF_ESCAPED_TEXT_issue_64"] = (
             "<h2>a &lt;b&gt; c</h2>"
             '<p>&lt;div onclick="alert(1)"&gt;x&lt;/div&gt;</p>'
             '<p>&lt;span class="x"&gt;y&lt;/span&gt; and &amp;lt;b&amp;gt; and AT&amp;amp;T and R&amp;D</p>'
@@ -1497,11 +1548,12 @@ process.stdout.write('COMMANDS_OK');
                     js["from"][name], doc_kit.confluence.confluence_to_markdown(cf), f"Studio Confluence import differs for {name}"
                 )
 
-    def _run_studio_probe(self, probe_body: str, head_js: str = "", observe_preview: bool = True) -> dict:
-        """Build the playground, run probe_body (an async function body) in headless Chrome, return its `out`."""
+    def _run_async_probe_body_in_headless_chrome_playground_returning_out(
+        self, async_probe_body: str, head_js: str = "", observe_preview: bool = True
+    ) -> dict:
         node_bin = shutil.which("node")
         browser = doc_kit.pdf._find_browser()
-        require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
+        require = browser_is_required()
         if not node_bin or not browser:
             if require:
                 self.fail(f"DOCKIT_REQUIRE_BROWSER=1 but node={node_bin!r} browser={browser!r}")
@@ -1515,18 +1567,18 @@ process.stdout.write('COMMANDS_OK');
             if observe_preview:
                 kit_open = page.index('<script id="kit-js" type="text/plain">')
                 kit_close = page.index("</script>", kit_open)
-                page = page[:kit_close] + PREVIEW_OBSERVER_JS + page[kit_close:]
-            # Headless virtual time paints one frame only, so animation frames become short timers
+                page = page[:kit_close] + PREVIEW_INJECTED_SCRIPT_WITH_PAGE_SCRIPT_PRIVILEGES_ANSWERING_PROBE_MESSAGES + page[kit_close:]
             head = (
                 "<script>window.__dkErrors = []; addEventListener('error', e => window.__dkErrors.push(String(e.message)));"
-                "window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);"
-                "window.cancelAnimationFrame = id => clearTimeout(id);" + head_js + "</script>"
+                + ANIMATION_FRAMES_AS_SHORT_TIMERS_BECAUSE_HEADLESS_VIRTUAL_TIME_PAINTS_ONE_FRAME_JS
+                + head_js
+                + "</script>"
             )
             page = page.replace("<head>", "<head>" + head, 1)
             probe = (
                 "<script>\n(async () => {\n"
-                + STUDIO_PROBE_PRELUDE
-                + probe_body
+                + STUDIO_PAGE_PROBE_HELPERS_OPENING_AN_ASYNC_FUNCTION_BODY
+                + async_probe_body
                 + "\n  out.errors = window.__dkErrors;\n  clearInterval(partial);\n  document.documentElement.dataset.probe = JSON.stringify(out);\n"
                 + "})().catch(e => { clearInterval(window.__probePartial); document.documentElement.dataset.probe = JSON.stringify({ crash: String(e && e.stack || e) }); });\n</script>"
             )
@@ -1542,9 +1594,7 @@ process.stdout.write('COMMANDS_OK');
                 "--no-default-browser-check",
                 "--virtual-time-budget=30000",
                 "--window-size=1280,900",
-                # Virtual time does not drive a sandboxed frame Chrome puts in its own process, so
-                # messages to the preview would never arrive; in one process the origins stay apart
-                "--disable-features=IsolateSandboxedIframes",
+                KEEP_SANDBOXED_PREVIEW_IN_PROCESS_SO_VIRTUAL_TIME_DELIVERS_ITS_MESSAGES_ORIGINS_STAY_APART,
                 "--dump-dom",
                 (tdp / "probe.html").as_uri(),
             ]
@@ -1552,7 +1602,7 @@ process.stdout.write('COMMANDS_OK');
                 cmd.insert(1, "--no-sandbox")
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
             m = re.search(r'data-probe="([^"]*)"', r.stdout)
-            if not m and not require and ("sandbox" in r.stderr.lower() or "Operation not permitted" in r.stderr):
+            if not m and not require and chromium_blocked_by_os_sandbox(r.stderr):
                 self.skipTest("Headless Chromium blocked by OS sandbox")
             self.assertIsNotNone(m, f"no probe result in dumped DOM; stderr: {r.stderr[-2000:]}")
             res = json.loads(html.unescape(m.group(1)))
@@ -1562,8 +1612,7 @@ process.stdout.write('COMMANDS_OK');
             return res
 
     def test_studio_preview_is_an_opaque_sandbox_that_still_syncs_in_headless_chrome(self):
-        # Desktop stand-in: the app window has a Tauri bridge and app data in localStorage
-        head_js = (
+        desktop_stand_in_with_a_tauri_bridge_and_app_data_in_local_storage_js = (
             "window.__dkInvoked = [];"
             "window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => { window.__dkInvoked.push([cmd, args]);"
             " return cmd === 'confirm_discard_unsaved' || cmd === 'open_external_url' ? true : null; } };"
@@ -1617,7 +1666,9 @@ process.stdout.write('COMMANDS_OK');
   out.countAfterReload = st && st.count;
   out.appStorageKeys = Object.keys(localStorage).sort();
 """
-        res = self._run_studio_probe(body, head_js=head_js)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(
+            body, head_js=desktop_stand_in_with_a_tauri_bridge_and_app_data_in_local_storage_js
+        )
         self.assertTrue(res["rendered"], res)
         self.assertNotIn("allow-same-origin", res["sandboxAttr"])
         attack = res["attack"]
@@ -1642,11 +1693,8 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(res["appStorageKeys"], ["dk-app-secret"])
 
     def test_studio_external_link_asks_then_opens_a_new_tab_in_headless_chrome(self):
-        # #109, browser host: a click on an external link in the sandboxed preview shows the whole URL in
-        # Studio's own dialog, with キャンセル focused; only 開く opens it, in a new tab, and neither the
-        # preview nor the app window navigates. A non-http(s) link is refused with a notice.
-        head_js = "window.__dkOpened = []; window.open = (...a) => { window.__dkOpened.push(a); return null; };"
-        body = r"""
+        window_open_recorder_js = "window.__dkOpened = []; window.open = (...a) => { window.__dkOpened.push(a); return null; };"
+        probe_whole_url_in_studios_dialog_cancel_focused_only_open_opens_a_new_tab_nothing_navigates_issue_109 = r"""
   const doc = '# Links\n\n[ext](https://\u0430pple.com/a?b=1#c) [mail](mailto:a@example.com) [frag](#links)\n';
   type(doc);
   let st = await ask('state', null, r => r.h1 === 'Links');
@@ -1676,7 +1724,10 @@ process.stdout.write('COMMANDS_OK');
   out.previewStayed = Boolean(st) && st.gen === gen;
   out.appStayed = location.href === appUrl;
 """
-        res = self._run_studio_probe(body, head_js=head_js)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(
+            probe_whole_url_in_studios_dialog_cancel_focused_only_open_opens_a_new_tab_nothing_navigates_issue_109,
+            head_js=window_open_recorder_js,
+        )
         self.assertTrue(res["dialogOpen"], res)
         self.assertEqual(res["shownUrl"], "https://xn--pple-43d.com/a?b=1#c")
         self.assertEqual(res["title"], "外部リンクを開きますか？")
@@ -1686,14 +1737,12 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(res["openedAfterCancel"], 0)
         self.assertEqual(res["opened"], [["https://xn--pple-43d.com/a?b=1#c", "_blank", "noopener,noreferrer"]])
         self.assertTrue(res["closedByOpen"])
-        self.assertIn("画面遷移", res["toastMail"])
-        self.assertFalse(res["dialogForMail"])
+        self.assertIn("画面遷移", res["toastMail"], "a non-http(s) link is refused with a notice")
+        self.assertFalse(res["dialogForMail"], "a non-http(s) link is refused without the dialog")
         self.assertTrue(res["previewStayed"])
         self.assertTrue(res["appStayed"])
 
-    def test_studio_preview_page_script_stays_current_after_edits_in_headless_chrome(self):
-        # #84: a body edit patches <main> in place; anything else on the page reloads it, so the page
-        # script never shows an old title, badge, search index, glossary text or checklist count
+    def test_studio_preview_patches_body_edits_in_place_and_reloads_on_other_changes_so_the_page_script_stays_current_issue_84(self):
         body = r"""
   const doc = (badge, title, tip, heading, para) => `---\nbadge: ${badge}\n---\n# ${title}\n\n## ${heading}\n\n- [ ] first\n- [ ] second\n\n${para} uses the API.\n\n## Notes\n\nMore text.\n\n:::glossary\n- API | interface: ${tip}\n:::\n`;
   type(doc('v1', 'Old title', 'OLD description', 'Tasks', 'Plain words'));
@@ -1730,7 +1779,7 @@ process.stdout.write('COMMANDS_OK');
   st = await ask('search', 'chores');
   out.search = st && st.results;
 """
-        res = self._run_studio_probe(body)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(body)
         self.assertTrue(res["rendered"], res)
         self.assertTrue(res["patchedInPlace"], res)
         self.assertEqual(res["afterPatch"], {"checks": [True, False], "count": "1 / 2 done", "pct": "50%"})
@@ -1742,8 +1791,7 @@ process.stdout.write('COMMANDS_OK');
         self.assertIn("NEW description", res["balloon"])
         self.assertIn("Chores", res["search"])
 
-    def test_studio_find_and_slash_menu_follow_wrapped_lines_in_headless_chrome(self):
-        # #85: long paragraphs wrap in the editor, so a line number says little about where text is
+    def test_studio_find_and_slash_menu_follow_wrapped_lines_not_line_numbers_in_headless_chrome_issue_85(self):
         body = r"""
   const para = i => `Paragraph ${i} ` + 'with many words that wrap over several visual lines in the editor pane '.repeat(6);
   const target = 40;
@@ -1781,14 +1829,13 @@ process.stdout.write('COMMANDS_OK');
   out.slashTop = parseFloat(menu.style.top);
   out.caretBottom = caretBottom;
 """
-        res = self._run_studio_probe(body, observe_preview=False)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(body, observe_preview=False)
         self.assertGreater(res["realBottom"], res["lineCountGuess"] * 2, f"the fixture must wrap: {res}")
         self.assertTrue(res["findVisible"], res)
         self.assertTrue(res["slashOpen"], res)
         self.assertLess(abs(res["slashTop"] - res["caretBottom"]), 12, res)
 
-    def test_studio_ui_works_from_the_keyboard_in_headless_chrome(self):
-        # #89: no keyboard trap, ARIA roles that keep their promises, resizers and dialogs by keyboard
+    def test_studio_ui_has_no_keyboard_trap_honest_aria_roles_and_keyboard_resizers_and_dialogs_in_headless_chrome_issue_89(self):
         head_js = "window.__TAURI_INTERNALS__ = { invoke: async cmd => (cmd === 'confirm_discard_unsaved' ? true : null) };"
         body = r"""
   const $ = id => document.getElementById(id);
@@ -1896,7 +1943,7 @@ process.stdout.write('COMMANDS_OK');
   sub.classList.add('active');
   out.subContrast = Math.round(ratio(rgb(getComputedStyle(sub.querySelector('.st-menu-sub')).color), over(rgb(getComputedStyle(sub).backgroundColor), menuBg)) * 100) / 100;
 """
-        res = self._run_studio_probe(body, head_js=head_js, observe_preview=False)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(body, head_js=head_js, observe_preview=False)
         self.assertTrue(res["tabIndents"], res)
         self.assertTrue(res["escTabLeaves"], res)
         self.assertTrue(res["edDescribed"], res)
@@ -1916,9 +1963,7 @@ process.stdout.write('COMMANDS_OK');
         self.assertGreaterEqual(res["kbdContrast"], 4.5)
         self.assertGreaterEqual(res["subContrast"], 4.5)
 
-    def test_studio_browser_copy_and_folder_drop_fall_back_clearly_in_headless_chrome(self):
-        # #88: a clipboard the WebView refuses (no user gesture, as from a native menu) and a folder
-        # dropped on the browser build both end in something the user can act on
+    def test_studio_refused_clipboard_and_folder_dropped_on_the_browser_build_both_fall_back_clearly_in_headless_chrome_issue_88(self):
         body = r"""
   const $ = id => document.getElementById(id);
   type('# Copy me\n\nBody text\n');
@@ -1944,12 +1989,13 @@ process.stdout.write('COMMANDS_OK');
   out.folderToast = $('toast').textContent;
   out.docKept = ed.value === before;
 """
-        # WebKit refuses navigator.clipboard.writeText without a user gesture; play that refusal here
-        refuse = (
+        webkit_refusing_clipboard_write_without_a_user_gesture_js = (
             "Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => "
             "Promise.reject(new DOMException('The request is not allowed by the user agent', 'NotAllowedError')) } });"
         )
-        res = self._run_studio_probe(body, head_js=refuse, observe_preview=False)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(
+            body, head_js=webkit_refusing_clipboard_write_without_a_user_gesture_js, observe_preview=False
+        )
         self.assertTrue(res["copyDialog"], res)
         self.assertTrue(res["copyText"].startswith("<h1>Copy me</h1>"), res)
         self.assertTrue(res["copySelected"], res)
@@ -1958,15 +2004,39 @@ process.stdout.write('COMMANDS_OK');
         self.assertNotIn("NotFoundError", res["folderToast"])
         self.assertTrue(res["docKept"])
 
-    def test_page_theme_follows_the_os_until_the_reader_picks_one_in_headless_chrome(self):
-        # #92: with no stored choice a page takes the OS colour scheme, from CSS alone (no script
-        # needed); the theme button starts from what is shown and a choice, either way, sticks.
+    def _chromium_browser_or_skip(self) -> str:
         browser = doc_kit.pdf._find_browser()
-        require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
-        if not browser:
-            if require:
-                self.fail("DOCKIT_REQUIRE_BROWSER=1 but no Chromium-family browser was found")
-            self.skipTest("a Chromium-family browser is not available")
+        if browser:
+            return browser
+        if browser_is_required():
+            self.fail("DOCKIT_REQUIRE_BROWSER=1 but no Chromium-family browser was found")
+        self.skipTest("a Chromium-family browser is not available")
+
+    def _dump_probe_dataset_in_headless_chrome(self, browser: str, work_dir: pathlib.Path, page: str, os_prefers_light: bool) -> dict:
+        (work_dir / "probe.html").write_text(page, encoding="utf-8")
+        cmd = [
+            browser,
+            "--headless=new",
+            "--disable-gpu",
+            f"--user-data-dir={work_dir / 'profile'}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            f"--blink-settings=preferredColorScheme={1 if os_prefers_light else 0}",
+            "--virtual-time-budget=5000",
+            "--dump-dom",
+            (work_dir / "probe.html").as_uri(),
+        ]
+        if os.environ.get("CI"):
+            cmd.insert(1, "--no-sandbox")
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        m = re.search(r'data-probe="([^"]*)"', out.stdout)
+        if not m and not browser_is_required() and chromium_blocked_by_os_sandbox(out.stderr):
+            self.skipTest("Headless Chromium blocked by OS sandbox")
+        self.assertIsNotNone(m, out.stderr[-1500:])
+        return json.loads(html.unescape(m.group(1)))
+
+    def test_page_theme_follows_the_os_through_css_alone_until_the_reader_picks_one_in_headless_chrome_issue_92(self):
+        browser = self._chromium_browser_or_skip()
         probe = (
             "<script>(() => { const R = document.documentElement, th = document.querySelector('[data-toggle-theme]');"
             "const now = () => ({ bg: getComputedStyle(R).getPropertyValue('--bg-canvas').trim(), scheme: getComputedStyle(R).colorScheme,"
@@ -1988,54 +2058,45 @@ process.stdout.write('COMMANDS_OK');
                 head += f"window.__click = {str(click).lower()};</script>"
                 page = page.replace("<head>", "<head>" + head, 1) if scripts else page
                 page = page.replace("</body>", probe + "</body>", 1)
-                (tdp / "probe.html").write_text(page, encoding="utf-8")
-                cmd = [
-                    browser,
-                    "--headless=new",
-                    "--disable-gpu",
-                    f"--user-data-dir={tdp / 'profile'}",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                    f"--blink-settings=preferredColorScheme={1 if os_light else 0}",
-                    "--virtual-time-budget=5000",
-                    "--dump-dom",
-                    (tdp / "probe.html").as_uri(),
-                ]
-                if os.environ.get("CI"):
-                    cmd.insert(1, "--no-sandbox")
-                out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-                m = re.search(r'data-probe="([^"]*)"', out.stdout)
-                if not m and not require and ("sandbox" in out.stderr.lower() or "Operation not permitted" in out.stderr):
-                    self.skipTest("Headless Chromium blocked by OS sandbox")
-                self.assertIsNotNone(m, out.stderr[-1500:])
-                return json.loads(html.unescape(m.group(1)))
+                return self._dump_probe_dataset_in_headless_chrome(browser, tdp, page, os_prefers_light=os_light)
 
-            # Without script: the OS decides, through CSS alone
-            self.assertEqual(run(os_light=True, scripts=False)["start"]["bg"], light)
-            self.assertEqual(run(os_light=True, scripts=False)["start"]["scheme"], "light")
-            self.assertEqual(run(os_light=False, scripts=False)["start"]["bg"], dark)
-            # With script and no stored choice: the button starts from what is shown; a click picks the other
+            without_script_the_os_decides_through_css_alone = "without script the OS decides, through CSS alone"
+            self.assertEqual(run(os_light=True, scripts=False)["start"]["bg"], light, without_script_the_os_decides_through_css_alone)
+            self.assertEqual(run(os_light=True, scripts=False)["start"]["scheme"], "light", without_script_the_os_decides_through_css_alone)
+            self.assertEqual(run(os_light=False, scripts=False)["start"]["bg"], dark, without_script_the_os_decides_through_css_alone)
+            button_starts_from_what_is_shown_and_a_click_picks_the_other = (
+                "with script and no stored choice the button starts from what is shown; a click picks the other"
+            )
             res = run(os_light=True, scripts=True, click=True)
-            self.assertEqual(res["start"], {"bg": light, "scheme": "light", "attr": "", "pressed": "true", "label": "Dark"})
-            self.assertEqual(res["after"], {"bg": dark, "scheme": "dark", "attr": "dark", "pressed": "false", "label": "Light"})
-            self.assertEqual(res["stored"], "dark")
+            self.assertEqual(
+                res["start"],
+                {"bg": light, "scheme": "light", "attr": "", "pressed": "true", "label": "Dark"},
+                button_starts_from_what_is_shown_and_a_click_picks_the_other,
+            )
+            self.assertEqual(
+                res["after"],
+                {"bg": dark, "scheme": "dark", "attr": "dark", "pressed": "false", "label": "Light"},
+                button_starts_from_what_is_shown_and_a_click_picks_the_other,
+            )
+            self.assertEqual(res["stored"], "dark", button_starts_from_what_is_shown_and_a_click_picks_the_other)
             res = run(os_light=False, scripts=True, click=True)
-            self.assertEqual(res["start"], {"bg": dark, "scheme": "dark", "attr": "", "pressed": "false", "label": "Light"})
-            self.assertEqual((res["after"]["bg"], res["after"]["attr"], res["stored"]), (light, "light", "light"))
-            # A stored choice wins over the OS, either way
-            self.assertEqual(run(os_light=True, scripts=True, stored="dark")["start"]["bg"], dark)
+            self.assertEqual(
+                res["start"],
+                {"bg": dark, "scheme": "dark", "attr": "", "pressed": "false", "label": "Light"},
+                button_starts_from_what_is_shown_and_a_click_picks_the_other,
+            )
+            self.assertEqual(
+                (res["after"]["bg"], res["after"]["attr"], res["stored"]),
+                (light, "light", "light"),
+                button_starts_from_what_is_shown_and_a_click_picks_the_other,
+            )
+            a_stored_choice_wins_over_the_os = "a stored choice wins over the OS, either way"
+            self.assertEqual(run(os_light=True, scripts=True, stored="dark")["start"]["bg"], dark, a_stored_choice_wins_over_the_os)
             res = run(os_light=False, scripts=True, stored="light")["start"]
-            self.assertEqual((res["bg"], res["pressed"], res["label"]), (light, "true", "Dark"))
+            self.assertEqual((res["bg"], res["pressed"], res["label"]), (light, "true", "Dark"), a_stored_choice_wins_over_the_os)
 
-    def test_print_styles_show_closed_details_and_print_one_light_palette_in_headless_chrome(self):
-        # #91: paper cannot be clicked open, so print shows what a closed :::details holds; and print uses
-        # its own audited light palette (color-scheme too) whichever theme the reader had on screen.
-        browser = doc_kit.pdf._find_browser()
-        require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
-        if not browser:
-            if require:
-                self.fail("DOCKIT_REQUIRE_BROWSER=1 but no Chromium-family browser was found")
-            self.skipTest("a Chromium-family browser is not available")
+    def test_print_styles_show_closed_details_and_print_one_light_palette_in_headless_chrome_issue_91(self):
+        browser = self._chromium_browser_or_skip()
         css = (REPO / "doc_kit" / "assets" / "kit.css").read_text(encoding="utf-8")
         print_at = css.index("@media print{")
         print_rules = css[print_at + len("@media print{") : css.rindex("}")]
@@ -2052,57 +2113,43 @@ process.stdout.write('COMMANDS_OK');
             self.assertEqual(r.returncode, 0, r.stderr)
             built = (tdp / "p.html").read_text(encoding="utf-8")
 
-            def run(as_print: bool, theme: str) -> dict:
+            def run(print_rules_applied_on_screen_to_measure: bool, theme: str) -> dict:
                 page = re.sub(r"<script\b[\s\S]*?</script>", "", built)
-                if theme:
-                    page = page.replace("<html ", f'<html data-theme="{theme}" ', 1)
-                if as_print:  # the print rules, applied on screen so the page can be measured
-                    page = page.replace("</head>", "<style>" + print_rules + "</style></head>", 1)
-                (tdp / "probe.html").write_text(page.replace("</body>", probe + "</body>", 1), encoding="utf-8")
-                cmd = [
-                    browser,
-                    "--headless=new",
-                    "--disable-gpu",
-                    f"--user-data-dir={tdp / 'profile'}",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                    "--blink-settings=preferredColorScheme=1",
-                    "--virtual-time-budget=5000",
-                    "--dump-dom",
-                    (tdp / "probe.html").as_uri(),
-                ]
-                if os.environ.get("CI"):
-                    cmd.insert(1, "--no-sandbox")
-                out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-                m = re.search(r'data-probe="([^"]*)"', out.stdout)
-                if not m and not require and ("sandbox" in out.stderr.lower() or "Operation not permitted" in out.stderr):
-                    self.skipTest("Headless Chromium blocked by OS sandbox")
-                self.assertIsNotNone(m, out.stderr[-1500:])
-                return json.loads(html.unescape(m.group(1)))
+                page = page.replace("<html ", f'<html data-theme="{theme}" ', 1) if theme else page
+                print_style = "<style>" + print_rules + "</style></head>"
+                page = page.replace("</head>", print_style, 1) if print_rules_applied_on_screen_to_measure else page
+                page = page.replace("</body>", probe + "</body>", 1)
+                return self._dump_probe_dataset_in_headless_chrome(browser, tdp, page, os_prefers_light=True)
 
-            self.assertFalse(run(as_print=False, theme="")["shown"], "on screen a closed details stays closed")
+            self.assertFalse(
+                run(print_rules_applied_on_screen_to_measure=False, theme="")["shown"], "on screen a closed details stays closed"
+            )
             for theme in ("", "light", "dark"):
-                self.assertEqual(run(as_print=True, theme=theme), {"shown": True, "scheme": "light", "bg": "#ffffff"}, theme)
+                self.assertEqual(
+                    run(print_rules_applied_on_screen_to_measure=True, theme=theme),
+                    {"shown": True, "scheme": "light", "bg": "#ffffff"},
+                    theme,
+                )
+
+    def _assert_bundle_without_a_const_declared_twice_and_index_html_preview_bridge_parse_as_javascript(self, node_bin: str):
+        with tempfile.TemporaryDirectory() as td:
+            tdp = pathlib.Path(td)
+            r = run_cli("playground", "-o", str(tdp / "studio.html"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            page = (tdp / "studio.html").read_text(encoding="utf-8")
+            concatenated_bundle = re.findall(r"<script>([\s\S]*?)</script>", page)[-1]
+            preview_bridge_from_index_html = re.search(r'<script id="pv-bridge" type="text/plain">([\s\S]*?)</script>', page).group(1)
+            for name, src in (("bundle.js", concatenated_bundle), ("bridge.js", preview_bridge_from_index_html)):
+                (tdp / name).write_text(src, encoding="utf-8")
+                chk = subprocess.run([node_bin, "--check", str(tdp / name)], capture_output=True, text=True, timeout=30)
+                self.assertEqual(chk.returncode, 0, f"{name}: {chk.stderr}")
 
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
         if node_bin:
-            # 1. The concatenated bundle is valid JS (catches a const declared in two files)
-            with tempfile.TemporaryDirectory() as td:
-                tdp = pathlib.Path(td)
-                r = run_cli("playground", "-o", str(tdp / "studio.html"))
-                self.assertEqual(r.returncode, 0, r.stderr)
-                page = (tdp / "studio.html").read_text(encoding="utf-8")
-                bundle = re.findall(r"<script>([\s\S]*?)</script>", page)[-1]
-                # ...and so is the preview bridge, which lives in index.html rather than studio/js
-                bridge = re.search(r'<script id="pv-bridge" type="text/plain">([\s\S]*?)</script>', page).group(1)
-                for name, src in (("bundle.js", bundle), ("bridge.js", bridge)):
-                    (tdp / name).write_text(src, encoding="utf-8")
-                    chk = subprocess.run([node_bin, "--check", str(tdp / name)], capture_output=True, text=True, timeout=30)
-                    self.assertEqual(chk.returncode, 0, f"{name}: {chk.stderr}")
+            self._assert_bundle_without_a_const_declared_twice_and_index_html_preview_bridge_parse_as_javascript(node_bin)
 
-        # 2. It boots in a real browser and the command table drives buttons, shortcuts and the palette
-        body = r"""
+        probe_boot_then_command_table_drives_buttons_shortcuts_and_palette = r"""
   out.ready = document.documentElement.dataset.studioReady || '';
   const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, ctrlKey: true, bubbles: true, cancelable: true }, o)));
   key('k');
@@ -2125,7 +2172,9 @@ process.stdout.write('COMMANDS_OK');
   const st = await ask('state', null, r => r.h1 && r.text.length > 0);
   out.previewRendered = Boolean(st);
 """
-        res = self._run_studio_probe(body)
+        res = self._run_async_probe_body_in_headless_chrome_playground_returning_out(
+            probe_boot_then_command_table_drives_buttons_shortcuts_and_palette
+        )
         self.assertEqual(res["ready"], "1")
         self.assertTrue(res["paletteOpen"])
         self.assertGreaterEqual(res["paletteItems"], 10)
@@ -2173,8 +2222,7 @@ process.stdout.write('COMMANDS_OK');
         self.assertGreaterEqual(len(attrs), 9)
         for attr in attrs:
             low = attr.strip().lower()
-            for bad in ("javascript:", "vbscript:", "data:", "file:"):
-                self.assertFalse(low.startswith(bad), f"Studio JS leaked dangerous URI scheme: {attr!r}")
+            self.assertFalse(low.startswith(DANGEROUS_URI_SCHEMES), f"Studio JS leaked dangerous URI scheme: {attr!r}")
 
     def test_desktop_localstorage_never_stores_drafts_or_paths(self):
         node_bin = shutil.which("node")
@@ -2183,8 +2231,7 @@ process.stdout.write('COMMANDS_OK');
         compiler_src = (REPO / "doc_kit" / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
         preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
         app_src = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
-        boot_idx = app_src.index("// Startup runtime bootstrap")
-        boot_src = app_src[boot_idx:]
+        boot_src = studio_boot_source(app_src)
         harness = (
             "const assert = require('assert');\n"
             + STUDIO_JS_PREAMBLE
@@ -2307,8 +2354,7 @@ setTimeout(() => {
             self.assertEqual(len(image_srcs[label]), 6, f"{label} lost an image")
             for href in hrefs + image_srcs[label][:-1]:
                 low = re.sub(r"[\x00-\x20]+", "", href).lower()
-                for bad in ("javascript:", "vbscript:", "data:", "file:"):
-                    self.assertFalse(low.startswith(bad), f"{label} leaked dangerous URI scheme: {href!r}")
+                self.assertFalse(low.startswith(DANGEROUS_URI_SCHEMES), f"{label} leaked dangerous URI scheme: {href!r}")
             m = re.search(r'<script\s+id="dk-data"\s+type="application/json">([\s\S]*?)</script>', html_out)
             self.assertIsNotNone(m, f"{label} missing dk-data island")
             raw_island = m.group(1)
@@ -2323,14 +2369,13 @@ setTimeout(() => {
         self.assertEqual(image_srcs["python"], image_srcs["studio_js"], "both compilers neutralize the same image sources")
 
     def test_studio_preview_messages_are_checked_and_narrow(self):
-        # The preview is cross-origin (opaque); Studio reads only its own frame's messages of a known shape
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
         preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
         links_src = (REPO / "doc_kit" / "studio" / "js" / "links.js").read_text(encoding="utf-8")
-        harness = (
+        harness_studio_hears_only_its_opaque_preview_frames_messages_of_a_known_shape = (
             "const assert = require('assert');\n"
             + STUDIO_JS_PREAMBLE
             + r"""
@@ -2485,7 +2530,7 @@ process.stdout.write('PREVIEW_MESSAGES_OK');
             page_src.index('<script id="pv-bridge"') : page_src.index("</script>", page_src.index('<script id="pv-bridge"'))
         ]
         script = (
-            harness.replace("__COMPILER_SRC__", compiler_src)
+            harness_studio_hears_only_its_opaque_preview_frames_messages_of_a_known_shape.replace("__COMPILER_SRC__", compiler_src)
             .replace("__PREVIEW_SRC__", preview_src)
             .replace("__LINKS_SRC__", links_src)
             .replace("__PV_BRIDGE_SOURCE__", json.dumps(bridge_src))
@@ -2508,9 +2553,7 @@ process.stdout.write('PREVIEW_MESSAGES_OK');
         sn_match = re.search(r"const SNIPPETS = \{[\s\S]*?\n\};", palette_src)
         self.assertIsNotNone(sn_match)
 
-        # 1. Verify Studio JS terminates cleanly (< 250ms per case via Node vm timeout) across all 4 functions
-        #    for stray/malformed ::: lines and every preset + toolbar snippet at EOF.
-        harness = (
+        harness_all_4_studio_functions_finish_within_250ms_on_stray_colons_and_every_preset_with_every_snippet_at_eof = (
             "const assert = require('assert');\n"
             "const vm = require('vm');\n"
             + STUDIO_JS_PREAMBLE
@@ -2570,19 +2613,20 @@ const parityOut = {
 process.stdout.write(JSON.stringify(parityOut));
 """
         )
-        script = harness.replace("__COMPILER_SRC_JSON__", json.dumps(compiler_src))
+        script = harness_all_4_studio_functions_finish_within_250ms_on_stray_colons_and_every_preset_with_every_snippet_at_eof.replace(
+            "__COMPILER_SRC_JSON__", json.dumps(compiler_src)
+        )
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_termination.js"
             p.write_text(script, encoding="utf-8")
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        js_res = json.loads(r.stdout)
+        studio_bodies_of_stray_colon_paragraphs = json.loads(r.stdout)
 
-        # 2. Verify Python CLI and Studio JS match on stray/non-directive ::: paragraphs
         for key, md in (("p1", "para\n:::\npara"), ("p2", ":::日本語\nx\n:::")):
             _, py_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(md)
             self.assertEqual(
-                js_res[key].strip(),
+                studio_bodies_of_stray_colon_paragraphs[key].strip(),
                 py_body.strip(),
                 f"Python CLI and Studio JS diverged on {md!r}",
             )
@@ -2610,58 +2654,16 @@ process.stdout.write(JSON.stringify(parityOut));
         edge_nul_bom = "\x00\ufeff---\ntitle: Edge\n---\n# H\n"
         edge_double_bom = "\ufeff\ufeff# H\n"
 
-        # 1. Python CLI: all entrypoints normalize BOM, CRLF, and standalone CR identically
-        ref_meta, ref_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(variants["lf"])
-        ref_cf = doc_kit.confluence.markdown_to_confluence(variants["lf"])
-        ref_doc = doc_kit.doctor.diagnose_markdown(diag_variants["lf"])
-        ref_imp = doc_kit.confluence.confluence_to_markdown(cf_variants["lf"])
-        self.assertEqual(ref_meta.get("title"), "BOM Title")
-        self.assertEqual(ref_meta.get("lead"), "Summary line.")
+        self._assert_every_python_entrypoint_normalizes_bom_crlf_and_cr_alike(variants, diag_variants, cf_variants)
+        self._assert_python_strips_a_nul_before_a_bom_and_repeated_leading_boms(edge_nul_bom, edge_double_bom)
+        self._assert_dockit_html_leaves_the_bom_source_bytes_on_disk_untouched(variants["bom_crlf"])
 
-        for name, text in variants.items():
-            meta, body = doc_kit.markdown.MarkdownCompiler(REPO).compile(text)
-            self.assertEqual(meta, ref_meta, f"Python frontmatter mismatch for {name}")
-            self.assertEqual(body, ref_body, f"Python HTML body mismatch for {name}")
-            self.assertNotIn("\ufeff", body, f"BOM leaked into HTML for {name}")
-            self.assertNotIn("\r", body, f"CR leaked into HTML for {name}")
-            self.assertEqual(doc_kit.confluence.markdown_to_confluence(text), ref_cf, f"Python Confluence mismatch for {name}")
-        for name, text in diag_variants.items():
-            self.assertEqual(doc_kit.doctor.diagnose_markdown(text), ref_doc, f"Python doctor mismatch for {name}")
-        for name, raw_cf in cf_variants.items():
-            imp = doc_kit.confluence.confluence_to_markdown(raw_cf)
-            self.assertEqual(imp, ref_imp, f"Python confluence_to_markdown mismatch for {name}")
-            self.assertNotIn("\ufeff", imp)
-            self.assertNotIn("\r", imp)
-
-        # Edge cases: NUL before BOM and repeated leading BOMs
-        edge_meta, edge_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_nul_bom)
-        self.assertEqual(edge_meta.get("title"), "Edge")
-        self.assertNotIn("title: Edge", edge_body)
-        _, dbl_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_double_bom)
-        self.assertNotIn("\ufeff", dbl_body)
-        self.assertIn("<h1", dbl_body)
-
-        # Compiling a BOM-prefixed file on disk must preserve the original file bytes untouched
-        with tempfile.TemporaryDirectory() as td:
-            src = pathlib.Path(td) / "bom.md"
-            out = pathlib.Path(td) / "bom.html"
-            raw_bytes = variants["bom_crlf"].encode("utf-8")
-            self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
-            src.write_bytes(raw_bytes)
-            r_build = run_cli("html", str(src), "-o", str(out))
-            self.assertEqual(r_build.returncode, 0, r_build.stderr)
-            built = out.read_text(encoding="utf-8")
-            self.assertIn("<title>BOM Title</title>", built)
-            self.assertNotIn("\ufeff", built)
-            self.assertEqual(src.read_bytes(), raw_bytes, "dockit html must not modify source BOM bytes on disk")
-
-        # 2. Studio JS: all 4 entrypoints normalize BOM, CRLF, and standalone CR identically
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("node binary required for Studio JS BOM/CR parity test")
 
         compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-        harness = (
+        harness_every_studio_entrypoint_normalizes_bom_crlf_and_cr_alike = (
             "const assert = require('assert');\n"
             + STUDIO_JS_PREAMBLE
             + compiler_src
@@ -2710,29 +2712,69 @@ assert.ok(!dblC.header.includes('\ufeff') && !dblC.bodyHtml.includes('\ufeff'), 
 assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remain intact');
 """
         )
-        with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td) / "test_bom_cr.js"
-            p.write_text(harness, encoding="utf-8")
-            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        r = run_node_script(node_bin, harness_every_studio_entrypoint_normalizes_bom_crlf_and_cr_alike, "test_bom_cr.js")
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_studio_js_divergence_from_python_only_shrinks(self):
-        """Ratchet for #52: Studio JS must converge on the Python compiler over every document in the repo.
+    def _assert_every_python_entrypoint_normalizes_bom_crlf_and_cr_alike(self, variants, diag_variants, cf_variants):
+        ref_meta, ref_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(variants["lf"])
+        ref_cf = doc_kit.confluence.markdown_to_confluence(variants["lf"])
+        ref_doc = doc_kit.doctor.diagnose_markdown(diag_variants["lf"])
+        ref_imp = doc_kit.confluence.confluence_to_markdown(cf_variants["lf"])
+        self.assertEqual(ref_meta.get("title"), "BOM Title")
+        self.assertEqual(ref_meta.get("lead"), "Summary line.")
 
-        tests/fixtures/studio-parity-baseline.json records, per document, how many tags of the
-        Studio body differ from the Python body. A number may only go down, and when it does the
-        baseline must be lowered in the same change, so a fixed divergence can never come back.
-        """
+        for name, text in variants.items():
+            meta, body = doc_kit.markdown.MarkdownCompiler(REPO).compile(text)
+            self.assertEqual(meta, ref_meta, f"Python frontmatter mismatch for {name}")
+            self.assertEqual(body, ref_body, f"Python HTML body mismatch for {name}")
+            self.assertNotIn("\ufeff", body, f"BOM leaked into HTML for {name}")
+            self.assertNotIn("\r", body, f"CR leaked into HTML for {name}")
+            self.assertEqual(doc_kit.confluence.markdown_to_confluence(text), ref_cf, f"Python Confluence mismatch for {name}")
+        for name, text in diag_variants.items():
+            self.assertEqual(doc_kit.doctor.diagnose_markdown(text), ref_doc, f"Python doctor mismatch for {name}")
+        for name, raw_cf in cf_variants.items():
+            imp = doc_kit.confluence.confluence_to_markdown(raw_cf)
+            self.assertEqual(imp, ref_imp, f"Python confluence_to_markdown mismatch for {name}")
+            self.assertNotIn("\ufeff", imp)
+            self.assertNotIn("\r", imp)
+
+    def _assert_python_strips_a_nul_before_a_bom_and_repeated_leading_boms(self, edge_nul_bom: str, edge_double_bom: str):
+        edge_meta, edge_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_nul_bom)
+        self.assertEqual(edge_meta.get("title"), "Edge")
+        self.assertNotIn("title: Edge", edge_body)
+        _, dbl_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_double_bom)
+        self.assertNotIn("\ufeff", dbl_body)
+        self.assertIn("<h1", dbl_body)
+
+    def _assert_dockit_html_leaves_the_bom_source_bytes_on_disk_untouched(self, bom_crlf_text: str):
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "bom.md"
+            out = pathlib.Path(td) / "bom.html"
+            raw_bytes = bom_crlf_text.encode("utf-8")
+            self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
+            src.write_bytes(raw_bytes)
+            r_build = run_cli("html", str(src), "-o", str(out))
+            self.assertEqual(r_build.returncode, 0, r_build.stderr)
+            built = out.read_text(encoding="utf-8")
+            self.assertIn("<title>BOM Title</title>", built)
+            self.assertNotIn("\ufeff", built)
+            self.assertEqual(src.read_bytes(), raw_bytes, "dockit html must not modify source BOM bytes on disk")
+
+    def test_studio_js_divergence_from_python_only_shrinks(self):
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("node binary required for Studio JS parity")
         import difflib
 
         baseline_path = REPO / "tests" / "fixtures" / "studio-parity-baseline.json"
-        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        differing_studio_tags_per_document_baseline_issue_52 = json.loads(baseline_path.read_text(encoding="utf-8"))
         docs = sorted([*REPO.glob("docs/*.md"), *REPO.glob("showcase/*.md"), REPO / "src" / "sample.md", REPO / "README.md", KITCHEN_SINK])
         inputs = {p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8") for p in docs}
-        self.assertEqual(sorted(baseline), sorted(inputs), "the baseline covers exactly the repository's documents")
+        self.assertEqual(
+            sorted(differing_studio_tags_per_document_baseline_issue_52),
+            sorted(inputs),
+            "the baseline covers exactly the repository's documents",
+        )
 
         harness = (
             STUDIO_JS_PREAMBLE
@@ -2757,16 +2799,24 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             _meta, py_body = doc_kit.markdown.MarkdownCompiler((REPO / rel).parent).compile(md)
             ops = difflib.SequenceMatcher(None, tags(py_body), tags(js[rel]), autojunk=False).get_opcodes()
             measured[rel] = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in ops if op != "equal")
-        grew = {k: (baseline[k], v) for k, v in measured.items() if v > baseline[k]}
+        grew = {
+            k: (differing_studio_tags_per_document_baseline_issue_52[k], v)
+            for k, v in measured.items()
+            if v > differing_studio_tags_per_document_baseline_issue_52[k]
+        }
         self.assertEqual(grew, {}, "Studio JS drifted further from the Python compiler (baseline, now)")
-        shrank = {k: (baseline[k], v) for k, v in measured.items() if v < baseline[k]}
-        self.assertEqual(shrank, {}, f"divergence went down: lower {baseline_path.name} to the new numbers to lock it in")
+        shrank = {
+            k: (differing_studio_tags_per_document_baseline_issue_52[k], v)
+            for k, v in measured.items()
+            if v < differing_studio_tags_per_document_baseline_issue_52[k]
+        }
+        self.assertEqual(
+            shrank,
+            {},
+            f"divergence went down: lower {baseline_path.name} to the new numbers in the same change, so a fixed divergence never comes back",
+        )
 
-    def test_long_repeated_brackets_compile_in_linear_time_in_both_compilers(self):
-        # #110: a label used to run to the next "]" from every "[", so text with many "[" and no "]"
-        # (pasted XML, a run of [[) cost O(n^2): 1.5 s and more in Studio, minutes in the CLI. A label
-        # now stops at the next "[" as well; each input below takes milliseconds, and the bound is
-        # generous so a slow machine does not flake while a return to O(n^2) (tens of seconds) fails.
+    def test_long_repeated_brackets_without_a_closing_bracket_compile_in_linear_time_in_both_compilers_issue_110(self):
         n = 20000
         inputs = {
             "cdata": "<![CDATA[" * n,
@@ -2778,21 +2828,21 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "list-of-brackets": "- [" * n,
             "import-anchor": '<a href="' * n,
         }
-        bound_s = 3.0
+        bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0
         py_entry = {
             "compile": lambda src: doc_kit.markdown.MarkdownCompiler(REPO).compile(src),
             "confluence": doc_kit.confluence.markdown_to_confluence,
             "doctor": doc_kit.doctor.diagnose_markdown,
             "import": doc_kit.confluence.confluence_to_markdown,
         }
-        slow = {}
-        for name, src in inputs.items():
-            for entry, fn in py_entry.items():
-                t0 = time.perf_counter()
-                fn(src)
-                took = time.perf_counter() - t0
-                if took > bound_s:
-                    slow[f"python {entry} {name}"] = round(took, 2)
+        python_seconds = {
+            f"python {entry} {name}": seconds_to_run(fn, src) for name, src in inputs.items() for entry, fn in py_entry.items()
+        }
+        slow = {
+            k: round(took, 2)
+            for k, took in python_seconds.items()
+            if took > bound_s_generous_for_slow_machines_yet_far_below_quadratic_time
+        }
         node_bin = shutil.which("node")
         if node_bin:
             harness = (
@@ -2810,31 +2860,28 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 p.write_text(harness, encoding="utf-8")
                 r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=600)
             self.assertEqual(r.returncode, 0, r.stderr)
-            slow.update({k: round(v, 2) for k, v in json.loads(r.stdout).items() if v > bound_s})
-        self.assertEqual(slow, {}, f"seconds per input over the {bound_s}s bound (n={n})")
+            slow.update(
+                {
+                    k: round(v, 2)
+                    for k, v in json.loads(r.stdout).items()
+                    if v > bound_s_generous_for_slow_machines_yet_far_below_quadratic_time
+                }
+            )
+        self.assertEqual(
+            slow, {}, f"seconds per input over the {bound_s_generous_for_slow_machines_yet_far_below_quadratic_time}s bound (n={n})"
+        )
 
-    def test_shared_compiler_spec_corpus(self):
-        spec_dir = REPO / "tests" / "spec"
-        md_files = sorted(spec_dir.glob("*.md"))
-        self.assertTrue(md_files, "tests/spec/ must contain at least one .md spec case")
-
-        # Verify no orphan expectation files exist without a matching .md case
+    def _assert_every_spec_expectation_file_has_a_matching_markdown_case(self, spec_dir: pathlib.Path, md_files: list):
         valid_stems = {p.stem for p in md_files}
         for extra in sorted(spec_dir.iterdir()):
             if not extra.is_file() or extra.suffix == ".md":
                 continue
-            name = extra.name
-            if name.endswith(".studio.html"):
-                stem = name[: -len(".studio.html")]
-            elif name.endswith(".meta.json"):
-                stem = name[: -len(".meta.json")]
-            elif name.endswith(".html"):
-                stem = name[: -len(".html")]
-            else:
-                self.fail(f"unexpected file in tests/spec/: {name}")
-            self.assertIn(stem, valid_stems, f"orphan spec file without matching .md: {name}")
+            stem = spec_case_stem_of_expectation_file(extra.name)
+            if stem is None:
+                self.fail(f"unexpected file in tests/spec/: {extra.name}")
+            self.assertIn(stem, valid_stems, f"orphan spec file without matching .md: {extra.name}")
 
-        # Guard that the BOM + CRLF fixture preserves its raw bytes
+    def _assert_bom_and_crlf_spec_fixture_keeps_its_raw_bytes(self, spec_dir: pathlib.Path):
         bom_fixture = spec_dir / "06-bom-and-crlf.md"
         bom_bytes = bom_fixture.read_bytes()
         self.assertTrue(bom_bytes.startswith(b"\xef\xbb\xbf"), "06-bom-and-crlf.md must keep leading UTF-8 BOM")
@@ -2842,9 +2889,49 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         bom_decoded = bom_bytes.decode("utf-8")
         self.assertIn("\r\n", bom_decoded, "decoded 06-bom-and-crlf.md must retain CRLF for compiler input")
 
-        def norm_tags(html_fragment: str) -> str:
-            # Only normalize whitespace between tags; never hide attribute or markup differences.
-            return re.sub(r">\s+<", "><", html_fragment.strip())
+    def _assert_studio_body_matches_its_spec(self, spec_dir: pathlib.Path, stem: str, js_body: str, canonical_body: str):
+        studio_override = spec_dir / f"{stem}.studio.html"
+        if not studio_override.is_file():
+            self.assertEqual(js_body, canonical_body, f"Studio JS output diverged from canonical tests/spec/{stem}.html")
+            return
+        self.assertNotEqual(
+            js_body,
+            canonical_body,
+            f"stale override tests/spec/{studio_override.name}: Studio JS now matches canonical .html — delete the override",
+        )
+        self.assertEqual(
+            js_body,
+            collapse_whitespace_between_tags_only(studio_override.read_text(encoding="utf-8")),
+            f"Studio JS output diverged from tests/spec/{studio_override.name}",
+        )
+
+    def _assert_titles_match_the_spec_meta(self, spec_dir: pathlib.Path, stem: str, py_title: str, js_title: str):
+        meta_path = spec_dir / f"{stem}.meta.json"
+        if not meta_path.is_file():
+            return
+        spec_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        self.assertEqual(py_title, spec_meta["python_title"], f"Python title mismatch in {meta_path.name}")
+        if "studio_title" not in spec_meta:
+            self.assertEqual(js_title, spec_meta["python_title"], f"Studio JS title mismatch in {meta_path.name}")
+            return
+        self.assertNotEqual(
+            spec_meta["studio_title"],
+            spec_meta["python_title"],
+            f"stale studio_title diff in {meta_path.name}",
+        )
+        self.assertNotEqual(
+            js_title,
+            spec_meta["python_title"],
+            f"Studio JS title now matches Python in {meta_path.name} — remove studio_title override",
+        )
+        self.assertEqual(js_title, spec_meta["studio_title"], f"Studio JS title mismatch in {meta_path.name}")
+
+    def test_shared_compiler_spec_corpus(self):
+        spec_dir = REPO / "tests" / "spec"
+        md_files = sorted(spec_dir.glob("*.md"))
+        self.assertTrue(md_files, "tests/spec/ must contain at least one .md spec case")
+        self._assert_every_spec_expectation_file_has_a_matching_markdown_case(spec_dir, md_files)
+        self._assert_bom_and_crlf_spec_fixture_keeps_its_raw_bytes(spec_dir)
 
         inputs = {}
         py_titles = {}
@@ -2855,14 +2942,14 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             self.assertTrue(exp_path.is_file(), f"missing canonical expected output: {exp_path.name}")
             md_text = md_path.read_bytes().decode("utf-8")
             inputs[stem] = md_text
-            exp_html = norm_tags(exp_path.read_text(encoding="utf-8"))
+            exp_html = collapse_whitespace_between_tags_only(exp_path.read_text(encoding="utf-8"))
             expected_py[stem] = exp_html
 
             comp = doc_kit.markdown.MarkdownCompiler(spec_dir)
             meta, py_body = comp.compile(md_text)
             py_titles[stem] = meta.get("title") or comp.h1_text or stem
             self.assertEqual(
-                norm_tags(py_body),
+                collapse_whitespace_between_tags_only(py_body),
                 exp_html,
                 f"Python MarkdownCompiler output diverged from tests/spec/{exp_path.name}",
             )
@@ -2884,54 +2971,15 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             + "}\n"
             + "process.stdout.write(JSON.stringify(out));\n"
         )
-        with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td) / "run_spec_corpus.js"
-            p.write_text(harness, encoding="utf-8")
-            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        r = run_node_script(node_bin, harness, "run_spec_corpus.js")
         self.assertEqual(r.returncode, 0, r.stderr)
         js_results = json.loads(r.stdout)
 
         for md_path in md_files:
             stem = md_path.stem
-            js_body = norm_tags(js_results[stem]["body"])
-            js_title = js_results[stem]["title"]
-            studio_override = spec_dir / f"{stem}.studio.html"
-            if studio_override.is_file():
-                self.assertNotEqual(
-                    js_body,
-                    expected_py[stem],
-                    f"stale override tests/spec/{studio_override.name}: Studio JS now matches canonical .html — delete the override",
-                )
-                self.assertEqual(
-                    js_body,
-                    norm_tags(studio_override.read_text(encoding="utf-8")),
-                    f"Studio JS output diverged from tests/spec/{studio_override.name}",
-                )
-            else:
-                self.assertEqual(
-                    js_body,
-                    expected_py[stem],
-                    f"Studio JS output diverged from canonical tests/spec/{stem}.html",
-                )
-
-            meta_path = spec_dir / f"{stem}.meta.json"
-            if meta_path.is_file():
-                spec_meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                self.assertEqual(py_titles[stem], spec_meta["python_title"], f"Python title mismatch in {meta_path.name}")
-                if "studio_title" in spec_meta:
-                    self.assertNotEqual(
-                        spec_meta["studio_title"],
-                        spec_meta["python_title"],
-                        f"stale studio_title diff in {meta_path.name}",
-                    )
-                    self.assertNotEqual(
-                        js_title,
-                        spec_meta["python_title"],
-                        f"Studio JS title now matches Python in {meta_path.name} — remove studio_title override",
-                    )
-                    self.assertEqual(js_title, spec_meta["studio_title"], f"Studio JS title mismatch in {meta_path.name}")
-                else:
-                    self.assertEqual(js_title, spec_meta["python_title"], f"Studio JS title mismatch in {meta_path.name}")
+            js_body = collapse_whitespace_between_tags_only(js_results[stem]["body"])
+            self._assert_studio_body_matches_its_spec(spec_dir, stem, js_body, expected_py[stem])
+            self._assert_titles_match_the_spec_meta(spec_dir, stem, py_titles[stem], js_results[stem]["title"])
 
 
 if __name__ == "__main__":
