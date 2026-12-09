@@ -2,38 +2,37 @@
 
 English | [日本語](README.ja.md)
 
-**Fast (a page compiles and checks in ~5 ms; one `dockit` run, Python start-up included, takes ~50 ms) Markdown, PDF & Confluence documentation platform — with a ~1.5 MB native desktop editor built for minimal cognitive load and strict air-gapped security.**
+**Markdown to one checked, self-contained HTML page, a PDF or Confluence — and doc-kit Studio, a ~1.5 MB desktop editor that makes no network connection.**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
 ![Air-Gapped Offline](https://img.shields.io/badge/Network-0%20Outbound-0f5cc0.svg)
 
-**[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security Architecture](SECURITY.md)**
+**[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
 
 ![doc-kit header, reader controls, and TL;DR preview](docs/images/01-header-tldr.png)
 
 ## Why doc-kit?
 
-- **~5 ms builds in-process (~50 ms per CLI run)**: Python 3.9+ — outputs a single offline HTML file with inline CSS, SVGs, and images.
-- **Timing, measured** (Apple M3, Python 3.15, the maintainer benchmark in [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)): compile + assemble + WCAG check of the 92 KB sample page ~5 ms inside one process; a whole `dockit html` from the shell ~50 ms, of which Python start-up is ~11 ms and imports most of the rest.
-- **Native desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows, and Linux built with pure-Rust **Tauri v2** (zero Electron); its interface is in Japanese. Includes OS native menus, Finder/Explorer/Dock folder drag-and-drop, `/` slash block menu, `⌘K` command palette, 200-step Undo/Redo, Find/Replace (`⌘F`), Project Search (`⇧⌘F`), and draggable sidebar/split resizers.
-- **One source → HTML, PDF & Confluence**: Export print-ready PDFs (`dockit pdf`) and convert both ways with Atlassian Confluence (`dockit confluence`) 100% locally.
-- **Air-gapped enterprise security**: Zero outbound network traffic, strict WebView CSP, pure-Rust least-privilege `AuthorizedScope` filesystem sandbox, zero API tokens/credentials, and zero plaintext draft storage on desktop. See [SECURITY.md](SECURITY.md).
-- **Auto SVG flows & persistent checklists**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams, and `- [ ]` / `- [x]` for progress-bar runbook checklists.
-- **Zero-LLM cognitive-load coach (`dockit check`)**: Scores readability (0–100) and flags walls of text, skipped headings, or undefined jargon in ~1 ms of analysis.
-- **Mathematically verified WCAG AA (≥ 4.5:1)**: Neutral dark-gray + low-glare light design system (follows the OS setting until the reader picks one, even without JavaScript) checked on every build, with auto `?` jargon balloons + Glossary Drawer (`g`), `/` instant search, `Simple | Full` toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` scaling, and offline Web Speech read-aloud.
+- **One offline HTML file**, with its CSS, SVGs and images inside. Compiling, assembling and checking the 92 KB sample page takes ~5 ms in one process; a whole `dockit html` from the shell takes ~50 ms, of which Python start-up is ~11 ms (Apple M3, Python 3.15, measured with `dockit bench`, see [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)).
+- **Desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows and Linux, built with Tauri v2; its interface is in Japanese. Native menus, folder drag-and-drop from Finder, Explorer or the Dock, a `/` block menu, a `⌘K` command palette, 200-step undo, find and replace (`⌘F`), project search (`⇧⌘F`) and resizable panes.
+- **One source → HTML, PDF & Confluence**: print-ready PDFs (`dockit pdf`) and conversion both ways with Atlassian Confluence (`dockit confluence`), all on your machine.
+- **No network, no credentials**: no outbound connection, a strict WebView CSP, a Rust `AuthorizedScope` that limits the desktop app to the files you open, and no draft copies in desktop storage. See [SECURITY.md](SECURITY.md).
+- **SVG flows & checklists**: `A -> B -> C` inside `:::flow` draws a diagram that follows the theme; `- [ ]` / `- [x]` lists become checklists with a progress bar that remember their ticks.
+- **Readability check without an LLM (`dockit check`)**: a 0–100 score that flags walls of text, skipped headings and undefined jargon.
+- **WCAG AA (≥ 4.5:1) on dark and light, checked on every build**; the page follows the OS theme until the reader picks one, even without JavaScript. Jargon balloons and a glossary drawer (`g`), `/` search, a `Simple | Full` toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` text size and read-aloud through the browser's Web Speech.
 
 ## Desktop App & Quick Start
 
 Most people never open a terminal: they write in **doc-kit Studio**, the desktop app, or in the zero-install browser Studio.
 
-### 1. Native Desktop App (`doc-kit Studio` — macOS / Windows / Linux)
-- Download installers (`.dmg` ~1.5 MB / `.exe` ~1.2 MB / `.deb` & `.rpm` ~1.7 MB) from [GitHub Releases](https://github.com/chaudepark/doc-kit/releases), or build locally in one command (`make app` on macOS, `make studio` on all OSes).
-- Full build, download verification (`SHA256SUMS.txt` / SLSA provenance), and macOS first-launch instructions: [desktop/README.md](desktop/README.md).
+### 1. Desktop app (`doc-kit Studio` — macOS / Windows / Linux)
+- Download an installer (`.dmg` ~1.5 MB / `.exe` ~1.2 MB / `.deb` & `.rpm` ~1.7 MB) from [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). From a checkout, `make app` builds the macOS app and `make studio` runs it in dev mode on any OS.
+- Building, verifying a download (`SHA256SUMS.txt` / SLSA provenance) and the macOS first launch: [desktop/README.md](desktop/README.md).
 
 ### 2. Browser Studio (Zero Install)
-- Try immediately in your browser at **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
+- Try it in your browser at **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
 
 ### 3. Command Line (Python 3.9+)
 
@@ -44,7 +43,7 @@ uv tool install doc-kit-studio
 
 Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, convert to or from Confluence, start a new document, check a document) and which file. Nothing to memorize.
 
-If you prefer commands, there are seven, and `-o OUT` is the only option. Output goes next to the input:
+If you prefer commands, `-o OUT` is the only option, and output goes next to the input:
 
 | Command | What it does |
 | --- | --- |
@@ -57,35 +56,31 @@ If you prefer commands, there are seven, and `-o OUT` is the only option. Output
 | `dockit studio .` | Studio in your browser, saving to your files |
 | `dockit preview guide.md` | Live preview that reloads when you save |
 
-In scripts, CI and AI agents (no terminal, or `CI` set), `dockit` never asks and never opens a browser. Exit codes: 0 ok, 1 check failed, 2 usage error, 130 interrupted.
+In scripts, CI and AI agents (no terminal, or `CI` set), `dockit` never asks and never opens a browser. `dockit --help` lists the exit codes.
 
-Or install directly as a **Claude Code plugin** (currently pre-release `0.9.0`; if upgrading from an older pre-v1 install does not auto-refresh, reinstall with `claude plugin uninstall doc-kit@doc-kit` first):
+Or install it as a **Claude Code plugin** (if an update from an older install does not show up, run `claude plugin uninstall doc-kit@doc-kit` first):
 
 ```sh
 claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
 
-## Repository Architecture
+## Repository Layout
 
 ```text
-crates/dockit-core/      # Pure-Rust domain logic (workspace scan, project search, AuthorizedScope sandbox)
-desktop/src-tauri/       # Thin Tauri v2 OS adapter (native menu bar, dialogs, Info.plist, strict CSP)
+crates/dockit-core/      # Rust domain logic (workspace scan, project search, AuthorizedScope)
+desktop/src-tauri/       # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
 doc_kit/                 # Python package behind the dockit CLI (compiler, page, checks, servers)
-doc_kit/assets/          # Built kit.css (from src/kit.css) & the page enhancement script (enhance.js)
-doc_kit/studio/          # Modular Studio frontend (HTML / CSS / 11 focused JS modules in js/manifest.json order, zero Node.js)
-skills/doc-kit/          # Claude Code skill (SKILL.md) & its scripts/dockit launcher
-src/                     # Core design system CSS source (kit.css) & canonical sample (sample.md)
-docs/ & showcase/        # Bilingual illustrated syntax guides & multi-genre examples
+doc_kit/assets/          # Built kit.css (from src/kit.css) and the page script (enhance.js)
+doc_kit/studio/          # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
+skills/doc-kit/          # Claude Code skill (SKILL.md) and its scripts/dockit launcher
+src/                     # Design system CSS source (kit.css) and the sample page (sample.md)
+docs/ & showcase/        # Syntax guides (English and Japanese) and example pages
 ```
 
-## Docs & Live Examples
+## Examples
 
-- **Online Studio**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
-- **Live Demo (GitHub Pages)**: [chaudepark.github.io/doc-kit](https://chaudepark.github.io/doc-kit/)
-- **Illustrated Writing & UI Syntax Guide**: [docs/syntax.en.md](docs/syntax.en.md) ([日本語](docs/syntax.md))
-- **Security & Air-Gap Architecture**: [SECURITY.md](SECURITY.md)
-- **Multi-Genre Showcase**: [iPod classic](https://chaudepark.github.io/doc-kit/showcase/ipod-classic.html) · [Git merge vs rebase](https://chaudepark.github.io/doc-kit/showcase/git-rebase.html) · [Miso Soup Recipe](https://chaudepark.github.io/doc-kit/showcase/dashi-miso-soup.html)
+[iPod classic](https://chaudepark.github.io/doc-kit/showcase/ipod-classic.html) · [Git merge vs rebase](https://chaudepark.github.io/doc-kit/showcase/git-rebase.html) · [Miso Soup Recipe](https://chaudepark.github.io/doc-kit/showcase/dashi-miso-soup.html)
 
 ## Contributing & License
 
