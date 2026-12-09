@@ -3409,6 +3409,14 @@ class TestMakeTargets(unittest.TestCase):
             self.assertIn(f"  {tool}:", pnpm_lock)
         self.assertIn("node_modules/", (REPO / ".gitignore").read_text(encoding="utf-8").splitlines())
 
+    @unittest.skipUnless(shutil.which("uv"), "uv is not installed")
+    def test_uv_lock_holds_without_anyones_personal_uv_config(self):
+        with tempfile.TemporaryDirectory() as empty_config_home:
+            env = {**os.environ, "XDG_CONFIG_HOME": empty_config_home}
+            env.pop("UV_EXCLUDE_NEWER", None)
+            result = subprocess.run(["uv", "lock", "--check"], cwd=REPO, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 class TestFlatCommentFreeCode(unittest.TestCase):
     OXLINT = REPO / "node_modules" / ".bin" / "oxlint"
