@@ -2041,6 +2041,16 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertRegex(pypi, r"(?m)^    environment: pypi$", "PyPI trusted publishing is bound to the `pypi` environment name")
         self.assertRegex(pypi, r"(?m)^      id-token: write$")
 
+    def test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand(self):
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        on = wf[wf.index("\non:\n") : wf.index("\npermissions:")]
+        self.assertEqual(
+            on.strip(),
+            'on:\n  push:\n    tags:\n      - "v*"\n  release:\n    types: [published]\n  workflow_dispatch:',
+            "releases are cut by tag; pushing main builds nothing here",
+        )
+        self.assertNotIn("refs/heads/main' &&", wf, "no job is left waiting for a main push")
+
     def test_pinned_tool_versions_agree_everywhere(self):
         read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
         ruff = re.search(r"(?m)^RUFF_VERSION := (\S+)$", read("Makefile")).group(1)

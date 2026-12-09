@@ -4,15 +4,6 @@ on:
   push:
     tags:
       - "v*"
-    branches:
-      - main
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "crates/**"
-      - "desktop/**"
-      - ".github/workflows/release.yml"
   release:
     types: [published]
   workflow_dispatch:
@@ -22,14 +13,14 @@ permissions:
 
 concurrency:
   group: release-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: false
 
 env:
   TAURI_CLI_VERSION: "2.13.0"
 
 jobs:
   verify:
-    if: "${{ github.event_name != 'release' && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(release): ')) }}"
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
