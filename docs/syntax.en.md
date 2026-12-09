@@ -230,3 +230,13 @@ Use the same words for the card heading and the `##` heading of the screen it op
 | `{漢字\|ふりがな}` | Ruby / Furigana | Phonetic reading above kanji |
 | `[term]{tip="..."}` | Single `?` speech balloon | Unified hover, Tab & tap UI |
 | `==mark==` / `[[Key]]` | Highlight / Keycap | Soft AAA highlight & `<kbd>` |
+
+### What differs from CommonMark
+
+doc-kit reads a subset of Markdown plus its own syntax. These are the places where it reads text differently from other Markdown tools:
+
+- **Supported:** link titles (`[text](url "title")`), one pair of parentheses inside a URL (`https://en.wikipedia.org/wiki/Foo_(bar)`), `***bold italic***`, and `\|` for a literal pipe inside a table cell.
+- **Not supported:** autolinks (`<https://example.com>` and bare URLs stay text), backslash escapes outside tables (`\*` stays as typed), hard line breaks (use `<br>`), column alignment (`:---:` is accepted and ignored), and padding of table rows that have fewer cells.
+- **doc-kit syntax that can catch plain text:** `2 * 3 * 4` becomes emphasis, `a == b or c == d` becomes a highlight, `{a|b}` becomes ruby and `array[[0]]` becomes a key cap. Put such text in backticks.
+- **Raw HTML:** a `<div>` block ends at its first closing `</div>` line, so nested raw blocks are not supported. Markup that could run script is shown as text.
+- **Page language:** a page counts as Japanese when Japanese characters are more than about a tenth of its prose letters. Code blocks and inline code are not counted. Chinese text also counts as Japanese. `lang:` in the frontmatter sets the page's `lang` attribute, but the interface labels still follow this detection.

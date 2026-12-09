@@ -172,6 +172,10 @@ class TestCompilerAndGates(unittest.TestCase):
     def test_language_detection_ignores_code(self):
         self.assertFalse(doc_kit.text.is_japanese("<p>English prose</p><pre><code>日本語コード</code></pre>"))
         self.assertTrue(doc_kit.text.is_japanese("<p>Settings を開いて Model を選びます。</p>"))
+        # Callers pass Markdown: its code fences and inline code are not prose either (#59)
+        self.assertFalse(doc_kit.text.is_japanese("English prose.\n\n```text\n日本語のコードブロックです日本語のコードブロックです\n```\n"))
+        self.assertFalse(doc_kit.text.is_japanese("Run `日本語のコマンド名です日本語のコマンド名です` now."))
+        self.assertTrue(doc_kit.text.is_japanese("設定を開きます。\n\n```sh\nexport MODEL=default\n```\n"))
 
     def test_directives_and_views(self):
         md = """---

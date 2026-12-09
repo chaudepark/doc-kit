@@ -16,6 +16,7 @@ from .markdown import (
     _OL_RE,
     _TABLE_SEP_RE,
     _UL_RE,
+    LINK_DEST,
     MarkdownCompiler,
     _restore_placeholders,
     directive_body,
@@ -68,7 +69,7 @@ def markdown_to_confluence(src: str) -> str:
             return f"\x00CF{len(placeholders) - 1}\x00"
 
         text = re.sub(r"`([^`\n]+)`", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
-        text = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", lambda m: hold(image_cf(m.group(1), m.group(2).strip())), text)
+        text = re.sub(r"!\[([^\]]*)\]" + LINK_DEST, lambda m: hold(image_cf(m.group(1), m.group(2).strip())), text)
         text = re.sub(r"\{([^|{}\n]+)\|([^|{}\n]+)\}", r"\1(\2)", text)
         text = re.sub(
             r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
@@ -84,12 +85,12 @@ def markdown_to_confluence(src: str) -> str:
             text,
         )
         text = re.sub(
-            r"\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}",
+            r"\[([^\]]+)\]" + LINK_DEST + r"\{\.(?:btn-primary|btn)\}",
             lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}"><strong>{emphasis_cf(html.escape(m.group(1), quote=False))}</strong></a>'),
             text,
         )
         text = re.sub(
-            r"\[([^\]]+)\]\(([^)]+)\)",
+            r"\[([^\]]+)\]" + LINK_DEST,
             lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}">{emphasis_cf(html.escape(m.group(1), quote=False))}</a>'),
             text,
         )

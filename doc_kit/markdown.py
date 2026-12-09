@@ -25,9 +25,18 @@ _RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|
 _BARE_AMP = re.compile(r"&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
 
 
+# A link or image destination: (url) or (url "title"); the url may hold one level of balanced parentheses (#59)
+LINK_DEST = r"\(((?:[^()\n]|\([^()\n]*\))+?)(?:\s+\"([^\"\n]*)\")?\)"
+
+
 def escape_text(text: str) -> str:
     """Escape document text for HTML once: '<' and '>' always, '&' unless it already starts a character reference."""
     return _BARE_AMP.sub("&amp;", text).replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _title_attr(title: Optional[str]) -> str:
+    """A link title (already escaped document text, no double quote) as an attribute."""
+    return f' title="{title}"' if title else ""
 
 
 def plain_text(markup: str) -> str:
@@ -326,7 +335,7 @@ class MarkdownCompiler:
 
         # 7. Inline images ![alt](path) (targets in 7, 8 and 10 come from escaped text: unescape before re-escaping)
         text = re.sub(
-            r"!\[([^\]]*)\]\(([^)]+)\)",
+            r"!\[([^\]]*)\]" + LINK_DEST,
             lambda m: hold(
                 self._embed_image(
                     _placeholder_plain_text(m.group(1), placeholders, "INL"),
@@ -339,11 +348,11 @@ class MarkdownCompiler:
 
         # 8. Action button [label](url){.btn} / {.btn-primary}
         def repl_btn(m: re.Match) -> str:
-            label, url, cls = m.group(1), self._rewrite_link(html.unescape(m.group(2).strip())), m.group(3)
+            label, url, cls = m.group(1), self._rewrite_link(html.unescape(m.group(2).strip())), m.group(4)
             btn_cls = "dk-btn dk-btn-primary" if cls == "btn-primary" else "dk-btn"
-            return hold(f'<a class="{btn_cls}" href="{html.escape(url, quote=True)}">{label}</a>')
+            return hold(f'<a class="{btn_cls}" href="{html.escape(url, quote=True)}"{_title_attr(m.group(3))}>{label}</a>')
 
-        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}", repl_btn, text)
+        text = re.sub(r"\[([^\]]+)\]" + LINK_DEST + r"\{\.(btn-primary|btn)\}", repl_btn, text)
 
         # 9. Neutral static badge [text]{.badge}
         text = re.sub(
@@ -356,9 +365,9 @@ class MarkdownCompiler:
         def repl_link(m: re.Match) -> str:
             label = m.group(1)
             url = self._rewrite_link(html.unescape(m.group(2).strip()))
-            return hold(f'<a href="{html.escape(url, quote=True)}">{label}</a>')
+            return hold(f'<a href="{html.escape(url, quote=True)}"{_title_attr(m.group(3))}>{label}</a>')
 
-        text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, text)
+        text = re.sub(r"\[([^\]]+)\]" + LINK_DEST, repl_link, text)
 
         # 11. Auto-attach ? balloons for :::glossary terms (including aliases; once per section)
         if allow_glossary and self._glossary_re is not None:
@@ -382,6 +391,7 @@ class MarkdownCompiler:
 
         # 13. Highlight ==important==, Strong **bold**, Emphasis *italic*, Strikethrough ~~del~~
         text = re.sub(r"==(.+?)==", r'<mark class="dk-mark">\1</mark>', text)
+        text = re.sub(r"\*\*\*(.+?)\*\*\*", r"<strong><em>\1</em></strong>", text)
         text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
         text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
         text = re.sub(r"~~(.+?)~~", r"<del>\1</del>", text)
@@ -515,7 +525,7 @@ class MarkdownCompiler:
                 continue
 
             # 4. Standalone Image Block
-            im = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", stripped)
+            im = re.fullmatch(r"!\[([^\]]*)\]" + LINK_DEST, stripped)
             if im:
                 out.append(self._embed_image(html.unescape(im.group(1)), html.unescape(im.group(2).strip()), block=True))
                 i += 1
@@ -622,7 +632,7 @@ class MarkdownCompiler:
                     or cs.startswith(">")
                     or _UL_RE.match(cur)
                     or _OL_RE.match(cur)
-                    or re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", cs)
+                    or re.fullmatch(r"!\[([^\]]*)\]" + LINK_DEST, cs)
                     or ("|" in cs and i + 1 < n and _TABLE_SEP_RE.match(lines[i + 1].strip()))
                 ):
                     break
@@ -648,7 +658,7 @@ class MarkdownCompiler:
             s = s[1:]
         if s.endswith("|"):
             s = s[:-1]
-        return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
+        return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", s)]
 
     @staticmethod
     def _visual_width(cell: str) -> int:
@@ -1009,7 +1019,7 @@ class MarkdownCompiler:
                     groups.append(tag)
             card_html = []
             for head, tag, body_lines in cards:
-                link_m = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", head)
+                link_m = re.fullmatch(r"\[([^\]]+)\]" + LINK_DEST, head)
                 body_rendered = self._render_blocks(body_lines)
                 grp_attr = f' data-group="{html.escape(tag, quote=True)}"' if tag else ""
                 tag_pill = f'<span class="dk-badge">{html.escape(tag)}</span>' if tag else ""
