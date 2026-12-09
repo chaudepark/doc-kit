@@ -51,6 +51,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | A published tag is never released again, and PyPI's copy is installed and run after publishing (tags are also immutable by GitHub ruleset; PyPI waits for a reviewer) | `test.py::TestReleaseAutomation.test_release_workflow_never_re_releases_a_tag_and_smoke_tests_pypi` |
 | A release never overwrites assets; PyPI publishing is opt-in and verified | `test.py::TestReleaseAutomation.test_release_workflow_gates_pypi_and_skill_dir` |
 | The lockfiles (`uv.lock`, `pnpm-lock.yaml`) pin the dev tools; Renovate updates them | `test.py::TestMakeTargets.test_dev_tools_come_from_the_lockfiles` |
+| CI spends runners only where the change needs them: cross-OS Rust lint after the Linux tests pass, macOS only for pull requests (a push to main already ran `make ci` on macOS in pre-push), and Renovate batches updates weekly | `test.py::TestCiPlan` |
 | The tauri-cli version agrees across files | `test.py::TestRepositoryContracts.test_tauri_cli_version_agrees_everywhere` |
 | The desktop app opens `.md` files only and is ad-hoc signed | `test.py::TestDesktopBundleMetadata.test_info_plist_matches_tauri_file_associations_and_retains_folder`, `test.py::TestDesktopBundleMetadata.test_tauri_bundle_targets_and_adhoc_signing` |
 | Documents lead with the conclusion and stay short (`dockit check` on the `.md` helps) | judgment |

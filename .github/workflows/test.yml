@@ -17,60 +17,19 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      rust: ${{ steps.detect.outputs.rust }}
+      rust_os: ${{ steps.plan.outputs.rust_os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Detect Rust / Studio / CI path changes
-        id: detect
+      - name: make ci-plan
+        id: plan
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
-        run: |
-          python3 -c '
-          import os, subprocess
-
-          event = os.environ["EVENT_NAME"]
-          head = os.environ["HEAD_SHA"]
-          base = os.environ["PR_BASE"] if event == "pull_request" else os.environ["PUSH_BEFORE"]
-          zero = "0" * 40
-
-          def should_run() -> bool:
-              if event == "workflow_dispatch" or not base or base == zero:
-                  return True
-              r = subprocess.run(
-                  ["git", "diff", "--name-only", f"{base}..{head}"],
-                  capture_output=True,
-                  text=True,
-              )
-              if r.returncode != 0:
-                  return True
-              exact = {
-                  "Cargo.toml",
-                  "Cargo.lock",
-                  "rust-toolchain.toml",
-                  "rustfmt.toml",
-                  "clippy.toml",
-                  ".gitattributes",
-                  "Makefile",
-                  ".github/workflows/test.yml",
-                  "skills/doc-kit/scripts/dockit",
-                  "src/kit.css",
-              }
-              prefixes = ("crates/", "desktop/", "doc_kit/")
-              for path in r.stdout.splitlines():
-                  if path in exact or path.startswith(prefixes):
-                      return True
-              return False
-
-          val = "true" if should_run() else "false"
-          print(f"rust={val}")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
-              f.write(f"rust={val}\n")
-          '
+        run: make ci-plan
 
   test:
     runs-on: ubuntu-latest
@@ -113,12 +72,12 @@ jobs:
         run: make smoke-installed
 
   rust-lint:
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    needs: [changes, test]
+    if: ${{ needs.changes.outputs.rust_os != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.rust_os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

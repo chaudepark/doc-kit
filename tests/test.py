@@ -3223,7 +3223,6 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
 
     CI_SETUP_STEPS = {
-        "Detect Rust / Studio / CI path changes",
         "Install pypa/build",
         "Read Rust toolchain version",
         "Install Linux WebKitGTK dependencies",
@@ -3279,7 +3278,12 @@ class TestRepositoryContracts(unittest.TestCase):
             "a newer push may cancel a PR run, never a main run: every main commit gets a verdict",
         )
         rust = wf[wf.index("\n  rust-lint:") :]
-        self.assertIn("if: ${{ needs.changes.outputs.rust == 'true' }}", rust[: rust.index("steps:")], "Rust jobs skip docs-only changes")
+        head = rust[: rust.index("steps:")]
+        self.assertIn("needs: [changes, test]", head, "the cross-OS Rust jobs start only after the Linux test job passes")
+        self.assertIn("if: ${{ needs.changes.outputs.rust_os != '[]' }}", head, "Rust jobs skip docs-only changes")
+        self.assertIn("os: ${{ fromJSON(needs.changes.outputs.rust_os) }}", head, "make ci-plan picks the runner OSes")
+        changes = wf[wf.index("\n  changes:") : wf.index("\n  test:")]
+        self.assertIn("run: make ci-plan", changes)
         self.assertFalse(
             "- name: Run benchmark\n" in wf,
             "a benchmark nobody asserts on only spends runner time (test_performance_under_50ms has the threshold)",
@@ -3382,6 +3386,46 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertTrue((REPO / ref.split()[0].split("::")[0]).exists() or ref.startswith("make "), f"{ref} does not exist")
         if ref.startswith("make "):
             self.assertRegex((REPO / "Makefile").read_text(encoding="utf-8"), rf"(?m)^{re.escape(ref[5:])}:", ref)
+
+
+class TestCiPlan(unittest.TestCase):
+    @staticmethod
+    def _plan():
+        spec = importlib.util.spec_from_file_location("ci_plan", str(REPO / "scripts" / "ci-plan.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_a_rust_change_runs_every_os_on_a_pull_request_and_leaves_macos_to_pre_push_on_main(self):
+        plan = self._plan()
+        everywhere = ["ubuntu-22.04", "macos-latest", "windows-latest"]
+        self.assertEqual(plan.rust_runner_oses("pull_request", ["crates/dockit-core/src/lib.rs"]), everywhere)
+        self.assertEqual(plan.rust_runner_oses("push", ["desktop/src-tauri/src/commands.rs"]), ["ubuntu-22.04", "windows-latest"])
+        self.assertEqual(plan.rust_runner_oses("push", ["doc_kit/studio/js/app.js", "README.md"]), ["ubuntu-22.04", "windows-latest"])
+
+    def test_a_change_to_the_ci_plumbing_alone_lints_rust_on_linux_only(self):
+        plan = self._plan()
+        for event in ("push", "pull_request"):
+            self.assertEqual(plan.rust_runner_oses(event, [".github/workflows/test.yml"]), ["ubuntu-22.04"])
+            self.assertEqual(plan.rust_runner_oses(event, ["Makefile", "docs/syntax.md"]), ["ubuntu-22.04"])
+
+    def test_docs_and_other_workflows_skip_rust_and_an_unknown_diff_runs_everything(self):
+        plan = self._plan()
+        self.assertEqual(plan.rust_runner_oses("push", ["docs/syntax.md", ".github/workflows/release.yml", "renovate.json"]), [])
+        self.assertEqual(plan.rust_runner_oses("workflow_dispatch", None), ["ubuntu-22.04", "macos-latest", "windows-latest"])
+        self.assertEqual(plan.rust_runner_oses("push", None), ["ubuntu-22.04", "macos-latest", "windows-latest"])
+
+    def test_make_ci_plan_is_a_listed_target(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^ci-plan: .*## .+\n\t\$\(PYTHON\) scripts/ci-plan\.py$")
+
+    def test_renovate_batches_updates_into_few_weekly_pull_requests(self):
+        renovate = json.loads((REPO / "renovate.json").read_text(encoding="utf-8"))
+        self.assertTrue(renovate.get("schedule"), "updates arrive on a schedule, not one PR per release")
+        self.assertLessEqual(renovate.get("prConcurrentLimit", 99), 3)
+        groups = {rule.get("groupName") for rule in renovate["packageRules"]}
+        self.assertIn("GitHub Actions", groups)
+        self.assertIn("dev tools", groups)
 
 
 class TestMakeTargets(unittest.TestCase):

@@ -2,15 +2,19 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "7 days",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
   "packageRules": [
     {
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "GitHub Actions",
       "automerge": true
     },
     {
       "matchManagers": ["npm", "pep621"],
       "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "dev tools",
       "automerge": true
     }
   ]

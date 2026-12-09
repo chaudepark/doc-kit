@@ -1,4 +1,4 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag promote-stable
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan
 
 PYTHON ?= python3
 PYTHON_FLOOR := 3.9
@@ -112,6 +112,9 @@ smoke-installed: ## Build the sdist and wheel, install the wheel in a fresh venv
 	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
 ci: check-hooks lint test test-py-floor check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
+
+ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
+	$(PYTHON) scripts/ci-plan.py
 
 studio: desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
 	cargo run -p doc-kit-studio
