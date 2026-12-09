@@ -486,6 +486,17 @@ Second card.
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn('href="b.md"', (p / "a.html").read_text(encoding="utf-8"), "next to its source, a .md link still opens the .md")
 
+    def test_no_table_row_in_the_repository_docs_splits_into_more_cells_than_its_header(self):
+        docs = [*REPO.glob("docs/*.md"), *REPO.glob("showcase/*.md"), SRC_SAMPLE, REPO / "README.md", REPO / "README.ja.md"]
+        split = []
+        for doc in docs:
+            body = doc_kit.markdown.MarkdownCompiler(doc.parent).compile(doc.read_text(encoding="utf-8"))[1]
+            for table in re.findall(r"<table\b.*?</table>", body, re.S):
+                header = len(re.findall(r"<th\b", table.split("</thead>")[0]))
+                rows = re.findall(r"<tr>.*?</tr>", table.split("</thead>")[-1], re.S)
+                split += [f"{doc.name}: {row[:120]}" for row in rows if len(re.findall(r"<t[hd]\b", row)) > header]
+        self.assertEqual(split, [], "a | inside a cell, even in backticks, splits the row: write it as \\|")
+
     def test_site_link_check_finds_relative_links_with_no_target(self):
         script = REPO / "scripts" / "check-site-links.py"
         with tempfile.TemporaryDirectory() as td:
