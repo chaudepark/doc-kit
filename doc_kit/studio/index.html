@@ -261,7 +261,20 @@ const onLink = ev => {
   const href = (a.getAttribute('href') || '').trim();
   ev.preventDefault();
   if (href === '#') return;
-  if (href.startsWith('#')) { location.hash = href; return; }
+  if (href.startsWith('#')) {
+    // A heading glides into view (unless the reader asked for less motion); views shown by :target
+    // still need the real hash change
+    let el = null;
+    try { el = document.getElementById(decodeURIComponent(href.slice(1))); } catch (_) {}
+    if (el && !el.matches('.dk-view')) {
+      const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+      try { history.replaceState(null, '', href); } catch (_) {}
+      return;
+    }
+    location.hash = href;
+    return;
+  }
   send('link', { href: href.slice(0, 2048) });
 };
 document.addEventListener('click', onLink, true);

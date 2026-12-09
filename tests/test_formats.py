@@ -119,6 +119,8 @@ CF_HTML_EXPORT_FIXTURE = REPO / "tests" / "fixtures" / "confluence_html_export.h
 PREVIEW_OBSERVER_JS = r"""
 ;(() => {
   const gen = Math.random().toString(36).slice(2);
+  const siv = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (o) { window.__siv = JSON.stringify(o); return siv.call(this, o); };
   window.__inl = 0;
   document.body.insertAdjacentHTML('beforeend', '<img alt="" src="data:," onerror="window.__inl=1">');
   const dyn = document.createElement('script');
@@ -136,6 +138,7 @@ PREVIEW_OBSERVER_JS = r"""
       r.count = (q('[data-chk-count]') || {}).textContent || '';
       r.pct = (q('[data-checklist]') || { style: { getPropertyValue: () => '' } }).style.getPropertyValue('--dk-check-pct');
       r.hash = location.hash;
+      r.scrolledWith = window.__siv || '';
       r.h1 = (q('header h1') || {}).textContent || '';
       r.title = document.title;
       r.theme = document.documentElement.getAttribute('data-theme') || '';
@@ -1018,6 +1021,71 @@ window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr[-3000:]}")
             self.assertEqual(r.stdout, token)
 
+    def test_studio_preview_links_to_workspace_markdown_open_in_studio(self):
+        # #109: a relative link to a .md file of the open workspace opens it (after the unsaved-changes
+        # question); anything outside the listed workspace files is refused
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        harness = r"""
+const STUB_TAURI = true;
+__DOM_STUB__
+__MODULES__
+const reads = [];
+window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+  if (cmd === 'read_text_file') { reads.push(args.path); return '# ' + args.path; }
+  if (cmd === 'confirm_discard_unsaved') return confirmAnswer;
+  return null;
+};
+let confirmAnswer = true;
+(async () => {
+  while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1));
+  for (const sep of ['/', '\\']) {
+    const root = sep === '/' ? '/work/docs' : 'C:\\work\\docs';
+    const P = (...xs) => [root, ...xs].join(sep);
+    appState.workspaceRoot = root;
+    renderSidebar([
+      { name: 'README.md', path: P('README.md') },
+      { name: 'guide/intro.md', path: P('guide', 'intro.md') },
+      { name: 'guide/setup.markdown', path: P('guide', 'setup.markdown') },
+    ], 'docs');
+    setDocument({ name: 'intro.md', path: P('guide', 'intro.md'), text: '# Intro' });
+    reads.length = 0;
+    toastEl.textContent = '';
+    assert.strictEqual(await openPreviewLink('../README.md#install'), true, sep);
+    assert.deepStrictEqual(reads, [P('README.md')]);
+    assert.strictEqual(appState.currentPath, P('README.md'));
+    assert.strictEqual(await openPreviewLink('guide/setup.markdown'), true, sep);
+    assert.strictEqual(await openPreviewLink('./../guide/./intro.md'), true, sep);
+    assert.strictEqual(appState.currentPath, P('guide', 'intro.md'));
+    reads.length = 0;
+    for (const bad of ['../../etc/passwd.md', '/work/docs/README.md', 'missing.md', 'notes.txt', 'file:///etc/x.md', 'C:/x.md', '%2e%2e/%2e%2e/x.md', '']) {
+      assert.strictEqual(await openPreviewLink(bad), false, 'must refuse ' + bad);
+    }
+    assert.deepStrictEqual(reads, [], 'nothing outside the workspace list is read');
+    // Unsaved changes: the question is asked, and "cancel" keeps the document
+    ed.value = '# Changed'; markDirty(true);
+    confirmAnswer = false;
+    assert.strictEqual(await openPreviewLink('setup.markdown'), false);
+    assert.strictEqual(appState.currentPath, P('guide', 'intro.md'));
+    confirmAnswer = true;
+    markDirty(false);
+  }
+  // No workspace (a file opened on its own): nothing to resolve against
+  appState.workspaceFiles = [];
+  assert.strictEqual(await openPreviewLink('README.md'), false);
+  process.stdout.write('PREVIEW_LINKS_OK');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_preview_links.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+        self.assertEqual(r.stdout, "PREVIEW_LINKS_OK")
+
     def test_studio_command_table_drives_shortcuts_native_menu_and_palette(self):
         node_bin = shutil.which("node")
         if not node_bin:
@@ -1425,8 +1493,9 @@ process.stdout.write('COMMANDS_OK');
   await wait(50);
   out.toastRelative = document.getElementById('toast').textContent;
   await ask('click', 'a[href="#tasks"]');
-  st = await ask('state', null, r => r.hash === '#tasks');
-  out.fragmentHash = st && st.hash;
+  // (headless virtual time paints no frames, so a smooth scroll is asked for but never animates)
+  st = await ask('state', null, r => r.scrolledWith);
+  out.fragmentScroll = st && st.scrolledWith;
   out.stayedOnPage = Boolean(st) && st.gen === out.attack.gen;
 
   // Scroll sync: the editor drives the preview by message
@@ -1464,7 +1533,7 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(attack["scriptWithoutNonceRan"], "0")
         self.assertIn("オフライン保護", res["toastExternal"])
         self.assertIn("画面遷移", res["toastRelative"])
-        self.assertEqual(res["fragmentHash"], "#tasks")
+        self.assertEqual(json.loads(res["fragmentScroll"]), {"behavior": "smooth", "block": "start"}, "#109: TOC jumps scroll smoothly")
         self.assertTrue(res["stayedOnPage"])
         self.assertTrue(res["scrolledToEnd"])
         self.assertTrue(res["scrolledToTop"])

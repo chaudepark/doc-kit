@@ -218,6 +218,34 @@ async function openByPath(path, name, { skipConfirm = false } = {}) {
   }
 }
 
+// A relative link in the preview to a Markdown file of the open workspace opens it in Studio. Only
+// files the workspace listing holds can be the target, so a link never reaches past the workspace
+// (and the desktop app checks every read against the folder the user opened anyway).
+function workspaceLinkTarget(href) {
+  const from = appState.currentPath;
+  if (!from || !appState.workspaceFiles.length) return null;
+  let rel = String(href || '').split(/[?#]/)[0];
+  try { rel = decodeURIComponent(rel); } catch (_) { return null; }
+  if (!rel || /^[a-z][a-z0-9+.-]*:/i.test(rel) || /^[\\/]/.test(rel) || !/\.(md|markdown)$/i.test(rel)) return null;
+  const parts = from.split(/[\\/]/).slice(0, -1);
+  for (const seg of rel.split(/[\\/]/)) {
+    if (seg === '' || seg === '.') continue;
+    if (seg !== '..') parts.push(seg);
+    else if (parts.length > 1) parts.pop();
+    else return null;
+  }
+  // Windows paths compare without case and with either slash
+  const windows = from.includes('\\');
+  const key = p => (windows ? p.replace(/\\/g, '/').toLowerCase() : p);
+  const want = key(parts.join(windows ? '\\' : '/'));
+  return appState.workspaceFiles.find(f => key(f.path) === want) || null;
+}
+
+async function openPreviewLink(href) {
+  const t = workspaceLinkTarget(href);
+  return t ? openByPath(t.path, t.name) : false;
+}
+
 async function openFile() {
   closeMenus();
   if (IS_TAURI) {
