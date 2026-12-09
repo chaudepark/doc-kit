@@ -67,12 +67,9 @@ function _directiveBody(ls, start) {
   }
   return { inner, next: i };
 }
-// Link targets: javascript:/vbscript:/data:/file: (even split by control chars or spaces) become '#'
+// Confluence link targets like the CLI's safe_cf_url: script-capable schemes become '#', the rest is escaped
 function _safeUrl(u) {
-  if ((u || '').includes('\x00')) return '#';
-  const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
-  if (/^(?:javascript|vbscript|data|file):/i.test(clean)) return '#';
-  return esc(u.trim());
+  return _rewriteLink(u) === '#' ? '#' : _escAttr(u.trim());
 }
 // Python's html.escape(s) (quote=True) and html.escape(s, quote=False)
 const _escAttr = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
@@ -277,15 +274,9 @@ function _restorePh(s, ph, tag) {
   return s;
 }
 
+// The CLI's _placeholder_plain_text: placeholders restored, tags dropped, entities decoded
 function _plainPhText(s, ph, tag) {
-  return _restorePh(s, ph, tag)
-    .replace(/<[^>]+>/g, '')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/\x00/g, '');
+  return _unescapeHtml(_restorePh(s, ph, tag).replace(/<[^>]+>/g, '')).replace(/\x00/g, '');
 }
 
 function compileMd(raw) {
@@ -694,7 +685,6 @@ function compileMd(raw) {
 function toConfluence(md) {
   const { meta, body } = _splitFrontmatter(md);
   const ja = _isJa(body);
-  const cfUrl = u => (_rewriteLink(u) === '#' ? '#' : _escAttr(u.trim()));
 
   const inlineCf = txt => {
     txt = txt.replace(/\x00/g, '');
@@ -705,8 +695,8 @@ function toConfluence(md) {
     txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${cfUrl(u)}"><strong>${_escAttr(l)}</strong></a>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${cfUrl(u)}">${_escAttr(l)}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${_escAttr(l)}</strong></a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${_escAttr(l)}</a>`));
     txt = _escText(txt);
     txt = txt.replace(/==(.+?)==/g, '<strong>$1</strong>');
     txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
