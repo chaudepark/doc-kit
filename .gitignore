@@ -1,27 +1,15 @@
-node_modules/
-.tools/
-test-results/
-.vlmkit/
-docs/**/dist/
-*_TTrace_*.tla
-*_TTrace_*.bin
-states/
-_apalache-out/
-.first-reader/
+# Python: bytecode, virtualenv, Ruff cache, `python -m build` / `pip install .`
 __pycache__/
-evals/results/
-.figure-check/
-tests/figure-check/.out/
-showcase/local/
-target/
-desktop/src-tauri/target/
-desktop/src-tauri/gen/
-desktop/dist/
-_site/
-docs/syntax.html
-docs/syntax.en.html
-docs/playground.html
-showcase/dist/
-skills/doc-kit/sample.html
+.venv/
+.ruff_cache/
+build/
 *.egg-info/
-/dist/
+# `python -m build`, `make build` (desktop/dist/) and `dockit build` without -o (<src dir>/dist/)
+dist/
+# Cargo and the Tauri build script
+target/
+desktop/src-tauri/gen/
+# make site
+_site/
+# Maintainer's local drafts for the showcase
+showcase/local/
