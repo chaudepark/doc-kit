@@ -877,6 +877,57 @@ process.stdout.write('COMMANDS_OK');
             )
         self.assertLess(js_scores["empty_quoted_lead"], js_scores["quoted_lead"], 'lead: "" is no lead')
 
+    def test_studio_doctor_matches_the_cli(self):
+        """#52: Studio's Doctor gives the same score and the same findings as dockit doctor."""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        long_section = "\n".join(["This line keeps the section going without any list or table at all."] * 30)
+        docs = {
+            p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8")
+            for p in sorted(
+                [
+                    *REPO.glob("docs/*.md"),
+                    *REPO.glob("showcase/*.md"),
+                    *(REPO / "tests" / "spec").glob("*.md"),
+                    REPO / "src" / "sample.md",
+                    REPO / "README.md",
+                    KITCHEN_SINK,
+                ]
+            )
+        }
+        docs.update(
+            {
+                "long_section": "---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n" + long_section + "\n\n## Next\n",
+                "long_section_ja": "# 題名\n\n## 長い節\n\n"
+                + "\n".join(["箇条書きも表もない長い説明の行がここで延々と続いていきます。"] * 40)
+                + "\n",
+                "acronyms_ranked": "# T\n\nAAA BBB BBB CCC CCC CCC DDD DDD DDD DDD EEE EEE EEE FFF FFF FFF GGG GGG GGG AAA AAA\n",
+                "acronym_after_kanji": "# T\n\n日本XYZ と 日本XYZ と 日本XYZ を使う。\n",
+                "glossary_without_desc": ":::glossary\n- QQQ:\n:::\n\nQQQ QQQ QQQ here.\n",
+                "bold_line_starts_paragraph": "# T\n\n**Bold** start. One. Two. Three. Four. Five.\n",
+                "closing_hashes": "# T ##\n\n### Skipped ###\n",
+                "tilde_fence": "# T\n\n~~~\n### not a heading\n~~~\n",
+            }
+        )
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst docs = "
+            + json.dumps(docs)
+            + ";\nprocess.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => { const d = diagnoseMd(v); return [k, [d.score, d.findings]]; }))));\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "doctor.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = json.loads(r.stdout)
+        for name, md in docs.items():
+            with self.subTest(doc=name):
+                score, findings = doc_kit.doctor.diagnose_markdown(md)
+                self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit doctor for {name}")
+
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
         browser = doc_kit.pdf._find_browser()

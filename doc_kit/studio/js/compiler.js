@@ -163,6 +163,9 @@ const _RAW_HTML_OPEN = /^<(svg|figure|div|section|nav|header|footer|aside|detail
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 // The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
+// Raw width as the CLI's Doctor counts it: wide (CJK) characters count 2, nothing stripped
+const _rawW = s => [...s].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
+// Line-for-line port of dockit doctor (doc_kit/doctor.py): same score, same findings, same wording
 function diagnoseMd(raw) {
   const { meta, body } = _splitFrontmatter(raw);
   const ja = _isJa(body);
@@ -171,66 +174,80 @@ function diagnoseMd(raw) {
   let inCode = false, uiD = 0;
   for (const l of lines) {
     const st = l.trim();
-    if (/^(`{3,}|~{3,})/.test(st)) { inCode = !inCode; continue; }
+    if (_FENCE_RE.test(st)) { inCode = !inCode; continue; }
     if (inCode) continue;
-    const dm = st.match(/^:{3,}\s*([a-zA-Z][\w-]*)/);
-    if (dm) { if (['picker', 'cards'].includes(dm[1].toLowerCase()) || uiD > 0) uiD++; prose.push(l); continue; }
+    const dm = st.match(_DIR_OPEN_RE);
+    if (dm) { if (['picker', 'cards'].includes(dm[2].toLowerCase()) || uiD > 0) uiD++; prose.push(l); continue; }
     if (/^:{3,}$/.test(st) && uiD > 0) { uiD--; prose.push(l); continue; }
     prose.push(uiD > 0 && st.startsWith('### ') ? '' : l);
   }
   const pTxt = prose.join('\n');
-  const pLen = visW(pTxt.replace(/\s+/g, ''));
+  const pLen = _rawW(pTxt.replace(/\s+/g, ''));
   let score = 100;
   const findings = [];
   if (pLen > 900 && !meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(body)) {
     score -= 12;
-    findings.push(ja ? '冒頭に lead または :::tldr（3行まとめ）を追加すると全体像が3秒で伝わります。' : 'Add `lead:` or `:::tldr` so readers grasp the takeaway in seconds.');
+    findings.push(ja ? '冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。' : 'Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.');
   }
-  let prevLvl = 0, longP = 0, curP = [];
-  for (const l of [...prose, '']) {
-    const st = l.trim();
-    const hm = st.match(/^(#{1,4})\s+(.+)$/);
+  let prevLvl = 0, secChars = 0, secTitle = '', secStruct = false;
+  for (const l of prose) {
+    const hm = l.trim().match(_HEADING_RE);
     if (hm) {
       const lv = hm[1].length;
       if (prevLvl && lv > prevLvl + 1) {
         score -= 6;
-        findings.push(ja ? `見出し階層が飛んでいます（h${prevLvl} → h${lv}: ${hm[2]}）` : `Skipped heading h${prevLvl} → h${lv}: ${hm[2]}`);
+        findings.push(ja ? `見出し階層が飛んでいます（h${prevLvl} → h${lv}: ${hm[2]}）` : `Skipped heading level h${prevLvl} -> h${lv}: ${hm[2]}`);
       }
-      prevLvl = lv;
+      if (secTitle && secChars > 1800 && !secStruct) {
+        score -= 8;
+        findings.push(ja ? `「${secTitle}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）` : `Section '${secTitle}' is very long without lists, tables, or subheadings.`);
+      }
+      prevLvl = lv; secTitle = hm[2].trim(); secChars = 0; secStruct = false;
+    } else {
+      const st = l.trim();
+      if (/^(?:[-*|>]|:::|\d+[.)]\s)/.test(st)) secStruct = true;
+      secChars += _rawW(st);
     }
-    if (!st || /^(#|[-*+]\s|\d+[.)]\s|>|\||:::|```|<)/.test(st)) {
+  }
+  let longP = 0, curP = [];
+  for (const l of [...prose, '']) {
+    const st = l.trim();
+    if (!st || /^(?:[#\-*>|<]|:::|```|\d+[.)]\s)/.test(st)) {
       if (curP.length) {
-        const p = curP.join(' '), w = visW(p), sents = (p.match(/[。！？.!?](?:\s|$)/g) || []).length;
-        if (w > 340 || sents >= 5) longP++;
+        const p = curP.join(' '), sents = (p.match(/[。！？.!?](?:\s|$)/g) || []).length;
+        if (_rawW(p) > 340 || sents >= 5) longP++;
         curP = [];
       }
     } else curP.push(st);
   }
   if (longP) {
     score -= Math.min(20, longP * 6);
-    findings.push(ja ? `長すぎる段落が ${longP} 箇所あります（1段落 1〜3 文が理想です）` : `${longP} long wall-of-text paragraph(s) found (aim for 1–3 sentences).`);
+    findings.push(ja ? `長すぎる段落が ${longP} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）` : `${longP} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).`);
   }
   const noAlt = (pTxt.match(/!\[\s*\]\([^)]+\)/g) || []).length;
   if (noAlt) {
     score -= Math.min(12, noAlt * 6);
     findings.push(ja ? `代替テキスト（alt）が空の画像が ${noAlt} 件あります` : `${noAlt} image(s) missing alt text.`);
   }
-  const known = new Set();
-  _glossaryEntries(lines).forEach(g => g.head.split('|').forEach(x => known.add(x.trim().toLowerCase())));
+  // Every name of every glossary entry that has a description, like _extract_glossary
+  const known = [];
+  _glossaryEntries(lines).forEach(g => { if (g.desc) g.head.split('|').map(x => x.trim()).filter(Boolean).forEach(x => known.push(x.toLowerCase())); });
   const okSet = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
-  const acMap = {};
-  (pTxt.replace(/`[^`]+`/g, ' ').match(/\b[A-Z][A-Z0-9]{2,}\b/g) || []).forEach(a => {
+  const acMap = new Map();
+  (pTxt.replace(/`[^`]+`/g, ' ').match(/(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{2,}(?![\p{L}\p{N}_])/gu) || []).forEach(a => {
     const al = a.toLowerCase();
-    if (!okSet.has(a) && ![...known].some(k => k.includes(al))) acMap[a] = (acMap[a] || 0) + 1;
+    if (!okSet.has(a) && !known.some(k => k.includes(al))) acMap.set(a, (acMap.get(a) || 0) + 1);
   });
-  const unexp = Object.entries(acMap).filter(([, v]) => v >= 3).map(([k]) => k).slice(0, 4);
+  // Python: sorted by count, most first (stable), at least 3 uses, top five
+  const unexp = [...acMap].sort((x, y) => y[1] - x[1]).filter(([, v]) => v >= 3).map(([k]) => k).slice(0, 5);
   if (unexp.length) {
     score -= 8;
-    findings.push(ja ? `未定義の頻出略語: ${unexp.join(', ')}（:::glossary に追加すると ? バルーンが付きます）` : `Frequent unexplained acronyms: ${unexp.join(', ')} (add to :::glossary).`);
+    const joined = unexp.join(', ');
+    findings.push(ja ? `頻出する略語・専門語が用語集に未登録です: ${joined}（:::glossary に追加すると自動で ? バルーンが付きます）` : `Frequent unexplained acronyms: ${joined} (add to :::glossary for automatic ? balloons).`);
   }
   if (pLen > 3600 && !/^:{3,}\s*deep\b/m.test(body)) {
     score -= 8;
-    findings.push(ja ? '文量が多いページです。詳細仕様を :::deep で囲むと「かんたん / くわしく」切替が有効になります。' : 'Long doc without :::deep blocks — wrap technical specs to enable Simple | Full.');
+    findings.push(ja ? '文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。' : 'Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.');
   }
   score = Math.max(0, score);
   const grade = score >= 90 ? 'A' : (score >= 75 ? 'B' : (score >= 60 ? 'C' : 'D'));
