@@ -3220,6 +3220,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertNotIn("read_verified(", lib_src)
         # Failures reach the user: OS opens through __dkNative.notice, Studio's own calls through toasts.
         self.assertIn("window.__dkNative.notice(", lib_src)
+        # ...naming the whole path: a drive root or "/" has no file name to show.
+        self.assertIn('format!("{}: {e}", request.path.display())', cmd_src)
         self.assertRegex(app_js, r"notice\(message\)\s*\{\s*showToast\(")
         self.assertRegex(app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ e\); \}")
         # Project search: an answer to an older query never overwrites a newer one; a capped listing says so.

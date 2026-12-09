@@ -45,7 +45,7 @@ pub fn open_request_target(
 ) -> Result<InitialTarget, String> {
     let scope = app.state::<ScopeState>();
     let target = open_target(&scope.0, &request.path)
-        .map_err(|e| format!("{}: {e}", file_name_of(&request.path)))?;
+        .map_err(|e| format!("{}: {e}", request.path.display()))?;
     if let InitialTarget::Folder(ref folder) = target {
         app.state::<ListingCache>()
             .store(Path::new(&folder.root), &folder.files, Instant::now());
