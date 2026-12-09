@@ -182,6 +182,9 @@ class MarkdownCompiler:
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
         meta, body = parse_frontmatter(src)
+        for key, allowed in (("toc", ("auto", "true", "false")), ("depth", ("simple", "full"))):
+            if key in meta and meta[key].lower() not in allowed:
+                self.warnings.append(f"frontmatter {key}: {meta[key]!r} is not {', '.join(allowed[:-1])} or {allowed[-1]}")
         self.ja = is_japanese(body)
         lines = body.split("\n")
         self.glossary_entries, self.glossary_by_word = _extract_glossary(lines)

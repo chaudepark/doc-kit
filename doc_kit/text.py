@@ -55,21 +55,36 @@ def _normalize_text_input(src: str) -> str:
 # ---------------------------------------------------------------------------
 # Frontmatter Parser (YAML-lite)
 # ---------------------------------------------------------------------------
+_FRONTMATTER_RE = re.compile(r"^---\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)")
+_FRONTMATTER_KEY = re.compile(r"^[^\s:#\"'-][^:]*:")
+
+
+def _frontmatter_value(v: str) -> str:
+    """A value as YAML reads it: a quoted value keeps its inside (and may carry a comment after), else ' #…' is a comment."""
+    v = v.strip()
+    q = re.match(r"""^(["'])(.*)\1(?:\s+#.*)?$""", v)
+    if q:
+        return q.group(2)
+    return re.sub(r"(?:^|\s+)#.*$", "", v).strip()
+
+
 def parse_frontmatter(src: str) -> Tuple[Dict[str, str], str]:
+    """Split leading `---` frontmatter (YAML-lite `key: value`, `# comments`) from the body.
+
+    The closing fence is a whole `---` line. A block whose lines are not all `key: value` pairs or comments is
+    not frontmatter (a document that opens with a `---` rule keeps its text).
+    """
     src = _normalize_text_input(src)
-    if not src.startswith("---\n"):
-        return {}, src
-    m = re.match(r"^---\n([\s\S]*?)\n---\n?", src)
+    m = _FRONTMATTER_RE.match(src)
     if not m:
         return {}, src
     meta: Dict[str, str] = {}
-    for line in m.group(1).splitlines():
+    for line in (m.group(1) or "").split("\n"):
         line = line.strip()
-        if not line or line.startswith("#") or ":" not in line:
+        if not line or line.startswith("#"):
             continue
+        if not _FRONTMATTER_KEY.match(line):
+            return {}, src
         k, v = line.split(":", 1)
-        v = v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
-            v = v[1:-1]
-        meta[k.strip().lower()] = v
+        meta[k.strip().lower()] = _frontmatter_value(v)
     return meta, src[m.end() :]

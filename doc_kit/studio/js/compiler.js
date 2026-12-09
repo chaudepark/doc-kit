@@ -4,24 +4,27 @@ const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}_-]*)(?:\s+(.*))?$/u;
 function _normalizeInput(raw) {
   return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
-// Normalize input and split off leading `---` frontmatter like the CLI's parse_frontmatter:
-// keys lowercased, # comment lines skipped, a value unquoted only when the same quote wraps it
+// Normalize input and split off leading `---` frontmatter like the CLI's parse_frontmatter: keys lowercased,
+// # comment lines and trailing ` # comments` dropped, a quoted value keeps its inside, the closing fence is a whole
+// `---` line, and a block that is not all `key: value` lines is no frontmatter at all
+function _frontmatterValue(v) {
+  v = v.trim();
+  const q = v.match(/^(["'])(.*)\1(?:\s+#.*)?$/);
+  return q ? q[2] : v.replace(/(?:^|\s+)#.*$/, '').trim();
+}
 function _splitFrontmatter(raw) {
+  const src = _normalizeInput(raw);
+  const fm = src.match(/^---\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
+  if (!fm) return { meta: {}, body: src };
   const meta = {};
-  let body = _normalizeInput(raw);
-  const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (fm) {
-    fm[1].split('\n').forEach(rl => {
-      const l = rl.trim();
-      const i = l.indexOf(':');
-      if (!l || l.startsWith('#') || i < 0) return;
-      let v = l.slice(i + 1).trim();
-      if (v.length >= 2 && v[0] === v[v.length - 1] && (v[0] === '"' || v[0] === "'")) v = v.slice(1, -1);
-      meta[l.slice(0, i).trim().toLowerCase()] = v;
-    });
-    body = body.slice(fm[0].length);
+  for (const rl of (fm[1] || '').split('\n')) {
+    const l = rl.trim();
+    if (!l || l.startsWith('#')) continue;
+    if (!/^[^\s:#"'-][^:]*:/.test(l)) return { meta: {}, body: src };
+    const i = l.indexOf(':');
+    meta[l.slice(0, i).trim().toLowerCase()] = _frontmatterValue(l.slice(i + 1));
   }
-  return { meta, body };
+  return { meta, body: src.slice(fm[0].length) };
 }
 // The CLI's is_japanese: comments, style/script/pre/code elements, tags and entities are not prose
 function _isJa(body) {

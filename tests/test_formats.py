@@ -107,6 +107,7 @@ import doc_kit.doctor
 import doc_kit.markdown
 import doc_kit.page
 import doc_kit.pdf
+import doc_kit.text
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
@@ -876,6 +877,54 @@ process.stdout.write('COMMANDS_OK');
                 js_scores[name], doc_kit.doctor.diagnose_markdown(md)[0], f"Studio Doctor score differs from dockit doctor for {name}"
             )
         self.assertLess(js_scores["empty_quoted_lead"], js_scores["quoted_lead"], 'lead: "" is no lead')
+
+    def test_frontmatter_parses_alike_in_both_compilers_and_drops_trailing_comments(self):
+        """#63: the documented `key: value   # comment` form works; only a whole `---` line closes; prose is not frontmatter."""
+        cases = {
+            "comments": (
+                "---\ntoc: auto      # auto (>= 2 H2s) | true | false\ndepth: simple # simple | full\n"
+                "title: \"Hash # inside\" # note\nurl: https://x.y/a#frag\nlead: 'one'   # c\n---\nBody\n",
+                {"toc": "auto", "depth": "simple", "title": "Hash # inside", "url": "https://x.y/a#frag", "lead": "one"},
+                "Body\n",
+            ),
+            "trailing_text_on_fence": ("---\ntitle: T\n--- trailing\nBody\n", {}, "---\ntitle: T\n--- trailing\nBody\n"),
+            "closing_fence_with_spaces": ("---\ntitle: T\n---  \nBody\n", {"title": "T"}, "Body\n"),
+            "empty": ("---\n---\nBody\n", {}, "Body\n"),
+            "rules_around_prose": ("---\n\nIntro\n\n---\n\nBody\n", {}, "---\n\nIntro\n\n---\n\nBody\n"),
+        }
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst C = "
+            + json.dumps({k: v[0] for k, v in cases.items()})
+            + ";\nconst out = {};\nfor (const [k, v] of Object.entries(C)) out[k] = _splitFrontmatter(v);\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "fm.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = json.loads(r.stdout)
+        for name, (src, meta, body) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(doc_kit.text.parse_frontmatter(src), (meta, body), "python")
+                self.assertEqual((js[name]["meta"], js[name]["body"]), (meta, body), "studio")
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "fm.md"
+            src.write_text(cases["comments"][0] + "\n## A\n\nx\n\n## B\n\n:::deep\nmore\n:::\n", encoding="utf-8")
+            page = doc_kit.page.build_markdown_file(src, kit_css="")
+        self.assertIn('class="dk-toc"', page, "toc: auto with a comment still shows the TOC")
+        self.assertIn('data-depth="simple"', page, "depth: simple with a comment still opens simple")
+        comp = doc_kit.markdown.MarkdownCompiler(REPO)
+        comp.compile("---\ntoc: maybe\ndepth: deep\n---\nx\n")
+        self.assertEqual(
+            comp.warnings,
+            ["frontmatter toc: 'maybe' is not auto, true or false", "frontmatter depth: 'deep' is not simple or full"],
+        )
 
     def test_studio_doctor_matches_the_cli(self):
         """#52: Studio's Doctor gives the same score and the same findings as dockit doctor."""
