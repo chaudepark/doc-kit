@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Verify doc-kit-studio's normal and build Rust dependency trees remain air-gapped.
-
-Checks all 4 shipping desktop targets using `cargo tree` from `Cargo.lock` so no
-HTTP client, TLS stack, socket primitive, outbound Tauri plugin, or `tokio/net`
-feature can silently enter any desktop build.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -42,7 +35,6 @@ BANNED_CRATES = frozenset(
 
 
 def find_forbidden_deps(tree_output: str, target: str) -> list[str]:
-    """Return sorted unique violation strings for a single `cargo tree` output."""
     hits: set[str] = set()
     for line in tree_output.splitlines():
         parts = line.split()

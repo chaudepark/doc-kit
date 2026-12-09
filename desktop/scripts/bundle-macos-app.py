@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Assemble a self-contained local macOS .app bundle from the compiled doc-kit-studio binary.
-
-Merges desktop/src-tauri/Info.plist (including public.folder UTI for macOS Dock folder drops)
-with metadata read from desktop/src-tauri/tauri.conf.json and root Cargo.toml, copies icon.icns,
-verifies the binary was compiled with tauri/custom-protocol (no host checkout path embedded),
-and ad-hoc signs the bundle so it launches cleanly locally without quarantine.
-
-Note: This script is a zero-tauri-cli local development convenience helper; official release
-installers are built with `cargo tauri build`.
-"""
-
 import json
 import pathlib
 import plistlib
@@ -24,27 +13,23 @@ BIN = REPO / "target" / "release" / "doc-kit-studio"
 
 
 def read_workspace_version(cargo_toml: pathlib.Path = REPO / "Cargo.toml") -> str:
-    """Read [workspace.package].version from root Cargo.toml using stdlib only."""
     in_ws_pkg = False
     for line in cargo_toml.read_text(encoding="utf-8").splitlines():
         st = line.strip()
         if st.startswith("["):
             in_ws_pkg = st == "[workspace.package]"
             continue
-        if in_ws_pkg:
-            m = re.match(r'^version\s*=\s*"([^"]+)"', st)
-            if m:
-                return m.group(1)
+        m = re.match(r'^version\s*=\s*"([^"]+)"', st) if in_ws_pkg else None
+        if m:
+            return m.group(1)
     raise ValueError(f"missing [workspace.package].version in {cargo_toml}")
 
 
 def read_tauri_config(conf_path: pathlib.Path = SRC_TAURI / "tauri.conf.json") -> dict:
-    """Read desktop/src-tauri/tauri.conf.json."""
     return json.loads(conf_path.read_text(encoding="utf-8"))
 
 
 def build_info_plist(base_plist: dict, tauri_conf: dict, version: str) -> dict:
-    """Merge Info.plist base entries with metadata from tauri.conf.json and Cargo.toml."""
     product_name = tauri_conf["productName"]
     identifier = tauri_conf["identifier"]
     min_macos = tauri_conf.get("bundle", {}).get("macOS", {}).get("minimumSystemVersion") or "10.15"
@@ -67,7 +52,6 @@ def build_info_plist(base_plist: dict, tauri_conf: dict, version: str) -> dict:
 
 
 def verify_no_host_path_embedded(bin_path: pathlib.Path, repo_root: pathlib.Path = REPO) -> None:
-    """Ensure the release binary was built with --features tauri/custom-protocol (not cfg(dev))."""
     needle = str(repo_root.resolve()).encode("utf-8")
     if needle in bin_path.read_bytes():
         sys.exit(
