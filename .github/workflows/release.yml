@@ -166,8 +166,8 @@ jobs:
           trap 'rm -rf "$SMOKE_DIR"' EXIT
           cd "$SMOKE_DIR"
           dockit --version
-          dockit init smoke.md
-          dockit build smoke.md -o smoke.html
+          dockit new smoke.md
+          dockit html smoke.md -o smoke.html
           dockit check smoke.html
           dockit playground -o smoke-pg.html
 
@@ -467,5 +467,5 @@ jobs:
           done
           test "$(dockit --version)" = "dockit ${VERSION}" || { dockit --version; exit 1; }
           printf '# Smoke\n\nReleased.\n' > smoke.md
-          dockit build smoke.md -o smoke.html
+          dockit html smoke.md -o smoke.html
           dockit check smoke.html

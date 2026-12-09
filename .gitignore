@@ -4,7 +4,7 @@ __pycache__/
 .ruff_cache/
 build/
 *.egg-info/
-# `python -m build`, `make build` (desktop/dist/) and `dockit build` without -o (<src dir>/dist/)
+# `python -m build` and `make build` (desktop/dist/)
 dist/
 # Cargo and the Tauri build script
 target/

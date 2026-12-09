@@ -123,12 +123,15 @@ jobs:
           }
           trap cleanup EXIT
           cd "$SMOKE_DIR"
-          dockit init smoke.md
-          dockit build smoke.md -o smoke.html
+          rc=0; dockit 2>usage.err || rc=$?
+          test "$rc" = 2 && grep -q "dockit html" usage.err
+          dockit new smoke.md
+          dockit smoke.md
+          test -f smoke.html
           dockit check smoke.html
-          dockit doctor smoke.md
-          dockit export smoke.md --to confluence -o smoke.xml
-          dockit import smoke.xml -o smoke-rt.md
+          dockit check smoke.md
+          dockit confluence smoke.md -o smoke.xml
+          dockit confluence smoke.xml -o smoke-rt.md
           dockit playground -o smoke-pg.html
           python3 -c '
           import pathlib
@@ -136,8 +139,8 @@ jobs:
           for ph in ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__"):
               assert ph not in html, f"unreplaced placeholder: {ph}"
           '
-          dockit bench smoke.md -n 5
-          dockit studio . --port 0 --no-open > studio.log 2>&1 &
+          dockit bench smoke.md
+          dockit studio . > studio.log 2>&1 &
           studio_pid=$!
           url=""
           for _ in $(seq 1 50); do

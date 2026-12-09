@@ -12,11 +12,13 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import webbrowser
 from typing import Dict, List, Optional, Tuple
 
 from . import paths
 from .css import load_kit_css, minify_css
 from .files import _guard_output_not_input, _resolve_output_path
+from .interactive import is_interactive
 from .page import _ENHANCE_JS
 from .pdf import _find_browser
 
@@ -74,7 +76,7 @@ def _bundle_studio_js(studio_dir: pathlib.Path) -> str:
     return "(() => {\n" + "\n".join(chunks) + "\n})();"
 
 
-def _build_playground_html(template_path: Optional[pathlib.Path] = None, studio_token: str = "") -> str:
+def _build_playground_html(studio_token: str = "") -> str:
     """Inline kit.css, the kit JS, Studio CSS/JS and the API token into the Studio template.
 
     Every placeholder is substituted in a single pass over the template, so text that an
@@ -82,7 +84,7 @@ def _build_playground_html(template_path: Optional[pathlib.Path] = None, studio_
     Raises StudioAssetError when an asset the template asks for is missing.
     """
     studio_dir = _resolve_studio_dir()
-    tpl_path = template_path or (studio_dir / "index.html" if studio_dir else None)
+    tpl_path = studio_dir / "index.html" if studio_dir else None
     if tpl_path is None or not tpl_path.is_file():
         raise StudioAssetError(f"Studio template not found: {tpl_path or 'studio/index.html'}")
     raw = tpl_path.read_text(encoding="utf-8")
@@ -136,7 +138,6 @@ def _is_allowed_origin(origin_header: Optional[str], port: int) -> bool:
 
 def cmd_playground(args) -> int:
     t0 = time.perf_counter()
-    tpl_path = pathlib.Path(args.template) if args.template else None
     if args.out:
         out = _resolve_output_path(args.out, pathlib.Path("playground.html"), "playground.html", "playground")
     elif _is_repo_checkout():
@@ -144,11 +145,10 @@ def cmd_playground(args) -> int:
     else:
         sys.exit("dockit playground: -o <out.html> is required outside a doc-kit checkout")
     studio_dir = _resolve_studio_dir()
-    effective_tpl = tpl_path or (studio_dir / "index.html" if studio_dir else None)
-    if effective_tpl is not None:
-        _guard_output_not_input(out, [effective_tpl], "playground")
+    if studio_dir is not None:
+        _guard_output_not_input(out, [studio_dir / "index.html"], "playground")
     try:
-        out_html = _build_playground_html(tpl_path)
+        out_html = _build_playground_html()
     except StudioAssetError as exc:
         sys.exit(f"dockit playground: {exc}")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -381,6 +381,25 @@ def make_studio_server(
     return server, api_token
 
 
+def serve_on_free_port(make, first: int):
+    """`make(port)` on `first`, or the next port that is free (up to 50 tries), else any free port."""
+    for port in range(first, first + 50):
+        try:
+            return make(port)
+        except OSError:
+            continue
+    return make(0)
+
+
+def open_in_browser(url: str, app_window: bool = False) -> None:
+    """Open `url` for the person at the terminal; only ever called in interactive mode."""
+    browser = _find_browser() if app_window else None
+    if browser:
+        subprocess.Popen([browser, f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        webbrowser.open(url)
+
+
 def cmd_studio(args) -> int:
     """Launch doc-kit Studio locally with real disk read/write for a folder or Markdown file."""
     raw_target = pathlib.Path(args.target) if args.target else pathlib.Path.cwd()
@@ -392,16 +411,14 @@ def cmd_studio(args) -> int:
     root_dir = target.parent if target.is_file() else target
     active_file = target if target.is_file() else None
     try:
-        server, _token = make_studio_server(root_dir, active_file=active_file, port=args.port)
+        server, _token = serve_on_free_port(lambda port: make_studio_server(root_dir, active_file=active_file, port=port), 4174)
     except (ValueError, StudioAssetError) as exc:
         sys.exit(f"dockit studio: {exc}")
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}"
     print(f"[studio] editing {root_dir} at {url} (Ctrl+C to stop)", flush=True)
-    if not args.no_open:
-        browser = _find_browser()
-        if browser:
-            subprocess.Popen([browser, f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if is_interactive():
+        open_in_browser(url, app_window=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

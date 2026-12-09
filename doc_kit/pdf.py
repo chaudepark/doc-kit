@@ -11,6 +11,7 @@ from typing import Optional
 
 from .css import load_kit_css
 from .files import _guard_output_not_input, _resolve_output_path
+from .interactive import need_file
 from .page import build_markdown_file
 
 # ---------------------------------------------------------------------------
@@ -42,7 +43,8 @@ def _find_browser() -> Optional[str]:
 
 def cmd_pdf(args) -> int:
     t0 = time.perf_counter()
-    src = pathlib.Path(args.input).resolve()
+    raw_in = args.input or need_file("pdf", (".md", ".markdown", ".html", ".htm"), "guide.md")
+    src = pathlib.Path(raw_in).resolve()
     if not src.is_file():
         sys.exit(f"dockit pdf: file not found: {src}")
     out = _resolve_output_path(args.out, src.with_suffix(".pdf"), f"{src.stem}.pdf", "pdf").resolve()

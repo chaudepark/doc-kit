@@ -108,11 +108,11 @@ check-drift: ## Verify make build leaves tracked kit.css unchanged and adds no u
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
 	mkdir -p _site/showcase
-	$(PYTHON) skills/doc-kit/scripts/dockit build src/sample.md -o _site/index.html
-	$(PYTHON) skills/doc-kit/scripts/dockit build docs/syntax.en.md -o _site/syntax.en.html
-	$(PYTHON) skills/doc-kit/scripts/dockit build docs/syntax.md -o _site/syntax.html
+	$(PYTHON) skills/doc-kit/scripts/dockit html src/sample.md -o _site/index.html
+	$(PYTHON) skills/doc-kit/scripts/dockit html docs/syntax.en.md -o _site/syntax.en.html
+	$(PYTHON) skills/doc-kit/scripts/dockit html docs/syntax.md -o _site/syntax.html
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o _site/playground.html
-	$(PYTHON) skills/doc-kit/scripts/dockit build $(SHOWCASE_SRCS) -o _site/showcase
+	$(PYTHON) skills/doc-kit/scripts/dockit html $(SHOWCASE_SRCS) -o _site/showcase
 	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 	$(PYTHON) scripts/check-site-links.py _site
 

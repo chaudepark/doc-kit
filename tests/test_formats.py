@@ -222,7 +222,7 @@ class TestAllDocumentFormats(unittest.TestCase):
     def test_html_full_rendering_and_gates(self):
         with tempfile.TemporaryDirectory() as td:
             out_html = pathlib.Path(td) / "kitchen_sink.html"
-            r = run_cli("build", str(KITCHEN_SINK), "-o", str(out_html))
+            r = run_cli("html", str(KITCHEN_SINK), "-o", str(out_html))
             self.assertEqual(r.returncode, 0, r.stderr)
             page = out_html.read_text(encoding="utf-8")
 
@@ -253,14 +253,14 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertEqual(run_cli("check", str(out_html)).returncode, 0)
 
             # Readability coach runs cleanly on full kitchen-sink doc
-            r_doc = run_cli("doctor", str(KITCHEN_SINK))
+            r_doc = run_cli("check", str(KITCHEN_SINK))
             self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
             self.assertIn("Readability Score", r_doc.stdout)
 
     def test_confluence_storage_format_strict_xml_well_formedness(self):
         with tempfile.TemporaryDirectory() as td:
             out_xml = pathlib.Path(td) / "kitchen_sink.confluence.xml"
-            r = run_cli("export", str(KITCHEN_SINK), "--to", "confluence", "-o", str(out_xml))
+            r = run_cli("confluence", str(KITCHEN_SINK), "-o", str(out_xml))
             self.assertEqual(r.returncode, 0, r.stderr)
             xml_text = out_xml.read_text(encoding="utf-8")
 
@@ -291,18 +291,18 @@ class TestAllDocumentFormats(unittest.TestCase):
             cf_xml = p / "exported.xml"
             rt_md = p / "roundtrip.md"
             rt_html = p / "roundtrip.html"
-            self.assertEqual(run_cli("export", str(KITCHEN_SINK), "--to", "confluence", "-o", str(cf_xml)).returncode, 0)
-            self.assertEqual(run_cli("import", str(cf_xml), "-o", str(rt_md)).returncode, 0)
+            self.assertEqual(run_cli("confluence", str(KITCHEN_SINK), "-o", str(cf_xml)).returncode, 0)
+            self.assertEqual(run_cli("confluence", str(cf_xml), "-o", str(rt_md)).returncode, 0)
             rt_text = rt_md.read_text(encoding="utf-8")
             self.assertIn("# 全形式レンダリング検証ドキュメント", rt_text)
             self.assertIn(":::warn 注意事項", rt_text)
             self.assertIn("```xml", rt_text)
-            self.assertEqual(run_cli("build", str(rt_md), "-o", str(rt_html)).returncode, 0)
+            self.assertEqual(run_cli("html", str(rt_md), "-o", str(rt_html)).returncode, 0)
 
             # 2. Import realistic Confluence HTML Export -> Markdown -> valid HTML
             imp_md = p / "from_cf_html.md"
             imp_html = p / "from_cf_html.html"
-            r_imp = run_cli("import", str(CF_HTML_FIXTURE), "-o", str(imp_md))
+            r_imp = run_cli("confluence", str(CF_HTML_FIXTURE), "-o", str(imp_md))
             self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
             md_text = imp_md.read_text(encoding="utf-8")
             self.assertIn("# 社内運用マニュアル（Confluence 出力）", md_text)
@@ -315,7 +315,7 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertNotIn("should be stripped", md_text)
             self.assertNotIn(".confluence-chrome", md_text)
             # Rebuilt HTML must pass full WCAG AA + self-contained check
-            r_bld = run_cli("build", str(imp_md), "-o", str(imp_html))
+            r_bld = run_cli("html", str(imp_md), "-o", str(imp_html))
             self.assertEqual(r_bld.returncode, 0, r_bld.stderr)
 
     def test_pdf_rendering_when_chromium_available(self):
@@ -1195,7 +1195,7 @@ process.stdout.write('COMMANDS_OK');
         js_scores = json.loads(r.stdout)
         for name, md in docs.items():
             self.assertEqual(
-                js_scores[name], doc_kit.doctor.diagnose_markdown(md)[0], f"Studio Doctor score differs from dockit doctor for {name}"
+                js_scores[name], doc_kit.doctor.diagnose_markdown(md)[0], f"Studio Doctor score differs from dockit check for {name}"
             )
         self.assertLess(js_scores["empty_quoted_lead"], js_scores["quoted_lead"], 'lead: "" is no lead')
 
@@ -1248,7 +1248,7 @@ process.stdout.write('COMMANDS_OK');
         )
 
     def test_studio_doctor_matches_the_cli(self):
-        """#52: Studio's Doctor gives the same score and the same findings as dockit doctor."""
+        """#52: Studio's Doctor gives the same score and the same findings as dockit check on a .md file."""
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
@@ -1296,7 +1296,7 @@ process.stdout.write('COMMANDS_OK');
         for name, md in docs.items():
             with self.subTest(doc=name):
                 score, findings = doc_kit.doctor.diagnose_markdown(md)
-                self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit doctor for {name}")
+                self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit check for {name}")
 
     def test_confluence_export_keeps_common_syntax(self):
         """#70: images, nested and continued lists, a table after a paragraph, ~~del~~, formatted link labels, h5."""
@@ -1831,7 +1831,7 @@ process.stdout.write('COMMANDS_OK');
         with tempfile.TemporaryDirectory() as td:
             tdp = pathlib.Path(td)
             (tdp / "p.md").write_text("# Title\n\nHello world, in English.\n", encoding="utf-8")
-            r = run_cli("build", str(tdp / "p.md"), "-o", str(tdp / "p.html"))
+            r = run_cli("html", str(tdp / "p.md"), "-o", str(tdp / "p.html"))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = (tdp / "p.html").read_text(encoding="utf-8")
 
@@ -1901,7 +1901,7 @@ process.stdout.write('COMMANDS_OK');
         with tempfile.TemporaryDirectory() as td:
             tdp = pathlib.Path(td)
             (tdp / "p.md").write_text("# Title\n\nShown.\n\n:::details Answer\nHidden until opened.\n:::\n", encoding="utf-8")
-            r = run_cli("build", str(tdp / "p.md"), "-o", str(tdp / "p.html"))
+            r = run_cli("html", str(tdp / "p.md"), "-o", str(tdp / "p.html"))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = (tdp / "p.html").read_text(encoding="utf-8")
 
@@ -2457,12 +2457,12 @@ process.stdout.write(JSON.stringify(parityOut));
             raw_bytes = variants["bom_crlf"].encode("utf-8")
             self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
             src.write_bytes(raw_bytes)
-            r_build = run_cli("build", str(src), "-o", str(out))
+            r_build = run_cli("html", str(src), "-o", str(out))
             self.assertEqual(r_build.returncode, 0, r_build.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn("<title>BOM Title</title>", built)
             self.assertNotIn("\ufeff", built)
-            self.assertEqual(src.read_bytes(), raw_bytes, "dockit build must not modify source BOM bytes on disk")
+            self.assertEqual(src.read_bytes(), raw_bytes, "dockit html must not modify source BOM bytes on disk")
 
         # 2. Studio JS: all 4 entrypoints normalize BOM, CRLF, and standalone CR identically
         node_bin = shutil.which("node")

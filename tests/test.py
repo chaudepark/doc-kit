@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """doc-kit test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
 
+import argparse
 import ast
 import html.parser
 import http.client
@@ -227,7 +228,7 @@ class TestCompilerAndGates(unittest.TestCase):
     def test_sample_passes_check_cli(self):
         with tempfile.TemporaryDirectory() as td:
             out_html = pathlib.Path(td) / "sample.html"
-            r_build = run_cli("build", str(SRC_SAMPLE), "-o", str(out_html))
+            r_build = run_cli("html", str(SRC_SAMPLE), "-o", str(out_html))
             self.assertEqual(r_build.returncode, 0, r_build.stderr)
             r_check = run_cli("check", str(out_html))
             self.assertEqual(r_check.returncode, 0, r_check.stderr)
@@ -276,7 +277,7 @@ New way with [[⌘]] [[K]] and [tip]{tip="Helpful explanation"}
             src = pathlib.Path(td) / "manual.md"
             out = pathlib.Path(td) / "manual.html"
             src.write_text(md, encoding="utf-8")
-            r = run_cli("build", str(src), "-o", str(out))
+            r = run_cli("html", str(src), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn('<html lang="en">', built)
@@ -315,7 +316,7 @@ New way with [[⌘]] [[K]] and [tip]{tip="Helpful explanation"}
             src = pathlib.Path(td) / "u.md"
             out = pathlib.Path(td) / "u.html"
             src.write_text(md, encoding="utf-8")
-            r = run_cli("build", str(src), "-o", str(out))
+            r = run_cli("html", str(src), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn('<section class="dk-tldr"', built)
@@ -360,7 +361,7 @@ Complex binary format internals.
             src = pathlib.Path(td) / "d.md"
             out = pathlib.Path(td) / "d.html"
             src.write_text(md, encoding="utf-8")
-            r = run_cli("build", str(src), "-o", str(out))
+            r = run_cli("html", str(src), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn('<html lang="en" data-depth="simple">', built)
@@ -384,7 +385,7 @@ Complex binary format internals.
             src = pathlib.Path(td) / "t.md"
             out = pathlib.Path(td) / "t.html"
             src.write_text(md, encoding="utf-8")
-            r = run_cli("build", str(src), "-o", str(out))
+            r = run_cli("html", str(src), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn('class="dk-table-prose"', built)
@@ -393,14 +394,18 @@ Complex binary format internals.
             css = BUILT_CSS.read_text(encoding="utf-8")
             self.assertNotIn("tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap", css)
 
-    def test_init_command_en_and_ja_build_cleanly(self):
+    def test_new_command_en_and_ja_build_cleanly(self):
         with tempfile.TemporaryDirectory() as td:
             en_md = pathlib.Path(td) / "en.md"
             ja_md = pathlib.Path(td) / "ja.md"
-            self.assertEqual(run_cli("init", str(en_md)).returncode, 0)
-            self.assertEqual(run_cli("init", str(ja_md), "--ja").returncode, 0)
-            self.assertEqual(run_cli("build", str(en_md), "-o", str(pathlib.Path(td) / "en.html")).returncode, 0)
-            self.assertEqual(run_cli("build", str(ja_md), "-o", str(pathlib.Path(td) / "ja.html")).returncode, 0)
+            for path, lang in ((en_md, "en_US.UTF-8"), (ja_md, "ja_JP.UTF-8")):
+                env = {k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LC_MESSAGES")}
+                r = subprocess.run(
+                    [sys.executable, str(DOCKIT_BIN), "new", str(path)], capture_output=True, text=True, env={**env, "LANG": lang}
+                )
+                self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(run_cli("html", str(en_md), "-o", str(pathlib.Path(td) / "en.html")).returncode, 0)
+            self.assertEqual(run_cli("html", str(ja_md), "-o", str(pathlib.Path(td) / "ja.html")).returncode, 0)
             self.assertIn('<html lang="en">', (pathlib.Path(td) / "en.html").read_text(encoding="utf-8"))
             self.assertIn('<html lang="ja">', (pathlib.Path(td) / "ja.html").read_text(encoding="utf-8"))
 
@@ -437,7 +442,7 @@ Second card.
             src = pathlib.Path(td) / "v23.md"
             out = pathlib.Path(td) / "v23.html"
             src.write_text(md, encoding="utf-8")
-            r = run_cli("build", str(src), "-o", str(out))
+            r = run_cli("html", str(src), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn('id="dk-search"', built)
@@ -459,7 +464,7 @@ Second card.
             (p / "README.md").write_text("# Book\n\nSee [Chapter 1](01-start.md).\n", encoding="utf-8")
             (p / "01-start.md").write_text("# Chapter 1\n\nHello world.\n", encoding="utf-8")
             dist = p / "dist"
-            r = run_cli("build", str(p / "README.md"), str(p / "01-start.md"), "-o", str(dist))
+            r = run_cli("html", str(p / "README.md"), str(p / "01-start.md"), "-o", str(dist))
             self.assertEqual(r.returncode, 0, r.stderr)
             idx = (dist / "index.html").read_text(encoding="utf-8")
             ch1 = (dist / "01-start.html").read_text(encoding="utf-8")
@@ -474,12 +479,12 @@ Second card.
             (p / "a.md").write_text("# A\n\n[B](b.md) [C](c.md#part) [Gone](z.md) [Home](README.md) [Up](../b.md)\n", encoding="utf-8")
             for name in ("b.md", "c.md", "README.md"):
                 (p / name).write_text(f"# {name}\n", encoding="utf-8")
-            r = run_cli("build", str(p / "a.md"), "-o", str(p / "site" / "a.html"))
+            r = run_cli("html", str(p / "a.md"), "-o", str(p / "site" / "a.html"))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = (p / "site" / "a.html").read_text(encoding="utf-8")
             for href in ("b.html", "c.html#part", "z.md", "index.html", "../b.md"):
                 self.assertIn(f'href="{href}"', built, "a sibling .md becomes its page; anything else is left alone")
-            r = run_cli("build", str(p / "a.md"), "-o", str(p / "a.html"))
+            r = run_cli("html", str(p / "a.md"), "-o", str(p / "a.html"))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn('href="b.md"', (p / "a.html").read_text(encoding="utf-8"), "next to its source, a .md link still opens the .md")
 
@@ -513,7 +518,7 @@ Second card.
             (p / "dot.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
             (p / "doc.md").write_text("# Assets\n\n![Diagram](diag.svg)\n\n![Dot](dot.png)\n", encoding="utf-8")
             out = p / "doc.html"
-            r = run_cli("build", str(p / "doc.md"), "-o", str(out))
+            r = run_cli("html", str(p / "doc.md"), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             built = out.read_text(encoding="utf-8")
             self.assertIn("<svg viewBox=", built)
@@ -698,7 +703,7 @@ Second card.
                 "Inline ![iabs](/etc/passwd) and ![ilink](link.png).\n",
                 encoding="utf-8",
             )
-            r = run_cli("build", str(doc / "page.md"), "-o", str(root / "out.html"))
+            r = run_cli("html", str(doc / "page.md"), "-o", str(root / "out.html"))
             out = (root / "out.html").read_text(encoding="utf-8") if r.returncode == 0 else ""
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         import base64
@@ -827,11 +832,10 @@ Second card.
             cases = [
                 (("check", str(t / "nope.html")), {}, "nope.html"),
                 (("check", str(t / "bad.html")), {}, "UTF-8"),
-                (("build", str(bad), "-o", str(t / "o.html")), {}, "UTF-8"),
-                (("doctor", str(bad)), {}, "UTF-8"),
-                (("export", str(bad), "-o", str(t / "o.xml")), {}, "UTF-8"),
-                (("wrap", str(t / "bad.html"), "-o", str(t / "w.html")), {}, "UTF-8"),
-                (("bench", str(bad.with_name("ok.md")), "-n", "0"), {}, "at least 1"),
+                (("html", str(bad), "-o", str(t / "o.html")), {}, "UTF-8"),
+                (("check", str(bad)), {}, "UTF-8"),
+                (("confluence", str(bad), "-o", str(t / "o.xml")), {}, "UTF-8"),
+                (("html", str(t / "bad.html"), "-o", str(t / "w.html")), {}, "UTF-8"),
                 (("pdf", str(SRC_SAMPLE), "-o", str(t / "x.pdf")), {"DOCKIT_BROWSER": str(t / "no-such-browser")}, "DOCKIT_BROWSER"),
                 (("pdf", str(SRC_SAMPLE), "-o", str(stale)), {"DOCKIT_BROWSER": str(fake)}, "no PDF"),
             ]
@@ -894,7 +898,7 @@ Double-check staging before release.
 :::
 
 ```sh
-dockit build release.md
+dockit html release.md
 ```
 """
 
@@ -905,7 +909,7 @@ dockit build release.md
             out_html = p / "rel.html"
             src.write_text(self._RUNBOOK_MD, encoding="utf-8")
 
-            r_build = run_cli("build", str(src), "-o", str(out_html))
+            r_build = run_cli("html", str(src), "-o", str(out_html))
             self.assertEqual(r_build.returncode, 0, r_build.stderr)
             built = out_html.read_text(encoding="utf-8")
             self.assertIn('class="dk-flow"', built)
@@ -916,18 +920,18 @@ dockit build release.md
             self.assertIn('class="dk-checklist"', built)
             self.assertIn("1 / 2 done", built)
             self.assertIn('class="dk-callout dk-callout-warn"', built)
-            self.assertIn("dockit build release.md", built)
+            self.assertIn("dockit html release.md", built)
 
-    def test_doctor_cli_and_all_readability_rules(self):
+    def test_check_cli_on_markdown_and_all_readability_rules(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
             src = p / "good.md"
             src.write_text(self._RUNBOOK_MD, encoding="utf-8")
-            r_doc = run_cli("doctor", str(src))
+            r_doc = run_cli("check", str(src))
             self.assertEqual(r_doc.returncode, 0, r_doc.stderr)
             self.assertIn("100/100 (A)", r_doc.stdout)
 
-            r_missing = run_cli("doctor", str(p / "missing.md"))
+            r_missing = run_cli("check", str(p / "missing.md"))
             self.assertNotEqual(r_missing.returncode, 0)
             self.assertIn("file not found", r_missing.stderr)
 
@@ -997,7 +1001,7 @@ dockit build release.md
             out_rt = p / "roundtrip.md"
             src.write_text(self._RUNBOOK_MD, encoding="utf-8")
 
-            r_exp = run_cli("export", str(src), "--to", "confluence", "-o", str(out_cf))
+            r_exp = run_cli("confluence", str(src), "-o", str(out_cf))
             self.assertEqual(r_exp.returncode, 0, r_exp.stderr)
             cf_xml = out_cf.read_text(encoding="utf-8")
             self.assertIn('ac:name="warning"', cf_xml)
@@ -1006,7 +1010,7 @@ dockit build release.md
             self.assertIn("☑ Verify tests pass", cf_xml)
             self.assertIn("☐ Export Confluence page", cf_xml)
 
-            r_imp = run_cli("import", str(out_cf), "-o", str(out_rt))
+            r_imp = run_cli("confluence", str(out_cf), "-o", str(out_rt))
             self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
             rt_md = out_rt.read_text(encoding="utf-8")
             self.assertIn(":::warn Caution", rt_md)
@@ -1019,7 +1023,7 @@ dockit build release.md
             bad_md = p / "xss.md"
             bad_out = p / "xss.html"
             bad_md.write_text("# XSS Test\n\n[Click](javascript:alert(1))\n", encoding="utf-8")
-            r = run_cli("build", str(bad_md), "-o", str(bad_out))
+            r = run_cli("html", str(bad_md), "-o", str(bad_out))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertNotIn("javascript:", bad_out.read_text(encoding="utf-8"))
 
@@ -1121,50 +1125,49 @@ dockit build release.md
             doc = p / "doc.md"
             doc.write_text("# Main\n\n## Sec 1\n\nText.\n\n## Sec 2\n\nMore.\n", encoding="utf-8")
 
-            # Default build emits TOC; --no-toc omits it and --quiet silences stdout
+            # Default build emits TOC and prints one line for the page; frontmatter `toc: false` omits the TOC
             out_toc = p / "toc.html"
-            r_toc = run_cli("build", str(doc), "-o", str(out_toc))
+            r_toc = run_cli("html", str(doc), "-o", str(out_toc))
             self.assertEqual(r_toc.returncode, 0, r_toc.stderr)
+            self.assertEqual(len(r_toc.stdout.strip().splitlines()), 1, r_toc.stdout)
             html_toc = out_toc.read_text(encoding="utf-8")
             self.assertIn('class="dk-toc"', html_toc)
             self.assertIn('class="dk-shell dk-shell-toc"', html_toc)
 
+            notoc = p / "notoc.md"
+            notoc.write_text("---\ntoc: false\n---\n" + doc.read_text(encoding="utf-8"), encoding="utf-8")
             out_notoc = p / "notoc.html"
-            r_notoc = run_cli("build", str(doc), "--no-toc", "--quiet", "-o", str(out_notoc))
+            r_notoc = run_cli("html", str(notoc), "-o", str(out_notoc))
             self.assertEqual(r_notoc.returncode, 0, r_notoc.stderr)
-            self.assertEqual(r_notoc.stdout, "")
             html_notoc = out_notoc.read_text(encoding="utf-8")
             self.assertNotIn('class="dk-toc"', html_notoc)
             self.assertNotIn('class="dk-shell dk-shell-toc"', html_notoc)
 
-            # Broken internal link fails by default (exit 1), succeeds with --no-check
+            # A broken internal link always fails the page check (exit 1); the page is still written
             broken = p / "broken.md"
             broken.write_text("# Broken\n\nSee [missing](#no-such-anchor).\n", encoding="utf-8")
-            r_fail = run_cli("build", str(broken), "-o", str(p / "b1.html"))
+            r_fail = run_cli("html", str(broken), "-o", str(p / "b1.html"))
             self.assertEqual(r_fail.returncode, 1)
             self.assertIn("broken internal link #no-such-anchor", r_fail.stderr)
-            r_nocheck = run_cli("build", str(broken), "--no-check", "-o", str(p / "b2.html"))
-            self.assertEqual(r_nocheck.returncode, 0, r_nocheck.stderr)
+            self.assertTrue((p / "b1.html").is_file())
 
             # Missing input file fails cleanly
-            r_missing = run_cli("build", str(p / "nope.md"))
+            r_missing = run_cli("html", str(p / "nope.md"))
             self.assertNotEqual(r_missing.returncode, 0)
             self.assertIn("file not found", r_missing.stderr)
 
-            # wrap: missing <h1> fails; inline style fails by default and passes with --no-check
+            # An HTML fragment is wrapped: a missing <h1> fails; an inline style fails the page check
             no_h1 = p / "noh1.html"
             no_h1.write_text("<p>No heading</p>", encoding="utf-8")
-            r_noh1 = run_cli("wrap", str(no_h1), "-o", str(p / "noh1-out.html"))
+            r_noh1 = run_cli("html", str(no_h1), "-o", str(p / "noh1-out.html"))
             self.assertNotEqual(r_noh1.returncode, 0)
             self.assertIn("has no <h1>", r_noh1.stderr)
 
             styled = p / "styled.html"
             styled.write_text('<h1>Styled</h1><p style="color:red">hi</p>', encoding="utf-8")
-            r_wfail = run_cli("wrap", str(styled), "-o", str(p / "w1.html"))
+            r_wfail = run_cli("html", str(styled), "-o", str(p / "w1.html"))
             self.assertEqual(r_wfail.returncode, 1)
             self.assertIn("inline style= forbidden", r_wfail.stderr)
-            r_wok = run_cli("wrap", str(styled), "--no-check", "-o", str(p / "w2.html"))
-            self.assertEqual(r_wok.returncode, 0, r_wok.stderr)
 
     def test_minify_cli_valid_wcag_failure_and_missing_input(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1289,24 +1292,33 @@ dockit build release.md
         self.assertNotIn("dk-callout", body)
         self.assertIn(":::info Not a directive", body)
 
-    def test_wrap_subcommand(self):
+    def test_html_wraps_an_html_fragment(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
             body = p / "body.html"
             out = p / "page.html"
             body.write_text("<h1>Wrapped Title</h1><p>Clean body.</p>", encoding="utf-8")
-            r = run_cli("wrap", str(body), "-o", str(out))
+            r = run_cli("html", str(body), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("<title>Wrapped Title</title>", out.read_text(encoding="utf-8"))
+            # Without -o the page goes next to the fragment, never over it
+            r = run_cli("html", str(body))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("<title>Wrapped Title</title>", (p / "body.page.html").read_text(encoding="utf-8"))
+            self.assertEqual(body.read_text(encoding="utf-8"), "<h1>Wrapped Title</h1><p>Clean body.</p>")
+            # A whole page is not a fragment: it is refused, and left alone
+            r = run_cli("html", str(out))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("dockit check", r.stderr)
 
     def test_bench_reports_in_process_time_and_a_whole_run_separately(self):
         # #58: the few milliseconds dockit bench measures are compile + assemble + check inside one
-        # Python process; one `dockit build` from the shell also pays for Python start-up and imports,
+        # Python process; one `dockit html` from the shell also pays for Python start-up and imports,
         # so bench reports that too instead of letting the in-process figure stand for a run.
-        r = run_cli("bench", str(SRC_SAMPLE), "-n", "3")
+        r = run_cli("bench", str(SRC_SAMPLE))
         self.assertEqual(r.returncode, 0, r.stderr)
         inproc = re.search(r"in-process build \+ WCAG check : mean ([0-9.]+)ms", r.stdout)
-        run = re.search(r"one `dockit build` process\s*: median ([0-9.]+)ms over (\d+) runs", r.stdout)
+        run = re.search(r"one `dockit html` process\s*: median ([0-9.]+)ms over (\d+) runs", r.stdout)
         self.assertIsNotNone(inproc, r.stdout)
         self.assertIsNotNone(run, r.stdout)
         self.assertGreater(float(run.group(1)), float(inproc.group(1)))
@@ -1637,13 +1649,13 @@ class TestStudioServerSecurity(unittest.TestCase):
                 self.fail(f"page never showed {text!r}")
 
             try:
-                first = wait_for("dockit dev: build failed")
+                first = wait_for("dockit preview: build failed")
                 self.assertIn("UnicodeDecodeError", first)
                 self.assertIn("/__events", first, "the error page still reloads on the next save")
                 md_path.write_text("# Fixed v2\n", encoding="utf-8")
                 wait_for("Fixed v2")
                 md_path.write_bytes(b"# Broken again \xff\n")
-                wait_for("dockit dev: build failed")
+                wait_for("dockit preview: build failed")
                 md_path.write_text("# Fixed v3\n", encoding="utf-8")
                 wait_for("Fixed v3")
                 self.assertTrue(watcher.is_alive(), "the watcher thread outlives bad saves")
@@ -1805,7 +1817,7 @@ class TestStudioBundler(unittest.TestCase):
                     with self.assertRaises(doc_kit.studio.StudioAssetError):
                         doc_kit.studio._build_playground_html()
                     with self.assertRaises(SystemExit) as cm:
-                        doc_kit.studio.cmd_playground(unittest.mock.Mock(template=None, out=str(pathlib.Path(td) / "pg.html")))
+                        doc_kit.studio.cmd_playground(unittest.mock.Mock(out=str(pathlib.Path(td) / "pg.html")))
                     self.assertIn("dockit playground:", str(cm.exception.code))
 
     def test_studio_server_rebundles_on_each_page_load(self):
@@ -1994,7 +2006,7 @@ class TestTaskListRendering(unittest.TestCase):
 
 
 class TestCliOutputGuards(unittest.TestCase):
-    def test_import_overwrite_guard_and_force(self):
+    def test_confluence_to_markdown_never_overwrites_markdown(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
             src = p / "page.html"
@@ -2002,21 +2014,26 @@ class TestCliOutputGuards(unittest.TestCase):
             existing = p / "page.md"
             existing.write_text("# Original Markdown\n", encoding="utf-8")
 
-            # Without --force, import must refuse to overwrite existing page.md
-            r = run_cli("import", str(src))
-            self.assertNotEqual(r.returncode, 0)
-            self.assertIn("--force", r.stderr)
+            # page.md exists: the Markdown goes to page-2.md, then page-3.md, and the run says where
+            r = run_cli("confluence", str(src))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("page-2.md", r.stdout)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
+            self.assertIn("# Imported", (p / "page-2.md").read_text(encoding="utf-8"))
+            r = run_cli("confluence", str(src), "-o", str(existing))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("page-3.md", r.stdout)
             self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
 
-            # With --force, import overwrites cleanly
-            r_force = run_cli("import", str(src), "--force")
-            self.assertEqual(r_force.returncode, 0, r_force.stderr)
-            self.assertIn("# Imported", existing.read_text(encoding="utf-8"))
-
-            # Importing a .md file with default output (same as input) is always refused even with --force
-            r_self = run_cli("import", str(existing), "--force")
-            self.assertNotEqual(r_self.returncode, 0)
-            self.assertIn("must not overwrite input", r_self.stderr)
+            # Exported XML comes back as guide.md (not guide.confluence.md)
+            guide = p / "guide.md"
+            guide.write_text("# Guide\n\nBody.\n", encoding="utf-8")
+            self.assertEqual(run_cli("confluence", str(guide)).returncode, 0)
+            self.assertTrue((p / "guide.confluence.xml").is_file())
+            r = run_cli("confluence", str(p / "guide.confluence.xml"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((p / "guide-2.md").is_file())
+            self.assertEqual(guide.read_text(encoding="utf-8"), "# Guide\n\nBody.\n")
 
     def test_input_overwrite_protection_across_aliases_symlinks_hardlinks_and_commands(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2026,51 +2043,48 @@ class TestCliOutputGuards(unittest.TestCase):
             src.write_text(orig, encoding="utf-8")
 
             # Direct same path
-            r1 = run_cli("build", str(src), "-o", str(src))
+            r1 = run_cli("html", str(src), "-o", str(src))
             self.assertNotEqual(r1.returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
             # Case-variant path on case-insensitive FS (e.g. macOS APFS)
             upper = p / "SAME.md"
             if upper.exists() and os.path.samefile(src, upper):
-                r_case = run_cli("build", str(src), "-o", str(upper))
+                r_case = run_cli("html", str(src), "-o", str(upper))
                 self.assertNotEqual(r_case.returncode, 0)
                 self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
             # Symlink alias
             sym = p / "alias.html"
             sym.symlink_to(src)
-            r_sym = run_cli("build", str(src), "-o", str(sym))
+            r_sym = run_cli("html", str(src), "-o", str(sym))
             self.assertNotEqual(r_sym.returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
             # Hard-link alias
             hl = p / "hl-out.html"
             os.link(src, hl)
-            r_hl = run_cli("build", str(src), "-o", str(hl))
+            r_hl = run_cli("html", str(src), "-o", str(hl))
             self.assertNotEqual(r_hl.returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
-            # Overwriting a different existing .md requires --force (N2)
+            # HTML is never written into a .md path, existing or not (N2)
             other_md = p / "other.md"
             other_md.write_text("# Other\n", encoding="utf-8")
-            r_other = run_cli("build", str(src), "-o", str(other_md))
+            r_other = run_cli("html", str(src), "-o", str(other_md))
             self.assertNotEqual(r_other.returncode, 0)
             self.assertEqual(other_md.read_text(encoding="utf-8"), "# Other\n")
+            self.assertNotEqual(run_cli("html", str(src), "-o", str(p / "new.md")).returncode, 0)
+            self.assertFalse((p / "new.md").exists())
 
-            # export / wrap / playground --template / pdf default-same-path refuse overwriting input
-            self.assertNotEqual(run_cli("export", str(src), "-o", str(src)).returncode, 0)
+            # confluence / html fragment / pdf default-same-path refuse overwriting input
+            self.assertNotEqual(run_cli("confluence", str(src), "-o", str(src)).returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
             frag = p / "body.html"
             frag.write_text("<h1>Frag</h1><p>ok</p>", encoding="utf-8")
-            self.assertNotEqual(run_cli("wrap", str(frag), "-o", str(frag)).returncode, 0)
+            self.assertNotEqual(run_cli("html", str(frag), "-o", str(frag)).returncode, 0)
             self.assertEqual(frag.read_text(encoding="utf-8"), "<h1>Frag</h1><p>ok</p>")
-
-            tpl = p / "tpl.html"
-            tpl.write_text("<!doctype html><html>__KIT_CSS____KIT_JS__</html>", encoding="utf-8")
-            self.assertNotEqual(run_cli("playground", "--template", str(tpl), "-o", str(tpl)).returncode, 0)
-            self.assertEqual(tpl.read_text(encoding="utf-8"), "<!doctype html><html>__KIT_CSS____KIT_JS__</html>")
 
             fake_pdf = p / "doc.pdf"
             fake_pdf.write_bytes(b"%PDF-1.4\n")
@@ -2085,7 +2099,7 @@ class TestCliOutputGuards(unittest.TestCase):
 
             # Trailing slash on non-existent output creates directory and places a.html inside
             out_dir_str = str(p / "newdir") + "/"
-            r = run_cli("build", str(a), "-o", out_dir_str)
+            r = run_cli("html", str(a), "-o", out_dir_str)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue((p / "newdir").is_dir())
             self.assertTrue((p / "newdir" / "a.html").is_file())
@@ -2093,7 +2107,7 @@ class TestCliOutputGuards(unittest.TestCase):
             # Existing directory at final file path fails cleanly (N4)
             clash_dir = p / "clash" / "a.html"
             clash_dir.mkdir(parents=True)
-            r_clash = run_cli("build", str(a), "-o", str(p / "clash") + "/")
+            r_clash = run_cli("html", str(a), "-o", str(p / "clash") + "/")
             self.assertNotEqual(r_clash.returncode, 0)
             self.assertIn("existing directory", r_clash.stderr)
 
@@ -2106,7 +2120,7 @@ class TestCliOutputGuards(unittest.TestCase):
             (b2 / "index.md").write_text("# Two\n", encoding="utf-8")
             (b2 / "README.md").write_text("# Three\n", encoding="utf-8")
             book_out = p / "bookout"
-            r_col = run_cli("build", str(b1 / "README.md"), str(b2 / "index.md"), str(b2 / "README.md"), "-o", str(book_out))
+            r_col = run_cli("html", str(b1 / "README.md"), str(b2 / "index.md"), str(b2 / "README.md"), "-o", str(book_out))
             self.assertNotEqual(r_col.returncode, 0)
             self.assertIn("collision", r_col.stderr)
             self.assertFalse(book_out.exists(), "no output dir/files should be created on collision")
@@ -2116,7 +2130,7 @@ class TestCliOutputGuards(unittest.TestCase):
             nfd_file = b2 / (unicodedata.normalize("NFD", "ガイド") + ".md")
             nfc_file.write_text("# NFC\n", encoding="utf-8")
             nfd_file.write_text("# NFD\n", encoding="utf-8")
-            r_norm = run_cli("build", str(nfc_file), str(nfd_file), "-o", str(p / "normout"))
+            r_norm = run_cli("html", str(nfc_file), str(nfd_file), "-o", str(p / "normout"))
             self.assertNotEqual(r_norm.returncode, 0)
             self.assertIn("collision", r_norm.stderr)
             self.assertFalse((p / "normout").exists())
@@ -2126,19 +2140,201 @@ class TestCliOutputGuards(unittest.TestCase):
             ch2 = b2 / "ch2.md"
             ch1.write_text("# Ch1\n\nSee [Ch2](ch2.md).\n", encoding="utf-8")
             ch2.write_text("# Ch2\n\nBack to [Ch1](ch1.md).\n", encoding="utf-8")
-            r_no_o = run_cli("build", str(ch1), str(ch2))
+            r_no_o = run_cli("html", str(ch1), str(ch2))
             self.assertNotEqual(r_no_o.returncode, 0)
-            self.assertIn("-o <dir>", r_no_o.stderr)
+            self.assertIn("-o DIR", r_no_o.stderr)
+            self.assertFalse((b1 / "ch1.html").exists())
             self.assertFalse((b1 / "dist").exists())
             self.assertFalse((b2 / "dist").exists())
 
             # With -o, multi-directory book outputs into one directory with working cross-links
-            r_book = run_cli("build", str(ch1), str(ch2), "-o", str(p / "single-book"))
+            r_book = run_cli("html", str(ch1), str(ch2), "-o", str(p / "single-book"))
             self.assertEqual(r_book.returncode, 0, r_book.stderr)
             self.assertTrue((p / "single-book" / "ch1.html").is_file())
             self.assertTrue((p / "single-book" / "ch2.html").is_file())
             self.assertIn('href="ch2.html"', (p / "single-book" / "ch1.html").read_text(encoding="utf-8"))
             self.assertIn('href="ch1.html"', (p / "single-book" / "ch2.html").read_text(encoding="utf-8"))
+
+
+class TestFriendlyCli(unittest.TestCase):
+    """#106: a person meets a handful of commands and one flag (-o); scripts never meet a prompt."""
+
+    USER_COMMANDS = {"html", "pdf", "confluence", "check", "new", "studio", "preview"}
+    MAINTAINER_COMMANDS = {"playground", "minify", "bench"}
+
+    @staticmethod
+    def _run(*args: str, cwd=None, env=None) -> subprocess.CompletedProcess:
+        """Run dockit the way a script or CI does: no terminal, and the locale only from `env`."""
+        base = {k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LC_MESSAGES", "LANG")}
+        return subprocess.run(
+            [sys.executable, str(DOCKIT_BIN), *args],
+            cwd=str(cwd or REPO),
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            env={**base, **(env or {})},
+        )
+
+    def test_user_cli_has_only_these_commands_and_no_flag_but_out(self):
+        parser = doc_kit.cli.build_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        shown = {a.dest for a in sub._choices_actions}
+        self.assertEqual(shown, self.USER_COMMANDS, "a new command needs a place in the menu and the README first")
+        self.assertEqual(set(sub.choices), self.USER_COMMANDS | self.MAINTAINER_COMMANDS)
+        top = {o for a in parser._actions for o in a.option_strings}
+        self.assertEqual(top, {"-h", "--help", "-V", "--version"})
+        for name, sp in sub.choices.items():
+            opts = {o for a in sp._actions for o in a.option_strings}
+            self.assertLessEqual(
+                opts, {"-h", "--help", "-o", "--out"}, f"dockit {name}: prefer a safe default or an interactive question to a flag"
+            )
+        helptext = parser.format_help()
+        for name in self.USER_COMMANDS:
+            self.assertIn(name, helptext)
+        for name in self.MAINTAINER_COMMANDS:
+            self.assertNotIn(name, helptext, "maintainer commands stay out of --help")
+        usage = doc_kit.cli.SHORT_USAGE
+        self.assertTrue(5 <= len(usage.strip().splitlines()) <= 8, usage)
+        for name in self.USER_COMMANDS:
+            self.assertIn(f"dockit {name}", usage)
+        for name in self.MAINTAINER_COMMANDS:
+            self.assertNotIn(name, usage)
+
+    def test_without_a_terminal_dockit_never_prompts(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = self._run(cwd=td)
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(r.stdout, "")
+            self.assertEqual(r.stderr.strip(), doc_kit.cli.SHORT_USAGE.strip())
+            for cmd in ("html", "pdf", "confluence", "check", "preview"):
+                with self.subTest(cmd=cmd):
+                    r = self._run(cmd, cwd=td)
+                    self.assertEqual(r.returncode, 2, r.stderr)
+                    self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+                    self.assertTrue(r.stderr.startswith(f"dockit {cmd}:"), r.stderr)
+            r = self._run("frobnicate", cwd=td)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("frobnicate", r.stderr)
+            for name in self.MAINTAINER_COMMANDS:
+                self.assertNotIn(name, r.stderr)
+
+    def test_a_bare_path_makes_html_next_to_it(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            (p / "guide.md").write_text("# Guide\n\n## One\n\nA.\n\n## Two\n\nB.\n", encoding="utf-8")
+            r = self._run("guide.md", cwd=p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(len(r.stdout.strip().splitlines()), 1, r.stdout)
+            self.assertIn('class="dk-toc"', (p / "guide.html").read_text(encoding="utf-8"))
+            self.assertFalse((p / "dist").exists(), "the page goes next to its source, not into dist/")
+            # A folder: every Markdown file in it, each page next to its source, linked as a book
+            book = p / "book"
+            book.mkdir()
+            (book / "README.md").write_text("# Book\n\n[One](one.md)\n", encoding="utf-8")
+            (book / "one.md").write_text("# One\n\nText.\n", encoding="utf-8")
+            r = self._run("html", "book", cwd=p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(len(r.stdout.strip().splitlines()), 2, r.stdout)
+            self.assertIn('href="one.html"', (book / "index.html").read_text(encoding="utf-8"))
+            self.assertIn("dk-book", (book / "one.html").read_text(encoding="utf-8"))
+            r = self._run("nope.md", cwd=p)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("file not found", r.stderr)
+
+    def test_new_never_overwrites_and_follows_the_locale(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            r = self._run("new", cwd=p, env={"LANG": "ja_JP.UTF-8"})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            first = (p / "doc.md").read_text(encoding="utf-8")
+            self.assertIn("このページでわかること", first)
+            r = self._run("new", cwd=p, env={"LC_ALL": "en_US.UTF-8", "LANG": "ja_JP.UTF-8"})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("doc-2.md", r.stdout)
+            self.assertIn("Key takeaways", (p / "doc-2.md").read_text(encoding="utf-8"))
+            self.assertEqual((p / "doc.md").read_text(encoding="utf-8"), first)
+            r = self._run("new", "guide", cwd=p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((p / "guide.md").is_file(), "a name without an extension becomes a .md file")
+            self.assertEqual(self._run("html", "guide.md", cwd=p).returncode, 0)
+
+    def test_confluence_direction_follows_the_input(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            (p / "guide.md").write_text("# Guide\n\n:::warn Careful\nMind the gap.\n:::\n", encoding="utf-8")
+            r = self._run("confluence", "guide.md", cwd=p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('ac:name="warning"', (p / "guide.confluence.xml").read_text(encoding="utf-8"))
+            r = self._run("confluence", "guide.confluence.xml", "-o", "back.md", cwd=p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(":::warn", (p / "back.md").read_text(encoding="utf-8"))
+            r = self._run("confluence", "guide.md", "-o", "out.md", cwd=p)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse((p / "out.md").exists(), "Confluence XML is never written into a .md file")
+            (p / "notes.txt").write_text("x\n", encoding="utf-8")
+            r = self._run("confluence", "notes.txt", cwd=p)
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+
+    def test_check_reads_markdown_as_readability_and_html_as_the_page_check(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            (p / "guide.md").write_text("# Guide\n\nShort and clear.\n", encoding="utf-8")
+            self.assertEqual(self._run("html", "guide.md", cwd=p).returncode, 0)
+            r = self._run("check", "guide.md", "guide.html", cwd=p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Readability Score", r.stdout)
+            self.assertIn("ok (1 page", r.stdout)
+            (p / "bad.html").write_text('<!doctype html><html><body><p style="color:red">x</p></body></html>', encoding="utf-8")
+            r = self._run("check", "bad.html", cwd=p)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("bad.html", r.stderr)
+
+    def test_servers_take_the_next_free_port_and_open_no_browser_without_a_terminal(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            (p / "a.md").write_text("# A\n", encoding="utf-8")
+            taken = socket.socket()
+            taken.bind(("127.0.0.1", 0))
+            taken.listen(1)
+            busy = taken.getsockname()[1]
+            try:
+                server, _token = doc_kit.studio.serve_on_free_port(lambda port: doc_kit.studio.make_studio_server(p, port=port), busy)
+                try:
+                    self.assertNotEqual(server.server_address[1], busy)
+                finally:
+                    server.server_close()
+            finally:
+                taken.close()
+
+            marker = p / "browser-opened"
+            fake = p / "fake-browser"
+            fake.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+            fake.chmod(0o755)
+            for cmd in (["studio", str(p)], ["preview", str(p / "a.md")]):
+                with self.subTest(cmd=cmd[0]):
+                    base = {k: v for k, v in os.environ.items() if k != "BROWSER"}
+                    proc = subprocess.Popen(
+                        [sys.executable, str(DOCKIT_BIN), *cmd],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        env={**base, "DOCKIT_BROWSER": str(fake), "BROWSER": str(fake)},
+                    )
+                    try:
+                        seen = ""
+                        for _ in range(3):  # the URL line, after at most a "rebuilt" line
+                            seen += proc.stdout.readline()
+                            if "http://" in seen:
+                                break
+                        self.assertRegex(seen, r"http://127\.0\.0\.1:\d+")
+                        time.sleep(0.3)
+                        self.assertFalse(marker.exists(), "no terminal: print the URL, open nothing")
+                    finally:
+                        proc.terminate()
+                        proc.wait(timeout=5)
+                        proc.stdout.close()
 
 
 class TestInstalledPackagingPaths(unittest.TestCase):
@@ -2174,11 +2370,11 @@ class TestInstalledPackagingPaths(unittest.TestCase):
                 unittest.mock.patch.object(doc_kit.paths, "SRC_CSS_PATH", src_css),
             ):
                 with self.assertRaises(SystemExit) as cm_pg:
-                    doc_kit.studio.cmd_playground(unittest.mock.Mock(template=None, out=None))
+                    doc_kit.studio.cmd_playground(unittest.mock.Mock(out=None))
                 self.assertIn("-o", str(cm_pg.exception))
 
                 with self.assertRaises(SystemExit) as cm_bench:
-                    doc_kit.cli.cmd_bench(unittest.mock.Mock(input=None, iterations=1))
+                    doc_kit.cli.cmd_bench(unittest.mock.Mock(input=None))
                 self.assertIn("no input file", str(cm_bench.exception))
 
                 with self.assertRaises(SystemExit) as cm_min_no_src:
@@ -3239,40 +3435,17 @@ class TestArchitectureInvariants(unittest.TestCase):
 
     def test_cli_options_documented_in_usage_docstring(self):
         cli_py = REPO / "doc_kit" / "cli.py"
-        tree = ast.parse(cli_py.read_text(encoding="utf-8"), filename=str(cli_py))
-        doc = ast.get_docstring(tree) or ""
+        doc = ast.get_docstring(ast.parse(cli_py.read_text(encoding="utf-8"), filename=str(cli_py))) or ""
         self.assertTrue(doc, "dockit CLI must have a top-level usage docstring")
 
-        parser_vars = {}
-        for node in ast.walk(tree):
-            if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
-                continue
-            var_name = node.targets[0].id
-            call = node.value
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
-                continue
-            if call.func.attr == "ArgumentParser":
-                parser_vars[var_name] = ""
-            elif (
-                call.func.attr == "add_parser"
-                and call.args
-                and isinstance(call.args[0], ast.Constant)
-                and isinstance(call.args[0].value, str)
-            ):
-                parser_vars[var_name] = call.args[0].value
-
-        parser_opts: dict = {cmd: [] for cmd in parser_vars.values()}
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "add_argument"
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id in parser_vars
-            ):
-                flags = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.startswith("-")]
-                if flags:
-                    parser_opts[parser_vars[node.func.value.id]].append(flags)
+        # The user commands, as the parser has them (maintainer commands are documented in CONTRIBUTING.md only)
+        parser = doc_kit.cli.build_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        parsers = {"": parser, **{a.dest: sub.choices[a.dest] for a in sub._choices_actions}}
+        parser_opts = {
+            cmd: [a.option_strings for a in sp._actions if a.option_strings and "--help" not in a.option_strings]
+            for cmd, sp in parsers.items()
+        }
 
         flag_re = re.compile(r"(?<![\w-])-{1,2}[A-Za-z][\w-]*")
         doc_flags: dict = {}
@@ -3282,8 +3455,8 @@ class TestArchitectureInvariants(unittest.TestCase):
                 continue
             rest = m.group(1).strip()
             first = rest.split()[0]
-            cmd = "" if first.startswith(("[", "-")) else first
-            doc_flags[cmd] = set(flag_re.findall(rest))
+            cmd = "" if first.startswith(("[", "-", "<")) else first
+            doc_flags.setdefault(cmd, set()).update(flag_re.findall(rest))
 
         self.assertEqual(
             set(doc_flags.keys()),

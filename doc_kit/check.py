@@ -160,10 +160,10 @@ def check_page_html(page_html: str, expected_kit: Optional[str] = None) -> List[
     problems: List[str] = []
     kit_styles = [css for is_kit, css in insp.styles if is_kit]
     if not kit_styles:
-        problems.append("missing <style data-doc-kit>: build with dockit build or dockit wrap")
+        problems.append("missing <style data-doc-kit>: build with dockit html")
     else:
         if expected_kit is not None and kit_styles[0].strip() != expected_kit.strip():
-            problems.append("kit.css is outdated: rebuild with dockit build")
+            problems.append("kit.css is outdated: rebuild with dockit html")
         problems.extend(audit_wcag_css(kit_styles[0]))
 
     for _, css in insp.styles:

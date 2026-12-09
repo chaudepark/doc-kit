@@ -51,6 +51,19 @@ def _guard_output_not_input(out_path: pathlib.Path, inputs: List[pathlib.Path], 
             sys.exit(f"dockit {cmd}: output path must not overwrite input file: {out_path}")
 
 
-def _guard_markdown_overwrite(out_path: pathlib.Path, force: bool, cmd: str) -> None:
-    if out_path.exists() and out_path.suffix.lower() in (".md", ".markdown") and not force:
-        sys.exit(f"dockit {cmd}: refusing to overwrite existing Markdown file {out_path} (use --force to overwrite)")
+def _refuse_markdown_output(out_path: pathlib.Path, cmd: str) -> None:
+    """A page or XML is never written into a .md path: that file is someone's writing."""
+    if out_path.suffix.lower() in (".md", ".markdown"):
+        sys.exit(f"dockit {cmd}: will not write into a Markdown file: {out_path} (name the output .html or .xml)")
+
+
+def free_path(path: pathlib.Path) -> pathlib.Path:
+    """`path` if nothing is there, else the first free `name-2.md`, `name-3.md`, ... beside it."""
+    if not path.exists() and not path.is_symlink():
+        return path
+    n = 2
+    while True:
+        cand = path.with_name(f"{path.stem}-{n}{path.suffix}")
+        if not cand.exists() and not cand.is_symlink():
+            return cand
+        n += 1

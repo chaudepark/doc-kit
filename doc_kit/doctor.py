@@ -1,4 +1,4 @@
-"""dockit doctor: the zero-LLM readability coach."""
+"""The zero-LLM readability coach behind `dockit check` on a Markdown file."""
 
 import pathlib
 import re
@@ -11,7 +11,7 @@ from .text import is_japanese, parse_frontmatter
 
 
 # ---------------------------------------------------------------------------
-# Cognitive Load Coach (dockit doctor — Zero-LLM, ~1 ms of analysis)
+# Cognitive Load Coach (dockit check on .md — Zero-LLM, ~1 ms of analysis)
 # ---------------------------------------------------------------------------
 def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     """Analyze a Markdown document for cognitive load & readability issues."""
@@ -186,16 +186,17 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     return max(0, score), findings
 
 
-def cmd_doctor(args) -> int:
+def report_markdown(path: str) -> int:
+    """`dockit check` on a Markdown file: the readability score and what to improve (advice: always exit 0)."""
     t0 = time.perf_counter()
-    src = pathlib.Path(args.input).resolve()
+    src = pathlib.Path(path).resolve()
     if not src.exists():
-        sys.exit(f"dockit doctor: file not found: {src}")
+        sys.exit(f"dockit check: file not found: {src}")
     raw = src.read_text(encoding="utf-8")
     score, findings = diagnose_markdown(raw)
     ms = (time.perf_counter() - t0) * 1000.0
     grade = "A" if score >= 90 else ("B" if score >= 75 else ("C" if score >= 60 else "D"))
-    print(f"dockit doctor: {src.name} — Readability Score {score}/100 ({grade}) in {ms:.2f}ms")
+    print(f"dockit check: {src.name} — Readability Score {score}/100 ({grade}) in {ms:.2f}ms")
     if not findings:
         print("  ✓ No cognitive-load issues found. Crisp and scannable!")
     else:

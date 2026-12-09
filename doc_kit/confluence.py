@@ -1,4 +1,4 @@
-"""Confluence Storage Format export and import (dockit export / dockit import)."""
+"""Confluence Storage Format conversion, both ways (dockit confluence)."""
 
 import html
 import pathlib
@@ -7,7 +7,8 @@ import sys
 import time
 from typing import List, Tuple
 
-from .files import _guard_markdown_overwrite, _guard_output_not_input, _resolve_output_path
+from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
+from .interactive import need_file
 from .markdown import (
     _DIRECTIVE_OPEN,
     _FENCE_RE,
@@ -495,37 +496,40 @@ def _cf_to_md(s: str, held: List[str]) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines_clean)).strip() + "\n"
 
 
-def cmd_export(args) -> int:
-    t0 = time.perf_counter()
-    src = pathlib.Path(args.input).resolve()
-    if not src.is_file():
-        sys.exit(f"dockit export: file not found: {src}")
-    # argparse limits --to to "confluence", the one format there is
-    out = _resolve_output_path(args.out, src.with_suffix(".confluence.xml"), f"{src.stem}.confluence.xml", "export")
-    _guard_output_not_input(out, [src], "export")
-    _guard_markdown_overwrite(out, bool(getattr(args, "force", False)), "export")
-    raw = src.read_text(encoding="utf-8")
-    converted = markdown_to_confluence(raw)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(converted, encoding="utf-8")
-    ms = (time.perf_counter() - t0) * 1000.0
-    print(f"exported Confluence Storage Format -> {out} ({len(converted.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
-    return 0
+_MD_EXTS = (".md", ".markdown")
+_CONFLUENCE_EXTS = (".html", ".htm", ".xml")
 
 
-def cmd_import(args) -> int:
+def cmd_confluence(args) -> int:
+    """Markdown in: Confluence Storage Format out. Confluence HTML/XML in: Markdown out, never over an existing file."""
     t0 = time.perf_counter()
-    src = pathlib.Path(args.input).resolve()
+    raw_in = args.input or need_file("confluence", _MD_EXTS + _CONFLUENCE_EXTS, "guide.md")
+    src = pathlib.Path(raw_in).resolve()
     if not src.is_file():
-        sys.exit(f"dockit import: file not found: {src}")
-    out = _resolve_output_path(args.out, src.with_suffix(".md"), f"{src.stem}.md", "import")
-    _guard_output_not_input(out, [src], "import")
-    if out.exists() and not getattr(args, "force", False):
-        sys.exit(f"dockit import: {out} already exists (use --force to overwrite)")
-    raw = src.read_text(encoding="utf-8")
-    md = confluence_to_markdown(raw)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(md, encoding="utf-8")
-    ms = (time.perf_counter() - t0) * 1000.0
-    print(f"imported {src.name} -> {out} ({len(md.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
-    return 0
+        sys.exit(f"dockit confluence: file not found: {src}")
+    ext = src.suffix.lower()
+    if ext in _MD_EXTS:
+        out = _resolve_output_path(args.out, src.with_name(f"{src.stem}.confluence.xml"), f"{src.stem}.confluence.xml", "confluence")
+        _guard_output_not_input(out, [src], "confluence")
+        _refuse_markdown_output(out, "confluence")
+        converted = markdown_to_confluence(src.read_text(encoding="utf-8"))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(converted, encoding="utf-8")
+        ms = (time.perf_counter() - t0) * 1000.0
+        print(f"wrote Confluence Storage Format {out} ({len(converted.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+        return 0
+    if ext in _CONFLUENCE_EXTS:
+        stem = src.stem[: -len(".confluence")] if src.stem.lower().endswith(".confluence") else src.stem
+        out = _resolve_output_path(args.out, src.with_name(f"{stem}.md"), f"{stem}.md", "confluence")
+        _guard_output_not_input(out, [src], "confluence")
+        out = free_path(out)
+        md = confluence_to_markdown(src.read_text(encoding="utf-8"))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(md, encoding="utf-8")
+        ms = (time.perf_counter() - t0) * 1000.0
+        print(f"wrote Markdown {out} ({len(md.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+        return 0
+    print(
+        f"dockit confluence: give a .md file (to Confluence) or a Confluence .html / .xml file (to Markdown): {src.name}", file=sys.stderr
+    )
+    return 2

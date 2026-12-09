@@ -197,7 +197,7 @@ const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 // Raw width as the CLI's Doctor counts it: wide (CJK) characters count 2, nothing stripped
 const _rawW = s => [...s].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-// Line-for-line port of dockit doctor (doc_kit/doctor.py): same score, same findings, same wording
+// Line-for-line port of dockit check on a .md file (doc_kit/doctor.py): same score, same findings, same wording
 function diagnoseMd(raw) {
   const { meta, body } = _splitFrontmatter(raw);
   const ja = _isJa(body);

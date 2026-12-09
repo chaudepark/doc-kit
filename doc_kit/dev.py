@@ -1,4 +1,4 @@
-"""dockit dev: the live-reload preview server."""
+"""dockit preview: the live-reload preview server."""
 
 import html
 import http.server
@@ -12,8 +12,9 @@ from typing import Dict, List, Optional, Tuple
 
 from . import paths
 from .css import load_kit_css, minify_css
+from .interactive import is_interactive, need_file
 from .page import build_markdown_file
-from .studio import _is_allowed_origin, _is_loopback_host
+from .studio import _is_allowed_origin, _is_loopback_host, open_in_browser, serve_on_free_port
 
 _RELOAD_JS = "<script>new EventSource('/__events').onmessage=()=>location.reload();</script>"
 
@@ -22,8 +23,8 @@ def build_error_page(src: pathlib.Path, exc: BaseException) -> str:
     """What the browser shows while the file does not build: the error, and the reload hook for the next save."""
     detail = html.escape(f"{type(exc).__name__}: {exc}")
     return (
-        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>dockit dev: build failed</title></head>'
-        f"<body><main><h1>dockit dev: build failed</h1><p>{html.escape(src.name)} did not build:</p><pre>{detail}</pre>"
+        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head>'
+        f"<body><main><h1>dockit preview: build failed</h1><p>{html.escape(src.name)} did not build:</p><pre>{detail}</pre>"
         f"<p>Fix the file and save it; this page reloads by itself.</p></main>{_RELOAD_JS}</body></html>\n"
     )
 
@@ -34,7 +35,7 @@ def make_dev_server(
     poll_interval: float = 0.12,
     quiet: bool = False,
 ) -> Tuple[http.server.ThreadingHTTPServer, threading.Event, threading.Thread]:
-    """Create a hardened loopback-only live-reload HTTP server for `dockit dev`."""
+    """Create a hardened loopback-only live-reload HTTP server for `dockit preview`."""
     src = src.resolve()
     clients: List[queue.Queue] = []
     lock = threading.Lock()
@@ -53,13 +54,13 @@ def make_dev_server(
         except Exception as exc:  # a bad save must not stop the watcher: show it, wait for the next save
             with lock:
                 state["html"] = build_error_page(src, exc)
-            print(f"[dev] {src.name} did not build: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            print(f"[preview] {src.name} did not build: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
             return
         with lock:
             state["html"] = rendered
         if not quiet:
             ms = (time.perf_counter() - t0) * 1000.0
-            print(f"[dev] rebuilt {src.name} in {ms:.2f}ms", flush=True)
+            print(f"[preview] rebuilt {src.name} in {ms:.2f}ms", flush=True)
 
     rebuild()
     state["sig"] = file_sig(src)
@@ -79,7 +80,7 @@ def make_dev_server(
             except OSError:  # the file is briefly missing during an editor's atomic save
                 pass
             except Exception as exc:  # anything else: report it and keep watching
-                print(f"[dev] watching {src.name}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                print(f"[preview] watching {src.name}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, fmt, *a):
@@ -159,16 +160,20 @@ def make_dev_server(
     return server, stop_event, watcher
 
 
-def cmd_dev(args) -> int:
-    src = pathlib.Path(args.input).resolve()
+def cmd_preview(args) -> int:
+    raw_in = args.input or need_file("preview", (".md", ".markdown"), "guide.md")
+    src = pathlib.Path(raw_in).resolve()
     if not src.exists():
-        sys.exit(f"dockit dev: file not found: {src}")
-    server, stop_event, watcher = make_dev_server(src, port=args.port)
-    print(f"[dev] serving {src.name} at http://127.0.0.1:{server.server_address[1]} (Ctrl+C to stop)", flush=True)
+        sys.exit(f"dockit preview: file not found: {src}")
+    server, stop_event, watcher = serve_on_free_port(lambda port: make_dev_server(src, port=port), 4173)
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    print(f"[preview] serving {src.name} at {url} (Ctrl+C to stop)", flush=True)
+    if is_interactive():
+        open_in_browser(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n[dev] stopped")
+        print("\n[preview] stopped")
     finally:
         stop_event.set()
         server.server_close()

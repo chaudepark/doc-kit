@@ -26,7 +26,7 @@ _ENHANCE_JS = (paths.PKG_DIR / "assets" / "enhance.js").read_text(encoding="utf-
 def _page_csp(dev_reload: bool) -> str:
     """The browser keeps the page offline: only inline styles, the inline scripts and data: images and fonts load.
 
-    A `dockit dev` page may also open its own reload event stream.
+    A `dockit preview` page may also open its own reload event stream.
     """
     policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:"
     policy += "; base-uri 'none'; form-action 'none'"
