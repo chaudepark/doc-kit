@@ -1,0 +1,3 @@
+#!/bin/sh
+# After an agent's commit that took implementation: clear .claude/tdd-refactor so the next change starts with a test
+exec python3 "$(dirname "$0")/tdd-gate" post

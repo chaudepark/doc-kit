@@ -5,6 +5,9 @@ set -eu
 STAGED=$(git diff --cached --name-only --diff-filter=ACMRD)
 [ -z "$STAGED" ] && exit 0
 
+# Test-first: under an agent, implementation is committed with its test (.githooks/tdd-gate, CONTRIBUTING.md)
+python3 "$(dirname "$0")/tdd-gate" pre || exit 1
+
 HAS_PY=0
 HAS_RS=0
 HAS_CORE=0
@@ -13,7 +16,7 @@ HAS_SITE=0
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
-    *.py|skills/doc-kit/scripts/dockit|.githooks/commit-msg|pyproject.toml)
+    *.py|skills/doc-kit/scripts/dockit|.githooks/commit-msg|.githooks/tdd-gate|pyproject.toml)
       HAS_PY=1
       HAS_CORE=1
       ;;

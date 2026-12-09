@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Test-first gate for commits made by an agent (CONTRIBUTING.md, "Test-first (TDD)").
+
+pre:  an implementation file is committed together with its test, else the commit stops.
+      With .claude/tdd-refactor (a behaviour-preserving refactor) the rule turns around:
+      implementation without tests, and no test may change.
+post: once a commit has taken implementation, the refactor mark goes, so the next change
+      starts with a test again.
+
+Only commits made under an agent (CLAUDECODE, DOCKIT_PANE or ANTIGRAVITY_AGENT set) are
+judged; people commit as they like. Concluding a merge, cherry-pick or revert is not judged.
+The commit is read from the index git gives the hook, so `git commit -- <paths>` is judged
+by exactly the paths it names. Python 3.9+ standard library only.
+"""
+
+import os
+import pathlib
+import re
+import subprocess
+import sys
+from typing import List, Optional, Tuple
+
+AGENT_VARS = ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT")
+REFACTOR_MARK = pathlib.Path(".claude") / "tdd-refactor"
+SUITES = re.compile(r"^tests/(test\.py|test_formats\.py|spec/.+|fixtures/.+)$")
+SUITES_TEXT = "tests/test.py, tests/test_formats.py, tests/spec/ or tests/fixtures/"
+# Implementation file -> what counts as its test. "rust" is a change inside the file's own
+# #[cfg(test)] module; the desktop shell's IPC contract tests also live in tests/test.py.
+RULES: List[Tuple[re.Pattern, str]] = [
+    (re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
+    (re.compile(r"^skills/doc-kit/[^/]+\.py$"), "suites"),
+    (re.compile(r"^studio/js/[^/]+\.js$"), "suites"),
+    (re.compile(r"^studio/index\.html$"), "suites"),
+    (re.compile(r"^(scripts|desktop/scripts)/[^/]+\.py$"), "suites"),
+    (re.compile(r"^\.githooks/[^/]+$"), "suites"),
+    (re.compile(r"^crates/[^/]+/src/.+\.rs$"), "rust"),
+    (re.compile(r"^desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
+]
+CFG_TEST = re.compile(r"^\s*#\[cfg\(test\)\]")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+
+
+def lines(text: str) -> List[str]:
+    return [line for line in text.splitlines() if line]
+
+
+def under_agent() -> bool:
+    return any(os.environ.get(name) for name in AGENT_VARS)
+
+
+def toplevel() -> pathlib.Path:
+    return pathlib.Path(git("rev-parse", "--show-toplevel").strip())
+
+
+def concluding() -> bool:
+    for head in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if pathlib.Path(git("rev-parse", "--git-path", head).strip()).exists():
+            return True
+    return False
+
+
+def rule_for(path: str) -> Optional[str]:
+    for pattern, kind in RULES:
+        if pattern.match(path):
+            return kind
+    return None
+
+
+def rust_tests_changed(path: str) -> bool:
+    """True when the staged diff of a .rs file touches lines at or after its #[cfg(test)]."""
+    try:
+        staged = git("show", f":{path}").splitlines()
+    except subprocess.CalledProcessError:
+        return False
+    cfg_line = next((i + 1 for i, line in enumerate(staged) if CFG_TEST.match(line)), None)
+    if cfg_line is None:
+        return False
+    for line in git("diff", "--cached", "-U0", "--no-color", "--", path).splitlines():
+        m = HUNK.match(line)
+        if not m:
+            continue
+        start, count = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+        # count == 0 is a pure deletion just after line `start`
+        last = start + count - 1 if count else start
+        if last >= cfg_line:
+            return True
+    return False
+
+
+def staged() -> Tuple[List[str], List[str]]:
+    """(changed or added files, every path the commit touches including deletions)."""
+    kept, every = [], []
+    for row in lines(git("-c", "core.quotePath=false", "diff", "--cached", "--name-status", "--no-renames")):
+        status, path = row.split("\t", 1)
+        every.append(path)
+        if not status.startswith("D"):
+            kept.append(path)
+    return kept, every
+
+
+def pre() -> List[str]:
+    if not under_agent() or concluding():
+        return []
+    kept, every = staged()
+    implementation = [p for p in kept if rule_for(p)]
+    suites = [p for p in every if SUITES.match(p)]
+    mark = toplevel() / REFACTOR_MARK
+    if mark.exists():
+        tests = [p for p in every if p.startswith("tests/")]
+        if tests:
+            return [
+                f"TDD: a refactoring ({REFACTOR_MARK}) changes no test, but these are staged: {', '.join(tests)}. "
+                f"Commit the refactoring alone, or delete {REFACTOR_MARK} if the behaviour is meant to change."
+            ]
+        return []
+    stops = []
+    for path in implementation:
+        kind = rule_for(path)
+        if kind == "suites" and not suites:
+            stops.append(f"TDD: implementation staged without its test: {path} (its test: a change to {SUITES_TEXT})")
+        elif kind == "rust" and not rust_tests_changed(path):
+            stops.append(f"TDD: implementation staged without its test: {path} (its test: a change inside its #[cfg(test)] module)")
+        elif kind == "rust-or-suites" and not suites and not rust_tests_changed(path):
+            stops.append(
+                f"TDD: implementation staged without its test: {path} "
+                f"(its test: a change inside its #[cfg(test)] module, or to {SUITES_TEXT})"
+            )
+    if stops:
+        stops.append(
+            f"Write the failing test first, see it fail, then commit it with the change. A behaviour-preserving refactor: "
+            f"mkdir -p .claude && touch {REFACTOR_MARK} (cleared after the commit). CONTRIBUTING.md, Test-first (TDD)."
+        )
+    return stops
+
+
+def post() -> None:
+    if not under_agent():
+        return
+    taken = lines(git("-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "HEAD"))
+    if any(rule_for(p) for p in taken):
+        (toplevel() / REFACTOR_MARK).unlink(missing_ok=True)
+
+
+def main(argv: List[str]) -> int:
+    what = argv[1] if len(argv) > 1 else ""
+    if what == "pre":
+        stops = pre()
+        for stop in stops:
+            print(f"pre-commit: {stop}", file=sys.stderr)
+        return 1 if stops else 0
+    if what == "post":
+        post()
+        return 0
+    print("usage: tdd-gate pre|post", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -40,6 +40,24 @@ make app     # Build and ad-hoc sign local macOS release bundle (target/release/
 make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and create annotated tag v1.0.0
 ```
 
+### Test-first (TDD)
+
+Behaviour changes are written test-first: add the test that shows the change, run it and see it fail (RED), make the smallest change that passes it (GREEN), then tidy up with the tests still passing.
+
+The `pre-commit` hook (`.githooks/tdd-gate`, enabled by `make setup`) holds this for commits made by an AI agent (`CLAUDECODE`, `DOCKIT_PANE` or `ANTIGRAVITY_AGENT` set): an implementation file must be committed together with its test, or the commit stops.
+
+| Implementation staged | Its test, in the same commit |
+| --- | --- |
+| `skills/doc-kit/scripts/dockit`, `skills/doc-kit/*.py`, `studio/js/*.js`, `studio/index.html`, `scripts/*.py`, `desktop/scripts/*.py`, `.githooks/*` | a change to `tests/test.py`, `tests/test_formats.py`, `tests/spec/` or `tests/fixtures/` |
+| `crates/*/src/**/*.rs` | a change inside the file's own `#[cfg(test)]` module |
+| `desktop/src-tauri/src/**/*.rs` | either of the two above (the IPC contract tests live in `tests/test.py`) |
+
+Styles, docs, config and deleted files need no test. Only the paths the commit names are judged (`git commit -- <paths>`), and concluding a merge, cherry-pick or revert is not judged.
+
+For a behaviour-preserving refactor, mark it first: `mkdir -p .claude && touch .claude/tdd-refactor`. While the mark is there, implementation may be committed without tests and no file under `tests/` may change (the unchanged tests are the proof). The `post-commit` hook removes the mark after the commit, so the next change starts with a test again.
+
+The hook checks that a commit ships with its tests; it cannot see whether the test was written first. That order is up to the author.
+
 ### Release & PyPI Trusted Publishing Setup (Maintainers)
 
 1. Run `make release V=X.Y.Z` (or `python3 scripts/release.py X.Y.Z --since <rev>` for the initial tag) on clean `main` synced with `origin/main`, inspect `git show --stat HEAD`, then run `git push origin main --follow-tags`.
