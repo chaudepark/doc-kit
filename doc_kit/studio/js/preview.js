@@ -38,7 +38,7 @@ function render() {
     const main = pdoc.querySelector('main.dk-main');
     const hdr = pdoc.querySelector('header.dk-header');
     const toc = pdoc.querySelector('aside.dk-toc');
-    if (main) main.innerHTML = c.bodyHtml;
+    if (main) main.innerHTML = c.mainHtml;
     if (hdr) {
       const tmp = pdoc.createElement('div');
       tmp.innerHTML = c.header;
