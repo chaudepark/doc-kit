@@ -69,28 +69,28 @@ def markdown_to_confluence(src: str) -> str:
             return f"\x00CF{len(placeholders) - 1}\x00"
 
         text = re.sub(r"`([^`\n]+)`", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
-        text = re.sub(r"!\[([^\]]*)\]" + LINK_DEST, lambda m: hold(image_cf(m.group(1), m.group(2).strip())), text)
+        text = re.sub(r"!\[([^\[\]]*)\]" + LINK_DEST, lambda m: hold(image_cf(m.group(1), m.group(2).strip())), text)
         text = re.sub(r"\{([^|{}\n]+)\|([^|{}\n]+)\}", r"\1(\2)", text)
         text = re.sub(
-            r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
+            r'\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
             lambda m: hold(f"<strong>{html.escape(m.group(1))}</strong>（{html.escape(m.group(2) or m.group(3) or '')}）"),
             text,
         )
-        text = re.sub(r"\[\[([^\]]+)\]\]", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
+        text = re.sub(r"\[\[([^\[\]]+)\]\]", lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
         text = re.sub(
-            r"\[([^\]]+)\]\{\.badge\}",
+            r"\[([^\[\]]+)\]\{\.badge\}",
             lambda m: hold(
                 f'<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">{html.escape(m.group(1))}</ac:parameter></ac:structured-macro>'
             ),
             text,
         )
         text = re.sub(
-            r"\[([^\]]+)\]" + LINK_DEST + r"\{\.(?:btn-primary|btn)\}",
+            r"\[([^\[\]]+)\]" + LINK_DEST + r"\{\.(?:btn-primary|btn)\}",
             lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}"><strong>{emphasis_cf(html.escape(m.group(1), quote=False))}</strong></a>'),
             text,
         )
         text = re.sub(
-            r"\[([^\]]+)\]" + LINK_DEST,
+            r"\[([^\[\]]+)\]" + LINK_DEST,
             lambda m: hold(f'<a href="{safe_cf_url(m.group(2))}">{emphasis_cf(html.escape(m.group(1), quote=False))}</a>'),
             text,
         )
@@ -438,7 +438,7 @@ def _cf_to_md(s: str, held: List[str]) -> str:
         s,
     )
     s = re.sub(
-        r"(?is)<a\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)</a>",
+        r"(?is)<a\b[^<>]*href=[\"']([^\"'<>]+)[\"'][^<>]*>([\s\S]*?)</a>",
         lambda m: f"[{re.sub(r'<[^>]+>', '', m.group(2)).strip()}]({m.group(1)})",
         s,
     )
@@ -489,7 +489,7 @@ def _cf_to_md(s: str, held: List[str]) -> str:
     s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
     s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
     s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)
-    s = re.sub(r"<[^>]+>", "", s)
+    s = re.sub(r"<[^<>]+>", "", s)  # a tag holds no "<": unclosed runs cost O(n) (#110)
     s = re.sub(r"<(?=[A-Za-z/!?])", "&lt;", _REF_AMP.sub("&amp;", html.unescape(s)))
     lines_clean = [l.rstrip() for l in s.splitlines()]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines_clean)).strip() + "\n"

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -2569,6 +2570,57 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         self.assertEqual(grew, {}, "Studio JS drifted further from the Python compiler (baseline, now)")
         shrank = {k: (baseline[k], v) for k, v in measured.items() if v < baseline[k]}
         self.assertEqual(shrank, {}, f"divergence went down: lower {baseline_path.name} to the new numbers to lock it in")
+
+    def test_long_repeated_brackets_compile_in_linear_time_in_both_compilers(self):
+        # #110: a label used to run to the next "]" from every "[", so text with many "[" and no "]"
+        # (pasted XML, a run of [[) cost O(n^2): 1.5 s and more in Studio, minutes in the CLI. A label
+        # now stops at the next "[" as well; each input below takes milliseconds, and the bound is
+        # generous so a slow machine does not flake while a return to O(n^2) (tens of seconds) fails.
+        n = 20000
+        inputs = {
+            "cdata": "<![CDATA[" * n,
+            "kbd-two-lines": "[[" * n + "\n" + "[[" * n,
+            "bracket": "[" * n + "\n" + "[" * n,
+            "image": "![" * n + "\n" + "![" * n,
+            "footnote": "[^" * n + "\n" + "[^" * n,
+            "image-no-alt": "![](" * n + "\n" + "![](" * n,
+            "list-of-brackets": "- [" * n,
+            "import-anchor": '<a href="' * n,
+        }
+        bound_s = 3.0
+        py_entry = {
+            "compile": lambda src: doc_kit.markdown.MarkdownCompiler(REPO).compile(src),
+            "confluence": doc_kit.confluence.markdown_to_confluence,
+            "doctor": doc_kit.doctor.diagnose_markdown,
+            "import": doc_kit.confluence.confluence_to_markdown,
+        }
+        slow = {}
+        for name, src in inputs.items():
+            for entry, fn in py_entry.items():
+                t0 = time.perf_counter()
+                fn(src)
+                took = time.perf_counter() - t0
+                if took > bound_s:
+                    slow[f"python {entry} {name}"] = round(took, 2)
+        node_bin = shutil.which("node")
+        if node_bin:
+            harness = (
+                STUDIO_JS_PREAMBLE
+                + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+                + "\nconst INPUTS = "
+                + json.dumps(inputs)
+                + ";\nconst out = {};\nfor (const [k, src] of Object.entries(INPUTS)) {\n"
+                + "  for (const [e, f] of [['compile', compileMd], ['confluence', toConfluence], ['doctor', diagnoseMd], ['import', fromConfluence]]) {\n"
+                + "    const t0 = performance.now(); f(src); out[`studio ${e} ${k}`] = (performance.now() - t0) / 1000;\n  }\n}\n"
+                + "process.stdout.write(JSON.stringify(out));\n"
+            )
+            with tempfile.TemporaryDirectory() as td:
+                p = pathlib.Path(td) / "linear.js"
+                p.write_text(harness, encoding="utf-8")
+                r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=600)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            slow.update({k: round(v, 2) for k, v in json.loads(r.stdout).items() if v > bound_s})
+        self.assertEqual(slow, {}, f"seconds per input over the {bound_s}s bound (n={n})")
 
     def test_shared_compiler_spec_corpus(self):
         spec_dir = REPO / "tests" / "spec"

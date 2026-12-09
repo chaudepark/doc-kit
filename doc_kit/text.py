@@ -8,9 +8,11 @@ from typing import Dict, Tuple
 # ---------------------------------------------------------------------------
 # Language Detection & Reading Time Estimation
 # ---------------------------------------------------------------------------
-# Not prose: comments, style/script/pre/code elements, Markdown code fences and inline code (#59), tags, references
+# Not prose: comments, style/script/pre/code elements, Markdown code fences and inline code (#59), tags, references.
+# An opener's scan stops at the next opener (and a tag at the next "<"), so unclosed runs cost O(n), not O(n^2) (#110).
 _PROSE_STRIP = re.compile(
-    r"(?is)<!--.*?-->|<(style|script|pre|code)\b.*?</\1>|(?:^|\n)[ \t]*(`{3,}|~{3,})[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^>]*>|&#?[0-9a-z]+;"
+    r"(?is)<!--(?:(?!<!--).)*?-->|<(style|script|pre|code)\b(?:(?!<\1\b).)*?</\1>"
+    r"|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;"
 )
 _JP_CHARS = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 _LATIN_CHARS = re.compile(r"[A-Za-z]")

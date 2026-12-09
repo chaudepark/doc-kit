@@ -125,7 +125,7 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
         )
 
     # 4. Missing alt text on images
-    no_alt = len(re.findall(r"!\[\s*\]\([^)]+\)", prose_text))
+    no_alt = len(re.findall(r"!\[\s*\]\([^()\n]+\)", prose_text))
     if no_alt:
         score -= min(12, no_alt * 6)
         findings.append(("a11y", f"代替テキスト（alt）が空の画像が {no_alt} 件あります" if ja else f"{no_alt} image(s) missing alt text."))

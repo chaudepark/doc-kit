@@ -314,7 +314,7 @@ class MarkdownCompiler:
 
         # 5. Keyboard shortcut [[Key]]
         text = re.sub(
-            r"\[\[([^\]]+)\]\]",
+            r"\[\[([^\[\]]+)\]\]",
             lambda m: hold(f'<kbd class="dk-kbd">{m.group(1)}</kbd>'),
             text,
         )
@@ -328,14 +328,14 @@ class MarkdownCompiler:
             return hold(self._make_balloon(raw_label, plain_desc, plain_label=plain_label))
 
         text = re.sub(
-            r'\[([^\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
+            r'\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}',
             repl_tip,
             text,
         )
 
         # 7. Inline images ![alt](path) (targets in 7, 8 and 10 come from escaped text: unescape before re-escaping)
         text = re.sub(
-            r"!\[([^\]]*)\]" + LINK_DEST,
+            r"!\[([^\[\]]*)\]" + LINK_DEST,
             lambda m: hold(
                 self._embed_image(
                     _placeholder_plain_text(m.group(1), placeholders, "INL"),
@@ -352,11 +352,11 @@ class MarkdownCompiler:
             btn_cls = "dk-btn dk-btn-primary" if cls == "btn-primary" else "dk-btn"
             return hold(f'<a class="{btn_cls}" href="{html.escape(url, quote=True)}"{_title_attr(m.group(3))}>{label}</a>')
 
-        text = re.sub(r"\[([^\]]+)\]" + LINK_DEST + r"\{\.(btn-primary|btn)\}", repl_btn, text)
+        text = re.sub(r"\[([^\[\]]+)\]" + LINK_DEST + r"\{\.(btn-primary|btn)\}", repl_btn, text)
 
         # 9. Neutral static badge [text]{.badge}
         text = re.sub(
-            r"\[([^\]]+)\]\{\.badge\}",
+            r"\[([^\[\]]+)\]\{\.badge\}",
             lambda m: hold(f'<span class="dk-badge">{m.group(1)}</span>'),
             text,
         )
@@ -367,7 +367,7 @@ class MarkdownCompiler:
             url = self._rewrite_link(html.unescape(m.group(2).strip()))
             return hold(f'<a href="{html.escape(url, quote=True)}"{_title_attr(m.group(3))}>{label}</a>')
 
-        text = re.sub(r"\[([^\]]+)\]" + LINK_DEST, repl_link, text)
+        text = re.sub(r"\[([^\[\]]+)\]" + LINK_DEST, repl_link, text)
 
         # 11. Auto-attach ? balloons for :::glossary terms (including aliases; once per section)
         if allow_glossary and self._glossary_re is not None:

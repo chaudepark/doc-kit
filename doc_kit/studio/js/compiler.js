@@ -29,7 +29,7 @@ function _splitFrontmatter(raw) {
 // The CLI's is_japanese: comments, style/script/pre/code elements, Markdown code fences and inline code, tags and
 // entities are not prose
 function _isJa(body) {
-  const prose = body.replace(/<!--[\s\S]*?-->|<(style|script|pre|code)\b[\s\S]*?<\/\1>|(?:^|\n)[ \t]*(`{3,}|~{3,})[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^>]*>|&#?[0-9a-z]+;/gi, ' ');
+  const prose = body.replace(/<!--(?:(?!<!--)[\s\S])*?-->|<(style|script|pre|code)\b(?:(?!<\1\b)[\s\S])*?<\/\1>|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;/gi, ' ');
   const jp = (prose.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
   const lat = (prose.match(/[A-Za-z]/g) || []).length;
   return jp * 10 > jp + lat;
@@ -256,7 +256,7 @@ function diagnoseMd(raw) {
     score -= Math.min(20, longP * 6);
     findings.push(ja ? `長すぎる段落が ${longP} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）` : `${longP} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).`);
   }
-  const noAlt = (pTxt.match(/!\[\s*\]\([^)]+\)/g) || []).length;
+  const noAlt = (pTxt.match(/!\[\s*\]\([^()\n]+\)/g) || []).length;
   if (noAlt) {
     score -= Math.min(12, noAlt * 6);
     findings.push(ja ? `代替テキスト（alt）が空の画像が ${noAlt} 件あります` : `${noAlt} image(s) missing alt text.`);
@@ -349,12 +349,12 @@ function compileMd(raw) {
     txt = txt.replace(/<(svg\b[\s\S]*?<\/svg>|kbd\b[^>]*>.*?<\/kbd>|span\b[^>]*>.*?<\/span>|ruby\b[^>]*>.*?<\/ruby>|br\s*\/?>)/g, m => (_rawHtmlSafe(m) ? hold(m) : m));
     txt = _escDocText(txt);
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
-    txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
-    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(balloon(l, _plainPhText(a || b, ph, 'I'), null, '', _plainPhText(l, ph, 'I'))));
-    txt = txt.replace(_linkRe(String.raw`!\[([^\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
-    txt = txt.replace(_linkRe(String.raw`\[([^\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${href(u)}"${_titleAttr(t)}>${l}</a>`));
-    txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-    txt = txt.replace(_linkRe(String.raw`\[([^\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${href(u)}"${_titleAttr(t)}>${l}</a>`));
+    txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
+    txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(balloon(l, _plainPhText(a || b, ph, 'I'), null, '', _plainPhText(l, ph, 'I'))));
+    txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
+    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${href(u)}"${_titleAttr(t)}>${l}</a>`));
+    txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
+    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${href(u)}"${_titleAttr(t)}>${l}</a>`));
     if (allowG && glossRe) {
       txt = txt.split(/(\x00I\d+\x00)/g).map((seg, idx) => (
         idx % 2 === 1 ? seg : seg.replace(glossRe, m => {
@@ -760,13 +760,13 @@ function toConfluence(md) {
     const ph = [];
     const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
     txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
-    txt = txt.replace(_linkRe(String.raw`!\[([^\]]*)\]`, '', 'g'), (_, alt, u) => hold(imageCf(alt, u.trim())));
+    txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(imageCf(alt, u.trim())));
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, '$1($2)');
-    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
-    txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
-    txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
-    txt = txt.replace(_linkRe(String.raw`\[([^\]]+)\]`, String.raw`\{\.(?:btn-primary|btn)\}`, 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${emphasisCf(_escText(l))}</strong></a>`));
-    txt = txt.replace(_linkRe(String.raw`\[([^\]]+)\]`, '', 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}">${emphasisCf(_escText(l))}</a>`));
+    txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
+    txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
+    txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
+    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(?:btn-primary|btn)\}`, 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${emphasisCf(_escText(l))}</strong></a>`));
+    txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u) => hold(`<a href="${_safeUrl(u)}">${emphasisCf(_escText(l))}</a>`));
     txt = emphasisCf(_escText(txt));
     txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, ' — ');
     txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
@@ -977,7 +977,7 @@ function _cfToMd(s, held) {
   }
   s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(noTags(t)).trim()}\n\`\`\``) + '\n\n');
   s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => '\n\n' + _splitLines(_cfToMd(t, held).trim()).map(l => '> ' + l).join('\n') + '\n\n');
-  s = s.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${noTags(t).trim()}](${u})`);
+  s = s.replace(/<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${noTags(t).trim()}](${u})`);
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
   s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(noTags(t))}\``));
   s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tbl) => {
@@ -1003,6 +1003,6 @@ function _cfToMd(s, held) {
   s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + _flatText(t)).split(_LIST_LINE).join('');
   s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
   s = s.replace(/<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
-  s = _unescapeHtml(noTags(s)).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
+  s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
   return _splitLines(s).map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
