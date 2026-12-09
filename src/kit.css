@@ -2273,7 +2273,9 @@ a.dk-card:active {
 }
 
 @media print {
-  :root {
+  /* :root:root outranks both light theme selectors, so paper gets this palette whatever was on screen */
+  :root:root {
+    color-scheme: light;
     --bg-canvas: #ffffff;
     --bg-surface: #f7f8fa;
     --bg-elevated: #eff1f5;
@@ -2294,9 +2296,14 @@ a.dk-card:active {
     --status-analogy: #0e7466;
     --accent-surface: rgba(11, 87, 208, 0.08);
     --accent-border: rgba(11, 87, 208, 0.4);
+    --mark-bg: rgba(217, 150, 26, 0.18);
+    --mark-line: rgba(180, 118, 12, 0.55);
   }
   .dk-progress, .dk-controls, .dk-toc, .dk-tabs, .dk-btn-ghost, .dk-code-bar .dk-btn, .dk-help, .dk-balloon-pop, .dk-drawer, .dk-drawer-backdrop, .dk-search-wrap, .dk-filters, .dk-speak-sec, .dk-deep-toggle { display: none !important; }
   .dk-deep-body, .dk-picker-panel { display: block !important; }
+  /* Paper cannot be clicked open: print what a closed <details> holds (its own rule, as browsers
+     without ::details-content drop the whole rule; enhance.js opens them on beforeprint too) */
+  .dk-main details::details-content { content-visibility: visible; }
   .dk-view { display: block !important; break-before: page; }
   .dk-shell { max-width: none; padding: 0; }
   .dk-main h1, .dk-main h2, .dk-main h3, .dk-main h4 { break-after: avoid; page-break-after: avoid; }

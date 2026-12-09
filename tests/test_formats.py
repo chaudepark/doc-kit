@@ -1879,6 +1879,63 @@ process.stdout.write('COMMANDS_OK');
             res = run(os_light=False, scripts=True, stored="light")["start"]
             self.assertEqual((res["bg"], res["pressed"], res["label"]), (light, "true", "Dark"))
 
+    def test_print_styles_show_closed_details_and_print_one_light_palette_in_headless_chrome(self):
+        # #91: paper cannot be clicked open, so print shows what a closed :::details holds; and print uses
+        # its own audited light palette (color-scheme too) whichever theme the reader had on screen.
+        browser = doc_kit.pdf._find_browser()
+        require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
+        if not browser:
+            if require:
+                self.fail("DOCKIT_REQUIRE_BROWSER=1 but no Chromium-family browser was found")
+            self.skipTest("a Chromium-family browser is not available")
+        css = (REPO / "doc_kit" / "assets" / "kit.css").read_text(encoding="utf-8")
+        print_at = css.index("@media print{")
+        print_rules = css[print_at + len("@media print{") : css.rindex("}")]
+        self.assertIn(".dk-main details::details-content{content-visibility:visible}", print_rules)
+        probe = (
+            "<script>(() => { const R = document.documentElement, body = document.querySelector('.dk-details-body');"
+            "R.dataset.probe = JSON.stringify({ shown: body.checkVisibility(), scheme: getComputedStyle(R).colorScheme,"
+            " bg: getComputedStyle(R).getPropertyValue('--bg-canvas').trim() }); })();</script>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            tdp = pathlib.Path(td)
+            (tdp / "p.md").write_text("# Title\n\nShown.\n\n:::details Answer\nHidden until opened.\n:::\n", encoding="utf-8")
+            r = run_cli("build", str(tdp / "p.md"), "-o", str(tdp / "p.html"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            built = (tdp / "p.html").read_text(encoding="utf-8")
+
+            def run(as_print: bool, theme: str) -> dict:
+                page = re.sub(r"<script\b[\s\S]*?</script>", "", built)
+                if theme:
+                    page = page.replace("<html ", f'<html data-theme="{theme}" ', 1)
+                if as_print:  # the print rules, applied on screen so the page can be measured
+                    page = page.replace("</head>", "<style>" + print_rules + "</style></head>", 1)
+                (tdp / "probe.html").write_text(page.replace("</body>", probe + "</body>", 1), encoding="utf-8")
+                cmd = [
+                    browser,
+                    "--headless=new",
+                    "--disable-gpu",
+                    f"--user-data-dir={tdp / 'profile'}",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--blink-settings=preferredColorScheme=1",
+                    "--virtual-time-budget=5000",
+                    "--dump-dom",
+                    (tdp / "probe.html").as_uri(),
+                ]
+                if os.environ.get("CI"):
+                    cmd.insert(1, "--no-sandbox")
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                m = re.search(r'data-probe="([^"]*)"', out.stdout)
+                if not m and not require and ("sandbox" in out.stderr.lower() or "Operation not permitted" in out.stderr):
+                    self.skipTest("Headless Chromium blocked by OS sandbox")
+                self.assertIsNotNone(m, out.stderr[-1500:])
+                return json.loads(html.unescape(m.group(1)))
+
+            self.assertFalse(run(as_print=False, theme="")["shown"], "on screen a closed details stays closed")
+            for theme in ("", "light", "dark"):
+                self.assertEqual(run(as_print=True, theme=theme), {"shown": True, "scheme": "light", "bg": "#ffffff"}, theme)
+
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
         if node_bin:
