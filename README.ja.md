@@ -67,9 +67,11 @@ claude plugin install doc-kit@doc-kit
 ```text
 crates/dockit-core/      # 純 Rust ドメインロジック（フォルダ走査・横断検索・AuthorizedScope サンドボックス）
 desktop/src-tauri/       # 薄い Tauri v2 OS アダプタ（ネイティブメニュー・ダイアログ・Info.plist・厳格 CSP）
-studio/                  # モジュール分割済み Studio UI（HTML / CSS / 10 JS モジュール・Node.js 不要）
-skills/doc-kit/          # ゼロ依存 Python CLI エンジン（dockit）＆ Claude Code スキル
-src/                     # コアデザインシステム CSS（kit.css）＆ 公式サンプル（sample.md）
+doc_kit/                 # ゼロ依存 Python パッケージ（dockit CLI の本体: コンパイラ・ページ組み立て・チェック・サーバ）
+doc_kit/assets/          # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
+doc_kit/studio/          # モジュール分割済み Studio UI（HTML / CSS / 10 JS モジュール・Node.js 不要）
+skills/doc-kit/          # Claude Code スキル（SKILL.md）＆ 起動用 scripts/dockit
+src/                     # コアデザインシステム CSS のソース（kit.css）＆ 公式サンプル（sample.md）
 docs/ & showcase/        # 画像付き日英文法ガイド ＆ ジャンル別ショーケース
 ```
 

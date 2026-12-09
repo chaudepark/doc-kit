@@ -67,9 +67,11 @@ claude plugin install doc-kit@doc-kit
 ```text
 crates/dockit-core/      # Pure-Rust domain logic (workspace scan, project search, AuthorizedScope sandbox)
 desktop/src-tauri/       # Thin Tauri v2 OS adapter (native menu bar, dialogs, Info.plist, strict CSP)
-studio/                  # Modular Studio frontend (HTML / CSS / 11 focused JS modules in js/manifest.json order, zero Node.js)
-skills/doc-kit/          # Zero-dependency Python CLI engine (dockit) & Claude Code skill
-src/                     # Core design system CSS (kit.css) & canonical sample (sample.md)
+doc_kit/                 # Zero-dependency Python package behind the dockit CLI (compiler, page, checks, servers)
+doc_kit/assets/          # Built kit.css (from src/kit.css) & the page enhancement script (enhance.js)
+doc_kit/studio/          # Modular Studio frontend (HTML / CSS / 11 focused JS modules in js/manifest.json order, zero Node.js)
+skills/doc-kit/          # Claude Code skill (SKILL.md) & its scripts/dockit launcher
+src/                     # Core design system CSS source (kit.css) & canonical sample (sample.md)
 docs/ & showcase/        # Bilingual illustrated syntax guides & multi-genre examples
 ```
 

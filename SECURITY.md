@@ -44,7 +44,7 @@
 - Files are written **only** to the exact path explicitly chosen or saved by the user (`⌘S` / `⇧⌘S`).
 
 ### 5. XSS / Script Scheme Protection
-- Both the Studio live compiler ([studio/js/compiler.js](studio/js/compiler.js)) and Python CLI compiler ([skills/doc-kit/scripts/dockit](skills/doc-kit/scripts/dockit)) neutralize `javascript:`, `vbscript:`, `data:`, and `file:` link schemes.
+- Both the Studio live compiler ([doc_kit/studio/js/compiler.js](doc_kit/studio/js/compiler.js)) and Python CLI compiler ([doc_kit/markdown.py](doc_kit/markdown.py)) neutralize `javascript:`, `vbscript:`, `data:`, and `file:` link schemes.
 - All exported HTML pages are verified by `dockit check` to contain zero external `<script>`, `<link>`, `@import`, or remote asset URLs.
 
 ### 6. Local Studio Server (`dockit studio`) Origin & Token Isolation
