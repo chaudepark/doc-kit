@@ -668,8 +668,18 @@ class MarkdownCompiler:
         tag = "ol" if is_ol else "ul"
         pat = _OL_RE if is_ol else _UL_RE
         base_indent = len(pat.match(lines[start]).group(1))
+        start_num = int(re.match(r"\s*(\d+)", lines[start]).group(1)) if is_ol else 1
         entries: List[Tuple[Optional[bool], str, str]] = []
         i, n = start, len(lines)
+
+        def indent(line: str) -> int:
+            return len(line) - len(line.lstrip())
+
+        def next_filled(j: int) -> int:
+            while j < n and not lines[j].strip():
+                j += 1
+            return j
+
         while i < n:
             m = pat.match(lines[i])
             if not m or len(m.group(1)) != base_indent:
@@ -690,17 +700,33 @@ class MarkdownCompiler:
                     continue
                 if (next_ul and len(next_ul.group(1)) <= base_indent) or (next_ol and len(next_ol.group(1)) <= base_indent):
                     break
-                if lines[i].startswith(" " * (base_indent + 2)):
+                if lines[i].startswith(" " * (base_indent + 2)) and not _FENCE_RE.match(lines[i].strip()):
                     item_text.append(lines[i].strip())
                     i += 1
                 else:
                     break
+            # Blocks indented under the item (after a blank line, or a fence) belong to it: paragraphs, code, lists
+            j = next_filled(i)
+            if j < n and indent(lines[j]) >= base_indent + 2:
+                block: List[str] = []
+                while i < n and (not lines[i].strip() or indent(lines[i]) >= base_indent + 2):
+                    if not lines[i].strip() and (next_filled(i) >= n or indent(lines[next_filled(i)]) < base_indent + 2):
+                        break
+                    block.append(lines[i])
+                    i += 1
+                cut = min(indent(b) for b in block if b.strip())
+                sub_html += self._render_blocks([b[cut:] for b in block], allow_glossary=allow_glossary)
             joined = " ".join(item_text)
             tm = re.match(r"^\[([ xX])\]\s+(.*)$", joined)
             if tm:
                 entries.append((tm.group(1).lower() == "x", self._inline(tm.group(2), allow_glossary=allow_glossary), sub_html))
             else:
                 entries.append((None, self._inline(joined, allow_glossary=allow_glossary), sub_html))
+            # A blank line between two items of the same list does not end it
+            j = next_filled(i)
+            nm = pat.match(lines[j]) if j < n else None
+            if j > i and nm and len(nm.group(1)) == base_indent:
+                i = j
 
         has_tasks = any(done is not None for done, _, _ in entries)
         all_tasks = bool(entries) and all(done is not None for done, _, _ in entries)
@@ -745,6 +771,8 @@ class MarkdownCompiler:
             else:
                 li_html.append(f"<li>{content}{sub_html}</li>")
         wrap_attr = f' data-checklist="{cid}"' if persist_tasks else ""
+        if start_num != 1:
+            wrap_attr += f' start="{start_num}"'
         return f"<{tag}{wrap_attr}>{''.join(li_html)}</{tag}>", i
 
     # ---- Semantic Directives ----

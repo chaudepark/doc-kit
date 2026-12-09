@@ -445,10 +445,14 @@ function compileMd(raw) {
     return `<div class="${cls}">${html}</div>`;
   };
 
-  // Lists nest by indentation; continuation lines indented past the marker join their item
+  // Lists nest by indentation; continuation lines indented past the marker join their item, blocks indented
+  // under it after a blank line (or a fence) belong to it, and a blank line between two items keeps one list
   const parseList = (ls, start) => {
     const isOl = _OL_RE.test(ls[start]), tag = isOl ? 'ol' : 'ul', pat = isOl ? _OL_RE : _UL_RE;
     const base = ls[start].match(pat)[1].length, entries = [];
+    const startNum = isOl ? parseInt(ls[start].match(/\s*(\d+)/)[1], 10) : 1;
+    const indent = l => l.length - l.trimStart().length;
+    const nextFilled = j => { while (j < ls.length && !ls[j].trim()) j++; return j; };
     let i = start;
     while (i < ls.length) {
       const m = ls[i].match(pat);
@@ -464,10 +468,23 @@ function compileMd(raw) {
           continue;
         }
         if (nu || no) break;
-        if (ls[i].startsWith(' '.repeat(base + 2))) { text.push(ls[i].trim()); i++; } else break;
+        if (ls[i].startsWith(' '.repeat(base + 2)) && !_FENCE_RE.test(ls[i].trim())) { text.push(ls[i].trim()); i++; } else break;
+      }
+      let j = nextFilled(i);
+      if (j < ls.length && indent(ls[j]) >= base + 2) {
+        const block = [];
+        while (i < ls.length && (!ls[i].trim() || indent(ls[i]) >= base + 2)) {
+          if (!ls[i].trim() && (nextFilled(i) >= ls.length || indent(ls[nextFilled(i)]) < base + 2)) break;
+          block.push(ls[i]); i++;
+        }
+        const cut = Math.min(...block.filter(b => b.trim()).map(indent));
+        sub += blocks(block.map(b => b.slice(cut)));
       }
       const joined = text.join(' '), tm = joined.match(/^\[([ xX])\]\s+(.*)$/);
       entries.push(tm ? { done: tm[1].toLowerCase() === 'x', html: inline(tm[2]), sub } : { done: null, html: inline(joined), sub });
+      j = nextFilled(i);
+      const nm = j < ls.length ? ls[j].match(pat) : null;
+      if (j > i && nm && nm[1].length === base) i = j;
     }
     const hasTasks = entries.some(e => e.done !== null), allTasks = entries.length > 0 && entries.every(e => e.done !== null);
     if (!isOl && base === 0 && allTasks) {
@@ -483,7 +500,7 @@ function compileMd(raw) {
       taskIdx++;
       return `<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox"${chk}${e.done ? ' checked' : ''}><span>${e.html}</span></label>${e.sub}</li>`;
     });
-    return [`<${tag}${persist ? ` data-checklist="${cid}"` : ''}>${its.join('')}</${tag}>`, i];
+    return [`<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum !== 1 ? ` start="${startNum}"` : ''}>${its.join('')}</${tag}>`, i];
   };
 
   const blocks = (ls, top = false) => {
