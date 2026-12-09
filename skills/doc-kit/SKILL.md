@@ -26,7 +26,7 @@ Run via `${CLAUDE_SKILL_DIR}/scripts/dockit` from any working directory (or simp
 # Open a folder or file in the local Studio editor
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
 
-# Build a single Markdown file (runs dark+light WCAG AA + integrity checks in ~3ms);
+# Build a single Markdown file (dark+light WCAG AA + integrity checks; ~5 ms of work, ~50 ms with Python start-up);
 # built into another directory, links to sibling .md files point at their .html pages
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build <doc.md> -o <out.html>
 
@@ -36,7 +36,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build README.md 01-intro.md 02-guid
 # Live preview while editing (< 10ms rebuild on save)
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" dev <doc.md>
 
-# Zero-LLM cognitive-load readability diagnosis (< 5ms)
+# Zero-LLM cognitive-load readability diagnosis
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" doctor <doc.md>
 
 # Export executive-ready PDF (uses local Chromium/Chrome, zero PDF libraries)

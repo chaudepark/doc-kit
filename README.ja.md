@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-**Markdown・PDF・Confluence を約 3ms でつなぐ、ゼロ依存・低認知負荷ドキュメント基盤 ＆ 約 1.5 MB の完全オフラインネイティブエディタ。**
+**Markdown・PDF・Confluence を 1 ページ約 5 ms（Python の起動を含むコマンド 1 回では約 50 ms）でつなぐ、ゼロ依存・低認知負荷ドキュメント基盤 ＆ 約 1.5 MB の完全オフラインネイティブエディタ。**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -16,12 +16,12 @@
 
 ## 特徴
 
-- **約 3ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。
+- **約 5 ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。約 5 ms は 1 つのプロセス内でのコンパイル・組み立て・WCAG 検証の時間で、シェルから `dockit build` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms かかります（Apple M3・Python 3.15 で実測、`dockit bench` が両方を表示）。
 - **超軽量デスクトップアプリ（約 1.5 MB）**: Electron 不使用・純 Rust **Tauri v2 製「doc-kit Studio」**（macOS / Windows / Linux）。OS ネイティブメニューバー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` スラッシュ挿入、`⌘K` コマンドパレット、200 ステップ Undo/Redo、ファイル内検索/置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ドラッグ幅調整を備えています。
 - **HTML・PDF・Confluence をローカル完結で相互変換**: 1 つの Markdown から印刷用 PDF（`dockit pdf`）や Atlassian Confluence Storage Format（`dockit export --to confluence` / `dockit import`）へ変換できます。
 - **社外秘・貸与端末でも安心の完全オフライン設計**: 外部通信ゼロ（厳格な CSP）、Rust 側最小権限ファイルサンドボックス（`AuthorizedScope`）、認証情報不要、デスクトップ版での `localStorage` 平文下書き非保存を徹底しています。詳細は [SECURITY.md](SECURITY.md) をご覧ください。
 - **自動 SVG フロー図 ＆ 永続チェックリスト**: `:::flow` に `A -> B -> C` と書くだけでテーマ連動 SVG を描画。`- [ ]` で進捗バー付きチェックリストを生成します。
-- **ゼロ LLM 可読性コーチ（`dockit doctor`）**: 5ms 未満で長文の壁・未定義の頻出略語・見出し飛び・要約不足を診断し、100 点満点で改善案を提示します。
+- **ゼロ LLM 可読性コーチ（`dockit doctor`）**: 約 1 ms の解析で長文の壁・未定義の頻出略語・見出し飛び・要約不足を診断し、100 点満点で改善案を提示します。
 - **WCAG AA（4.5:1 以上）を数理保証**: 無彩色ダークグレー基調と低眩光ライト（読み手が選ぶまでは OS の設定に従い、JS なしでも有効）をビルド時に自動検証。`:::glossary` の `?` バルーン＆用語集ドロワー（`g`）、`/` 即時検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` 拡大、Web Speech 音声読み上げを標準装備。
 
 ## デスクトップアプリ ＆ クイックスタート
@@ -47,7 +47,7 @@ uv tool install git+https://github.com/chaudepark/doc-kit
 ```sh
 dockit studio .                                    # ローカルフォルダを Studio エディタで開く
 dockit init guide.md --ja                          # 雛形 Markdown を生成
-dockit doctor guide.md                             # 可読性スコアを 5ms 未満で診断
+dockit doctor guide.md                             # 可読性スコアを診断
 dockit dev guide.md                                # 保存で即時リロード（< 10ms）
 dockit build guide.md -o guide.html                # 単一 HTML ビルド ＋ WCAG AA 検証
 dockit pdf guide.md -o guide.pdf                   # 印刷・配布用 PDF を出力

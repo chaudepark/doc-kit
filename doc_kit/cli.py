@@ -14,7 +14,7 @@ Commands:
   dockit import <confluence.html|xml> [-o <out.md>] [-f|--force]
       Import Atlassian Confluence HTML / Storage Format XHTML into clean doc-kit Markdown.
   dockit doctor <src.md>
-      Zero-LLM cognitive-load & readability coach (< 5ms): score + concrete improvements.
+      Zero-LLM cognitive-load & readability coach (~1 ms of analysis): score + concrete improvements.
   dockit wrap <body.html> -o <page.html> [-f|--force] [--no-check]
       Wrap an HTML fragment with the doc-kit design system into a self-contained HTML page.
   dockit check <page.html...> [-q|--quiet]
@@ -328,6 +328,9 @@ def cmd_minify(args) -> int:
     return 0
 
 
+_BENCH_PROCESS_RUNS = 5
+
+
 def cmd_bench(args) -> int:
     if args.iterations < 1:
         sys.exit("dockit bench: -n/--iterations must be at least 1")
@@ -372,12 +375,26 @@ def cmd_bench(args) -> int:
     mean_ms = statistics.mean(times)
     med_ms = statistics.median(times)
     p95_ms = sorted(times)[int(len(times) * 0.95) - 1]
+    # What one `dockit build` from the shell costs: Python start-up and imports come on top of the above
+    import subprocess
+    import tempfile
+
+    runs: List[float] = []
+    with tempfile.TemporaryDirectory() as td:
+        cmd = [sys.executable, "-m", "doc_kit", "build", str(src), "-o", str(pathlib.Path(td) / "bench.html")]
+        for _ in range(_BENCH_PROCESS_RUNS):
+            t0 = time.perf_counter()
+            r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(paths.REPO_ROOT))
+            runs.append((time.perf_counter() - t0) * 1000.0)
+            if r.returncode != 0:
+                sys.exit(f"dockit bench: dockit build failed: {r.stderr.strip()}")
     print(
         f"dockit {_get_version()} benchmark ({args.iterations} runs on {src.name})\n"
-        f"  build + WCAG check : mean {mean_ms:.2f}ms | median {med_ms:.2f}ms | p95 {p95_ms:.2f}ms\n"
-        f"  throughput         : {1000.0 / mean_ms:.0f} pages/sec\n"
-        f"  css payload        : {len(kit_css.encode('utf-8')) / 1024:.2f} KB\n"
-        f"  html output        : {len(last_page.encode('utf-8')) / 1024:.2f} KB"
+        f"  in-process build + WCAG check : mean {mean_ms:.2f}ms | median {med_ms:.2f}ms | p95 {p95_ms:.2f}ms\n"
+        f"  throughput (one process)      : {1000.0 / mean_ms:.0f} pages/sec\n"
+        f"  one `dockit build` process    : median {statistics.median(runs):.0f}ms over {len(runs)} runs (Python start-up + imports + build)\n"
+        f"  css payload                   : {len(kit_css.encode('utf-8')) / 1024:.2f} KB\n"
+        f"  html output                   : {len(last_page.encode('utf-8')) / 1024:.2f} KB"
     )
     return 0
 
@@ -414,7 +431,7 @@ def main() -> None:
     c.add_argument("-q", "--quiet", action="store_true")
     c.set_defaults(run=cmd_check)
 
-    dr = sub.add_parser("doctor", help="Zero-LLM cognitive-load & readability diagnosis (< 5ms)")
+    dr = sub.add_parser("doctor", help="Zero-LLM cognitive-load & readability diagnosis")
     dr.add_argument("input")
     dr.set_defaults(run=cmd_doctor)
 

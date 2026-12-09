@@ -1299,6 +1299,32 @@ dockit build release.md
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("<title>Wrapped Title</title>", out.read_text(encoding="utf-8"))
 
+    def test_bench_reports_in_process_time_and_a_whole_run_separately(self):
+        # #58: the few milliseconds dockit bench measures are compile + assemble + check inside one
+        # Python process; one `dockit build` from the shell also pays for Python start-up and imports,
+        # so bench reports that too instead of letting the in-process figure stand for a run.
+        r = run_cli("bench", str(SRC_SAMPLE), "-n", "3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        inproc = re.search(r"in-process build \+ WCAG check : mean ([0-9.]+)ms", r.stdout)
+        run = re.search(r"one `dockit build` process\s*: median ([0-9.]+)ms over (\d+) runs", r.stdout)
+        self.assertIsNotNone(inproc, r.stdout)
+        self.assertIsNotNone(run, r.stdout)
+        self.assertGreater(float(run.group(1)), float(inproc.group(1)))
+        self.assertGreaterEqual(int(run.group(2)), 3)
+        # ...and the documents no longer quote the in-process figure as the cost of a run (it was "~3ms")
+        for doc in (
+            "README.md",
+            "README.ja.md",
+            "pyproject.toml",
+            "docs/syntax.md",
+            "docs/syntax.en.md",
+            "skills/doc-kit/SKILL.md",
+            "src/sample.md",
+            "showcase/index.md",
+        ):
+            text = (REPO / doc).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"~3ms|約 3ms|< 5ms|5ms 未満", doc)
+
     def test_performance_under_50ms(self):
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
         raw = SRC_SAMPLE.read_text(encoding="utf-8")

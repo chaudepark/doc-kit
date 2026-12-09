@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-**Ultra-fast (~3ms/page), zero-dependency Markdown, PDF & Confluence documentation platform — with a ~1.5 MB native desktop editor built for minimal cognitive load and strict air-gapped security.**
+**Fast (a page compiles and checks in ~5 ms; one `dockit` run, Python start-up included, takes ~50 ms), zero-dependency Markdown, PDF & Confluence documentation platform — with a ~1.5 MB native desktop editor built for minimal cognitive load and strict air-gapped security.**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -16,12 +16,13 @@ English | [日本語](README.ja.md)
 
 ## Why doc-kit?
 
-- **~3ms builds, zero bloat**: Pure Python 3.9+ standard library (`node_modules` / Tailwind / bundler free) — outputs a single offline HTML file with inline CSS, SVGs, and images.
+- **~5 ms builds in-process (~50 ms per CLI run), zero bloat**: Pure Python 3.9+ standard library (`node_modules` / Tailwind / bundler free) — outputs a single offline HTML file with inline CSS, SVGs, and images.
+- **Timing, measured** (Apple M3, Python 3.15, `dockit bench src/sample.md`): compile + assemble + WCAG check of the 92 KB sample page ~5 ms inside one process; a whole `dockit build` from the shell ~50 ms, of which Python start-up is ~11 ms and imports most of the rest. `dockit bench` prints both.
 - **Native desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows, and Linux built with pure-Rust **Tauri v2** (zero Electron); its interface is in Japanese. Includes OS native menus, Finder/Explorer/Dock folder drag-and-drop, `/` slash block menu, `⌘K` command palette, 200-step Undo/Redo, Find/Replace (`⌘F`), Project Search (`⇧⌘F`), and draggable sidebar/split resizers.
 - **One source → HTML, PDF & Confluence**: Export print-ready PDFs (`dockit pdf`) and convert bidirectionally with Atlassian Confluence (`dockit export --to confluence` / `dockit import`) 100% locally.
 - **Air-gapped enterprise security**: Zero outbound network traffic, strict WebView CSP, pure-Rust least-privilege `AuthorizedScope` filesystem sandbox, zero API tokens/credentials, and zero plaintext draft storage on desktop. See [SECURITY.md](SECURITY.md).
 - **Auto SVG flows & persistent checklists**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams, and `- [ ]` / `- [x]` for progress-bar runbook checklists.
-- **Zero-LLM cognitive-load coach (`dockit doctor`)**: Scores readability (0–100) and flags walls of text, skipped headings, or undefined jargon in < 5ms.
+- **Zero-LLM cognitive-load coach (`dockit doctor`)**: Scores readability (0–100) and flags walls of text, skipped headings, or undefined jargon in ~1 ms of analysis.
 - **Mathematically verified WCAG AA (≥ 4.5:1)**: Neutral dark-gray + low-glare light design system (follows the OS setting until the reader picks one, even without JavaScript) checked on every build, with auto `?` jargon balloons + Glossary Drawer (`g`), `/` instant search, `Simple | Full` toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` scaling, and offline Web Speech read-aloud.
 
 ## Desktop App & Quick Start
@@ -47,7 +48,7 @@ Create, edit, diagnose, preview, and export:
 ```sh
 dockit studio .                                    # open local folder in Studio editor
 dockit init guide.md                               # generate starter Markdown
-dockit doctor guide.md                             # readability score (< 5ms)
+dockit doctor guide.md                             # readability score
 dockit dev guide.md                                # live-reload preview (< 10ms)
 dockit build guide.md -o guide.html                # single offline HTML + WCAG AA check
 dockit pdf guide.md -o guide.pdf                   # print-ready executive PDF

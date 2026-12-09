@@ -11,7 +11,7 @@ toc: true
 :::tldr このガイドの要点（3行まとめ）
 - **普通の Markdown がそのまま使える** --- 見出し・箇条書き・表・コードブロックだけで、目次や自動列幅調整、音声読み上げまで自動で付きます。
 - **専用 UI は `:::名前` で囲むだけ** --- HTML や CSS を手書きせずに、3 行まとめ・たとえ話・カード・かんたん/くわしく切替などを差し込めます。
-- **ビルドは 1 コマンド・約 3ms** --- `dockit build あなたの文書.md -o out.html` でオフライン完結の 1 ファイル HTML が完成します（デスクトップ版 **doc-kit Studio** ならリアルタイムプレビュー編集も可能）。
+- **ビルドは 1 コマンド・処理は約 5 ms**（Python の起動を含めて約 50 ms） --- `dockit build あなたの文書.md -o out.html` でオフライン完結の 1 ファイル HTML が完成します（デスクトップ版 **doc-kit Studio** ならリアルタイムプレビュー編集も可能）。
 :::
 
 ## 1. ページの表紙（フロントマター）と 3 行まとめ
@@ -131,7 +131,7 @@ title: タブの題 # 省略時は最初の # 見出し（ブラウザのタブ�
 ```markdown
 :::steps
 1. **Markdown を書く** --- 普段どおりの記法に `:::steps` などを混ぜるだけです。
-2. **ビルドする** --- `dockit build` で約 3ms で 1 枚の HTML が完成します。
+2. **ビルドする** --- `dockit build` で 1 枚の HTML が完成します（処理は約 5 ms、Python の起動を含めたコマンド全体で約 50 ms）。
 3. **共有する** --- オフラインでもスマホでもそのまま開けます。
 :::
 
@@ -183,7 +183,7 @@ Mermaid 等の重い外部ライブラリなしで、`A -> B -> C` と書くだ�
 CLI から 1 つの Markdown を PDF や Atlassian Confluence へそのまま変換・取り込みできます。インストール不要の [オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) でも同じ変換がブラウザだけで完結します。
 
 ```sh
-dockit doctor guide.md                             # 認知負荷・可読性を 5ms 未満で診断
+dockit doctor guide.md                             # 認知負荷・可読性を診断
 dockit pdf guide.md -o guide.pdf                   # 印刷・配布用の綺麗な PDF を出力
 dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ変換
 dockit import exported-confluence.html -o guide.md # Confluence HTML / XML から取込

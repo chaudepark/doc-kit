@@ -11,7 +11,7 @@ from .text import is_japanese, parse_frontmatter
 
 
 # ---------------------------------------------------------------------------
-# Cognitive Load Coach (dockit doctor — Zero-LLM, < 5ms)
+# Cognitive Load Coach (dockit doctor — Zero-LLM, ~1 ms of analysis)
 # ---------------------------------------------------------------------------
 def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
     """Analyze a Markdown document for cognitive load & readability issues."""
