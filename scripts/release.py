@@ -189,19 +189,30 @@ def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str
             sec = "Other"
         grouped.setdefault(sec, []).append(bullet)
 
-    lines = [f"## [{version}] - {date_str}", ""]
     if not grouped:
-        lines.append("- Release preparation.")
+        raise ValueError("no commits since the previous release: nothing to release")
+    lines = [f"## [{version}] - {date_str}", ""]
+    for sec in SECTION_ORDER:
+        entries = grouped.get(sec)
+        if not entries:
+            continue
+        lines.append(f"### {sec}")
+        lines.extend(entries)
         lines.append("")
-    else:
-        for sec in SECTION_ORDER:
-            entries = grouped.get(sec)
-            if not entries:
-                continue
-            lines.append(f"### {sec}")
-            lines.extend(entries)
-            lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def changelog_notes(changelog: str, version: str) -> str:
+    """The body of CHANGELOG.md's `## [version]` section: the release notes (Breaking Changes first)."""
+    m = re.search(rf"(?m)^## \[{re.escape(version)}\][^\n]*\n", changelog)
+    if not m:
+        raise ValueError(f"CHANGELOG.md has no section for [{version}]")
+    rest = changelog[m.end() :]
+    nxt = re.search(r"(?m)^## ", rest)
+    body = (rest[: nxt.start()] if nxt else rest).strip()
+    if not re.search(r"(?m)^- \S", body):
+        raise ValueError(f"CHANGELOG.md section [{version}] has no entries; write the release notes first")
+    return body + "\n"
 
 
 def prepend_changelog(existing: str, section: str, version: str) -> str:
@@ -347,7 +358,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--allow-branch", action="store_true", help="Allow running outside the main branch")
     parser.add_argument("--skip-fetch", action="store_true", help="Skip fetching and checking origin/main")
     parser.add_argument("--skip-ci", action="store_true", help="Skip running make ci before committing")
+    parser.add_argument("--notes", action="store_true", help="Print the CHANGELOG.md section of VERSION (the release notes) and exit")
     args = parser.parse_args(argv)
+
+    if args.notes:
+        try:
+            validate_version(args.version)
+            sys.stdout.write(changelog_notes((REPO / "CHANGELOG.md").read_text(encoding="utf-8"), args.version))
+        except (ValueError, OSError) as exc:
+            print(f"release failed: {exc}", file=sys.stderr)
+            return 1
+        return 0
 
     try:
         run_release(

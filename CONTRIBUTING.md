@@ -30,6 +30,8 @@ This table is the one list of the project's rules. A rule with a check is held b
 | `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks` |
 | `release.yml` pins every action by SHA, defaults to a read-only token, publishes to PyPI only from the `pypi` environment | `test.py::TestRepositoryContracts.test_release_workflow_pins_every_action_by_sha_and_scopes_permissions` |
 | Releases are cut by a `v*` tag; pushing `main` builds no release | `test.py::TestRepositoryContracts.test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand` |
+| A release has commits and CHANGELOG entries, which are its notes | `test.py::TestReleaseAutomation.test_a_release_has_content_and_its_notes_come_from_the_changelog` |
+| A published tag is never released again, and PyPI's copy is installed and run after publishing (tags are also immutable by GitHub ruleset; PyPI waits for a reviewer) | `test.py::TestReleaseAutomation.test_release_workflow_never_re_releases_a_tag_and_smoke_tests_pypi` |
 | A release never overwrites assets; PyPI publishing is opt-in and verified | `test.py::TestReleaseAutomation.test_release_workflow_gates_pypi_and_skill_dir` |
 | Pinned tool versions (Ruff, tauri-cli) agree across files | `test.py::TestRepositoryContracts.test_pinned_tool_versions_agree_everywhere` |
 | The desktop app opens `.md` files only and is ad-hoc signed | `test.py::TestDesktopBundleMetadata.test_info_plist_matches_tauri_file_associations_and_retains_folder`, `test.py::TestDesktopBundleMetadata.test_tauri_bundle_targets_and_adhoc_signing` |
@@ -104,9 +106,9 @@ The hook checks that a commit ships with its tests; it cannot see whether the te
 
 ### Release & PyPI Trusted Publishing Setup (Maintainers)
 
-1. Run `make release V=X.Y.Z` (or `python3 scripts/release.py X.Y.Z --since <rev>` for the initial tag) on clean `main` synced with `origin/main`, inspect `git show --stat HEAD`, then run `git push origin main --follow-tags`.
-2. `.github/workflows/release.yml` verifies tests and creates a **draft** GitHub Release with all 5 desktop installers, Python `.whl` / `.tar.gz`, `SHA256SUMS.txt`, and SLSA provenance.
-3. Publishing that draft release triggers `verify-published-release` (checking `SHA256SUMS.txt` and `gh attestation verify`) → `publish-pypi` (when `vars.ENABLE_PYPI_PUBLISH == 'true'`).
+1. Run `make release V=X.Y.Z` (or `python3 scripts/release.py X.Y.Z --since <rev>` for the initial tag) on clean `main` synced with `origin/main`. It refuses a version whose tag already exists and a release with no commits. Edit the new `CHANGELOG.md` section into the release notes (Breaking Changes first; `python3 scripts/release.py X.Y.Z --notes` prints what readers will see), amend, inspect `git show --stat HEAD`, then run `git push origin main --follow-tags` (the pre-push hook runs `make ci`).
+2. `.github/workflows/release.yml` verifies the tag (on `main`, manifests match, CHANGELOG section has entries) and tests, then creates a **draft** GitHub Release whose notes are that CHANGELOG section, with all 5 desktop installers, Python `.whl` / `.tar.gz`, `SHA256SUMS.txt`, and SLSA provenance. A tag that is already published is never released again: a fix ships under a new tag (`v*` tags cannot be moved or deleted, by repository ruleset).
+3. Publishing that draft release (a person, never CI) triggers `verify-published-release` (checking `SHA256SUMS.txt` and `gh attestation verify`) → `publish-pypi` (when `vars.ENABLE_PYPI_PUBLISH == 'true'`; waits for a reviewer's approval on the `pypi` environment) → `smoke-pypi`, which installs `doc-kit==X.Y.Z` from PyPI and runs it. If the smoke test fails, yank the release on PyPI (never delete) and ship the fix under a new tag.
 4. After publishing a non-prerelease version, fast-forward the `stable` branch used by the Claude Code plugin marketplace (maintainer push avoids `GITHUB_TOKEN` workflow-file push restrictions and requires no PAT):
    ```sh
    git push origin "vX.Y.Z^{commit}:refs/heads/stable"

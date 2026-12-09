@@ -1926,6 +1926,47 @@ class TestReleaseAutomation(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.prepend_changelog(merged, sec, "1.0.0")
 
+    def test_a_release_has_content_and_its_notes_come_from_the_changelog(self):
+        mod = self._load_release_script()
+        with self.assertRaises(ValueError, msg="a tag with no commit since the last one releases nothing"):
+            mod.build_changelog_section("1.0.1", "2026-12-09", [])
+        changelog = (
+            "# Changelog\n\n## [1.1.0] - 2026-12-10\n\n### Breaking Changes\n- **cli**: drop x (`abc`)\n\n### Fixes\n- y (`def`)\n\n"
+            "## [1.0.0] - 2026-12-09\n\n### Features\n- z (`123`)\n\n## [0.9.0] - 2026-12-07\n\nBaseline.\n"
+        )
+        notes = mod.changelog_notes(changelog, "1.1.0")
+        self.assertTrue(notes.startswith("### Breaking Changes\n- **cli**: drop x"), notes)
+        self.assertIn("### Fixes\n- y", notes)
+        self.assertNotIn("## [", notes)
+        self.assertNotIn("z (`123`)", notes)
+        with self.assertRaises(ValueError):
+            mod.changelog_notes(changelog, "2.0.0")
+        with self.assertRaises(ValueError, msg="a section without a single entry is not release notes"):
+            mod.changelog_notes(changelog, "0.9.0")
+        cli = [sys.executable, str(REPO / "scripts" / "release.py")]
+        r = subprocess.run([*cli, "0.9.0", "--notes"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout, r"(?m)^- \S")
+        self.assertNotIn("## [0.9.0]", r.stdout)
+        r = subprocess.run([*cli, "9.9.9", "--notes"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no section for [9.9.9]", r.stderr)
+
+    def test_release_workflow_never_re_releases_a_tag_and_smoke_tests_pypi(self):
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-python:")]
+        self.assertIn('scripts/release.py "${TAG_NAME#v}" --notes', verify, "a tag without CHANGELOG entries fails before any build")
+        draft = wf[wf.index("\n  publish-draft:") : wf.index("\n  verify-published-release:")]
+        self.assertIn("actions/checkout@", draft)
+        self.assertIn("--notes-file", draft)
+        self.assertNotIn("--generate-notes", draft, "release notes are the CHANGELOG section, written by people")
+        self.assertIn("isDraft", draft)
+        self.assertIn("already published", draft, "a published tag is never released again; fixes take a new tag")
+        smoke = wf[wf.index("\n  smoke-pypi:") :]
+        self.assertIn("needs: [publish-pypi]", smoke)
+        self.assertIn('"doc-kit==${VERSION}"', smoke)
+        self.assertIn("dockit --version", smoke)
+
     def test_release_dry_run_rollback_on_ci_failure_and_success(self):
         mod = self._load_release_script()
         with tempfile.TemporaryDirectory() as td:
