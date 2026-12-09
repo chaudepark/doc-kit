@@ -18,6 +18,7 @@ tabFiles.addEventListener('click', () => setSideTab('files'));
 tabSearch.addEventListener('click', () => setSideTab('search'));
 
 let projTm = 0;
+let projSeq = 0; // the newest search owns the list; answers to older queries are dropped
 async function runProjectSearch() {
   if (appState.sideTab !== 'search') return;
   const q = (projSearchIn.value || '').trim();
@@ -33,7 +34,15 @@ async function runProjectSearch() {
     sideList.innerHTML = '<div class="st-side-empty">プロジェクト横断検索はデスクトップ版で利用できます。</div>';
     return;
   }
-  const hits = await tauriInvoke('search_in_folder', { root: appState.workspaceRoot, query: q });
+  const seq = ++projSeq;
+  let hits;
+  try {
+    hits = await tauriInvoke('search_in_folder', { root: appState.workspaceRoot, query: q });
+  } catch (e) {
+    hits = [];
+    if (seq === projSeq) showToast('検索に失敗しました: ' + e);
+  }
+  if (seq !== projSeq || appState.sideTab !== 'search') return;
   if (!hits.length) { sideList.innerHTML = '<div class="st-side-empty">一致する箇所がありません</div>'; return; }
   sideList.innerHTML = '';
   hits.forEach(h => {
@@ -116,7 +125,8 @@ async function applyOpenedFolder(res, { skipConfirm = false } = {}) {
   sideFilter.value = '';
   setSideTab('files');
   renderSidebar(res.files, res.name);
-  showToast(`📁 ${res.name}（${res.files.length} 件の .md）を開きました`);
+  const more = res.truncated ? '。多すぎるため一部だけ表示しています' : '';
+  showToast(`📁 ${res.name}（${res.files.length} 件の .md${more}）を開きました`);
   if (res.files.length) {
     const pick = res.files.find(f => /^readme\.md$/i.test(f.name)) || res.files[0];
     await openByPath(pick.path, pick.name, { skipConfirm: true });
@@ -195,7 +205,8 @@ async function openFile() {
   closeMenus();
   if (IS_TAURI) {
     if (!(await confirmDiscardUnsaved('discard'))) return;
-    const res = await tauriInvoke('pick_open_file');
+    let res = null;
+    try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast('開けませんでした: ' + e); }
     if (res) await window.__dkNative.openFile(res, { skipConfirm: true });
     return;
   }
@@ -215,7 +226,8 @@ async function openFolder() {
   closeMenus();
   if (IS_TAURI) {
     if (!(await confirmDiscardUnsaved('discard'))) return;
-    const res = await tauriInvoke('pick_open_folder');
+    let res = null;
+    try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast('開けませんでした: ' + e); }
     if (res) await applyOpenedFolder(res, { skipConfirm: true });
     return;
   }

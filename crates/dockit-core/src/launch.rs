@@ -145,12 +145,13 @@ mod tests {
                     name: "a.md".into(),
                     path: "/docs/a.md".into(),
                 }],
+                truncated: false,
             }),
             ignored: 2,
         };
         assert_eq!(
             serde_json::to_string(&open).unwrap(),
-            r#"{"kind":"folder","name":"docs","root":"/docs","files":[{"name":"a.md","path":"/docs/a.md"}],"ignored":2}"#
+            r#"{"kind":"folder","name":"docs","root":"/docs","files":[{"name":"a.md","path":"/docs/a.md"}],"truncated":false,"ignored":2}"#
         );
     }
 

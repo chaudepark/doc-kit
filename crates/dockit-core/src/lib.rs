@@ -15,11 +15,12 @@ pub use launch::{launch_request_from_args, InitialOpen, OpenQueue, OpenRequest};
 pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
     read_verified, write_explicit_atomic, write_verified, AuthorizedPath, AuthorizedScope,
-    ScopeError,
+    ScopeError, MAX_TEXT_FILE_BYTES,
 };
 pub use workspace::{
-    build_folder_payload, collect_md, file_name_of, initial_target_from_path, js_json,
-    search_folder, FileEntry, FilePayload, FolderPayload, InitialTarget, SavedFile, SearchHit,
+    build_folder_payload, file_name_of, js_json, list_markdown, open_target, search_files,
+    search_folder, FileEntry, FilePayload, FolderPayload, InitialTarget, ListingCache, SavedFile,
+    SearchHit, SearchLimits, WalkLimits, LISTING_TTL,
 };
 
 #[cfg(test)]
@@ -36,6 +37,25 @@ mod root_api_tests {
             Some(std::path::Path::new("x.md"))
         );
         assert_eq!(queue.offer(request.unwrap()), None);
+    }
+
+    #[test]
+    fn crate_root_exposes_the_bounded_workspace_api() {
+        let missing = std::path::Path::new("/nonexistent/dockit-root-api");
+        let (files, _) = crate::list_markdown(missing, crate::WalkLimits::default());
+        assert_eq!(files, Vec::new());
+        let hits = crate::search_files(&files, "x", crate::SearchLimits::default());
+        assert_eq!(hits, Vec::new());
+        let cache = crate::ListingCache::default();
+        assert_eq!(cache.fresh(missing, std::time::Instant::now()), None);
+        let later = std::time::Instant::now() + crate::LISTING_TTL;
+        assert_eq!(cache.fresh(missing, later), None);
+        assert_eq!(
+            crate::SearchLimits::default().max_file_bytes,
+            crate::MAX_TEXT_FILE_BYTES
+        );
+        let scope = std::sync::Mutex::new(crate::AuthorizedScope::default());
+        assert!(crate::open_target(&scope, missing).is_err());
     }
 }
 

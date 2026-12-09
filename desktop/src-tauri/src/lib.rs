@@ -3,47 +3,34 @@ mod menu;
 
 use commands::{DirtyState, ScopeState};
 use dockit_core::{
-    build_folder_payload, file_name_of, is_allowed_webview_navigation, js_json, read_verified,
-    CloseDecision, FilePayload, OpenQueue, OpenRequest,
+    is_allowed_webview_navigation, js_json, CloseDecision, InitialTarget, ListingCache, OpenQueue,
+    OpenRequest,
 };
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Open `request.path` in the running frontend. `opts.ignored` tells Studio how many other
-/// paths came with it unopened.
-fn dispatch_request(window: &tauri::WebviewWindow, request: &OpenRequest) {
-    let path = request.path.as_path();
-    let opts = format!("{{\"ignored\":{}}}", request.ignored);
-    let Some(scope) = window.app_handle().try_state::<ScopeState>() else {
-        return;
-    };
-    let Some(canon) = scope.authorize_path(path) else {
-        return;
-    };
-    let _ = window.unminimize();
-    let _ = window.set_focus();
-    if canon.is_dir() {
-        let payload = build_folder_payload(&canon);
-        if let Some(json) = js_json(&payload) {
-            let _ = window.eval(format!(
-                "window.__dkNative && window.__dkNative.openFolder({json}, {opts});"
-            ));
+/// paths came with it unopened. The folder walk / file read runs on the blocking pool, never
+/// on the event loop; a failure is shown to the user.
+fn dispatch_request(window: tauri::WebviewWindow, request: OpenRequest) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let opts = format!("{{\"ignored\":{}}}", request.ignored);
+        let script = match commands::open_request_target(window.app_handle(), &request) {
+            Ok(InitialTarget::Folder(folder)) => js_json(&folder).map(|json| {
+                format!("window.__dkNative && window.__dkNative.openFolder({json}, {opts});")
+            }),
+            Ok(InitialTarget::File(file)) => js_json(&file).map(|json| {
+                format!("window.__dkNative && window.__dkNative.openFile({json}, {opts});")
+            }),
+            Err(message) => js_json(&format!("開けませんでした: {message}"))
+                .map(|json| format!("window.__dkNative && window.__dkNative.notice({json});")),
+        };
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        if let Some(script) = script {
+            let _ = window.eval(script);
         }
-    } else if canon.is_file() {
-        let auth = scope.0.lock().ok().and_then(|g| g.authorize_read(&canon));
-        if let Some(Ok(content)) = auth.as_ref().map(read_verified) {
-            let payload = FilePayload {
-                name: file_name_of(path),
-                path: canon.to_string_lossy().into_owned(),
-                content,
-            };
-            if let Some(json) = js_json(&payload) {
-                let _ = window.eval(format!(
-                    "window.__dkNative && window.__dkNative.openFile({json}, {opts});"
-                ));
-            }
-        }
-    }
+    });
 }
 
 fn dispatch_action(app: &tauri::AppHandle, id: &str) {
@@ -124,6 +111,7 @@ fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
 pub fn run() {
     tauri::Builder::default()
         .manage(OpenQueue::default())
+        .manage(ListingCache::default())
         .manage(ScopeState::default())
         .manage(DirtyState::default())
         .plugin(tauri_plugin_dialog::init())
@@ -164,7 +152,7 @@ pub fn run() {
                     tauri::DragDropEvent::Drop { paths, .. } => {
                         let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
                         if let Some(request) = OpenRequest::from_paths(paths.iter().cloned()) {
-                            dispatch_request(&webview, &request);
+                            dispatch_request(webview, request);
                         }
                     }
                     _ => {}
@@ -206,7 +194,7 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     };
     if let Some(request) = queue.offer(request) {
         if let Some(window) = app.get_webview_window("main") {
-            dispatch_request(&window, &request);
+            dispatch_request(window, request);
         }
     }
 }

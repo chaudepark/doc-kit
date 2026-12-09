@@ -9,6 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Largest text file the desktop app opens (and project search reads).
+pub const MAX_TEXT_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
 /// Explicit least-privilege filesystem allowlist for `doc-kit Studio`.
 ///
 /// Only folders and files explicitly selected by the user through OS-native dialogs,
@@ -45,6 +48,11 @@ impl AuthorizedPath {
 #[derive(Debug)]
 pub enum ScopeError {
     AccessDenied,
+    /// The file is larger than the read cap (both in bytes).
+    TooLarge {
+        size: u64,
+        limit: u64,
+    },
     Io(io::Error),
 }
 
@@ -54,6 +62,15 @@ impl fmt::Display for ScopeError {
             Self::AccessDenied => {
                 f.write_str("Access denied: path is outside authorized workspace")
             }
+            Self::TooLarge { size, limit } => {
+                const MB: u64 = 1024 * 1024;
+                write!(
+                    f,
+                    "File is too large to open: {} MB (the limit is {} MB)",
+                    size.div_ceil(MB),
+                    limit / MB
+                )
+            }
             Self::Io(err) => err.fmt(f),
         }
     }
@@ -62,7 +79,7 @@ impl fmt::Display for ScopeError {
 impl std::error::Error for ScopeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::AccessDenied => None,
+            Self::AccessDenied | Self::TooLarge { .. } => None,
             Self::Io(err) => Some(err),
         }
     }
@@ -162,21 +179,42 @@ fn verify_parent_canonical(canon: &Path) -> bool {
 /// not a symlink, matches its pre-open identity (on Unix), and its parent still
 /// canonicalizes to the authorized parent directory.
 ///
+/// Files over [`MAX_TEXT_FILE_BYTES`] are refused with [`ScopeError::TooLarge`].
+///
 /// # Errors
-/// Returns [`ScopeError::AccessDenied`] if verification fails, or [`ScopeError::Io`] on I/O failure.
+/// Returns [`ScopeError::AccessDenied`] if verification fails, [`ScopeError::TooLarge`] over the
+/// size cap, or [`ScopeError::Io`] on I/O failure.
 pub fn read_verified(authorized: &AuthorizedPath) -> Result<String, ScopeError> {
+    read_verified_within(authorized, MAX_TEXT_FILE_BYTES)
+}
+
+fn read_verified_within(authorized: &AuthorizedPath, limit: u64) -> Result<String, ScopeError> {
     let canon = authorized.as_path();
     let before = fs::symlink_metadata(canon)?;
     if before.file_type().is_symlink() || !before.is_file() {
         return Err(ScopeError::AccessDenied);
     }
-    let mut file = fs::File::open(canon)?;
+    let file = fs::File::open(canon)?;
     let after = file.metadata()?;
     if !after.is_file() || !same_file_identity(&before, &after) || !verify_parent_canonical(canon) {
         return Err(ScopeError::AccessDenied);
     }
+    if after.len() > limit {
+        return Err(ScopeError::TooLarge {
+            size: after.len(),
+            limit,
+        });
+    }
     let mut content = String::new();
-    file.read_to_string(&mut content)?;
+    // The file may grow after the size check: never read past the cap.
+    file.take(limit.saturating_add(1))
+        .read_to_string(&mut content)?;
+    if content.len() as u64 > limit {
+        return Err(ScopeError::TooLarge {
+            size: content.len() as u64,
+            limit,
+        });
+    }
     Ok(content)
 }
 
@@ -1002,8 +1040,38 @@ mod tests {
         assert!(scope.authorize_read(&visible).is_some());
         assert!(scope.authorize_write(&visible).is_some());
 
+        // Readable when asked for, but not listed: a lossy name could not be opened again.
         let payload = crate::workspace::build_folder_payload(&root);
-        assert_eq!(payload.files.len(), 1);
-        assert!(payload.files[0].name.starts_with('a'));
+        assert_eq!(payload.files, Vec::new());
+    }
+
+    #[test]
+    fn read_verified_refuses_files_over_the_size_cap() {
+        let root = temp_dir("read-cap");
+        let doc = root.join("big.md");
+        fs::write(&doc, "x".repeat(100)).unwrap();
+        let mut scope = AuthorizedScope::default();
+        scope.allow_dir(&root);
+        let auth = scope.authorize_read(&doc).unwrap();
+
+        assert_eq!(read_verified_within(&auth, 100).unwrap().len(), 100);
+        let err = read_verified_within(&auth, 99).unwrap_err();
+        assert!(matches!(
+            err,
+            ScopeError::TooLarge {
+                size: 100,
+                limit: 99
+            }
+        ));
+        assert_eq!(MAX_TEXT_FILE_BYTES, 8 * 1024 * 1024);
+        let shown = ScopeError::TooLarge {
+            size: 20 * 1024 * 1024,
+            limit: MAX_TEXT_FILE_BYTES,
+        }
+        .to_string();
+        assert_eq!(
+            shown,
+            "File is too large to open: 20 MB (the limit is 8 MB)"
+        );
     }
 }

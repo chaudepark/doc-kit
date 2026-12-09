@@ -3184,6 +3184,47 @@ class TestDesktopIpcContracts(unittest.TestCase):
         boot = app_js[app_js.index("get_initial_target") :]
         self.assertIn("noteIgnoredPaths(init.ignored)", boot[:600], "an initial target's extra paths are reported too")
 
+    def test_file_work_runs_off_the_main_thread_and_studio_shows_limits(self):
+        # #98: Tauri runs a plain `fn` command on the main thread, so every command that reads,
+        # writes or walks the filesystem is async and does that work in spawn_blocking; OS opens
+        # (drop, Finder) are dispatched from a blocking task, not the event loop.
+        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
+        app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        commands = re.findall(r"#\[tauri::command\]\s*pub\s+(async\s+)?fn\s+([a-z_][a-z0-9_]*)", cmd_src)
+        self.assertTrue(commands)
+        sync_ok = {"set_dirty_state"}  # stores a bool, no I/O
+        for is_async, name in commands:
+            if name not in sync_ok:
+                self.assertTrue(is_async, f"{name} must be an async command (plain fn commands run on the main thread)")
+        for blocking_call in (
+            "read_verified(",
+            "write_verified(",
+            "open_target(",
+            "list_markdown(",
+            "search_files(",
+            "build_folder_payload(",
+        ):
+            for m in re.finditer(re.escape(blocking_call), cmd_src):
+                line = cmd_src[cmd_src.rfind("\n", 0, m.start()) + 1 : cmd_src.find("\n", m.start())]
+                window = cmd_src[max(0, m.start() - 400) : m.start()]
+                self.assertTrue(
+                    "blocking(" in window or "spawn_blocking" in window or line.lstrip().startswith("pub fn open_request_target"),
+                    f"{blocking_call} outside a blocking task in commands.rs: {line.strip()!r}",
+                )
+        self.assertRegex(lib_src, r"fn dispatch_request\([^)]*\) \{\s*tauri::async_runtime::spawn_blocking\(move \|\|")
+        self.assertNotIn("build_folder_payload(", lib_src)
+        self.assertNotIn("read_verified(", lib_src)
+        # Failures reach the user: OS opens through __dkNative.notice, Studio's own calls through toasts.
+        self.assertIn("window.__dkNative.notice(", lib_src)
+        self.assertRegex(app_js, r"notice\(message\)\s*\{\s*showToast\(")
+        self.assertRegex(app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ e\); \}")
+        # Project search: an answer to an older query never overwrites a newer one; a capped listing says so.
+        self.assertIn("const seq = ++projSeq;", workspace_js)
+        self.assertIn("if (seq !== projSeq", workspace_js)
+        self.assertIn("res.truncated", workspace_js)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

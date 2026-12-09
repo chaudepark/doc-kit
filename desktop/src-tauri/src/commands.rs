@@ -1,11 +1,13 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, initial_target_from_path, launch_request_from_args,
-    read_verified, search_folder, write_explicit_atomic, write_verified, AuthorizedScope,
-    DirtyGuard, FilePayload, FolderPayload, InitialOpen, InitialTarget, OpenQueue, SavedFile,
-    SearchHit,
+    build_folder_payload, file_name_of, launch_request_from_args, list_markdown, open_target,
+    read_verified, search_files, write_explicit_atomic, write_verified, AuthorizedScope,
+    DirtyGuard, FilePayload, FolderPayload, InitialOpen, InitialTarget, ListingCache, OpenQueue,
+    OpenRequest, SavedFile, SearchHit, SearchLimits, WalkLimits,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Instant;
+use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Tracks whether the active `WebView` document has unsaved edits for native close/quit guards.
@@ -24,31 +26,65 @@ impl ScopeState {
     }
 }
 
-fn target_from_path(p: &Path, scope: &ScopeState) -> Option<InitialTarget> {
-    let mut guard = scope.0.lock().ok()?;
-    initial_target_from_path(p, &mut guard)
+/// Run filesystem work on Tauri's blocking pool: never on the main thread (which would freeze
+/// the window) nor on an async worker.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Authorize a path the OS handed over (launch argument, Finder / Dock open, drop) and build
+/// its payload, keeping a folder's listing for project search. Blocking: call it from
+/// [`blocking`] or `spawn_blocking`.
+pub fn open_request_target(
+    app: &tauri::AppHandle,
+    request: &OpenRequest,
+) -> Result<InitialTarget, String> {
+    let scope = app.state::<ScopeState>();
+    let target = open_target(&scope.0, &request.path)
+        .map_err(|e| format!("{}: {e}", file_name_of(&request.path)))?;
+    if let InitialTarget::Folder(ref folder) = target {
+        app.state::<ListingCache>()
+            .store(Path::new(&folder.root), &folder.files, Instant::now());
+    }
+    Ok(target)
 }
 
 /// The frontend asks once it has booted: a path the OS sent before then (macOS Dock /
 /// Finder "Open With"), else the launch argument. From here on [`OpenQueue`] hands later
 /// requests straight to the `WebView`, so none is handled twice.
 #[tauri::command]
-pub fn get_initial_target(
-    queue: tauri::State<'_, OpenQueue>,
-    scope: tauri::State<'_, ScopeState>,
-) -> Option<InitialOpen> {
-    let pending = queue.take_on_ready();
-    let launch = launch_request_from_args(std::env::args_os());
-    pending.into_iter().chain(launch).find_map(|request| {
-        target_from_path(&request.path, &scope).map(|target| InitialOpen {
-            target,
-            ignored: request.ignored,
-        })
+pub async fn get_initial_target(app: tauri::AppHandle) -> Result<Option<InitialOpen>, String> {
+    blocking(move || {
+        let pending = app.state::<OpenQueue>().take_on_ready();
+        let launch = launch_request_from_args(std::env::args_os());
+        let mut first_error = None;
+        for request in pending.into_iter().chain(launch) {
+            match open_request_target(&app, &request) {
+                Ok(target) => {
+                    return Ok(Some(InitialOpen {
+                        target,
+                        ignored: request.ignored,
+                    }))
+                }
+                Err(err) => {
+                    first_error.get_or_insert(err);
+                }
+            }
+        }
+        first_error.map_or(Ok(None), Err)
     })
+    .await?
 }
 
 #[tauri::command]
-pub fn read_text_file(path: String, scope: tauri::State<'_, ScopeState>) -> Result<String, String> {
+pub async fn read_text_file(
+    path: String,
+    scope: tauri::State<'_, ScopeState>,
+) -> Result<String, String> {
     let p = PathBuf::from(&path);
     let auth = scope
         .0
@@ -56,7 +92,9 @@ pub fn read_text_file(path: String, scope: tauri::State<'_, ScopeState>) -> Resu
         .ok()
         .and_then(|guard| guard.authorize_read(&p))
         .ok_or_else(|| "Access denied: file is outside authorized workspace".to_string())?;
-    read_verified(&auth).map_err(|e| e.to_string())
+    blocking(move || read_verified(&auth))
+        .await?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -64,6 +102,7 @@ pub async fn write_text_file(
     path: String,
     content: String,
     scope: tauri::State<'_, ScopeState>,
+    listing: tauri::State<'_, ListingCache>,
 ) -> Result<(), String> {
     let p = PathBuf::from(&path);
     let auth = scope
@@ -72,18 +111,22 @@ pub async fn write_text_file(
         .ok()
         .and_then(|guard| guard.authorize_write(&p))
         .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
-    tauri::async_runtime::spawn_blocking(move || write_verified(&auth, &content))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    blocking(move || write_verified(&auth, &content))
+        .await?
+        .map_err(|e| e.to_string())?;
+    listing.clear();
+    Ok(())
 }
 
+/// Search the authorized folder `root`. The folder listing is reused for [`dockit_core::LISTING_TTL`]
+/// so each keystroke reads files but does not walk the tree again; both are bounded.
 #[tauri::command]
-pub fn search_in_folder(
+pub async fn search_in_folder(
     root: String,
     query: String,
     scope: tauri::State<'_, ScopeState>,
-) -> Vec<SearchHit> {
+    listing: tauri::State<'_, ListingCache>,
+) -> Result<Vec<SearchHit>, String> {
     let p = PathBuf::from(&root);
     let Some(auth) = scope
         .0
@@ -91,9 +134,21 @@ pub fn search_in_folder(
         .ok()
         .and_then(|guard| guard.authorize_dir(&p))
     else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    search_folder(auth.as_path(), &query)
+    if query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let root = auth.into_path_buf();
+    let files = if let Some(files) = listing.fresh(&root, Instant::now()) {
+        files
+    } else {
+        let walk_root = root.clone();
+        let (files, _) = blocking(move || list_markdown(&walk_root, WalkLimits::default())).await?;
+        listing.store(&root, &files, Instant::now());
+        files
+    };
+    blocking(move || search_files(&files, &query, SearchLimits::default())).await
 }
 
 #[tauri::command]
@@ -126,7 +181,9 @@ pub async fn pick_open_file(
         .ok()
         .and_then(|guard| guard.authorize_read(&canon))
         .ok_or_else(|| "Access denied: file is outside authorized workspace".to_string())?;
-    let content = read_verified(&auth).map_err(|e| e.to_string())?;
+    let content = blocking(move || read_verified(&auth))
+        .await?
+        .map_err(|e| e.to_string())?;
     Ok(Some(FilePayload {
         name: file_name_of(&path),
         path: canon.to_string_lossy().into_owned(),
@@ -138,6 +195,7 @@ pub async fn pick_open_file(
 pub async fn pick_open_folder(
     app: tauri::AppHandle,
     scope: tauri::State<'_, ScopeState>,
+    listing: tauri::State<'_, ListingCache>,
 ) -> Result<Option<FolderPayload>, String> {
     let picked =
         tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
@@ -151,13 +209,16 @@ pub async fn pick_open_folder(
     let canon = scope
         .authorize_path(&root)
         .ok_or_else(|| "Access denied: unable to authorize selected folder".to_string())?;
-    Ok(Some(build_folder_payload(&canon)))
+    let folder = blocking(move || build_folder_payload(&canon)).await?;
+    listing.store(Path::new(&folder.root), &folder.files, Instant::now());
+    Ok(Some(folder))
 }
 
 #[tauri::command]
 pub async fn pick_save_file(
     app: tauri::AppHandle,
     scope: tauri::State<'_, ScopeState>,
+    listing: tauri::State<'_, ListingCache>,
     default_name: String,
     content: String,
 ) -> Result<Option<SavedFile>, String> {
@@ -184,10 +245,10 @@ pub async fn pick_save_file(
         .ok()
         .and_then(|guard| guard.authorize_write(&canon))
         .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
-    tauri::async_runtime::spawn_blocking(move || write_verified(&auth, &content))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking(move || write_verified(&auth, &content))
+        .await?
         .map_err(|e| e.to_string())?;
+    listing.clear();
     let saved_canon = scope.authorize_path(&path).unwrap_or(canon);
     Ok(Some(SavedFile {
         name: file_name_of(&path),

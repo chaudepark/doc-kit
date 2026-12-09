@@ -64,6 +64,7 @@ function noteIgnoredPaths(n) {
 // Native OS Bridge (Tauri DragDrop + OS Menu Bar)
 window.__dkNative = {
   drag(on) { dropEl.classList.toggle('open', Boolean(on)); },
+  notice(message) { showToast(String(message)); },
   async openFolder(payload, opts = {}) {
     if (await applyOpenedFolder(payload, opts)) noteIgnoredPaths(opts.ignored);
   },
@@ -141,7 +142,7 @@ refreshCommandUi();
       const init = await tauriInvoke('get_initial_target');
       if (init && init.kind === 'folder') { if (await applyOpenedFolder(init)) noteIgnoredPaths(init.ignored); return; }
       if (init && init.kind === 'file') { await window.__dkNative.openFile(init, { ignored: init.ignored }); return; }
-    } catch (_) {}
+    } catch (e) { showToast('開けませんでした: ' + e); }
     setDocument({ name: 'untitled.md', path: null, handle: null, text: PRESETS.ja, dirty: false });
     return;
   }
