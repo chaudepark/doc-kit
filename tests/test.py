@@ -2215,8 +2215,8 @@ class TestFriendlyCli(unittest.TestCase):
             self.skipTest("not a git checkout")
         found = []
         for rel in listed.stdout.splitlines():
-            if rel == "CHANGELOG.md" or rel.startswith("tests/"):
-                continue  # the changelog keeps history; tests name old spellings to prove they are gone
+            if rel == "CHANGELOG.md" or rel.startswith(("tests/", "docs/release-notes/")):
+                continue  # release notes keep history (and say how to move off old spellings); tests name them to prove they are gone
             try:
                 text = (REPO / rel).read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
@@ -2838,6 +2838,25 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertLess(merged.index("## [1.0.0]"), merged.index("## [0.9.0]"))
         with self.assertRaises(ValueError):
             mod.prepend_changelog(merged, sec, "1.0.0")
+
+    def test_a_hand_written_intro_leads_the_release_notes(self):
+        mod = self._load_release_script()
+        commits = [("abc1234", "feat(cli): add a menu")]
+        intro = "First public release.\n\n### Highlights\n- one\n"
+        sec = mod.build_changelog_section("1.0.0", "2026-12-09", commits, intro=intro)
+        self.assertTrue(sec.startswith("## [1.0.0] - 2026-12-09\n\nFirst public release.\n\n### Highlights\n- one\n\n### Features\n"), sec)
+        self.assertEqual(
+            mod.build_changelog_section("1.0.0", "2026-12-09", commits),
+            mod.build_changelog_section("1.0.0", "2026-12-09", commits, intro="  \n"),
+        )
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td)
+            self.assertEqual(mod.read_release_intro(repo, "1.0.0"), "")
+            notes_dir = repo / "docs" / "release-notes"
+            notes_dir.mkdir(parents=True)
+            (notes_dir / "1.0.0.md").write_text(intro, encoding="utf-8")
+            self.assertEqual(mod.read_release_intro(repo, "1.0.0"), intro)
+            self.assertEqual(mod.read_release_intro(repo, "1.0.1"), "")
 
     def test_a_release_has_content_and_its_notes_come_from_the_changelog(self):
         mod = self._load_release_script()

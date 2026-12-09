@@ -175,7 +175,8 @@ def refresh_cargo_lock(repo: pathlib.Path) -> None:
     )
 
 
-def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str, str]]) -> str:
+def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str, str]], intro: str = "") -> str:
+    """The `## [version]` section: an optional hand-written intro, then the commits by type."""
     grouped: Dict[str, List[str]] = {}
     for sha, subj in commits:
         m = CONV_RE.match(subj)
@@ -192,6 +193,8 @@ def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str
     if not grouped:
         raise ValueError("no commits since the previous release: nothing to release")
     lines = [f"## [{version}] - {date_str}", ""]
+    if intro.strip():
+        lines.extend([intro.strip(), ""])
     for sec in SECTION_ORDER:
         entries = grouped.get(sec)
         if not entries:
@@ -200,6 +203,12 @@ def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str
         lines.extend(entries)
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def read_release_intro(repo: pathlib.Path, version: str) -> str:
+    """The hand-written intro for VERSION, `docs/release-notes/VERSION.md`, or "" when there is none."""
+    path = repo / "docs" / "release-notes" / f"{version}.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
 def changelog_notes(changelog: str, version: str) -> str:
@@ -286,7 +295,7 @@ def run_release(
     effective_since = since_rev or get_previous_tag(repo)
     commits = collect_commits_since(repo, effective_since)
     today = date_str or datetime.date.today().isoformat()
-    section = build_changelog_section(version, today, commits)
+    section = build_changelog_section(version, today, commits, intro=read_release_intro(repo, version))
 
     new_cargo = update_section_version(cargo_text, "[workspace.package]", version)
     new_pyproject = update_pyproject_text(pyproject_path.read_text(encoding="utf-8"), version, major)
