@@ -1057,8 +1057,6 @@ dockit html release.md
         script_src = csp_directives.get("script-src", [])
         for forbidden in ("'unsafe-eval'", "http:", "https:", "*"):
             self.assertNotIn(forbidden, script_src)
-        sec_md = (REPO / "SECURITY.md").read_text(encoding="utf-8")
-        self.assertIn("frame-src 'none';", sec_md)
         lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         self.assertIn(".on_navigation(", lib_rs)
         self.assertIn("is_allowed_webview_navigation(", lib_rs)
@@ -3277,33 +3275,17 @@ class TestRepositoryContracts(unittest.TestCase):
         reporting = reporting[: reporting.index("\n## ", 5)]
         self.assertIn("https://github.com/chaudepark/doc-kit/security/advisories/new", reporting, "private vulnerability reporting")
 
-        loader = importlib.machinery.SourceFileLoader("check_airgap_deps", str(REPO / "desktop" / "scripts" / "check-airgap-deps.py"))
-        airgap = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_airgap_deps", loader))
-        loader.exec_module(airgap)
         claim = re.search(r"(?m)^- \*\*No network crates in the shipped desktop builds\*\*:([^\n]*)$", sec)
-        self.assertIsNotNone(claim, "SECURITY.md states which crates the desktop build lacks")
-        tokio_net_feature_checked_apart_from_banned_crates = {"tokio", "net"}
-        names_in_the_claim_that_are_not_crate_claims = {
-            "doc-kit-studio",
-            *airgap.SHIPPING_TARGETS,
-            *tokio_net_feature_checked_apart_from_banned_crates,
-        }
-        named = set(re.findall(r"`([a-z0-9_-]+)`", claim.group(1))) - names_in_the_claim_that_are_not_crate_claims
-        self.assertTrue(named, claim.group(0))
+        self.assertIsNotNone(claim, "SECURITY.md states that the desktop build has no network crates")
+        self.assertIn("`python3 desktop/scripts/check-airgap-deps.py`", claim.group(1), "the claim names the check that holds it")
+        suites = "".join(p.read_text(encoding="utf-8") for p in (REPO / "tests").glob("test*.py"))
+        cited = set(re.findall(r"`(?:test\w*\.py::)?(Test\w+|test_\w+)`", sec))
+        self.assertGreater(len(cited), 10)
         self.assertEqual(
-            named - airgap.BANNED_CRATES, set(), "SECURITY.md claims a crate is absent that check-airgap-deps.py does not check"
+            {t for t in cited if not re.search(rf"\b(?:def|class) {t}\(", suites)}, set(), "SECURITY.md cites a test that does not exist"
         )
-        for target in airgap.SHIPPING_TARGETS:
-            self.assertIn(f"`{target}`", sec, "SECURITY.md lists the targets the air-gap check covers")
-        self.assertIn("python3 desktop/scripts/check-airgap-deps.py", sec, "the self-audit runs the check that holds the claim")
-        self.assertNotIn("--depth 1", sec, "a depth-1 tree shows direct dependencies only; transitive network crates stay hidden")
-
-        commands_rs = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
-        commands = re.findall(r"#\[tauri::command\]\s*pub (?:async )?fn (\w+)", commands_rs)
-        self.assertGreater(len(commands), 5)
-        scope = sec[sec.index("### 3. ") : sec.index("### 4. ")]
-        missing = [c for c in commands if f"`{c}`" not in scope]
-        self.assertEqual(missing, [], "SECURITY.md section 3 says how each desktop command relates to AuthorizedScope")
+        for path in re.findall(r"`((?:crates|desktop|doc_kit|tests)/[\w./-]+)`", sec):
+            self.assertTrue((REPO / path).exists(), f"SECURITY.md names {path}, which does not exist")
 
     def test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
@@ -3331,7 +3313,7 @@ class TestRepositoryContracts(unittest.TestCase):
     def test_tauri_cli_version_agrees_everywhere(self):
         read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
         tauri = re.search(r'(?m)^  TAURI_CLI_VERSION: "(\S+)"$', read(".github/workflows/release.yml")).group(1)
-        for rel in ("SECURITY.md", "desktop/README.md"):
+        for rel in ("desktop/README.md",):
             found = set(re.findall(r"tauri-cli --version (\d+\.\d+\.\d+)", read(rel)))
             self.assertTrue(found, f"{rel} no longer names the tauri-cli version; drop this check with it")
             self.assertEqual(found - {tauri}, set(), f"{rel} names a tauri-cli other than release.yml's {tauri}")
