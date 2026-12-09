@@ -47,19 +47,19 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.5 6.5L8 10l3.5-3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="st-menu" id="export-menu" role="menu">
-          <div class="st-menu-lbl">エクスポート</div>
+          <div class="st-menu-lbl" role="presentation">エクスポート</div>
           <button type="button" class="st-menu-item" id="btn-dl" data-cmd="file-export-html" role="menuitem"><span>単一 HTML を保存</span><span class="st-menu-sub">.html</span></button>
           <button type="button" class="st-menu-item" id="btn-pdf" data-cmd="file-export-pdf" role="menuitem"><span>PDF として印刷・保存</span><span class="st-kbd">⌘P</span></button>
           <button type="button" class="st-menu-item" id="btn-copy-cf" data-cmd="file-copy-confluence" role="menuitem"><span>Confluence 形式をコピー</span><span class="st-menu-sub">XML</span></button>
-          <div class="st-menu-sep"></div>
-          <div class="st-menu-lbl">インポート・ファイル</div>
+          <div class="st-menu-sep" role="separator"></div>
+          <div class="st-menu-lbl" role="presentation">インポート・ファイル</div>
           <button type="button" class="st-menu-item" id="btn-import-cf" data-cmd="file-import-confluence" role="menuitem"><span>Confluence HTML を取込…</span></button>
           <button type="button" class="st-menu-item" id="btn-open" data-cmd="file-open" role="menuitem"><span>ローカルファイルを開く…</span><span class="st-kbd">⌘O</span></button>
           <button type="button" class="st-menu-item" id="btn-open-folder-menu" data-cmd="file-open-folder" role="menuitem"><span>プロジェクトフォルダを開く…</span><span class="st-kbd">⇧⌘O</span></button>
           <button type="button" class="st-menu-item" id="btn-save-as" data-cmd="file-save-as" role="menuitem"><span>名前を付けて保存…</span><span class="st-kbd">⇧⌘S</span></button>
           <button type="button" class="st-menu-item" id="btn-new" data-cmd="file-new" role="menuitem"><span>白紙ドキュメントを新規作成</span><span class="st-kbd">⌘N</span></button>
-          <div class="st-menu-sep"></div>
-          <div class="st-menu-lbl">テンプレート（⌘Z で戻せます）</div>
+          <div class="st-menu-sep" role="separator"></div>
+          <div class="st-menu-lbl" role="presentation">テンプレート（⌘Z で戻せます）</div>
           <button type="button" class="st-menu-item" data-cmd="help-welcome" role="menuitem"><span>雛形：日本語ガイド</span></button>
           <button type="button" class="st-menu-item" data-cmd="template-en" role="menuitem"><span>Template: English Guide</span></button>
           <button type="button" class="st-menu-item" data-cmd="help-runbook" role="menuitem"><span>雛形：障害対応 Runbook</span></button>
@@ -80,18 +80,18 @@
         </div>
       </div>
       <div class="st-side-tabs" role="tablist">
-        <button type="button" class="st-side-tab" id="tab-files" role="tab" aria-selected="true">ファイル</button>
-        <button type="button" class="st-side-tab" id="tab-search" role="tab" aria-selected="false">プロジェクト検索</button>
+        <button type="button" class="st-side-tab" id="tab-files" role="tab" aria-selected="true" aria-controls="side-list" tabindex="0">ファイル</button>
+        <button type="button" class="st-side-tab" id="tab-search" role="tab" aria-selected="false" aria-controls="side-list" tabindex="-1">プロジェクト検索</button>
       </div>
-      <div class="st-side-filter" id="side-filter-wrap"><input type="search" id="side-filter" placeholder="ファイルを絞り込む…"></div>
-      <div class="st-side-filter" id="proj-search-wrap" hidden><input type="search" id="proj-search-in" placeholder="プロジェクト内を検索 (⇧⌘F)…"></div>
-      <div class="st-side-list" id="side-list">
+      <div class="st-side-filter" id="side-filter-wrap"><input type="search" id="side-filter" aria-label="ファイルを絞り込む" placeholder="ファイルを絞り込む…"></div>
+      <div class="st-side-filter" id="proj-search-wrap" hidden><input type="search" id="proj-search-in" aria-label="プロジェクト内を検索" placeholder="プロジェクト内を検索 (⇧⌘F)…"></div>
+      <div class="st-side-list" id="side-list" role="tabpanel" aria-labelledby="tab-files">
         <div class="st-side-empty">Finder / エクスプローラーからフォルダをそのままドラッグ＆ドロップすると、プロジェクト内の .md 一覧を開けます。</div>
       </div>
     </aside>
 
     <!-- Draggable Workspace Sidebar Resizer -->
-    <div class="st-resizer" id="side-handle" role="separator" aria-orientation="vertical" title="ドラッグでサイドバー幅を調整（ダブルクリックでリセット）"></div>
+    <div class="st-resizer" id="side-handle" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" aria-controls="st-body" tabindex="0" title="ドラッグか ← → キーでサイドバー幅を調整（ダブルクリックでリセット）"></div>
 
     <div class="st-split" id="st-split" data-mode="split">
       <!-- Left: Editor Pane -->
@@ -119,7 +119,7 @@
             <div class="st-menu-wrap">
               <button type="button" class="st-tool" id="btn-more-blocks" aria-haspopup="menu" aria-expanded="false">+ 他 ▾</button>
               <div class="st-menu left" id="more-blocks-menu" role="menu">
-                <div class="st-menu-lbl">doc-kit ブロック（本文で / でも挿入可）</div>
+                <div class="st-menu-lbl" role="presentation">doc-kit ブロック（本文で / でも挿入可）</div>
                 <button type="button" class="st-menu-item" data-ins="analogy" role="menuitem"><span>たとえ話</span><span class="st-menu-sub">:::analogy</span></button>
                 <button type="button" class="st-menu-item" data-ins="steps" role="menuitem"><span>番号付き手順</span><span class="st-menu-sub">:::steps</span></button>
                 <button type="button" class="st-menu-item" data-ins="warn" role="menuitem"><span>注意コールアウト</span><span class="st-menu-sub">:::warn</span></button>
@@ -129,14 +129,14 @@
               </div>
             </div>
           </div>
-          <span class="st-hint">行頭で <code>/</code> 挿入</span>
+          <span class="st-hint" id="ed-hint">行頭で <code>/</code> 挿入 · Esc → Tab でエディタの外へ</span>
         </div>
 
         <div class="st-editor-wrap">
           <div class="st-find" id="find-bar" role="dialog" aria-label="検索と置換">
             <div class="st-find-row">
               <button type="button" class="st-tool" id="find-toggle-rep" title="置換を表示/非表示">▸</button>
-              <input type="search" class="st-find-in" id="find-in" placeholder="ファイル内を検索…">
+              <input type="search" class="st-find-in" id="find-in" aria-label="ファイル内を検索" placeholder="ファイル内を検索…">
               <span class="st-find-cnt" id="find-cnt">0/0</span>
               <button type="button" class="st-tool" id="find-case" aria-pressed="false" title="大文字/小文字を区別">Aa</button>
               <button type="button" class="st-tool" id="find-prev" title="前へ (⇧Enter)">↑</button>
@@ -144,18 +144,18 @@
               <button type="button" class="st-tool" id="find-close" title="閉じる (Esc)">✕</button>
             </div>
             <div class="st-find-row st-find-rep">
-              <input type="text" class="st-find-in" id="rep-in" placeholder="置換後のテキスト…">
+              <input type="text" class="st-find-in" id="rep-in" aria-label="置換後のテキスト" placeholder="置換後のテキスト…">
               <button type="button" class="st-btn st-btn-sm" id="rep-one">置換</button>
               <button type="button" class="st-btn st-btn-sm" id="rep-all">すべて</button>
             </div>
           </div>
-          <textarea id="ed" class="st-editor" spellcheck="false" aria-label="Markdown editor" placeholder="# タイトル&#10;&#10;行頭で / を押すと doc-kit ブロックをすぐ挿入できます…"></textarea>
+          <textarea id="ed" class="st-editor" spellcheck="false" aria-label="Markdown editor" aria-describedby="ed-hint" aria-controls="slash-menu" placeholder="# タイトル&#10;&#10;行頭で / を押すと doc-kit ブロックをすぐ挿入できます…"></textarea>
           <div class="st-slash" id="slash-menu" role="listbox" aria-label="ブロック挿入メニュー"></div>
         </div>
       </section>
 
       <!-- Draggable Split Resizer -->
-      <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" title="ドラッグで分割幅を調整（ダブルクリックでリセット）"></div>
+      <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" aria-label="エディタとプレビューの幅" aria-controls="st-split" tabindex="0" title="ドラッグか ← → キーで分割幅を調整（ダブルクリックでリセット）"></div>
 
       <!-- Right: Live Preview Pane -->
       <section class="st-pane st-pane-pv">
@@ -189,7 +189,7 @@
 <!-- Command Palette -->
 <div class="st-cmd-bg" id="cmd-palette">
   <div class="st-cmd" role="dialog" aria-modal="true" aria-label="コマンドパレット">
-    <input type="search" class="st-cmd-in" id="cmd-in" placeholder="コマンド・ブロック挿入・ワークスペース内ファイルを検索…">
+    <input type="search" class="st-cmd-in" id="cmd-in" aria-label="コマンドを検索" placeholder="コマンド・ブロック挿入・ワークスペース内ファイルを検索…">
     <div class="st-cmd-list" id="cmd-list"></div>
     <div class="st-cmd-foot">
       <span>↑↓ 移動 · Enter 実行 · Esc 閉じる</span>
@@ -203,7 +203,7 @@
   <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="cf-title">
     <h2 id="cf-title">Confluence HTML / Storage Format を取り込む</h2>
     <p>Confluence からエクスポートした HTML や Storage Format（XML）を下に貼り付けると、doc-kit の Markdown へ変換します（変換後も ⌘Z で元に戻せます）。</p>
-    <textarea id="cf-in" placeholder="<ac:structured-macro ac:name=&quot;info&quot;>...</ac:structured-macro>"></textarea>
+    <textarea id="cf-in" aria-label="Confluence HTML / Storage Format" placeholder="<ac:structured-macro ac:name=&quot;info&quot;>...</ac:structured-macro>"></textarea>
     <div class="st-modal-foot">
       <button type="button" class="st-btn" id="cf-cancel">キャンセル</button>
       <button type="button" class="st-btn st-btn-pri" id="cf-apply">Markdown へ変換</button>

@@ -9,6 +9,9 @@ function setSideTab(tab) {
   appState.sideTab = tab;
   tabFiles.setAttribute('aria-selected', tab === 'files' ? 'true' : 'false');
   tabSearch.setAttribute('aria-selected', tab === 'search' ? 'true' : 'false');
+  tabFiles.tabIndex = tab === 'files' ? 0 : -1;
+  tabSearch.tabIndex = tab === 'search' ? 0 : -1;
+  sideList.setAttribute('aria-labelledby', tab === 'files' ? 'tab-files' : 'tab-search');
   sideFilterWrap.hidden = tab !== 'files';
   projSearchWrap.hidden = tab !== 'search';
   if (tab === 'files') renderSidebar();
@@ -16,6 +19,19 @@ function setSideTab(tab) {
 }
 tabFiles.addEventListener('click', () => setSideTab('files'));
 tabSearch.addEventListener('click', () => setSideTab('search'));
+// ← → Home End move between the tabs that this host shows
+for (const t of [tabFiles, tabSearch]) {
+  t.addEventListener('keydown', e => {
+    const tabs = [tabFiles, tabSearch].filter(x => !x.hidden);
+    const i = tabs.indexOf(t);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined || tabs.length < 2) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    next.click();
+    next.focus();
+  });
+}
 
 let projTm = 0;
 let projSeq = 0; // the newest search owns the list; answers to older queries are dropped

@@ -11,14 +11,20 @@ ed.addEventListener('input', () => {
 ed.addEventListener('keyup', updateCursorStats);
 ed.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
 
+// Tab indents; Esc then Tab leaves the editor (no keyboard trap, WCAG 2.1.2)
+let edTabLeaves = false;
 ed.addEventListener('keydown', e => {
   if (isImeComposing(e)) return;
+  const leave = edTabLeaves;
+  edTabLeaves = false;
   if (slashMenu.classList.contains('open')) {
     if (e.key === 'ArrowDown') { e.preventDefault(); slashIdx = (slashIdx + 1) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); slashIdx = (slashIdx - 1 + slashFiltered.length) % slashFiltered.length; renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart)); return; }
     if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); insertSnippet(slashFiltered[slashIdx].key, true); return; }
     if (e.key === 'Escape') { e.preventDefault(); closeSlash(); return; }
   }
+  if (e.key === 'Escape') { edTabLeaves = true; return; }
+  if (e.key === 'Tab' && leave) return;
   if (e.key === 'Tab') {
     e.preventDefault();
     pushHistory(true);
@@ -52,8 +58,9 @@ ed.addEventListener('keydown', e => {
 });
 
 // Buttons with data-cmd are bound in commands.js; these are the dialog-local ones
-document.getElementById('cf-cancel').addEventListener('click', () => cfMod.classList.remove('open'));
-document.getElementById('cf-apply').addEventListener('click', () => { cfMod.classList.remove('open'); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
+document.getElementById('cf-cancel').addEventListener('click', closeConfluenceImport);
+document.getElementById('cf-apply').addEventListener('click', () => { closeConfluenceImport(); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
+cfMod.addEventListener('keydown', e => trapTab(e, cfMod.querySelector('[role=dialog]')));
 document.getElementById('file-in').addEventListener('change', async e => {
   const f = e.target.files?.[0];
   if (!f) return;
@@ -122,7 +129,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     closeMenus(); closeSlash();
     if (findBar.classList.contains('open')) closeFind();
-    docPop.classList.remove('open'); cfMod.classList.remove('open');
+    docPop.classList.remove('open');
+    if (cfMod.classList.contains('open')) closeConfluenceImport();
     if (cmdBg.classList.contains('open')) closeCmd();
     return;
   }

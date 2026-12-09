@@ -41,6 +41,7 @@ function closeMenus() {
 function closeSlash() {
   slashStart = -1;
   slashMenu.classList.remove('open');
+  ed.removeAttribute('aria-activedescendant');
 }
 
 function insertSnippet(key, replaceSlash = false) {
@@ -68,7 +69,9 @@ function renderSlash(q) {
   slashFiltered = SLASH_ITEMS.filter(it => !ql || it.kw.toLowerCase().includes(ql) || it.name.includes(q) || it.key.includes(ql));
   if (!slashFiltered.length) { closeSlash(); return; }
   slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
-  slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
+  // A listbox the editor drives: focus stays in the editor, which names the active option
+  slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
+  ed.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
   slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
   const below = editorLineTop(ed.selectionStart) + editorLineHeight() - ed.scrollTop;
   slashMenu.style.top = Math.max(12, Math.min(ed.clientHeight - 220, below)) + 'px';
@@ -84,18 +87,44 @@ function checkSlashTrigger() {
   else closeSlash();
 }
 
-exportBtn.addEventListener('click', e => {
-  e.stopPropagation();
-  const o = !exportMenu.classList.contains('open');
+// Menu buttons: click toggles; ↓ / ↑ open and focus the first / last item; in the menu ↑ ↓ Home End
+// move, Esc closes and returns to the button, Tab closes
+const menuItems = menu => [...menu.querySelectorAll('[role=menuitem]')].filter(b => !b.hidden);
+function openMenu(btn, menu) {
   closeMenus();
-  if (o) { exportMenu.classList.add('open'); exportBtn.setAttribute('aria-expanded', 'true'); }
-});
-moreBtn.addEventListener('click', e => {
-  e.stopPropagation();
-  const o = !moreMenu.classList.contains('open');
-  closeMenus();
-  if (o) { moreMenu.classList.add('open'); moreBtn.setAttribute('aria-expanded', 'true'); }
-});
+  menu.classList.add('open');
+  btn.setAttribute('aria-expanded', 'true');
+}
+for (const [btn, menu] of [[exportBtn, exportMenu], [moreBtn, moreMenu]]) {
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (menu.classList.contains('open')) closeMenus();
+    else openMenu(btn, menu);
+  });
+  btn.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    openMenu(btn, menu);
+    const items = menuItems(menu);
+    items[e.key === 'ArrowDown' ? 0 : items.length - 1]?.focus();
+  });
+  menu.addEventListener('keydown', e => {
+    const items = menuItems(menu);
+    const i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined && items.length) {
+      e.preventDefault();
+      items[(to + items.length) % items.length].focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenus();
+      btn.focus();
+    } else if (e.key === 'Tab') {
+      closeMenus();
+    }
+  });
+}
 document.addEventListener('click', e => {
   if (!exportMenu.contains(e.target) && e.target !== exportBtn && !moreMenu.contains(e.target) && e.target !== moreBtn) closeMenus();
   if (!docPop.contains(e.target) && e.target !== docBtn) { docPop.classList.remove('open'); docBtn.setAttribute('aria-expanded', 'false'); }
@@ -121,8 +150,10 @@ function renderCmdList() {
   cmdList.querySelectorAll('[data-cmd-i]').forEach(b => b.addEventListener('click', () => { const it = cmdItems[+b.dataset.cmdI]; closeCmd(); it?.run(); }));
 }
 
-function openCmd() { closeMenus(); closeSlash(); cmdBg.classList.add('open'); cmdIn.value = ''; cmdIdx = 0; renderCmdList(); cmdIn.focus(); }
-function closeCmd() { cmdBg.classList.remove('open'); ed.focus(); }
+let cmdReturnFocus = null;
+function openCmd() { cmdReturnFocus = document.activeElement; closeMenus(); closeSlash(); cmdBg.classList.add('open'); cmdIn.value = ''; cmdIdx = 0; renderCmdList(); cmdIn.focus(); }
+function closeCmd() { cmdBg.classList.remove('open'); restoreFocus(cmdReturnFocus, ed); cmdReturnFocus = null; }
+cmdBg.addEventListener('keydown', e => trapTab(e, cmdBg.querySelector('[role=dialog]')));
 
 cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });
 cmdIn.addEventListener('input', () => { cmdIdx = 0; renderCmdList(); });

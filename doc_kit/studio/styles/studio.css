@@ -161,7 +161,7 @@ button, input, select, textarea { font-family: inherit; }
 
 /* Shared Tactile Resizer Handle (Sidebar + Split) */
 .st-resizer {
-  position: relative; cursor: col-resize; background: var(--bd);
+  position: relative; cursor: col-resize; background: var(--bd); touch-action: none;
   display: flex; align-items: center; justify-content: center;
   transition: background var(--ease);
 }
@@ -173,6 +173,8 @@ button, input, select, textarea { font-family: inherit; }
 .st-resizer:hover { background: var(--acc-bd); }
 .st-resizer:hover::before, .st-resizer.dragging::before { background: var(--acc2); }
 .st-resizer.dragging { background: var(--acc); }
+.st-resizer:focus-visible { background: var(--acc-bd); outline-offset: 0; }
+.st-resizer:focus-visible::before { background: var(--acc2); }
 
 @media (max-width: 56rem) {
   .st-bar { grid-template-columns: 1fr auto; }
@@ -272,6 +274,9 @@ button, input, select, textarea { font-family: inherit; }
 }
 .st-menu-item:hover, .st-menu-item.active { background: var(--acc-bg); color: var(--acc2); }
 .st-menu-sub { font-size: .72rem; color: var(--mut); font-weight: 400; }
+/* On a highlighted row the hints sit on a tinted surface: lift them to keep 4.5:1 */
+.st-menu-item:hover .st-kbd, .st-menu-item.active .st-kbd, .st-menu-item:focus-visible .st-kbd,
+.st-menu-item:hover .st-menu-sub, .st-menu-item.active .st-menu-sub, .st-menu-item:focus-visible .st-menu-sub { color: var(--fg2); }
 
 .st-pop {
   position: fixed; bottom: 36px; right: .75rem; z-index: 45; width: min(25rem, calc(100vw - 1.5rem));

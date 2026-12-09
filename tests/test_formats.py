@@ -59,6 +59,8 @@ function makeEl(id = '') {
     },
     setAttribute(k, v) { attrs[k] = String(v); },
     getAttribute(k) { return attrs[k] ?? null; },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute(k) { return k in attrs; },
     addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
     dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
     setRangeText(rep, s, e) {
@@ -1567,6 +1569,135 @@ process.stdout.write('COMMANDS_OK');
         self.assertTrue(res["findVisible"], res)
         self.assertTrue(res["slashOpen"], res)
         self.assertLess(abs(res["slashTop"] - res["caretBottom"]), 12, res)
+
+    def test_studio_ui_works_from_the_keyboard_in_headless_chrome(self):
+        # #89: no keyboard trap, ARIA roles that keep their promises, resizers and dialogs by keyboard
+        head_js = "window.__TAURI_INTERNALS__ = { invoke: async cmd => (cmd === 'confirm_discard_unsaved' ? true : null) };"
+        body = r"""
+  const $ = id => document.getElementById(id);
+  const key = (el, k, o = {}) => { const e = new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, o)); el.dispatchEvent(e); return e.defaultPrevented; };
+  const active = () => document.activeElement;
+  type('# A11y\n\nText\n');
+
+  // 1. Tab indents in the editor, but Esc then Tab leaves it (WCAG 2.1.2)
+  ed.focus();
+  out.tabIndents = key(ed, 'Tab');
+  key(ed, 'Escape');
+  out.escTabLeaves = !key(ed, 'Tab');
+  out.edDescribed = Boolean(ed.getAttribute('aria-describedby') && $(ed.getAttribute('aria-describedby')));
+
+  // 2. Every text field has a name of its own, not just a placeholder
+  out.unnamedFields = [...document.querySelectorAll('input:not([type=file]), textarea')].filter(el => el.getAttribute('aria-hidden') !== 'true' && !el.getAttribute('aria-label') && !el.labels?.length && !el.getAttribute('aria-labelledby')).map(el => el.id);
+
+  // 3. The resizers are focusable separators with a value, moved by arrow keys
+  const split = $('split-handle');
+  out.splitFocusable = split.tabIndex === 0;
+  const v0 = Number(split.getAttribute('aria-valuenow'));
+  split.focus();
+  key(split, 'ArrowLeft');
+  const v1 = Number(split.getAttribute('aria-valuenow'));
+  out.splitMoved = v1 < v0 && document.getElementById('st-split').style.getPropertyValue('--split-ratio') === v1 + '%';
+  out.splitRange = [split.getAttribute('aria-valuemin'), split.getAttribute('aria-valuemax')];
+  const side = $('side-handle');
+  out.sideFocusable = side.tabIndex === 0 && side.hasAttribute('aria-valuenow');
+
+  // 4. Menus: ArrowDown opens and focuses the first item, arrows move, Esc returns to the trigger
+  const trig = $('btn-export-menu');
+  trig.focus();
+  key(trig, 'ArrowDown');
+  const items = () => [...$('export-menu').querySelectorAll('[role=menuitem]')].filter(b => !b.hidden);
+  out.menuOpen = $('export-menu').classList.contains('open') && trig.getAttribute('aria-expanded') === 'true';
+  out.menuFirstFocused = active() === items()[0];
+  key(active(), 'ArrowDown');
+  out.menuSecondFocused = active() === items()[1];
+  key(active(), 'ArrowUp'); key(active(), 'ArrowUp');
+  out.menuWrapped = active() === items()[items().length - 1];
+  key(active(), 'Escape');
+  out.menuClosedToTrigger = !$('export-menu').classList.contains('open') && active() === trig;
+  out.strayMenuChildren = [...document.querySelectorAll('[role=menu] > *')].filter(el => !['menuitem', 'presentation', 'separator', 'none'].includes(el.getAttribute('role'))).length;
+
+  // 5. Side tabs: a tablist with a tabpanel, moved by arrow keys
+  $('btn-side').click();
+  const tabs = [$('tab-files'), $('tab-search')];
+  out.tabpanel = $(tabs[0].getAttribute('aria-controls'))?.getAttribute('role') || '';
+  tabs[0].focus();
+  key(tabs[0], 'ArrowRight');
+  out.tabMoved = active() === tabs[1] && tabs[1].getAttribute('aria-selected') === 'true' && tabs[1].tabIndex === 0 && tabs[0].tabIndex === -1;
+  key(tabs[1], 'ArrowLeft');
+
+  // 6. Dialogs keep focus inside and give it back when closed
+  ed.focus();
+  $('btn-cmd').click();
+  const dlg = document.querySelector('#cmd-palette [role=dialog]');
+  const inDlg = () => dlg.contains(active());
+  const focusables = [...dlg.querySelectorAll('button, input')].filter(el => !el.hidden && el.offsetParent);
+  focusables[focusables.length - 1].focus();
+  key(active(), 'Tab');
+  out.paletteWraps = active() === focusables[0];
+  focusables[0].focus();
+  key(active(), 'Tab', { shiftKey: true });
+  out.paletteWrapsBack = active() === focusables[focusables.length - 1];
+  key(active(), 'Escape');
+  out.paletteRestored = !$('cmd-palette').classList.contains('open') && active() === ed;
+  // Chosen from the export menu: the item is gone once the menu closes, so focus returns to the menu button
+  trig.focus();
+  key(trig, 'ArrowDown');
+  const cfBtn = document.querySelector('[data-cmd="file-import-confluence"]');
+  cfBtn.focus();
+  cfBtn.click();
+  out.cfFocused = active() === $('cf-in');
+  $('cf-apply').focus();
+  key(active(), 'Tab');
+  out.cfTrapped = active() === $('cf-in');
+  key(active(), 'Escape');
+  out.cfRestored = !$('cf-modal').classList.contains('open') && active() === trig;
+
+  // 7. Slash menu: options of a listbox, the active one named to assistive tech by the editor
+  ed.focus();
+  ed.value = '# A11y\n\n/';
+  ed.selectionStart = ed.selectionEnd = ed.value.length;
+  ed.dispatchEvent(new Event('input'));
+  const opts = [...$('slash-menu').children];
+  out.slashOptions = opts.length > 0 && opts.every(o => o.getAttribute('role') === 'option' && o.id);
+  out.slashActive = ed.getAttribute('aria-activedescendant') === opts.find(o => o.getAttribute('aria-selected') === 'true')?.id;
+  key(ed, 'Escape');
+  out.slashCleared = !ed.hasAttribute('aria-activedescendant');
+
+  // 8. A key hint on the highlighted menu row stays readable (WCAG AA 4.5:1)
+  const rgb = c => (c.match(/[\d.]+/g) || []).map(Number);
+  const over = (top, bottom) => { const a = top[3] ?? 1; return [0, 1, 2].map(i => top[i] * a + bottom[i] * (1 - a)); };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  trig.click();
+  const row = items().find(b => b.querySelector('.st-kbd'));
+  row.classList.add('active');
+  const kbd = row.querySelector('.st-kbd');
+  const menuBg = rgb(getComputedStyle($('export-menu')).backgroundColor);
+  const bg = over(rgb(getComputedStyle(kbd).backgroundColor), over(rgb(getComputedStyle(row).backgroundColor), menuBg));
+  out.kbdContrast = Math.round(ratio(rgb(getComputedStyle(kbd).color), bg) * 100) / 100;
+  const sub = items().find(b => b.querySelector('.st-menu-sub'));
+  sub.classList.add('active');
+  out.subContrast = Math.round(ratio(rgb(getComputedStyle(sub.querySelector('.st-menu-sub')).color), over(rgb(getComputedStyle(sub).backgroundColor), menuBg)) * 100) / 100;
+"""
+        res = self._run_studio_probe(body, head_js=head_js, observe_preview=False)
+        self.assertTrue(res["tabIndents"], res)
+        self.assertTrue(res["escTabLeaves"], res)
+        self.assertTrue(res["edDescribed"], res)
+        self.assertEqual(res["unnamedFields"], [])
+        self.assertTrue(res["splitFocusable"] and res["splitMoved"], res)
+        self.assertEqual(res["splitRange"], ["22", "78"])
+        self.assertTrue(res["sideFocusable"], res)
+        for k in ("menuOpen", "menuFirstFocused", "menuSecondFocused", "menuWrapped", "menuClosedToTrigger"):
+            self.assertTrue(res[k], (k, res))
+        self.assertEqual(res["strayMenuChildren"], 0)
+        self.assertEqual(res["tabpanel"], "tabpanel")
+        self.assertTrue(res["tabMoved"], res)
+        for k in ("paletteWraps", "paletteWrapsBack", "paletteRestored", "cfFocused", "cfTrapped", "cfRestored"):
+            self.assertTrue(res[k], (k, res))
+        for k in ("slashOptions", "slashActive", "slashCleared"):
+            self.assertTrue(res[k], (k, res))
+        self.assertGreaterEqual(res["kbdContrast"], 4.5)
+        self.assertGreaterEqual(res["subContrast"], 4.5)
 
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")

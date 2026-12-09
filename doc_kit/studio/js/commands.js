@@ -36,10 +36,18 @@ async function copyConfluence() {
   }
 }
 
+let cfReturnFocus = null;
 function openConfluenceImport() {
+  cfReturnFocus = document.activeElement;
   closeMenus();
   cfMod.classList.add('open');
   cfIn.focus();
+}
+
+function closeConfluenceImport() {
+  cfMod.classList.remove('open');
+  restoreFocus(cfReturnFocus, ed);
+  cfReturnFocus = null;
 }
 
 function toggleDoctor() {
