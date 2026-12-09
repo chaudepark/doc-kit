@@ -5,12 +5,17 @@
 //! unit-tested in milliseconds via `cargo test -p dockit-core`.
 
 pub mod dirty;
+pub mod external;
 pub mod launch;
 pub mod navigation;
 pub mod scope;
 pub mod workspace;
 
 pub use dirty::{CloseDecision, DirtyGuard};
+pub use external::{
+    check_external_url, ExternalUrl, ExternalUrlError, PromptGate, PromptTicket,
+    EXTERNAL_LINK_CANCEL, EXTERNAL_LINK_OPEN, EXTERNAL_LINK_TITLE, MAX_EXTERNAL_URL_LEN,
+};
 pub use launch::{launch_request_from_args, InitialOpen, OpenQueue, OpenRequest};
 pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
@@ -63,6 +68,22 @@ mod root_api_tests {
             path: "/r/a.md".into(),
         };
         assert_eq!(saved.name, "a.md");
+    }
+
+    #[test]
+    fn crate_root_exposes_the_external_link_check() {
+        let url = crate::check_external_url("https://example.com").expect("http(s) is accepted");
+        assert_eq!(url.as_str(), "https://example.com/");
+        assert_eq!(
+            crate::check_external_url("file:///etc/passwd"),
+            Err(crate::ExternalUrlError::Scheme)
+        );
+        let gate = crate::PromptGate::default();
+        let ticket: Option<crate::PromptTicket> = gate.try_begin();
+        assert!(ticket.is_some() && gate.try_begin().is_none());
+        assert_eq!(crate::MAX_EXTERNAL_URL_LEN, 2048);
+        assert_ne!(crate::EXTERNAL_LINK_OPEN, crate::EXTERNAL_LINK_CANCEL);
+        assert_ne!(crate::EXTERNAL_LINK_TITLE, "");
     }
 }
 

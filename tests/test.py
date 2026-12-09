@@ -3567,7 +3567,8 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertRegex(core_toml.read_text(encoding="utf-8"), r"(?ms)^\[lints\]\s*\nworkspace\s*=\s*true\b")
         self.assertEqual(
             self._dep_tables(core_toml),
-            {"[dependencies]": {"serde", "serde_json"}},
+            # url: already in the desktop tree through tauri; parses external links strictly (#109)
+            {"[dependencies]": {"serde", "serde_json", "url"}},
         )
 
         studio_toml = REPO / "desktop" / "src-tauri" / "Cargo.toml"
