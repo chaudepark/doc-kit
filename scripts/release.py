@@ -266,6 +266,30 @@ def check_git_preconditions(
             raise RuntimeError(f"tag {tag} already exists on origin")
 
 
+def manifest_versions(repo: pathlib.Path) -> Dict[str, str]:
+    read = lambda rel: (repo / rel).read_text(encoding="utf-8")  # noqa: E731
+    found = {
+        "Cargo.toml": read_section_version(read("Cargo.toml"), "[workspace.package]"),
+        "pyproject.toml": read_section_version(read("pyproject.toml"), "[project]"),
+        ".claude-plugin/plugin.json": json.loads(read(".claude-plugin/plugin.json"))["version"],
+    }
+    for name, version in re.findall(r'(?m)^name = "([^"]+)"\nversion = "([^"]+)"', read("Cargo.lock")):
+        if name in ("dockit-core", "doc-kit-studio"):
+            found[f"Cargo.lock ({name})"] = version
+    return found
+
+
+def check_tag(repo: pathlib.Path, version: str, *, skip_fetch: bool = False) -> List[str]:
+    """What is wrong with releasing HEAD as `v{version}`: a manifest that says otherwise, or HEAD not on origin/main."""
+    validate_version(version)
+    problems = [f"{label} says {found}, the tag says {version}" for label, found in manifest_versions(repo).items() if found != version]
+    if not skip_fetch:
+        _git(repo, "fetch", "--no-tags", "origin", "refs/heads/main:refs/remotes/origin/main")
+    if _git(repo, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False).returncode != 0:
+        problems.append("HEAD is not on origin/main")
+    return problems
+
+
 def run_release(
     repo: pathlib.Path,
     version: str,
@@ -368,7 +392,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--skip-fetch", action="store_true", help="Skip fetching and checking origin/main")
     parser.add_argument("--skip-ci", action="store_true", help="Skip running make ci before committing")
     parser.add_argument("--notes", action="store_true", help="Print the CHANGELOG.md section of VERSION (the release notes) and exit")
+    parser.add_argument(
+        "--check-tag", action="store_true", help="Check that the manifests say VERSION and HEAD is on origin/main, and exit"
+    )
     args = parser.parse_args(argv)
+
+    if args.check_tag:
+        try:
+            problems = check_tag(REPO, args.version, skip_fetch=args.skip_fetch)
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            problems = [str(exc)]
+        for problem in problems:
+            print(f"release check failed: {problem}", file=sys.stderr)
+        if not problems:
+            print(f"ok: the manifests say {args.version} and HEAD is on origin/main")
+        return 1 if problems else 0
 
     if args.notes:
         try:

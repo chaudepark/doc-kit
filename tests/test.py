@@ -7,14 +7,17 @@ import html.parser
 import http.client
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import pathlib
 import plistlib
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -23,6 +26,7 @@ import unittest
 import unittest.mock
 import urllib.parse
 import warnings
+import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
@@ -2979,6 +2983,34 @@ class TestReleaseAutomation(unittest.TestCase):
                 "chore(release): v1.0.0",
             )
 
+    def test_check_tag_holds_the_manifests_to_the_tag_and_the_tag_to_main(self):
+        mod = self._load_release_script()
+        with tempfile.TemporaryDirectory() as td:
+            dst = pathlib.Path(td) / "repo"
+            for rel in ("Cargo.toml", "Cargo.lock", "pyproject.toml", ".claude-plugin/plugin.json"):
+                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+                (dst / rel).write_bytes((REPO / rel).read_bytes())
+            version = mod.read_section_version((dst / "pyproject.toml").read_text(encoding="utf-8"), "[project]")
+            for args in (["init", "-q", "-b", "main"], ["add", "."], ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "chore: start"]):
+                subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=dst, check=True)
+            self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), ["HEAD is not on origin/main"])
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=dst, check=True)
+            self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), [])
+            problems = mod.check_tag(dst, "9.9.9", skip_fetch=True)
+            self.assertEqual(len(problems), 5, problems)
+            for label in ("Cargo.toml", "pyproject.toml", "plugin.json", "Cargo.lock (dockit-core)", "Cargo.lock (doc-kit-studio)"):
+                self.assertIn(label, "\n".join(problems))
+        r = subprocess.run(
+            [sys.executable, str(REPO / "scripts" / "release.py"), "9.9.9", "--check-tag", "--skip-fetch"], capture_output=True, text=True
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("pyproject.toml", r.stderr)
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertIn('scripts/release.py "$(V)" --check-tag', make)
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-python:")]
+        self.assertIn('make check-release-tag V="${TAG_NAME#v}"', verify)
+
     def test_release_workflow_gates_pypi_and_skill_dir(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertNotIn("--clobber", wf)
@@ -3031,6 +3063,65 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertIn("actions/checkout", pins)
         split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
+
+    CI_SETUP_STEPS = {
+        "Detect Rust / Studio / CI path changes",
+        "Install pypa/build",
+        "Read Rust toolchain version",
+        "Install Linux WebKitGTK dependencies",
+        "Verify all required CI jobs succeeded",
+        "Verify commit is still main HEAD",
+        "Wait before retrying Pages deployment",
+    }
+
+    @staticmethod
+    def _workflow_steps(rel: str) -> list:
+        steps, items_at, block_at = [], None, None
+        for line in (REPO / rel).read_text(encoding="utf-8").splitlines():
+            indent = len(line) - len(line.lstrip())
+            if block_at is not None and (not line.strip() or indent > block_at):
+                steps[-1]["run"] += line.strip() + "\n"
+                continue
+            block_at = None
+            if not line.strip():
+                continue
+            if re.fullmatch(r"\s*steps:", line):
+                items_at = indent + 2
+                continue
+            if items_at is None:
+                continue
+            if indent < items_at:
+                items_at = None
+                continue
+            m = re.fullmatch(r"(\s*)(- )?([\w-]+): ?(.*)", line)
+            if not m:
+                continue
+            if m.group(2) and len(m.group(1)) == items_at:
+                steps.append({"name": None, "run": None})
+            if len(m.group(1)) + len(m.group(2) or "") == items_at + 2 and m.group(3) in ("name", "run"):
+                if m.group(4) in ("|", ">"):
+                    steps[-1][m.group(3)], block_at = "", items_at + 2
+                else:
+                    steps[-1][m.group(3)] = m.group(4).strip()
+        return steps
+
+    def test_ci_only_calls_make_targets_so_every_check_runs_locally(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        steps = [s for s in self._workflow_steps(".github/workflows/test.yml") if s["run"] is not None]
+        self.assertGreater(len(steps), 10)
+        self.assertEqual(self.CI_SETUP_STEPS - {s["name"] for s in steps}, set(), "drop setup steps test.yml no longer has")
+        checks = [s for s in steps if s["name"] not in self.CI_SETUP_STEPS]
+        self.assertGreater(len(checks), 6)
+        for step in checks:
+            run = step["run"].strip()
+            self.assertRegex(
+                run, r"^make( [a-z][\w-]*)+( [A-Z_]+=\S+)*$", f"{step['name']}: CI calls make; move the check into the Makefile"
+            )
+            self.assertEqual(step["name"], run, "a CI step is named after the make command it runs")
+            for target in re.findall(r" ([a-z][\w-]*)", run):
+                self.assertRegex(make, rf"(?m)^{target}:.*## ", f"{target} is a make target listed by make help")
+        self.assertIn("make smoke-installed", [s["run"].strip() for s in checks])
+        self.assertTrue(re.search(r"(?m)^ci: [^#]*\bsmoke-installed\b", make), "make ci runs the installed-package smoke test")
 
     def test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes(self):
         wf = (REPO / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
@@ -3156,6 +3247,114 @@ class TestRepositoryContracts(unittest.TestCase):
                     self.assertTrue((REPO / ref.split()[0].split("::")[0]).exists() or ref.startswith("make "), f"{ref} does not exist")
                     if ref.startswith("make "):
                         self.assertRegex((REPO / "Makefile").read_text(encoding="utf-8"), rf"(?m)^{re.escape(ref[5:])}:", ref)
+
+
+class TestMakeTargets(unittest.TestCase):
+    """What CI runs, run the same way by `make` on the contributor's machine (CONTRIBUTING.md, Rules)."""
+
+    @staticmethod
+    def _load(name: str):
+        spec = importlib.util.spec_from_file_location(name.replace("-", "_"), str(REPO / "scripts" / f"{name}.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    @staticmethod
+    def _git_env() -> dict:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        return env
+
+    def test_check_drift_fails_only_for_what_the_build_changed(self):
+        script = REPO / "scripts" / "check-drift.py"
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td)
+            (repo / "built.css").write_text("a\n", encoding="utf-8")
+            (repo / "notes.md").write_text("mine\n", encoding="utf-8")
+            for args in (["init", "-q"], ["add", "."], ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "chore: start"]):
+                subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=repo, check=True, env=self._git_env())
+            (repo / "notes.md").write_text("my uncommitted edit\n", encoding="utf-8")
+            (repo / "draft.md").write_text("untracked\n", encoding="utf-8")
+
+            def drift(build: str) -> subprocess.CompletedProcess:
+                cmd = [sys.executable, str(script), "sh", "-c", build]
+                return subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env=self._git_env())
+
+            r = drift("echo a > built.css")
+            self.assertEqual(r.returncode, 0, "a build that changes nothing passes, whatever else is uncommitted: " + r.stderr)
+            for build, path in (
+                ("echo b > built.css", "built.css"),
+                ("echo new > stray.txt", "stray.txt"),
+                ("echo more >> draft.md", "draft.md"),
+                ("rm notes.md", "notes.md"),
+            ):
+                r = drift(build)
+                self.assertEqual(r.returncode, 1, build)
+                self.assertIn(path, r.stderr, build)
+                subprocess.run(["git", "checkout", "-q", "--", "built.css"], cwd=repo, env=self._git_env())
+                (repo / "stray.txt").unlink(missing_ok=True)
+                (repo / "notes.md").write_text("my uncommitted edit\n", encoding="utf-8")
+                (repo / "draft.md").write_text("untracked\n", encoding="utf-8")
+            self.assertEqual(drift("exit 3").returncode, 3, "a failing build fails the check with its own code")
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^check-drift:.*\n\t\$\(PYTHON\) scripts/check-drift\.py \$\(MAKE\) [^\n]*build$")
+
+    def test_smoke_installed_picks_a_build_frontend_and_checks_what_the_dists_ship(self):
+        mod = self._load("smoke-installed")
+        out = pathlib.Path("out")
+        self.assertEqual(mod.build_command(out, "/bin/uv", False)[:2], ["/bin/uv", "build"])
+        self.assertEqual(mod.build_command(out, None, True)[1:3], ["-m", "build"])
+        with self.assertRaises(SystemExit) as cm:
+            mod.build_command(out, None, False)
+        self.assertIn("uv", str(cm.exception.code))
+        self.assertIn("pip install build", str(cm.exception.code))
+        with tempfile.TemporaryDirectory() as td:
+            dist = pathlib.Path(td)
+            with zipfile.ZipFile(dist / "doc_kit-1.0.0-py3-none-any.whl", "w") as zf:
+                for name in mod.WHEEL_HAS:
+                    zf.writestr(name, "x")
+            with tarfile.open(dist / "doc_kit-1.0.0.tar.gz", "w:gz") as tf:
+                for name in (*mod.SDIST_HAS, "/.githooks/pre-commit"):
+                    info = tarfile.TarInfo("doc_kit-1.0.0" + name)
+                    tf.addfile(info, io.BytesIO(b""))
+            self.assertEqual(mod.dist_problems(dist), ["sdist ships /.githooks/"])
+            (dist / "doc_kit-1.0.0.tar.gz").unlink()
+            self.assertIn("one wheel and one sdist", mod.dist_problems(dist)[0])
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^smoke-installed: .*## .+\n\t\$\(PYTHON\) scripts/smoke-installed\.py")
+
+    def test_lint_py_runs_only_the_pinned_ruff_and_says_quietly_when_there_is_none(self):
+        pinned = re.search(r"(?m)^RUFF_VERSION := (\S+)$", (REPO / "Makefile").read_text(encoding="utf-8")).group(1)
+        make = shutil.which("make")
+        self.assertIsNotNone(make)
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = pathlib.Path(td)
+
+            def tool(name: str, body: str) -> None:
+                (bin_dir / name).write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+                (bin_dir / name).chmod(0o755)
+
+            def lint() -> subprocess.CompletedProcess:
+                path = os.pathsep.join([str(bin_dir), os.path.dirname(make), "/usr/bin", "/bin"])
+                return subprocess.run([make, "-s", "lint-py"], cwd=REPO, capture_output=True, text=True, env={**os.environ, "PATH": path})
+
+            tool("ruff", 'echo "mise ERROR No version is set for shim: ruff" >&2; exit 1')
+            tool("uvx", 'echo "uvx $*"')
+            r = lint()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, f"uvx ruff@{pinned} check\nuvx ruff@{pinned} format --check\n")
+            self.assertEqual(r.stderr, "", "a broken or other ruff on PATH is passed over without noise")
+            tool("ruff", f'[ "$1" = --version ] && echo "ruff {pinned}" || echo "ruff $*"')
+            self.assertEqual(lint().stdout, "ruff check\nruff format --check\n")
+            tool("ruff", 'echo "ruff 0.0.1"')
+            (bin_dir / "uvx").unlink()
+            if shutil.which("uvx", path=os.pathsep.join([os.path.dirname(make), "/usr/bin", "/bin"])):
+                self.skipTest("uvx sits next to make; cannot hide it")
+            r = lint()
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(f"ruff {pinned}", r.stderr)
+            self.assertIn("ruff 0.0.1", r.stderr, "the error names the ruff it found")
+            self.assertIn("https://docs.astral.sh/uv/", r.stderr)
 
 
 class TestTddGate(unittest.TestCase):
@@ -3446,7 +3645,7 @@ class TestLocalGates(unittest.TestCase):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertTrue('.githooks/commit-msg --range "$(COMMIT_RANGE)"' in make, "lint-commit checks a range, not only the tip")
         wf = (REPO / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
-        step = wf[wf.index("Lint commit messages") :][:900]
+        step = wf[wf.index("- name: make lint-commit") :][:900]
         self.assertIn("github.event.pull_request.base.sha", step)
         self.assertIn("github.event.pull_request.head.sha", step, "a PR checks its own commits, not GitHub's merge commit")
         self.assertIn("github.event.before", step)

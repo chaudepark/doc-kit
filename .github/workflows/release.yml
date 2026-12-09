@@ -37,62 +37,11 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
         run: python3 scripts/release.py "${TAG_NAME#v}" --notes
 
-      - name: Verify release tag is on main and matches manifests
+      - name: make check-release-tag
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG_NAME: ${{ github.ref_name }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          git merge-base --is-ancestor "$HEAD_SHA" origin/main
-          python3 -c '
-          import json, os, pathlib, re
-
-          tag = os.environ["TAG_NAME"]
-          assert tag.startswith("v"), f"unexpected tag: {tag}"
-          expected = tag[1:]
-
-          def read_section_version(path: str, section: str) -> str:
-              in_sec = False
-              for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
-                  st = line.strip()
-                  if st.startswith("["):
-                      in_sec = st == section
-                      continue
-                  if in_sec:
-                      m = re.match(r"^version\s*=\s*\"([^\"]+)\"", st)
-                      if m:
-                          return m.group(1)
-              raise AssertionError(f"missing {section}.version in {path}")
-
-          cargo_ver = read_section_version("Cargo.toml", "[workspace.package]")
-          py_ver = read_section_version("pyproject.toml", "[project]")
-          plugin_ver = json.loads(pathlib.Path(".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
-
-          lock_vers = {}
-          cur = None
-          for line in pathlib.Path("Cargo.lock").read_text(encoding="utf-8").splitlines():
-              st = line.strip()
-              if st == "[[package]]":
-                  cur = None
-              elif st.startswith("name = "):
-                  m = re.match(r"^name\s*=\s*\"([^\"]+)\"", st)
-                  cur = m.group(1) if m else None
-              elif cur in {"dockit-core", "doc-kit-studio"} and st.startswith("version = "):
-                  m = re.match(r"^version\s*=\s*\"([^\"]+)\"", st)
-                  if m:
-                      lock_vers[cur] = m.group(1)
-
-          for label, actual in [
-              ("Cargo.toml", cargo_ver),
-              ("pyproject.toml", py_ver),
-              (".claude-plugin/plugin.json", plugin_ver),
-              ("Cargo.lock (dockit-core)", lock_vers.get("dockit-core")),
-              ("Cargo.lock (doc-kit-studio)", lock_vers.get("doc-kit-studio")),
-          ]:
-              assert actual == expected, f"tag {tag} does not match {label}: {actual!r}"
-          print(f"Verified tag {tag} matches all manifests and Cargo.lock on main")
-          '
+        run: make check-release-tag V="${TAG_NAME#v}"
 
       - name: Read Rust toolchain version
         id: rust-toolchain
@@ -114,15 +63,8 @@ jobs:
       - name: Cache Cargo artifacts
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      - name: Run Python tests, drift check, site build, and Rust domain tests
-        run: |
-          make test-py
-          make check-drift
-          git diff --exit-code
-          test -z "$(git status --porcelain)"
-          make site
-          cargo fmt --all -- --check
-          make test-rust
+      - name: make test-py check-drift site lint-rustfmt test-rust
+        run: make test-py check-drift site lint-rustfmt test-rust
 
   build-python:
     needs: [verify]
@@ -134,42 +76,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build sdist & wheel and verify contents outside checkout
-        run: |
-          python3 -m pip install --upgrade build
-          python3 -m build
-          python3 -c '
-          import pathlib, tarfile, zipfile
+      - name: Install pypa/build
+        run: python3 -m pip install build
 
-          wheels = list(pathlib.Path("dist").glob("*.whl"))
-          sdists = list(pathlib.Path("dist").glob("*.tar.gz"))
-          assert len(wheels) == 1 and len(sdists) == 1, f"unexpected dist files: {wheels} {sdists}"
-
-          with tarfile.open(sdists[0], "r:gz") as tf:
-              names = tf.getnames()
-          assert any(n.endswith("/doc_kit/assets/kit.css") for n in names), "sdist missing kit.css"
-          assert any(n.endswith("/doc_kit/studio/index.html") for n in names), "sdist missing studio/index.html"
-          assert any(n.endswith("/tests/fixtures/confluence_export.html") for n in names), "sdist missing test fixture"
-          for forbidden in ("/.claude/", "/tools/dev/", "/.githooks/"):
-              assert not any(forbidden in n for n in names), f"sdist leaked dev path: {forbidden}"
-
-          with zipfile.ZipFile(wheels[0]) as zf:
-              wnames = zf.namelist()
-          assert "doc_kit/assets/kit.css" in wnames
-          assert "doc_kit/assets/enhance.js" in wnames, "wheel missing the page script"
-          assert "doc_kit/studio/index.html" in wnames
-          assert "doc_kit/studio/js/manifest.json" in wnames, "wheel missing Studio JS manifest"
-          print(f"Verified sdist ({sdists[0].name}) and wheel ({wheels[0].name})")
-          '
-          python3 -m pip install --no-deps --force-reinstall dist/*.whl
-          SMOKE_DIR="$(mktemp -d)"
-          trap 'rm -rf "$SMOKE_DIR"' EXIT
-          cd "$SMOKE_DIR"
-          dockit --version
-          dockit new smoke.md
-          dockit html smoke.md -o smoke.html
-          dockit check smoke.html
-          dockit playground -o smoke-pg.html
+      - name: make smoke-installed DIST_DIR=dist
+        run: make smoke-installed DIST_DIR=dist
 
       - name: Upload Python distribution artifacts (tag or workflow_dispatch)
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'

@@ -1,4 +1,4 @@
-.PHONY: help setup check-hooks fmt lint lint-py lint-js lint-rust lint-commit test test-py test-py-floor test-rust test-formats build check-drift site ci studio app release
+.PHONY: help setup check-hooks fmt lint lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag
 
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
@@ -7,25 +7,18 @@ STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_k
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
+RUFF_FOUND = $(shell ruff --version 2>/dev/null)
+RUFF = $(if $(findstring ruff $(RUFF_VERSION),$(RUFF_FOUND)),ruff,$(if $(shell command -v uvx 2>/dev/null),uvx ruff@$(RUFF_VERSION)))
+
 define run_ruff
-	@if command -v ruff >/dev/null 2>&1 && [ "$$(ruff --version)" = "ruff $(RUFF_VERSION)" ]; then \
-		ruff $(1); \
-	elif command -v uvx >/dev/null 2>&1; then \
-		uvx ruff@$(RUFF_VERSION) $(1); \
-	elif command -v ruff >/dev/null 2>&1; then \
-		echo "error: expected ruff $(RUFF_VERSION), found $$(ruff --version). Install uv (for uvx ruff@$(RUFF_VERSION)) or ruff==$(RUFF_VERSION)." >&2; \
-		exit 1; \
-	else \
-		echo "error: ruff $(RUFF_VERSION) (or uvx) is required. Install uv (https://docs.astral.sh/uv/) or ruff==$(RUFF_VERSION)." >&2; \
-		exit 1; \
-	fi
+	@$(if $(RUFF),$(RUFF) $(1),echo "error: needs ruff $(RUFF_VERSION) (found: $(or $(RUFF_FOUND),none)). Install uv (https://docs.astral.sh/uv/) to run uvx ruff@$(RUFF_VERSION) or install ruff==$(RUFF_VERSION)." >&2; exit 1)
 endef
 
 desktop/dist/index.html: $(STUDIO_SRCS)
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o $@
 
 help: ## Show available targets and descriptions
-	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 setup: ## Enable the repository's Git hooks (pre-commit, commit-msg, post-commit, pre-push)
 	chmod +x .githooks/*
@@ -53,10 +46,12 @@ lint-js: ## Syntax-check every Studio script and the page script with node --che
 	@echo "✓ node --check: $$(ls doc_kit/studio/js/*.js | wc -l | tr -d ' ') Studio scripts + $$(ls doc_kit/assets/*.js | wc -l | tr -d ' ') page script"
 
 # Checks normal+build trees across all 4 shipping desktop targets (plus host via CI matrix)
-lint-rust: desktop/dist/index.html ## Run rustfmt --check, clippy -D warnings, and desktop air-gap crate check
-	cargo fmt --all -- --check
+lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings, and desktop air-gap crate check
 	cargo clippy --workspace --all-targets -- -D warnings
 	$(PYTHON) desktop/scripts/check-airgap-deps.py
+
+lint-rustfmt: ## Run rustfmt --check only (no build, no system libraries)
+	cargo fmt --all -- --check
 
 # Commits not yet on the upstream branch (or the tip alone); CI passes the range it was given
 COMMIT_RANGE ?= $(shell git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 && echo '@{upstream}..HEAD' || echo HEAD)
@@ -93,17 +88,8 @@ build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 	$(PYTHON) skills/doc-kit/scripts/dockit minify
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
 
-check-drift: ## Verify make build leaves tracked kit.css unchanged and adds no untracked files
-	@set -eu; \
-	before=$$(git ls-files --others --exclude-standard | LC_ALL=C sort); \
-	$(MAKE) build; \
-	git diff --exit-code -- doc_kit/assets/kit.css || { echo "error: doc_kit/assets/kit.css drifted from src/kit.css — run make build and stage it" >&2; exit 1; }; \
-	after=$$(git ls-files --others --exclude-standard | LC_ALL=C sort); \
-	if [ "$$before" != "$$after" ]; then \
-		echo "error: make build modified untracked files:" >&2; \
-		printf '%s\n' "$$after" >&2; \
-		exit 1; \
-	fi
+check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
+	$(PYTHON) scripts/check-drift.py $(MAKE) --no-print-directory build
 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
@@ -116,7 +102,10 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 	$(PYTHON) scripts/check-site-links.py _site
 
-ci: check-hooks lint test test-py-floor check-drift site ## Run full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
+smoke-installed: ## Build the sdist and wheel, install the wheel in a fresh venv, run its dockit outside the checkout (DIST_DIR=dist keeps them)
+	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
+
+ci: check-hooks lint test test-py-floor check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
 
 studio: desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
 	cargo run -p doc-kit-studio
@@ -128,3 +117,7 @@ app: desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app b
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
 	$(PYTHON) scripts/release.py "$(V)"
+
+check-release-tag: ## Verify the manifests say V and HEAD is on origin/main (usage: make check-release-tag V=x.y.z)
+	@if [ -z "$(V)" ]; then echo "usage: make check-release-tag V=x.y.z" >&2; exit 1; fi
+	$(PYTHON) scripts/release.py "$(V)" --check-tag
