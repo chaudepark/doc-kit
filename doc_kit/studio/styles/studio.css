@@ -28,7 +28,6 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-/* `hidden` must win over component display rules (.st-btn, .st-menu-item): commands.js hides what a host cannot run */
 [hidden] { display: none !important; }
 html, body {
   margin: 0; height: 100%; background: var(--bg); color: var(--fg);
@@ -40,10 +39,8 @@ button, input, select, textarea { font-family: inherit; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .12); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .22); background-clip: content-box; }
 
-/* Shell */
 .st { display: grid; grid-template-rows: 44px 1fr 28px; height: 100dvh; }
 
-/* Header */
 .st-bar {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem;
   padding: 0 .75rem; background: var(--s1); border-bottom: 1px solid var(--bd); user-select: none;
@@ -65,7 +62,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-crumb.dirty .st-dot { display: inline-block; }
 .st-env { font-size: .6875rem; font-weight: 500; padding: .12rem .4rem; border-radius: 4px; background: var(--s2); color: var(--mut); flex: none; }
 
-/* Buttons */
 .st-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
   height: 28px; padding: 0 .6rem; border-radius: var(--r-sm); border: 1px solid var(--bd2);
@@ -87,7 +83,6 @@ button, input, select, textarea { font-family: inherit; }
   background: rgba(255, 255, 255, .06); border: 1px solid var(--bd); font: 500 .68rem/1 var(--mono); color: var(--mut);
 }
 
-/* Segmented Control */
 .st-seg { display: inline-flex; padding: 2px; border-radius: var(--r-md); background: var(--bg); border: 1px solid var(--bd); }
 .st-seg button {
   height: 24px; padding: 0 .6rem; border: 0; border-radius: 6px; background: transparent;
@@ -96,7 +91,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-seg button:hover { color: var(--fg); }
 .st-seg button[aria-pressed="true"] { background: var(--s3); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
 
-/* Workspace Body with Draggable Sidebar Width */
 .st-body {
   --side-w: 244px;
   display: grid;
@@ -110,7 +104,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-body.dragging iframe { pointer-events: none; }
 .st-body.dragging { user-select: none; }
 
-/* Sidebar */
 .st-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--s1); user-select: none; }
 .st-side-head { display: flex; align-items: center; justify-content: space-between; gap: .35rem; padding: .5rem .625rem; border-bottom: 1px solid var(--bd); }
 .st-side-title { font-size: .75rem; font-weight: 600; color: var(--fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -146,7 +139,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-hit-file { font: 600 .74rem/1.2 var(--mono); color: var(--acc2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-hit-txt { font: 400 .74rem/1.35 var(--mono); color: var(--fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Split Workspace with Draggable Split Resizer */
 .st-split {
   --split-ratio: 47%;
   display: grid;
@@ -159,7 +151,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-split[data-mode="preview"] { grid-template-columns: minmax(0, 1fr); }
 .st-split[data-mode="preview"] .st-pane-ed, .st-split[data-mode="preview"] #split-handle { display: none; }
 
-/* Shared Tactile Resizer Handle (Sidebar + Split) */
 .st-resizer {
   position: relative; cursor: col-resize; background: var(--bd); touch-action: none;
   display: flex; align-items: center; justify-content: center;
@@ -187,7 +178,6 @@ button, input, select, textarea { font-family: inherit; }
 
 .st-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
 
-/* Editor Formatting Ribbon */
 .st-ribbon {
   display: flex; align-items: center; justify-content: space-between; gap: .35rem;
   padding: .3rem .625rem; background: var(--s1); border-bottom: 1px solid var(--bd); user-select: none;
@@ -206,7 +196,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-tool-accent { color: var(--acc2); }
 .st-hint { font-size: .7rem; color: var(--mut); white-space: nowrap; }
 
-/* Editor Canvas & Find Bar */
 .st-editor-wrap { position: relative; flex: 1; display: flex; min-height: 0; background: var(--bg); }
 .st-editor {
   flex: 1; width: 100%; height: 100%; padding: 1.25rem clamp(1rem, 3vw, 2.25rem) 4rem;
@@ -232,7 +221,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-find-rep { display: none; }
 .st-find.with-rep .st-find-rep { display: flex; }
 
-/* Bottom Status Bar */
 .st-foot {
   display: flex; align-items: center; justify-content: space-between; gap: .75rem;
   padding: 0 .75rem; background: var(--s1); border-top: 1px solid var(--bd);
@@ -256,7 +244,6 @@ button, input, select, textarea { font-family: inherit; }
 .st-doc-btn.bad { color: var(--bad); }
 .st-doc-btn:hover { border-color: var(--acc-bd); }
 
-/* Menus, Popovers, Command Palette, Slash Menu, Modals */
 .st-menu-wrap { position: relative; }
 .st-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 45; min-width: 15.5rem;
@@ -274,7 +261,6 @@ button, input, select, textarea { font-family: inherit; }
 }
 .st-menu-item:hover, .st-menu-item.active { background: var(--acc-bg); color: var(--acc2); }
 .st-menu-sub { font-size: .72rem; color: var(--mut); font-weight: 400; }
-/* On a highlighted row the hints sit on a tinted surface: lift them to keep 4.5:1 */
 .st-menu-item:hover .st-kbd, .st-menu-item.active .st-kbd, .st-menu-item:focus-visible .st-kbd,
 .st-menu-item:hover .st-menu-sub, .st-menu-item.active .st-menu-sub, .st-menu-item:focus-visible .st-menu-sub { color: var(--fg2); }
 
