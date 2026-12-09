@@ -477,6 +477,16 @@ Second card.
                 "external url(https://evil.test/bg.png) in <style>",
                 "",
             ),
+            ("event_handler", wrap_body('<p onclick="alert(1)">x</p>'), kit, "script-capable markup forbidden", "<p onclick=>"),
+            ("svg_onload", wrap_body("<svg onload=alert(1)></svg>"), kit, "script-capable markup forbidden", "<svg onload=>"),
+            (
+                "script_url",
+                wrap_body('<a href=" jav&#x61;script:alert(1)">x</a>'),
+                kit,
+                "script-capable markup forbidden",
+                "<a href=javascript:>",
+            ),
+            ("form_action", wrap_body('<form action="javascript:x"></form>'), kit, "script-capable markup forbidden", "<form action="),
         ]
         for label, html_doc, exp_kit, must_have, detail in gate_cases:
             probs = doc_kit.check.check_page_html(html_doc, expected_kit=exp_kit)
@@ -492,6 +502,64 @@ Second card.
             ),
             [],
         )
+
+    def test_generated_html_has_no_markup_injection_paths(self):
+        """#64: every path from document text to markup is escaped or neutralized, and the page's JSON stays inert."""
+        md = (
+            "# Paths\n\n"
+            "![<img src=x onerror=alert(1)>](data:image/png;base64,iVBORw0KGgo=)\n\n"
+            '<div onclick="alert(1)">Click</div>\n\n'
+            "<section>\n<script>alert(1)</script>\n</section>\n\n"
+            '<div class="ok">Safe <b>raw</b> HTML stays markup.</div>\n\n'
+            'Inline <span onmouseover="alert(1)">hover</span>, <svg/onload=alert(1)></svg> and <kbd>K</kbd>.\n\n'
+            "![logo](logo.svg)\n\n"
+            "![clean](clean.svg)\n\n"
+            ":::glossary\n"
+            "- Payload: <!-- <script> breaks pages that stop at the first `<`\n"
+            ":::\n\n"
+            '[Tip]{tip="<!--<script>"} and Payload.\n'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>')
+            (root / "clean.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>')
+            src = root / "paths.md"
+            src.write_text(md, encoding="utf-8")
+            kit = BUILT_CSS.read_text(encoding="utf-8").strip()
+            out = doc_kit.page.build_markdown_file(src, kit_css=kit)
+
+        class Collect(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+                self.events, self.tags, self.in_island, self.island = [], [], False, ""
+
+            def handle_starttag(self, tag, attrs):
+                self.tags.append(tag)
+                self.events += [(tag, k) for k, _ in attrs if k.lower().startswith("on")]
+                self.in_island = tag == "script" and ("id", "dk-data") in attrs
+
+            def handle_endtag(self, tag):
+                self.in_island = False
+
+            def handle_data(self, data):
+                if self.in_island:
+                    self.island += data
+
+        c = Collect()
+        c.feed(out)
+        self.assertEqual(c.events, [], "no event-handler attribute reaches the page")
+        self.assertEqual(c.tags.count("script"), 2, "only the data island and the page script are scripts")
+        self.assertIn("<figcaption>&lt;img src=x onerror=alert(1)&gt;</figcaption>", out, "(a) alt is escaped in the caption")
+        self.assertIn("&lt;div onclick=", out, "(c) unsafe raw HTML is shown as text")
+        self.assertIn('<div class="ok">Safe <b>raw</b> HTML stays markup.</div>', out, "safe raw HTML still passes")
+        self.assertIn("<kbd>K</kbd>", out)
+        self.assertIn("&lt;span onmouseover=", out, "(c) unsafe inline HTML is shown as text")
+        self.assertIn('<img src="data:image/svg+xml;base64,', out, "an SVG that can run script is embedded as an image")
+        self.assertIn('<figure class="dk-fig" role="img" aria-label="clean"><svg', out, "a clean SVG is still inlined")
+        self.assertNotIn("<", c.island, "(d) the JSON data island holds no '<' at all")
+        payload = json.loads(c.island)
+        self.assertIn("<!-- <script>", payload["glossary"][0]["desc"])
+        self.assertEqual(doc_kit.check.check_page_html(out, expected_kit=kit), [], "the built page passes dockit check")
 
     _RUNBOOK_MD = """---
 badge: v1.0
@@ -2754,14 +2822,17 @@ class TestArchitectureInvariants(unittest.TestCase):
                 key = km.group(1)
                 self.assertIn(key, allowed_storage_keys, f"unexpected localStorage key {key!r} in {rel}")
 
-    def test_python_links_neutralize_all_dangerous_uri_schemes(self):
+    def test_python_links_and_images_neutralize_all_dangerous_uri_schemes(self):
         md = (
             "# URI Check\n\n"
             "[js](javascript:alert(1))\n"
             "[JS](  JaVaScRiPt:alert(1))\n"
             "[vb](vbscript:msgbox(1))\n"
             "[dt](data:text/html,<script>alert(1)</script>)\n"
-            "[fl](file:///etc/passwd)\n"
+            "[fl](file:///etc/passwd)\n\n"
+            "![ijs](javascript:alert`2`)\n\n"
+            "Inline ![ivb](vbscript:msgbox) ![idt](data:text/html,<svg onload=alert`1`>) ![ifl](file:///etc/shadow)"
+            " ![iJS]( JaVa\tScRiPt:x) and ![ok](data:image/png;base64,iVBORw0KGgo=)\n"
         )
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "uri.md"
@@ -2769,10 +2840,13 @@ class TestArchitectureInvariants(unittest.TestCase):
             out = doc_kit.page.build_markdown_file(src, kit_css=BUILT_CSS.read_text(encoding="utf-8").strip())
         hrefs = re.findall(r'href="([^"]*)"', out, flags=re.I)
         self.assertGreaterEqual(len(hrefs), 5)
-        for href in hrefs:
-            low = href.strip().lower()
+        srcs = re.findall(r'<img[^>]*\bsrc="([^"]*)"', out, flags=re.I)
+        self.assertEqual(len(srcs), 6, out)
+        self.assertIn("data:image/png;base64,iVBORw0KGgo=", srcs, "a data: image must survive")
+        for attr in hrefs + [s for s in srcs if not s.startswith("data:image/")]:
+            low = re.sub(r"[\x00-\x20]+", "", attr).lower()
             for bad in ("javascript:", "vbscript:", "data:", "file:"):
-                self.assertFalse(low.startswith(bad), f"dangerous link scheme leaked: {href!r}")
+                self.assertFalse(low.startswith(bad), f"dangerous URI scheme leaked: {attr!r}")
 
     def test_cli_options_documented_in_usage_docstring(self):
         cli_py = REPO / "doc_kit" / "cli.py"

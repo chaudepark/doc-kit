@@ -20,6 +20,7 @@ def _is_internal_uri(uri: str) -> bool:
 class _PageInspector(html.parser.HTMLParser):
     FETCH_ATTRS = {"src", "poster", "background"}
     FORBIDDEN_TAGS = {"iframe", "frame", "object", "embed"}
+    URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data", "poster", "background"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -30,6 +31,7 @@ class _PageInspector(html.parser.HTMLParser):
         self.internal_links: List[Tuple[str, int]] = []
         self.inline_styles: List[str] = []
         self.external_fetches: List[str] = []
+        self.script_markup: List[str] = []
         self.card_links: List[Tuple[str, str]] = []
         self.view_headings: Dict[str, str] = {}
         self._card_target: Optional[str] = None
@@ -62,6 +64,12 @@ class _PageInspector(html.parser.HTMLParser):
 
         for k, v in ad.items():
             v = v or ""
+            if k.startswith("on"):
+                self.script_markup.append(self._loc(f"<{tag} {k}=>"))
+            elif k in self.URL_ATTRS:
+                scheme = re.match(r"(?i)(javascript|vbscript|livescript):", re.sub(r"[\x00-\x20]+", "", v))
+                if scheme:
+                    self.script_markup.append(self._loc(f"<{tag} {k}={scheme.group(1).lower()}:>"))
             if k in self.FETCH_ATTRS and not _is_internal_uri(v):
                 self.external_fetches.append(self._loc(f"<{tag} {k}>"))
             elif k == "href" and tag in ("link", "base") and not _is_internal_uri(v):
@@ -147,6 +155,8 @@ def check_page_html(page_html: str, expected_kit: Optional[str] = None) -> List[
 
     if insp.inline_styles:
         problems.append("inline style= forbidden (use kit tokens/classes): " + ", ".join(insp.inline_styles[:5]))
+    if insp.script_markup:
+        problems.append("script-capable markup forbidden (event handlers, script URLs): " + ", ".join(insp.script_markup[:5]))
     if insp.external_fetches:
         problems.append("external fetch forbidden (page must be self-contained): " + ", ".join(insp.external_fetches[:5]))
 

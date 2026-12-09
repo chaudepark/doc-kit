@@ -1214,7 +1214,7 @@ setTimeout(() => {
         shared_md = (
             "# Parity Check\n\n"
             ":::glossary\n"
-            "- ParityTerm: closes </script> safely\n"
+            "- ParityTerm: closes </script> safely, and <!-- <script> too\n"
             ":::\n\n"
             "Use ParityTerm and links: "
             "[a](javascript:alert(1)) "
@@ -1222,7 +1222,9 @@ setTimeout(() => {
             "[c](vbscript:msgbox(1)) "
             "[d](data:text/html,<script>1</script>) "
             "[e](file:///etc/passwd) "
-            "[ok](https://example.com)\n"
+            "[ok](https://example.com)\n\n"
+            "Images: ![a](javascript:alert`1`) ![b]( JaVaScRiPt:x) ![c](vbscript:x) ![d](data:text/html,hi) "
+            "![e](file:///etc/passwd) ![ok](data:image/png;base64,iVBORw0KGgo=)\n"
         )
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "parity.md"
@@ -1238,21 +1240,28 @@ setTimeout(() => {
         self.assertEqual(r.returncode, 0, r.stderr)
         js_html = r.stdout
 
+        image_srcs = {}
         for label, html_out in (("python", py_html), ("studio_js", js_html)):
             hrefs = re.findall(r'<a[^>]*\bhref="([^"]*)"', html_out, flags=re.I)
             self.assertIn("https://example.com", hrefs, f"{label} dropped legitimate link")
-            for href in hrefs:
+            image_srcs[label] = re.findall(r'<img[^>]*\bsrc="([^"]*)"', html_out, flags=re.I)
+            self.assertEqual(len(image_srcs[label]), 6, f"{label} lost an image")
+            for href in hrefs + image_srcs[label][:-1]:
                 low = re.sub(r"[\x00-\x20]+", "", href).lower()
                 for bad in ("javascript:", "vbscript:", "data:", "file:"):
-                    self.assertFalse(low.startswith(bad), f"{label} leaked dangerous link scheme: {href!r}")
+                    self.assertFalse(low.startswith(bad), f"{label} leaked dangerous URI scheme: {href!r}")
             m = re.search(r'<script\s+id="dk-data"\s+type="application/json">([\s\S]*?)</script>', html_out)
             self.assertIsNotNone(m, f"{label} missing dk-data island")
             raw_island = m.group(1)
+            self.assertNotIn("<", raw_island, f"{label} left a raw '<' in the dk-data island (#64)")
             try:
                 parsed = json.loads(raw_island)
             except json.JSONDecodeError as exc:
                 self.fail(f"{label} produced invalid dk-data JSON (unescaped </script>?): {exc}")
-            self.assertIn("closes </script> safely", json.dumps(parsed, ensure_ascii=False), f"{label} lost glossary text")
+            self.assertIn(
+                "closes </script> safely, and <!-- <script> too", json.dumps(parsed, ensure_ascii=False), f"{label} lost glossary text"
+            )
+        self.assertEqual(image_srcs["python"], image_srcs["studio_js"], "both compilers neutralize the same image sources")
 
     def test_studio_preview_link_navigation_guard(self):
         node_bin = shutil.which("node")

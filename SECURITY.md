@@ -52,8 +52,10 @@ Please report security issues privately through GitHub: **[Report a vulnerabilit
 - Files are written **only** to the exact path explicitly chosen or saved by the user (`⌘S` / `⇧⌘S`).
 
 ### 5. XSS / Script Scheme Protection
-- Both the Studio live compiler ([doc_kit/studio/js/compiler.js](doc_kit/studio/js/compiler.js)) and Python CLI compiler ([doc_kit/markdown.py](doc_kit/markdown.py)) neutralize `javascript:`, `vbscript:`, `data:`, and `file:` link schemes.
-- All exported HTML pages are verified by `dockit check` to contain zero external `<script>`, `<link>`, `@import`, or remote asset URLs.
+- Both the Studio live compiler ([doc_kit/studio/js/compiler.js](doc_kit/studio/js/compiler.js)) and Python CLI compiler ([doc_kit/markdown.py](doc_kit/markdown.py)) neutralize `javascript:`, `vbscript:`, `data:`, and `file:` link schemes, and the same schemes in image sources (`data:image/…` images stay).
+- Raw HTML in a document (blocks such as `<div>`, `<section>`, `<svg>`, and inline `<span>`, `<kbd>`, `<svg>`, `<ruby>`) passes through only when it holds nothing that can run script: an `on…=` event-handler attribute, a script-capable element (`<script>`, `<iframe>`, `<object>`, `<form>`, `<meta>`, …), a `javascript:`/`vbscript:` URL (even entity-encoded), a non-image `data:` URL, `srcdoc`, `formaction` or `@import` makes both compilers show it as text instead. A local SVG image that fails the same test is embedded as an `<img>` (where its scripts never run) instead of inline.
+- Text that ends up in the page's JSON data island (`<script id="dk-data">`: glossary, tips, search) has every `<` written as `<`, so no document text can close or comment out the island.
+- All exported HTML pages are verified by `dockit check` to contain zero external `<script>`, `<link>`, `@import`, or remote asset URLs, and no event-handler attribute or `javascript:`/`vbscript:` URL.
 
 ### 6. Local Studio Server (`dockit studio`) Origin & Token Isolation
 - `dockit studio` binds strictly to `127.0.0.1`, generates a per-launch random `X-Dockit-Token`, enforces `Host` (`127.0.0.1:<port>` / `localhost:<port>`) and `Origin` checks on every request, sets `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on HTML responses, requires `Content-Type: application/json` on writes, and restricts both reads and writes to existing non-hidden, non-symlink `.md` / `.markdown` files under the launched root.

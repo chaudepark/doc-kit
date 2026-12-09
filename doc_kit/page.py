@@ -218,7 +218,7 @@ def assemble_document(
         {"terms": terms_payload, "search": search_items, "glossary": glossary_entries},
         ensure_ascii=False,
         separators=(",", ":"),
-    ).replace("</", "<\\/")
+    ).replace("<", "\\u003c")  # no '<' at all: neither </script> nor <!-- <script can end or hide the island
     data_tag = (
         f'<script id="dk-data" type="application/json">{payload_json}</script>\n'
         if (terms_payload or search_items or glossary_entries)

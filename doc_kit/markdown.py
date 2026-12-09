@@ -22,6 +22,35 @@ _TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
 _RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b", re.I)
 
 
+_RAW_SCRIPT_TAG = re.compile(
+    r"<\s*/?\s*(?:script|iframe|frame|frameset|object|embed|applet|base|meta|link|form|portal|noscript|template|math)\b", re.I
+)
+
+
+def raw_html_safe(markup: str) -> bool:
+    """True when raw HTML from a document holds nothing that can run script (Studio's _rawHtmlSafe).
+
+    Event-handler attributes, script-capable elements, script URLs (even entity-encoded or split by
+    control characters), non-image data: URLs, srcdoc, formaction and @import all make it unsafe;
+    unsafe raw HTML is shown as text instead of passed through.
+    """
+    flat = re.sub(r"[\x00-\x20\x7f-\x9f]+", "", html.unescape(markup))
+    return not (
+        re.search(r"[\s\"'/]on[a-z]+\s*=", markup, re.I)
+        or _RAW_SCRIPT_TAG.search(markup)
+        or re.search(r"(?:javascript|vbscript|livescript):", flat, re.I)
+        or re.search(r"data:(?!image/(?:png|jpe?g|gif|webp|avif)[;,])", flat, re.I)
+        or re.search(r"srcdoc|formaction|@import", flat, re.I)
+    )
+
+
+def safe_image_src(target: str) -> str:
+    """An image source, or '#' when it could run script: javascript:, vbscript:, file: and non-image data: URLs."""
+    if "\x00" in target or re.match(r"(?i)^(?:javascript|vbscript|file):|^data:(?!image/)", re.sub(r"[\x00-\x20\s]+", "", target)):
+        return "#"
+    return target
+
+
 def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[str, Dict[str, object]]]:
     """Pre-scan :::glossary blocks (supports aliases: '- Term | Alias1 | Alias2: Desc')."""
     entries: List[Dict[str, object]] = []
@@ -160,10 +189,10 @@ class MarkdownCompiler:
             text,
         )
 
-        # 2. Preserve explicit inline SVG / kbd / span / ruby / br
+        # 2. Preserve explicit inline SVG / kbd / span / ruby / br, unless they could run script (then they stay text)
         text = re.sub(
             r"<(svg\b[\s\S]*?</svg>|kbd\b[^>]*>.*?</kbd>|span\b[^>]*>.*?</span>|ruby\b[^>]*>.*?</ruby>|br\s*/?>)",
-            lambda m: hold(m.group(0)),
+            lambda m: hold(m.group(0)) if raw_html_safe(m.group(0)) else m.group(0),
             text,
         )
 
@@ -276,7 +305,7 @@ class MarkdownCompiler:
 
     def _embed_image(self, alt: str, target: str, block: bool) -> str:
         safe_alt = html.escape(alt, quote=True)
-        if "\x00" in target:
+        if safe_image_src(target) == "#":
             img = f'<img src="#" alt="{safe_alt}">'
             return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
         if target.startswith(("data:", "http://", "https://")):
@@ -286,7 +315,7 @@ class MarkdownCompiler:
         if not path.exists():
             img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
             return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
-        if path.suffix.lower() == ".svg":
+        if path.suffix.lower() == ".svg" and raw_html_safe(path.read_text(encoding="utf-8", errors="replace")):
             svg = re.sub(r"<\?xml[^>]*\?>", "", path.read_text(encoding="utf-8")).replace("\x00", "").strip()
             if block:
                 cap = f"<figcaption>{html.escape(alt, quote=False)}</figcaption>" if alt else ""
@@ -372,7 +401,8 @@ class MarkdownCompiler:
                             i += 1
                             break
                         i += 1
-                out.append("\n".join(raw_lines))
+                raw_html = "\n".join(raw_lines)
+                out.append(raw_html if raw_html_safe(raw_html) else f"<p>{html.escape(raw_html, quote=False)}</p>")
                 continue
 
             # 4. Standalone Image Block
