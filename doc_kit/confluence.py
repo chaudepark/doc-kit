@@ -226,9 +226,27 @@ def markdown_to_confluence(src: str) -> str:
     return "\n".join(head_parts + [render_cf(lines)]) + "\n"
 
 
+_REF_AMP = re.compile(r"&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
+
+
 def confluence_to_markdown(raw: str) -> str:
     """Convert Atlassian Confluence Storage Format (XHTML) or exported HTML into clean doc-kit Markdown."""
-    s = _normalize_text_input(raw)
+    held: List[str] = []
+    return _restore_placeholders(_cf_to_md(_normalize_text_input(raw), held), held, "CK")
+
+
+def _cf_to_md(s: str, held: List[str]) -> str:
+    """One Confluence fragment to Markdown; code is held in `held` until the whole page is done, so no later pass touches it.
+
+    Text is decoded once, at the end, and then written so the next build cannot read it as markup: a '<' that
+    could open a tag becomes &lt; and an '&' that would start a character reference becomes &amp; (both compilers
+    pass references through).
+    """
+
+    def hold(markdown: str) -> str:
+        held.append(markdown)
+        return f"\x00CK{len(held) - 1}\x00"
+
     # Extract <body> if full HTML export
     bm = re.search(r"(?is)<body\b[^>]*>([\s\S]*?)</body>", s)
     if bm:
@@ -244,7 +262,7 @@ def confluence_to_markdown(raw: str) -> str:
         lang = lm.group(1).strip() if lm else ""
         cm = re.search(r"<!\[CDATA\[([\s\S]*?)\]\]>", body)
         code = cm.group(1) if cm else re.sub(r"<[^>]+>", "", body)
-        return f"\n\n```{lang}\n{code.strip()}\n```\n\n"
+        return "\n\n" + hold(f"```{lang}\n{code.strip()}\n```") + "\n\n"
 
     s = re.sub(r'(?is)<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?</ac:structured-macro>', repl_code, s)
 
@@ -258,7 +276,7 @@ def confluence_to_markdown(raw: str) -> str:
         title = f" {tm.group(1).strip()}" if tm else ""
         rm = re.search(r"(?is)<ac:rich-text-body>([\s\S]*?)</ac:rich-text-body>", inner)
         content = rm.group(1) if rm else inner
-        return f"\n\n:::{kind}{title}\n{confluence_to_markdown(content).strip()}\n:::\n\n"
+        return f"\n\n:::{kind}{title}\n{_cf_to_md(content, held).strip()}\n:::\n\n"
 
     s = re.sub(
         r'(?is)<ac:structured-macro[^>]*ac:name="(info|note|warning|tip|expand|panel)"[^>]*>([\s\S]*?)</ac:structured-macro>',
@@ -270,7 +288,7 @@ def confluence_to_markdown(raw: str) -> str:
     def repl_div_macro(m: re.Match) -> str:
         cls = m.group(1).lower()
         kind = "warn" if "warning" in cls else ("ok" if "tip" in cls else "info")
-        return f"\n\n:::{kind}\n{confluence_to_markdown(m.group(2)).strip()}\n:::\n\n"
+        return f"\n\n:::{kind}\n{_cf_to_md(m.group(2), held).strip()}\n:::\n\n"
 
     s = re.sub(r'(?is)<div[^>]*class="[^"]*confluence-information-macro([^"]*)"[^>]*>([\s\S]*?)</div>', repl_div_macro, s)
 
@@ -287,7 +305,7 @@ def confluence_to_markdown(raw: str) -> str:
         md_rows = []
         for tr in trs:
             cells = re.findall(r"(?is)<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>", tr)
-            cleaned = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", c))).strip().replace("|", "\\|") for c in cells]
+            cleaned = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", c)).strip().replace("|", "\\|") for c in cells]
             if cleaned:
                 md_rows.append(cleaned)
         if not md_rows:
@@ -305,15 +323,17 @@ def confluence_to_markdown(raw: str) -> str:
     for lvl in range(1, 5):
         s = re.sub(
             rf"(?is)<h{lvl}\b[^>]*>([\s\S]*?)</h{lvl}>",
-            lambda m, lv=lvl: f"\n\n{'#' * lv} {re.sub(r'<[^>]+>', '', html.unescape(m.group(1))).strip()}\n\n",
+            lambda m, lv=lvl: f"\n\n{'#' * lv} {re.sub(r'<[^>]+>', '', m.group(1)).strip()}\n\n",
             s,
         )
     s = re.sub(
-        r"(?is)<pre\b[^>]*>([\s\S]*?)</pre>", lambda m: f"\n\n```\n{html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip()}\n```\n\n", s
+        r"(?is)<pre\b[^>]*>([\s\S]*?)</pre>",
+        lambda m: "\n\n" + hold(f"```\n{html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip()}\n```") + "\n\n",
+        s,
     )
     s = re.sub(
         r"(?is)<blockquote\b[^>]*>([\s\S]*?)</blockquote>",
-        lambda m: "\n\n" + "\n".join("> " + l for l in confluence_to_markdown(m.group(1)).strip().splitlines()) + "\n\n",
+        lambda m: "\n\n" + "\n".join("> " + l for l in _cf_to_md(m.group(1), held).strip().splitlines()) + "\n\n",
         s,
     )
     s = re.sub(
@@ -323,15 +343,13 @@ def confluence_to_markdown(raw: str) -> str:
     )
     s = re.sub(r"(?is)<(strong|b)\b[^>]*>([\s\S]*?)</\1>", r"**\2**", s)
     s = re.sub(r"(?is)<(em|i)\b[^>]*>([\s\S]*?)</\1>", r"*\2*", s)
-    s = re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: f"`{html.unescape(m.group(1))}`", s)
-    s = re.sub(
-        r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + " ".join(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).split()), s
-    )
+    s = re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: hold(f"`{html.unescape(re.sub(r'<[^>]+>', '', m.group(1)))}`"), s)
+    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + " ".join(re.sub(r"<[^>]+>", "", m.group(1)).split()), s)
     s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
     s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
     s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)
     s = re.sub(r"<[^>]+>", "", s)
-    s = html.unescape(s)
+    s = re.sub(r"<(?=[A-Za-z/!?])", "&lt;", _REF_AMP.sub("&amp;", html.unescape(s)))
     lines_clean = [l.rstrip() for l in s.splitlines()]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines_clean)).strip() + "\n"
 

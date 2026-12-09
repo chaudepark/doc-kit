@@ -947,6 +947,15 @@ process.stdout.write('COMMANDS_OK');
             )
         }
         html_docs = {f"export:{k}": doc_kit.confluence.markdown_to_confluence(v) for k, v in md_docs.items()}
+        html_docs["escaped_text"] = (  # test.py::_CF_ESCAPED_TEXT (#64)
+            "<h2>a &lt;b&gt; c</h2>"
+            '<p>&lt;div onclick="alert(1)"&gt;x&lt;/div&gt;</p>'
+            '<p>&lt;span class="x"&gt;y&lt;/span&gt; and &amp;lt;b&amp;gt; and AT&amp;amp;T and R&amp;D</p>'
+            '<ac:structured-macro ac:name="info"><ac:rich-text-body>'
+            '<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[if (a &amp;&amp; b) { x <y> }]]></ac:plain-text-body></ac:structured-macro>'
+            "<p>inside &lt;em&gt;</p></ac:rich-text-body></ac:structured-macro>"
+            "<pre>&lt;tag&gt; &amp;amp;</pre><p>Use <code>&lt;x&gt; &amp;amp;</code> here.</p>"
+        )
         html_docs["fixture:confluence_export.html"] = (REPO / "tests" / "fixtures" / "confluence_export.html").read_text(encoding="utf-8")
         html_docs["exported_page"] = (
             "<html><body><h1>Title &amp; more</h1><p>First paragraph.</p><p>Second &ldquo;quoted&rdquo; paragraph&nbsp;here.</p>"

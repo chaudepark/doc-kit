@@ -632,6 +632,35 @@ Second card.
         self.assertEqual(data["search"][0]["sub"], "AT&T © and a bare & here.")
         self.assertEqual(data["terms"]["tip-1"], {"title": "R&D", "desc": "A & B <c>", "href": ""})
 
+    _CF_ESCAPED_TEXT = (
+        "<h2>a &lt;b&gt; c</h2>"
+        '<p>&lt;div onclick="alert(1)"&gt;x&lt;/div&gt;</p>'
+        '<p>&lt;span class="x"&gt;y&lt;/span&gt; and &amp;lt;b&amp;gt; and AT&amp;amp;T and R&amp;D</p>'
+        '<ac:structured-macro ac:name="info"><ac:rich-text-body>'
+        '<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[if (a &amp;&amp; b) { x <y> }]]></ac:plain-text-body></ac:structured-macro>'
+        "<p>inside &lt;em&gt;</p></ac:rich-text-body></ac:structured-macro>"
+        "<pre>&lt;tag&gt; &amp;amp;</pre><p>Use <code>&lt;x&gt; &amp;amp;</code> here.</p>"
+    )
+
+    def test_confluence_import_never_turns_escaped_text_into_markup(self):
+        """#64 (b): text that was escaped in Confluence stays text through import and the next build."""
+        md = doc_kit.confluence.confluence_to_markdown(self._CF_ESCAPED_TEXT)
+        self.assertFalse(re.search(r"(?m)^\s*<(?!tag> )", md), "only the <pre> code line starts with '<'")
+        self.assertNotIn("<span", md)
+        self.assertNotIn("<div", md)
+        self.assertIn("## a &lt;b> c", md)
+        self.assertIn("&lt;div onclick=", md)
+        self.assertIn("AT&amp;amp;T and R&D", md, "a reference in the text stays a reference, a bare & stays bare")
+        self.assertIn("```\nif (a &amp;&amp; b) { x <y> }\n```", md, "CDATA code is kept verbatim, even inside a macro")
+        self.assertIn("```\n<tag> &amp;\n```", md, "<pre> text is decoded once")
+        self.assertIn("`<x> &amp;`", md, "inline code is decoded once")
+        self.assertIn("inside &lt;em>", md)
+        page = doc_kit.markdown.MarkdownCompiler(REPO).compile(md)[1]
+        self.assertNotIn('<span class="x">', page)
+        self.assertIn("&lt;div onclick=", page)
+        self.assertIn("AT&amp;amp;T and R&amp;D", page)
+        self.assertIn(">a &lt;b&gt; c<", page)
+
     _RUNBOOK_MD = """---
 badge: v1.0
 lead: Quick runbook with flow and checklist.
