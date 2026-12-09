@@ -118,6 +118,7 @@ function _rawHtmlSafe(h) {
   );
 }
 const _HEADING_RE = /^(#{1,4})\s+(.+?)\s*#*$/;
+const _FENCE_RE = /^(`{3,}|~{3,})([^\s`~]*)(.*)$/;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 // The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
@@ -399,13 +400,15 @@ function compileMd(raw) {
         } else out.push(blocks(inner));
         continue;
       }
-      const fm = st.match(/^(`{3,})([^\s`]*)/);
+      const fm = st.match(_FENCE_RE);
       if (fm) {
-        const lang = fm[2] || 'code', cl = [];
+        const close = new RegExp(`^\\s*${fm[1][0]}{${fm[1].length},}\\s*$`), lang = fm[2].trim() || 'code', cl = [];
         i++;
-        while (i < ls.length && !ls[i].trim().startsWith(fm[1])) { cl.push(ls[i]); i++; }
-        if (i < ls.length) i++;
-        out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${esc(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja ? 'コピー' : 'Copy'}</button></div><pre><code>${esc(cl.join('\n'))}</code></pre></div>`);
+        while (i < ls.length) {
+          if (close.test(ls[i])) { i++; break; }
+          cl.push(ls[i]); i++;
+        }
+        out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${_escAttr(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja ? 'コピー' : 'Copy'}</button></div><pre><code>${_escAttr(cl.join('\n'))}</code></pre></div>`);
         continue;
       }
       const im = st.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
@@ -494,7 +497,8 @@ function compileMd(raw) {
         i < ls.length &&
         ls[i].trim() &&
         !_DIR_OPEN_RE.test(ls[i].trim()) &&
-        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s|>)/.test(ls[i].trim()) &&
+        !/^(#{1,4}\s|[-*+]\s|\d+[.)]\s|>)/.test(ls[i].trim()) &&
+        !_FENCE_RE.test(ls[i].trim()) &&
         !_HR_RE.test(ls[i].trim()) &&
         !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(ls[i].trim())
       );
