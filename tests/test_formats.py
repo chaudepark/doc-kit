@@ -138,6 +138,14 @@ PREVIEW_OBSERVER_JS = r"""
       r.title = document.title;
       r.theme = document.documentElement.getAttribute('data-theme') || '';
       r.text = (q('main') || {}).textContent || '';
+      r.badge = (q('header .dk-eyebrow') || {}).textContent || '';
+      r.balloon = (q('#dk-balloon-b') || {}).textContent || '';
+      r.current = (q('.dk-toc a[aria-current]') || { getAttribute: () => '' }).getAttribute('href');
+    } else if (m.test === 'search') {
+      const box = q('#dk-search');
+      box.value = m.arg;
+      box.dispatchEvent(new Event('input'));
+      r.results = (q('#dk-search-res') || {}).textContent || '';
     } else if (m.test === 'click') {
       const el = q(m.arg);
       r.found = Boolean(el);
@@ -1299,6 +1307,57 @@ process.stdout.write('COMMANDS_OK');
         self.assertEqual(res["tickAfterReload"], [True, False])
         self.assertIn("1 / 2", res["countAfterReload"])
         self.assertEqual(res["appStorageKeys"], ["dk-app-secret"])
+
+    def test_studio_preview_page_script_stays_current_after_edits_in_headless_chrome(self):
+        # #84: a body edit patches <main> in place; anything else on the page reloads it, so the page
+        # script never shows an old title, badge, search index, glossary text or checklist count
+        body = r"""
+  const doc = (badge, title, tip, heading, para) => `---\nbadge: ${badge}\n---\n# ${title}\n\n## ${heading}\n\n- [ ] first\n- [ ] second\n\n${para} uses the API.\n\n## Notes\n\nMore text.\n\n:::glossary\n- API | interface: ${tip}\n:::\n`;
+  type(doc('v1', 'Old title', 'OLD description', 'Tasks', 'Plain words'));
+  let st = await ask('state', null, r => r.h1 === 'Old title');
+  out.rendered = Boolean(st);
+  await ask('click', 'input[data-chk]');
+  st = await ask('state', null, r => r.checks[0] === true && r.count.startsWith('1 / 2'));
+  const gen = st && st.gen;
+
+  // Body edit: patched in place (same page), the checklist still counts and still listens
+  type(doc('v1', 'Old title', 'OLD description', 'Tasks', 'Edited words'));
+  st = await ask('state', null, r => r.text.includes('Edited words'));
+  out.patchedInPlace = Boolean(st) && st.gen === gen;
+  out.afterPatch = st && { checks: st.checks, count: st.count, pct: st.pct };
+  await ask('click', 'input[data-chk]:not(:checked)');
+  st = await ask('state', null, r => r.checks[1] === true);
+  out.afterSecondTick = st && { checks: st.checks, count: st.count, pct: st.pct };
+
+  // A badge is not a typing edit: the page is rebuilt, and the ticks come back from Studio's memory
+  type(doc('v2', 'Old title', 'OLD description', 'Tasks', 'Edited words'));
+  st = await ask('state', null, r => r.gen !== gen);
+  out.badge = st && st.badge;
+  out.ticksKept = st && st.checks;
+  const gen2 = st && st.gen;
+
+  // Title, glossary text and headings: what the page script shows follows them
+  type(doc('v2', 'New title', 'NEW description', 'Chores', 'Edited words'));
+  st = await ask('state', null, r => r.h1 === 'New title');
+  out.title = st && st.title;
+  out.titlePatchedInPlace = Boolean(st) && st.gen === gen2;
+  await ask('click', 'main .dk-term');
+  st = await ask('state', null, r => r.balloon.length > 0);
+  out.balloon = st && st.balloon;
+  st = await ask('search', 'chores');
+  out.search = st && st.results;
+"""
+        res = self._run_studio_probe(body)
+        self.assertTrue(res["rendered"], res)
+        self.assertTrue(res["patchedInPlace"], res)
+        self.assertEqual(res["afterPatch"], {"checks": [True, False], "count": "1 / 2 done", "pct": "50%"})
+        self.assertEqual(res["afterSecondTick"], {"checks": [True, True], "count": "2 / 2 done", "pct": "100%"})
+        self.assertEqual(res["title"], "New title")
+        self.assertTrue(res["titlePatchedInPlace"], "typing in a heading must not reload the preview")
+        self.assertIn("v2", res["badge"])
+        self.assertEqual(res["ticksKept"], [True, True])
+        self.assertIn("NEW description", res["balloon"])
+        self.assertIn("Chores", res["search"])
 
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")

@@ -258,28 +258,60 @@ let tick = 0;
 addEventListener('scroll', () => {
   if (!tick) tick = setTimeout(() => { tick = 0; send('scroll', { y: Math.round(scrollY) }); }, 100);
 }, { passive: true });
+// Studio patches the parts a typing edit changes (anything else reloads the page), so what the page
+// script bound to the old <main> is bound again here: checklist ticks and counts, and the TOC highlight
+const JA = document.documentElement.lang === 'ja';
+const wireChecklists = root => {
+  const key = 'dk-chk:' + location.pathname + ':' + document.title;
+  let saved = {};
+  try { saved = JSON.parse(store.getItem(key) || '{}') || {}; } catch (_) {}
+  root.querySelectorAll('[data-checklist]').forEach(wrap => {
+    const boxes = [...wrap.querySelectorAll('input[data-chk]')];
+    boxes.forEach(b => { if (b.dataset.chk in saved) b.checked = !!saved[b.dataset.chk]; });
+    const upd = () => {
+      const done = boxes.filter(b => b.checked).length, tot = boxes.length;
+      const lbl = wrap.querySelector('[data-chk-count]');
+      if (lbl) lbl.textContent = JA ? `${done} / ${tot} 完了` : `${done} / ${tot} done`;
+      wrap.style.setProperty('--dk-check-pct', (tot ? Math.round(done * 100 / tot) : 0) + '%');
+    };
+    upd();
+    wrap.addEventListener('change', e => {
+      const inp = e.target.closest('input[data-chk]');
+      if (!inp) return;
+      saved[inp.dataset.chk] = inp.checked;
+      store.setItem(key, JSON.stringify(saved));
+      upd();
+    });
+  });
+};
+let tocObs = null;
+const watchToc = () => {
+  const toc = [...document.querySelectorAll('.dk-toc a[href^="#"]')];
+  if (tocObs) tocObs.disconnect();
+  if (!toc.length || !('IntersectionObserver' in window)) return;
+  const map = new Map(toc.map(a => [a.getAttribute('href').slice(1), a]));
+  tocObs = new IntersectionObserver(es => {
+    for (const en of es) if (en.isIntersecting) {
+      toc.forEach(a => a.removeAttribute('aria-current'));
+      map.get(en.target.id)?.setAttribute('aria-current', 'location');
+    }
+  }, { rootMargin: '-8% 0px -75% 0px' });
+  for (const id of map.keys()) { const el = document.getElementById(id); if (el) tocObs.observe(el); }
+};
 const patch = m => {
   const main = document.querySelector('main.dk-main');
   if (!main) return;
-  main.innerHTML = m.main;
-  const hdr = document.querySelector('header.dk-header');
-  if (hdr) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = m.header;
-    const newH1 = tmp.querySelector('h1'), oldH1 = hdr.querySelector('h1');
-    if (newH1 && oldH1) oldH1.innerHTML = newH1.innerHTML;
-    const newLead = tmp.querySelector('.dk-lead'), oldLead = hdr.querySelector('.dk-lead');
-    if (newLead && oldLead) oldLead.innerHTML = newLead.innerHTML;
-    else if (newLead && !oldLead) hdr.appendChild(newLead);
-    else if (!newLead && oldLead) oldLead.remove();
-  }
-  const toc = document.querySelector('aside.dk-toc');
-  if (toc && m.toc) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = m.toc;
-    const newOl = tmp.querySelector('ol'), oldOl = toc.querySelector('ol');
-    if (newOl && oldOl) oldOl.innerHTML = newOl.innerHTML;
-  }
+  const text = html => { const t = document.createElement('textarea'); t.innerHTML = html; return t.value; };
+  if (typeof m.title === 'string') document.title = text(m.title);
+  const h1 = document.querySelector('header.dk-header h1');
+  if (h1 && typeof m.h1 === 'string') h1.innerHTML = m.h1;
+  const ol = document.querySelector('aside.dk-toc ol');
+  if (ol && typeof m.toc === 'string') ol.innerHTML = m.toc;
+  const data = document.getElementById('dk-data');
+  if (data && typeof m.data === 'string') data.textContent = m.data;
+  if (typeof m.main === 'string') main.innerHTML = m.main;
+  wireChecklists(main);
+  watchToc();
 };
 addEventListener('message', ev => {
   const m = ev.data;
@@ -289,7 +321,7 @@ addEventListener('message', ev => {
     const max = Math.max(0, R.scrollHeight - innerHeight);
     const y = typeof m.ratio === 'number' ? m.ratio * max : m.y;
     if (Number.isFinite(y)) R.scrollTop = Math.round(Math.max(0, Math.min(max, y)));
-  } else if (m.type === 'patch' && typeof m.main === 'string' && typeof m.header === 'string' && typeof m.toc === 'string') {
+  } else if (m.type === 'patch') {
     patch(m);
   } else if (m.type === 'print') {
     print();

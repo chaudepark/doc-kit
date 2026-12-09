@@ -1,7 +1,9 @@
 (()=>{
 const R=document.documentElement,JA=R.lang==='ja';
 const dataEl=document.getElementById('dk-data');
-const D=dataEl?JSON.parse(dataEl.textContent||'{}'):{terms:{},search:[],glossary:[]};
+// Page data is read again whenever its text changes (Studio's live preview updates it in place)
+let dSrc=null,dVal=null,drwBuilt=false;
+const data=()=>{const t=dataEl?dataEl.textContent||'{}':'{}';if(t!==dSrc){dSrc=t;drwBuilt=false;try{dVal=JSON.parse(t);}catch{dVal={};}}return dVal;};
 const bal=document.getElementById('dk-balloon');
 const balT=document.getElementById('dk-balloon-t');
 const balB=document.getElementById('dk-balloon-b');
@@ -10,9 +12,9 @@ const drw=document.getElementById('dk-drawer');
 const drwBg=document.getElementById('dk-drawer-bg');
 const drwList=document.getElementById('dk-drawer-list');
 const drwIn=document.getElementById('dk-drawer-in');
-let drwBuilt=false,drwOpener=null;
+let drwOpener=null;
 const buildDrawer=()=>{
-if(drwBuilt||!drwList)return;drwBuilt=true;
+const D=data();if(drwBuilt||!drwList)return;drwBuilt=true;
 drwList.innerHTML=(D.glossary||[]).map(g=>`<div class="dk-drawer-item" data-gid="${g.id}" data-q=""><dt></dt><dd></dd></div>`).join('');
 [...drwList.children].forEach((node,i)=>{
 const g=D.glossary[i];
@@ -57,7 +59,7 @@ pinTerm=null;actTerm=null;bal?.classList.remove('is-open');
 };
 const showBal=(el,pin)=>{
 if(!bal||!balT||!balB||!balM)return;
-const info=D.terms?.[el.dataset.term];if(!info)return;
+const info=data().terms?.[el.dataset.term];if(!info)return;
 clearTimeout(hideTm);
 if(actTerm&&actTerm!==el)actTerm.setAttribute('aria-expanded','false');
 actTerm=el;balAt=performance.now();
@@ -159,7 +161,7 @@ const runSearch=()=>{
 if(!sIn||!sRes)return;
 const q=sIn.value.trim().toLowerCase();
 if(!q){sRes.classList.remove('is-open');sRes.innerHTML='';return;}
-const hits=(D.search||[]).filter(it=>it.q.includes(q)).slice(0,12);
+const hits=(data().search||[]).filter(it=>it.q.includes(q)).slice(0,12);
 if(!hits.length){
 sRes.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${JA?'見つかりませんでした':'No matches'}</div></div>`;
 sRes.classList.add('is-open');return;

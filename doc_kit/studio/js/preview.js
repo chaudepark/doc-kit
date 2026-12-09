@@ -82,16 +82,51 @@ function previewDocument(c, session, nonce) {
   return html;
 }
 
+// What a typing edit changes is cut out of the page: its title, the H1, the TOC entries, the <main>
+// body and the page data (search, terms, glossary). When the rest is unchanged the preview is patched
+// with those parts; any other change (badge, lead, controls, glossary size) reloads the page script.
+function previewParts(c) {
+  const html = c.fullHtml;
+  const cuts = [];
+  const cut = (name, open, close, from) => {
+    const a = from < 0 ? -1 : html.indexOf(open, from);
+    if (a < 0) return -1;
+    const b = name === 'main' ? a + open.length + c.mainHtml.length : html.indexOf(close, a + open.length);
+    if (b < 0 || html.slice(b, b + close.length) !== close) return -1;
+    cuts.push([name, a + open.length, b]);
+    return b;
+  };
+  cut('title', '<title>', '</title>', 0);
+  const hdr = html.indexOf('<header class="dk-header">');
+  if (hdr >= 0) {
+    const h1 = html.indexOf('<h1', hdr);
+    if (h1 >= 0) cut('h1', html.slice(h1, html.indexOf('>', h1) + 1), '</h1>', h1);
+  }
+  cut('toc', '<ol>', '</ol>', html.indexOf('<aside class="dk-toc">'));
+  cut('main', '<main class="dk-main" id="all">', '</main>', 0);
+  cut('data', '<script id="dk-data" type="application/json">', '</' + 'script>', 0);
+  const parts = {};
+  let shell = '', at = 0;
+  for (const [name, a, b] of cuts.sort((x, y) => x[1] - y[1])) {
+    if (a < at) return { shell: html, parts: {} };
+    shell += html.slice(at, a) + '\u0000' + name;
+    parts[name] = html.slice(a, b);
+    at = b;
+  }
+  return { shell: shell + html.slice(at), parts };
+}
+
 function render() {
   const t0 = performance.now();
   const c = compileMd(ed.value);
   appState.lastHtml = c.fullHtml;
+  const { shell, parts } = previewParts(c);
 
-  if (appState.pvLoaded && c.sig === appState.pvSig) {
-    postToPreview({ type: 'patch', main: c.mainHtml, header: c.header, toc: c.tocHtml || '' });
+  if (appState.pvLoaded && shell === appState.pvShell) {
+    postToPreview(Object.assign({ type: 'patch' }, parts));
   } else {
     appState.pvLoaded = false;
-    appState.pvSig = c.sig;
+    appState.pvShell = shell;
     appState.pvSession = pvToken();
     pv.srcdoc = previewDocument(c, appState.pvSession, pvToken());
   }

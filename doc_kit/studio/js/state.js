@@ -57,7 +57,7 @@ const appState = {
   workspaceRoot: null,
   sideTab: 'files',
   pvLoaded: false,
-  pvSig: '',
+  pvShell: '',
   pvSession: '',
   pvScrollY: 0,
   scrollRaf: 0,
