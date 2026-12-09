@@ -134,6 +134,38 @@ def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[s
     return entries, by_word
 
 
+KNOWN_DIRECTIVES = frozenset(
+    "note info warn warning danger ok tip tldr summary analogy simple deep steps glossary picker flow details"
+    " lead abstract how ba cards vals home view section".split()
+)
+
+
+def directive_body(lines: List[str], start: int) -> Tuple[List[str], int, bool]:
+    """The lines of a directive whose opener is just before `start`, up to its matching `:::`.
+
+    Returns (inner lines, index after the closer, closed?). A `:::` line inside a code fence is code, not a closer.
+    """
+    depth, inner, fence = 1, [], None
+    i, n = start, len(lines)
+    while i < n:
+        s = lines[i].strip()
+        if fence:
+            if re.fullmatch(rf"{re.escape(fence[0])}{{{fence[1]},}}", s):
+                fence = None
+        elif _FENCE_RE.match(s):
+            fm = _FENCE_RE.match(s)
+            fence = (fm.group(1)[0], len(fm.group(1)))
+        elif _DIRECTIVE_OPEN.match(s):
+            depth += 1
+        elif re.fullmatch(r":{3,}", s):
+            depth -= 1
+            if depth == 0:
+                return inner, i + 1, True
+        inner.append(lines[i])
+        i += 1
+    return inner, i, False
+
+
 def _restore_placeholders(text: str, placeholders: List[str], tag: str) -> str:
     marker = f"\x00{tag}"
     pattern = re.compile(rf"\x00{tag}(\d{{1,6}})\x00")
@@ -426,21 +458,11 @@ class MarkdownCompiler:
             dm = _DIRECTIVE_OPEN.match(stripped)
             if dm:
                 kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
-                depth = 1
-                inner: List[str] = []
-                i += 1
-                while i < n and depth > 0:
-                    s = lines[i].strip()
-                    if _DIRECTIVE_OPEN.match(s):
-                        depth += 1
-                        inner.append(lines[i])
-                    elif re.fullmatch(r":{3,}", s):
-                        depth -= 1
-                        if depth > 0:
-                            inner.append(lines[i])
-                    else:
-                        inner.append(lines[i])
-                    i += 1
+                inner, i, closed = directive_body(lines, i + 1)
+                if not closed:
+                    self.warnings.append(f":::{kind} is never closed: it runs to the end of the document")
+                if kind not in KNOWN_DIRECTIVES:
+                    self.warnings.append(f"unknown directive :::{kind}: its title is dropped and its body is shown as plain blocks")
                 out.append(self._render_directive(kind, arg, inner))
                 continue
 
@@ -597,6 +619,8 @@ class MarkdownCompiler:
                     or ("|" in cs and i + 1 < n and _TABLE_SEP_RE.match(lines[i + 1].strip()))
                 ):
                     break
+                if re.fullmatch(r":{3,}", cs):
+                    self.warnings.append("a ':::' line closes no directive: it is shown as text")
                 p_lines.append(cs)
                 i += 1
             para_raw = " ".join(p_lines)

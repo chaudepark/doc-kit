@@ -661,6 +661,29 @@ Second card.
         self.assertIn("AT&amp;amp;T and R&amp;D", page)
         self.assertIn(">a &lt;b&gt; c<", page)
 
+    def test_directive_mistakes_are_reported_and_fences_are_respected(self):
+        """#66: `:::` inside a code fence is code; unknown names, unclosed blocks and stray closers warn."""
+        md = (
+            ":::note Close\n```md\n:::\n```\nafter the fence\n:::\n\n"
+            ":::warnning Typo\nbody\n:::\n\n"
+            "para\n:::\npara\n\n"
+            ":::deep Never closed\n## Hidden\n"
+        )
+        comp = doc_kit.markdown.MarkdownCompiler(REPO)
+        body = comp.compile(md)[1]
+        self.assertIn("<pre><code>:::</code></pre></div>\n<p>after the fence</p></div>", body)
+        self.assertEqual(
+            comp.warnings,
+            [
+                "unknown directive :::warnning: its title is dropped and its body is shown as plain blocks",
+                "a ':::' line closes no directive: it is shown as text",
+                ":::deep is never closed: it runs to the end of the document",
+            ],
+        )
+        cf = doc_kit.confluence.markdown_to_confluence(md)
+        self.assertIn("<![CDATA[:::]]>", cf, "the Confluence export reads fences the same way")
+        self.assertIn("<p>after the fence</p></ac:rich-text-body>", cf)
+
     _RUNBOOK_MD = """---
 badge: v1.0
 lead: Quick runbook with flow and checklist.

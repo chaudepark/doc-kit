@@ -57,16 +57,21 @@ function _glossaryEntries(lines) {
   }
   return out;
 }
-// Lines inside a directive whose opener is just before `start`, up to its matching `:::`
+// Lines inside a directive whose opener is just before `start`, up to its matching `:::` (the CLI's directive_body):
+// a `:::` line inside a code fence is code, not a closer
 function _directiveBody(ls, start) {
   const inner = [];
-  let d = 1, i = start;
-  while (i < ls.length && d > 0) {
+  let d = 1, i = start, fence = null;
+  for (; i < ls.length; i++) {
     const s = ls[i].trim();
-    if (_DIR_OPEN_RE.test(s)) { d++; inner.push(ls[i]); }
-    else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
-    else inner.push(ls[i]);
-    i++;
+    if (fence) {
+      if (new RegExp(`^${fence[0] === '`' ? '`' : '~'}{${fence[1]},}$`).test(s)) fence = null;
+    } else if (/^(`{3,}|~{3,})([^\s`~]*)(.*)$/.test(s)) {
+      const f = s.match(/^(`{3,}|~{3,})/)[1];
+      fence = [f[0], f.length];
+    } else if (_DIR_OPEN_RE.test(s)) d++;
+    else if (/^:{3,}$/.test(s) && --d === 0) return { inner, next: i + 1 };
+    inner.push(ls[i]);
   }
   return { inner, next: i };
 }

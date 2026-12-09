@@ -18,6 +18,7 @@ from .markdown import (
     _UL_RE,
     MarkdownCompiler,
     _restore_placeholders,
+    directive_body,
 )
 from .text import _normalize_text_input, is_japanese, parse_frontmatter
 
@@ -96,20 +97,7 @@ def markdown_to_confluence(src: str) -> str:
             dm = _DIRECTIVE_OPEN.match(st)
             if dm:
                 kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
-                depth, inner = 1, []
-                i += 1
-                while i < n and depth > 0:
-                    s = blk_lines[i].strip()
-                    if _DIRECTIVE_OPEN.match(s):
-                        depth += 1
-                        inner.append(blk_lines[i])
-                    elif re.fullmatch(r":{3,}", s):
-                        depth -= 1
-                        if depth > 0:
-                            inner.append(blk_lines[i])
-                    else:
-                        inner.append(blk_lines[i])
-                    i += 1
+                inner, i, _closed = directive_body(blk_lines, i + 1)
                 if kind in ("info", "note", "tip"):
                     out.append(macro("info", render_cf(inner), arg or ("補足" if ja else "Note")))
                 elif kind in ("warn", "warning", "danger"):
