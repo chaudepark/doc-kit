@@ -29,6 +29,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Every commit message is a [Conventional Commit](#commit-message-convention) | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
 | Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
 | `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks` |
+| Every workflow pins every action to a full commit SHA (`# vX` names the tag), the same pin everywhere | `test.py::TestRepositoryContracts.test_every_workflow_pins_every_action_to_one_commit_sha` |
 | `release.yml` pins every action by SHA, defaults to a read-only token, publishes to PyPI only from the `pypi` environment | `test.py::TestRepositoryContracts.test_release_workflow_pins_every_action_by_sha_and_scopes_permissions` |
 | Releases are cut by a `v*` tag; pushing `main` builds no release | `test.py::TestRepositoryContracts.test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand` |
 | A release has commits and CHANGELOG entries, which are its notes | `test.py::TestReleaseAutomation.test_a_release_has_content_and_its_notes_come_from_the_changelog` |
@@ -43,7 +44,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 ### Prerequisites
 
 - **Python 3.9+** (standard library only for runtime/tests)
-- **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (periodic toolchain bumps are tracked in [#46](https://github.com/chaudepark/doc-kit/issues/46)).
+- **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (bumped by hand: Dependabot sends security alerts and fixes only, no routine version-update PRs).
 - **[`uv`](https://docs.astral.sh/uv/)** (recommended) or **`ruff==0.17.6`** — `Makefile` runs `uvx ruff@0.17.6` (or a matching `ruff` on `PATH`) for Python linting and format checks. `uvx` fetches Ruff from PyPI on first run; pre-warm it or install `ruff==0.17.6` before working offline.
 
 Enable the zero-dependency Git hooks once after cloning (`make ci` refuses to run until you do):

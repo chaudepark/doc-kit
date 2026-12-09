@@ -2096,6 +2096,24 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertRegex(pypi, r"(?m)^    environment: pypi$", "PyPI trusted publishing is bound to the `pypi` environment name")
         self.assertRegex(pypi, r"(?m)^      id-token: write$")
 
+    def test_every_workflow_pins_every_action_to_one_commit_sha(self):
+        workflows = sorted((REPO / ".github" / "workflows").glob("*.yml"))
+        self.assertGreaterEqual(len(workflows), 3)
+        pins: dict = {}
+        for wf in workflows:
+            for action, ref, comment in re.findall(
+                r"(?m)^\s*-?\s*uses:\s*([^\s@#]+)@(\S+)[ \t]*(#[^\n]*)?$", wf.read_text(encoding="utf-8")
+            ):
+                where = f"{wf.name}: {action}@{ref}"
+                if action.startswith("./"):
+                    continue
+                self.assertRegex(ref, r"^[0-9a-f]{40}$", f"{where}: pin the action to a full commit SHA, not a movable tag")
+                self.assertRegex(comment or "", r"^# \S+$", f"{where}: say which tag the SHA is, e.g. `# v4`")
+                pins.setdefault(action, set()).add((ref, comment))
+        self.assertIn("actions/checkout", pins)
+        split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
+        self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
+
     def test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         on = wf[wf.index("\non:\n") : wf.index("\npermissions:")]
