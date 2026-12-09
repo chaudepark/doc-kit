@@ -13,6 +13,7 @@ import pathlib
 import plistlib
 import re
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -3407,6 +3408,122 @@ class TestMakeTargets(unittest.TestCase):
         for tool in package["devDependencies"]:
             self.assertIn(f"  {tool}:", pnpm_lock)
         self.assertIn("node_modules/", (REPO / ".gitignore").read_text(encoding="utf-8").splitlines())
+
+
+class TestFlatCommentFreeCode(unittest.TestCase):
+    OXLINT = REPO / "node_modules" / ".bin" / "oxlint"
+    COMMENTED_PYTHON = (
+        "#!/usr/bin/env python3\n"
+        "# -*- coding: utf-8 -*-\n"
+        '"""Docstring."""\n'
+        "import os  # noqa: F401\n"
+        "count = 0  # type: int\n"
+        "# TODO: kept\n"
+        "# FIXME: removed\n"
+        "# HACK: removed\n"
+        "# XXX: removed\n"
+        "# plain\n"
+    )
+    NESTED_PYTHON = (
+        "def drain(values):\n"
+        "    for value in values:\n"
+        "        if value:\n"
+        "            while value:\n"
+        "                value -= 1\n"
+        "    return 0\n\n\n"
+        "def sign(value):\n"
+        "    if value:\n"
+        "        return 1\n"
+        "    else:\n"
+        "        return 0\n"
+    )
+    NESTED_JS = (
+        "function drain(values) { for (const v of values) { if (v) { while (v) { break; } } } return 0; }\n"
+        "function sign(v) { if (v) { return 1; } else { return 0; } }\n"
+        "function pick(a, b) { if (a) { return 1; } else { if (b) { return 2; } } return 3; }\n"
+    )
+
+    def _uv_run(self, cwd: pathlib.Path, *argv: str) -> subprocess.CompletedProcess:
+        if shutil.which("uv") is None:
+            self.skipTest("uv runs the Python dev tools (make deps)")
+        command = ["uv", "run", "--project", str(REPO), "--locked", "--only-group", "dev", "--python", ">=3.11", *argv]
+        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=300)
+
+    def test_lint_comments_keeps_only_todo_and_machine_directives(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^lint-comments: .*## .+\n\t\$\(UV_RUN\) uncomment --check \$\(COMMENT_SCOPE\) \.$")
+        self.assertRegex(make, r"(?m)^COMMENT_SCOPE \?=$")
+        self.assertRegex(make, r"(?m)^lint: [^#]*\blint-comments\b")
+        escape_hatch = "~" + "keep"
+        marked = subprocess.run(["git", "grep", "-l", "-F", escape_hatch], cwd=REPO, capture_output=True, text=True).stdout.split()
+        self.assertEqual(marked, [], "a comment is removed, not marked to stay")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            shutil.copy(REPO / ".uncomment.toml", root)
+            (root / "dockit").write_text(self.COMMENTED_PYTHON, encoding="utf-8")
+            (root / "Makefile").write_text("help: ## Show help\n\t@echo help\n# plain\n", encoding="utf-8")
+            (root / "app.js").write_text("// plain\n// TODO: kept\n// oxlint-disable-next-line max-depth\nconst a = 1;\n", encoding="utf-8")
+            r = self._uv_run(root, "uncomment", "--check", "--format", "json", ".")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        flagged = {(v["path"], v["excerpt"]) for v in json.loads(r.stdout)["violations"]}
+        expected = {("dockit", text) for text in ('"""Docstring."""', "# FIXME: removed", "# HACK: removed", "# XXX: removed", "# plain")}
+        self.assertEqual(flagged, expected | {("Makefile", "# plain"), ("app.js", "// plain")})
+
+    def test_nesting_and_else_after_return_are_errors_in_every_language(self):
+        pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        select = re.search(r"(?m)^select = \[(.*)\]$", pyproject).group(1)
+        for rule in ("RET505", "RET506", "RET507", "RET508", "SIM102", "SIM108", "PLR5501", "PLR1702", "C901", "PLR0912"):
+            self.assertIn(f'"{rule}"', select)
+        self.assertIn("explicit-preview-rules = true", pyproject, "preview turns on PLR1702 alone")
+        ceilings = {"max-nested-blocks": 2, "max-branches": 8, "max-complexity": 8}
+        found = {key: int(re.search(rf"(?m)^{key} = (\d+)$", pyproject).group(1)) for key in ceilings}
+        self.assertEqual({k: v for k, v in found.items() if v > ceilings[k]}, {})
+        oxlint = json.loads((REPO / ".oxlintrc.json").read_text(encoding="utf-8"))["rules"]
+        self.assertLessEqual(oxlint["max-depth"][1]["max"], 2)
+        self.assertLessEqual(oxlint["max-nested-callbacks"][1]["max"], 2)
+        self.assertLessEqual(oxlint["complexity"][1]["max"], 8)
+        self.assertEqual(oxlint["no-else-return"], ["error", {"allowElseIf": False}])
+        self.assertEqual(oxlint["no-lonely-if"], "error")
+        cargo = (REPO / "Cargo.toml").read_text(encoding="utf-8")
+        for lint in (
+            "excessive_nesting",
+            "cognitive_complexity",
+            "collapsible_if",
+            "collapsible_else_if",
+            "redundant_else",
+            "needless_else",
+        ):
+            self.assertRegex(cargo, rf'(?m)^{lint} = "deny"$')
+        clippy = (REPO / "clippy.toml").read_text(encoding="utf-8")
+        self.assertLessEqual(int(re.search(r"(?m)^excessive-nesting-threshold = (\d+)$", clippy).group(1)), 3)
+        self.assertLessEqual(int(re.search(r"(?m)^cognitive-complexity-threshold = (\d+)$", clippy).group(1)), 10)
+
+    def test_ruff_flags_deep_nesting_and_else_after_return(self):
+        with tempfile.TemporaryDirectory() as td:
+            (pathlib.Path(td) / "nested.py").write_text(self.NESTED_PYTHON, encoding="utf-8")
+            argv = ("ruff", "check", "--no-cache", "--config", str(REPO / "pyproject.toml"), "--output-format", "json", "nested.py")
+            r = self._uv_run(pathlib.Path(td), *argv)
+        self.assertEqual({d["code"] for d in json.loads(r.stdout)}, {"PLR1702", "RET505"}, r.stderr)
+
+    def test_oxlint_flags_deep_nesting_else_after_return_and_lonely_if(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^lint-js: .*## .+\n(\t.*\n)*\t\$\(OXLINT\) --deny-warnings \$\(JS_FILES\)$")
+        if not self.OXLINT.exists():
+            self.skipTest("make deps installs oxlint")
+        with tempfile.TemporaryDirectory() as td:
+            (pathlib.Path(td) / "nested.js").write_text(self.NESTED_JS, encoding="utf-8")
+            argv = [str(self.OXLINT), "-c", str(REPO / ".oxlintrc.json"), "-f", "json", "nested.js"]
+            r = subprocess.run(argv, cwd=td, capture_output=True, text=True, timeout=120)
+        codes = {d["code"] for d in json.loads(r.stdout)["diagnostics"]}
+        self.assertEqual(codes, {"eslint(max-depth)", "eslint(no-else-return)", "eslint(no-lonely-if)"})
+
+    def test_pre_commit_and_ci_run_the_same_gates(self):
+        pre = (REPO / ".githooks" / "pre-commit").read_text(encoding="utf-8")
+        self.assertIn("make lint-comments COMMENT_SCOPE=--staged", pre)
+        self.assertIn('make lint-py PY_FILES="$PY_STAGED"', pre)
+        self.assertIn('make lint-js JS_FILES="$JS_STAGED"', pre)
+        runs = {s["run"].strip() for s in TestRepositoryContracts._workflow_steps(".github/workflows/test.yml") if s["run"]}
+        self.assertLessEqual({"make lint-comments", "make lint-py", "make lint-js"}, runs)
 
 
 class TestTddGate(unittest.TestCase):

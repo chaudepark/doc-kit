@@ -22,6 +22,12 @@ module_name_repetitions = "allow"
 needless_pass_by_value = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
+excessive_nesting = "deny"
+cognitive_complexity = "deny"
+collapsible_if = "deny"
+collapsible_else_if = "deny"
+redundant_else = "deny"
+needless_else = "deny"
 
 [profile.release]
 opt-level = "s"

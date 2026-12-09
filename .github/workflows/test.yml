@@ -93,6 +93,8 @@ jobs:
           cache: pnpm
       - name: make deps
         run: make deps
+      - name: make lint-comments
+        run: make lint-comments
       - name: Install pypa/build
         run: python3 -m pip install build
       - name: make lint-py

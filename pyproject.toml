@@ -72,5 +72,14 @@ include = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B"]
+select = ["E", "F", "W", "I", "B", "RET505", "RET506", "RET507", "RET508", "SIM102", "SIM108", "PLR5501", "PLR1702", "C901", "PLR0912"]
 ignore = ["E402", "E501", "E701", "E702", "E741"]
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.pylint]
+max-nested-blocks = 2
+max-branches = 8
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8

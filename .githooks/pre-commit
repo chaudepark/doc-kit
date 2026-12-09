@@ -1,14 +1,17 @@
 #!/bin/sh
-# Zero-dependency pre-commit quality gate for Python + Rust Cargo Workspace (doc-kit)
 set -eu
 
 STAGED=$(git diff --cached --name-only --diff-filter=ACMRD)
 [ -z "$STAGED" ] && exit 0
 
-# Test-first: implementation is committed with its test (.githooks/tdd-gate, CONTRIBUTING.md)
 python3 "$(dirname "$0")/tdd-gate" pre || exit 1
 
-HAS_PY=0
+STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
+PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^skills/doc-kit/scripts/dockit$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
+JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^doc_kit/(studio/js|assets)/[^/]*\.js$' | tr '\n' ' ' || true)
+
+HAS_PY_CONFIG=0
+HAS_JS_CONFIG=0
 HAS_RS=0
 HAS_CORE=0
 HAS_SITE=0
@@ -16,8 +19,15 @@ HAS_SITE=0
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
+    pyproject.toml|uv.lock)
+      HAS_PY_CONFIG=1
+      ;;
+    package.json|pnpm-lock.yaml|.oxlintrc.json)
+      HAS_JS_CONFIG=1
+      ;;
+  esac
+  case "$f" in
     *.py|skills/doc-kit/scripts/dockit|.githooks/commit-msg|.githooks/tdd-gate|.githooks/pre-push|pyproject.toml)
-      HAS_PY=1
       HAS_CORE=1
       ;;
   esac
@@ -40,9 +50,23 @@ done <<EOF
 $STAGED
 EOF
 
-if [ "$HAS_PY" -eq 1 ]; then
+echo "[pre-commit] make lint-comments COMMENT_SCOPE=--staged..."
+make lint-comments COMMENT_SCOPE=--staged
+
+if [ "$HAS_PY_CONFIG" -eq 1 ]; then
   echo "[pre-commit] make lint-py..."
   make lint-py
+elif [ -n "$PY_STAGED" ]; then
+  echo "[pre-commit] make lint-py PY_FILES=..."
+  make lint-py PY_FILES="$PY_STAGED"
+fi
+
+if [ "$HAS_JS_CONFIG" -eq 1 ]; then
+  echo "[pre-commit] make lint-js..."
+  make lint-js
+elif [ -n "$JS_STAGED" ]; then
+  echo "[pre-commit] make lint-js JS_FILES=..."
+  make lint-js JS_FILES="$JS_STAGED"
 fi
 
 if [ "$HAS_RS" -eq 1 ] && command -v cargo >/dev/null 2>&1; then

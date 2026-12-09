@@ -1,0 +1,43 @@
+[global]
+remove_todos = false
+remove_fixme = true
+remove_docs = true
+use_default_ignores = false
+preserve_patterns = ["TODO", "# noqa", "# ruff: noqa", "# type:", "# fmt: ", "eslint-disable", "oxlint-disable", "-*- coding"]
+exclude = ["**/*.md", "tests/spec/**", "tests/fixtures/**", "_site/**", "desktop/dist/**"]
+
+[patterns."Makefile"]
+preserve_patterns = ["## "]
+
+[patterns.".github/workflows/*.yml"]
+preserve_patterns = ["# v", "# master", "# release/"]
+
+[languages.python_extensionless]
+name = "python"
+extensions = []
+filenames = ["dockit", "commit-msg", "pre-push", "tdd-gate"]
+comment_nodes = ["comment"]
+doc_comment_nodes = ["string"]
+
+[languages.shell_extensionless]
+name = "bash"
+extensions = []
+filenames = ["pre-commit", "post-commit"]
+comment_nodes = ["comment"]
+
+[languages.plist]
+name = "xml"
+extensions = [".plist"]
+comment_nodes = ["Comment"]
+
+[languages.gitignore]
+name = "gitignore"
+extensions = []
+filenames = [".gitignore"]
+comment_nodes = ["comment"]
+
+[languages.gitattributes]
+name = "gitattributes"
+extensions = []
+filenames = [".gitattributes"]
+comment_nodes = ["comment"]

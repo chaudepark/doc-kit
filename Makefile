@@ -1,4 +1,4 @@
-.PHONY: help setup deps check-hooks fmt lint lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag
 
 PYTHON ?= python3
 PYTHON_FLOOR := 3.9
@@ -7,6 +7,10 @@ SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildc
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
 UV_RUN := uv run --locked --only-group dev --python '>=3.11'
+OXLINT := node_modules/.bin/oxlint
+COMMENT_SCOPE ?=
+PY_FILES ?=
+JS_FILES ?= doc_kit/studio/js doc_kit/assets
 
 desktop/dist/index.html: $(STUDIO_SRCS)
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o $@
@@ -34,24 +38,28 @@ fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
 	cargo fmt --all
 	$(UV_RUN) ruff format
 
-lint-py: ## Run ruff check and format --check across all Python files
-	$(UV_RUN) ruff check
-	$(UV_RUN) ruff format --check
+lint-comments: ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
+	$(UV_RUN) uncomment --check $(COMMENT_SCOPE) .
 
-lint-js: ## Syntax-check every Studio script and the page script with node --check (the bundled whole is checked in test-py)
-	@command -v node >/dev/null 2>&1 || { echo "error: node is required for make lint-js (Studio scripts are plain JS; no packages are installed)" >&2; exit 1; }
+lint-py: ## Run ruff check (flat code: pyproject.toml) and format --check (PY_FILES= narrows it)
+	$(UV_RUN) ruff check $(PY_FILES)
+	$(UV_RUN) ruff format --check $(PY_FILES)
+
+$(OXLINT): package.json pnpm-lock.yaml
+	pnpm install --frozen-lockfile
+	@touch $@
+
+lint-js: $(OXLINT) ## Syntax-check the Studio and page scripts (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
 	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js; do node --check "$$f" || exit 1; done
-	@echo "✓ node --check: $$(ls doc_kit/studio/js/*.js | wc -l | tr -d ' ') Studio scripts + $$(ls doc_kit/assets/*.js | wc -l | tr -d ' ') page script"
+	$(OXLINT) --deny-warnings $(JS_FILES)
 
-# Checks normal+build trees across all 4 shipping desktop targets (plus host via CI matrix)
-lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings, and desktop air-gap crate check
+lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
 	cargo clippy --workspace --all-targets -- -D warnings
 	$(PYTHON) desktop/scripts/check-airgap-deps.py
 
 lint-rustfmt: ## Run rustfmt --check only (no build, no system libraries)
 	cargo fmt --all -- --check
 
-# Commits not yet on the upstream branch (or the tip alone); CI passes the range it was given
 COMMIT_RANGE ?= $(shell git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 && echo '@{upstream}..HEAD' || echo HEAD)
 
 lint-commit: ## Validate every commit message in COMMIT_RANGE against Conventional Commits
@@ -61,7 +69,7 @@ lint-commit: ## Validate every commit message in COMMIT_RANGE against Convention
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi
 
-lint: lint-rust lint-py lint-js lint-commit ## Run all Rust, Python, JS syntax, and commit-message lints
+lint: lint-rust lint-comments lint-py lint-js lint-commit ## Run all comment, Rust, Python, JS and commit-message lints
 
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core

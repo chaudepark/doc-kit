@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "off" },
+  "rules": {
+    "max-depth": ["error", { "max": 2 }],
+    "max-nested-callbacks": ["error", { "max": 2 }],
+    "complexity": ["error", { "max": 8 }],
+    "no-else-return": ["error", { "allowElseIf": false }],
+    "no-lonely-if": "error"
+  }
+}

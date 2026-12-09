@@ -37,6 +37,8 @@ This table is the one list of the project's rules. A rule with a check is held b
 | CI only calls make targets; every check runs locally (`make ci`) | `test.py::TestRepositoryContracts.test_ci_only_calls_make_targets_so_every_check_runs_locally` |
 | The installed wheel works outside the checkout | `make smoke-installed`, `test.py::TestMakeTargets.test_smoke_installed_picks_a_build_frontend_and_checks_what_the_dists_ship` |
 | Make it self-evident from the repository: names and structure, not comments or explanations | judgment |
+| No comments except `TODO` (tool directives, shebangs and `make help`'s `## ` stay) | `make lint-comments`, `test.py::TestFlatCommentFreeCode.test_lint_comments_keeps_only_todo_and_machine_directives` |
+| Early return: no deep nesting, no `else` after `return` | `make lint-py`, `make lint-js`, `make lint-rust`, `test.py::TestFlatCommentFreeCode.test_nesting_and_else_after_return_are_errors_in_every_language` |
 | CI never cancels a run on `main`, skips the Rust jobs when no Rust, Studio or build file changed, and runs no step that asserts nothing | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |
 | Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
 | Every commit message is a [Conventional Commit](#commit-message-convention) | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
@@ -88,7 +90,7 @@ Checks run on your machine before anything leaves it; CI runs the same make targ
 
 | Hook | Runs | Stops |
 | --- | --- | --- |
-| `pre-commit` | the [test-first gate](#test-first-tdd), then the lints and tests the staged files touch | implementation without its test; a failing lint or test |
+| `pre-commit` | the [test-first gate](#test-first-tdd), `make lint-comments`, `make lint-py` and `make lint-js` on the staged files, then the lints and tests the staged files touch | implementation without its test; a comment; deep nesting or `else` after `return`; a failing lint or test |
 | `commit-msg` | `.githooks/commit-msg` | a message that is not a [Conventional Commit](#commit-message-convention) |
 | `post-commit` | `.githooks/tdd-gate post` | — (clears the refactor mark) |
 | `pre-push` | every commit the remote does not have yet, then `make ci` (lints, tests, `check-drift`, `site`, `smoke-installed`) | an unsigned commit or a bad message anywhere in the push; a failing `make ci` |
@@ -99,7 +101,7 @@ Checks run on your machine before anything leaves it; CI runs the same make targ
 
 ```sh
 make fmt     # Format Rust workspace (rustfmt) & Python (ruff format)
-make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + format --check, node --check on Studio JS, and commit-lint
+make lint    # uncomment --check, rustfmt --check, cargo clippy, ruff check + format --check, node --check + oxlint, commit-lint
 make build   # Rebuild minified kit.css (dockit minify) and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/
 make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites
