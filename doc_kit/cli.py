@@ -1,26 +1,3 @@
-"""dockit — turn Markdown into a self-contained, accessible HTML page, a PDF or a Confluence page.
-
-Most people write in doc-kit Studio (the desktop app). In a terminal, plain `dockit` opens a menu.
-
-Commands (the only flag is -o/--out):
-  dockit -V | --version               print the version
-  dockit <file.md>...                 same as `dockit html`: guide.md -> guide.html next to it
-  dockit new [name.md]                start a document from a template (never overwrites: name-2.md)
-  dockit html <file.md|folder|fragment.html>... [-o OUT]
-                                      self-contained HTML page(s), checked as they are written
-  dockit pdf <file.md|page.html> [-o OUT]
-                                      PDF through a local Chrome / Edge / Chromium
-  dockit confluence <file> [-o OUT]   .md -> Confluence Storage Format; Confluence .html/.xml -> .md
-  dockit check <file>...              .md: readability score; .html: WCAG AA + self-contained page check
-  dockit studio [file|folder]         the Studio editor in the browser, saving to disk
-  dockit preview <file.md>            live-reload preview while you edit
-
-Exit codes: 0 ok, 1 failed (a page check), 2 usage error, 130 interrupted.
-Without a terminal (or with CI set) dockit never asks and never opens a browser.
-
-Python 3.9+, standard library only.
-"""
-
 import argparse
 import html
 import pathlib
@@ -60,7 +37,7 @@ In a terminal, plain `dockit` opens a menu. More: dockit --help
 
 _MD_EXTS = (".md", ".markdown")
 _HTML_EXTS = (".html", ".htm")
-
+_FOLDER_INDEX_STEMS = ("readme", "index")
 
 _TEMPLATE_JA = """---
 badge: v1.0
@@ -135,52 +112,67 @@ In `Simple` mode this block folds into a clean one-line bar; readers can still p
 """
 
 
-# ---------------------------------------------------------------------------
-# User commands
-# ---------------------------------------------------------------------------
+def _write_file_that_must_not_exist_yet(path: pathlib.Path, text: str) -> None:
+    with open(path, "x", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def _write_to_first_free_path(path: pathlib.Path, text: str) -> pathlib.Path:
+    while True:
+        path = free_path(path)
+        try:
+            _write_file_that_must_not_exist_yet(path, text)
+        except FileExistsError:
+            continue
+        return path
+
+
 def cmd_new(args) -> int:
     out = pathlib.Path(args.name or "doc.md")
     if out.suffix.lower() not in _MD_EXTS:
         out = out.with_name(out.name + ".md")
     template = _TEMPLATE_JA if ui_lang() == "ja" else _TEMPLATE_EN
     out.parent.mkdir(parents=True, exist_ok=True)
-    while True:
-        out = free_path(out)
-        try:
-            with open(out, "x", encoding="utf-8") as fh:  # "x": a file that appeared meanwhile is never overwritten
-                fh.write(template)
-            break
-        except FileExistsError:
-            continue
+    out = _write_to_first_free_path(out, template)
     tell_written(f"created {out} — preview it while you edit: dockit preview {out}", out, len(template.encode("utf-8")))
     return 0
 
 
 def html_output_for(src: pathlib.Path) -> pathlib.Path:
-    """Where `dockit html` puts the page for `src` without -o: next to it (an HTML fragment gets `.page.html`)."""
     if src.suffix.lower() in _HTML_EXTS:
         return src.with_name(f"{src.stem}.page.html")
     return src.with_name(_out_name(src))
 
 
+def _is_visible_markdown_file(candidate: pathlib.Path) -> bool:
+    return candidate.is_file() and candidate.suffix.lower() in _MD_EXTS and not candidate.name.startswith(".")
+
+
+def _markdown_files_in_folder_index_first(folder: pathlib.Path) -> List[pathlib.Path]:
+    markdown_files = [candidate for candidate in folder.iterdir() if _is_visible_markdown_file(candidate)]
+    if not markdown_files:
+        sys.exit(f"dockit html: no Markdown files in {folder}")
+    markdown_files.sort(key=lambda c: (c.stem.lower() not in _FOLDER_INDEX_STEMS, c.name.lower()))
+    return [candidate.resolve() for candidate in markdown_files]
+
+
+def _existing_input_file(path: pathlib.Path) -> pathlib.Path:
+    resolved = path.resolve()
+    if not resolved.is_file():
+        sys.exit(f"dockit html: file not found: {resolved}")
+    return resolved
+
+
 def _expand_html_inputs(raw: List[str]) -> Tuple[List[pathlib.Path], bool]:
-    """Files as given; a folder stands for its Markdown files (README / index first, then by name)."""
     files: List[pathlib.Path] = []
     had_dir = False
     for item in raw:
-        p = pathlib.Path(item)
-        if p.is_dir():
+        path = pathlib.Path(item)
+        if path.is_dir():
             had_dir = True
-            mds = [c for c in p.iterdir() if c.is_file() and c.suffix.lower() in _MD_EXTS and not c.name.startswith(".")]
-            if not mds:
-                sys.exit(f"dockit html: no Markdown files in {p}")
-            mds.sort(key=lambda c: (c.stem.lower() not in ("readme", "index"), c.name.lower()))
-            files.extend(c.resolve() for c in mds)
-        else:
-            rp = p.resolve()
-            if not rp.is_file():
-                sys.exit(f"dockit html: file not found: {rp}")
-            files.append(rp)
+            files.extend(_markdown_files_in_folder_index_first(path))
+            continue
+        files.append(_existing_input_file(path))
     return files, had_dir
 
 
@@ -198,6 +190,103 @@ def _wrap_fragment(src: pathlib.Path, kit_css: str) -> str:
     return assemble_document(title=title, lang=lang, body_html=body.strip(), kit_css=kit_css, enable_toc=False)
 
 
+def _shared_output_directory(out_arg: Optional[str], many: bool, md_inputs: List[pathlib.Path]) -> Optional[pathlib.Path]:
+    if many and out_arg:
+        out_dir = pathlib.Path(out_arg)
+        if out_dir.exists() and not out_dir.is_dir():
+            sys.exit(f"dockit html: output directory path is an existing file: {out_dir}")
+        return out_dir
+    if many and len({p.parent for p in md_inputs}) > 1:
+        sys.exit("dockit html: these files are in different folders; put their pages together with -o DIR")
+    return None
+
+
+def _html_output_path(src: pathlib.Path, out_dir: Optional[pathlib.Path], many: bool, out_arg: Optional[str]) -> pathlib.Path:
+    default = html_output_for(src)
+    if out_dir is not None:
+        return out_dir / default.name
+    if many:
+        return default
+    return _resolve_output_path(out_arg, default, default.name, "html")
+
+
+def _plan_html_outputs(
+    inputs: List[pathlib.Path], out_dir: Optional[pathlib.Path], many: bool, out_arg: Optional[str]
+) -> List[Tuple[pathlib.Path, pathlib.Path]]:
+    source_by_output_key: Dict[str, pathlib.Path] = {}
+    planned: List[Tuple[pathlib.Path, pathlib.Path]] = []
+    for src in inputs:
+        out_path = _html_output_path(src, out_dir, many, out_arg)
+        key = _norm_filename_key(str(out_path.parent.resolve() / out_path.name))
+        if key in source_by_output_key:
+            sys.exit(f"dockit html: output filename collision: {out_path.name} (from {source_by_output_key[key]} and {src})")
+        source_by_output_key[key] = src
+        if out_path.exists() and out_path.is_dir():
+            sys.exit(f"dockit html: output path is an existing directory: {out_path}")
+        _guard_output_not_input(out_path, inputs, "html")
+        _refuse_markdown_output(out_path, "html")
+        planned.append((src, out_path))
+    return planned
+
+
+def _chapter_title(md_path: pathlib.Path) -> str:
+    meta, body = parse_frontmatter(md_path.read_text(encoding="utf-8"))
+    h1 = re.search(r"^#\s+(.+)$", body, re.M)
+    return meta.get("title") or (h1.group(1).strip() if h1 else md_path.stem)
+
+
+def _book_nav_html(src: pathlib.Path, md_inputs: List[pathlib.Path], titles: Dict[pathlib.Path, str]) -> str:
+    idx = md_inputs.index(src)
+    ja = is_japanese(src.read_text(encoding="utf-8"))
+    prev_p = md_inputs[idx - 1] if idx > 0 else None
+    next_p = md_inputs[idx + 1] if idx < len(md_inputs) - 1 else None
+    prev_html = f'<a href="{_out_name(prev_p)}">← {html.escape(titles[prev_p])}</a>' if prev_p else "<span></span>"
+    toc_html = f'<a href="{_out_name(md_inputs[0])}">{"目次" if ja else "Contents"}</a>' if idx > 0 else ""
+    next_html = f'<a href="{_out_name(next_p)}">{html.escape(titles[next_p])} →</a>' if next_p else "<span></span>"
+    return f'<nav class="dk-book" aria-label="{"章の移動" if ja else "Chapters"}">{prev_html}{toc_html}{next_html}</nav>'
+
+
+def _is_built_away_from_its_source(src: pathlib.Path, out_path: pathlib.Path) -> bool:
+    return out_path.parent.resolve() != src.parent
+
+
+def _markdown_links_pointed_at_their_pages(md_paths: List[pathlib.Path]) -> Dict[str, str]:
+    return {p.name: _out_name(p) for p in md_paths}
+
+
+def _markdown_link_targets(src: pathlib.Path, out_path: pathlib.Path, md_inputs: List[pathlib.Path], is_book: bool) -> Dict[str, str]:
+    if is_book:
+        return _markdown_links_pointed_at_their_pages(md_inputs)
+    if _is_built_away_from_its_source(src, out_path):
+        return _markdown_links_pointed_at_their_pages([p for p in src.parent.glob("*.md") if p.is_file()])
+    return {}
+
+
+def _render_html_output(
+    src: pathlib.Path,
+    out_path: pathlib.Path,
+    kit_css: str,
+    md_inputs: List[pathlib.Path],
+    titles: Dict[pathlib.Path, str],
+) -> str:
+    if src.suffix.lower() in _HTML_EXTS:
+        return _wrap_fragment(src, kit_css)
+    is_book = len(md_inputs) > 1
+    book_nav = _book_nav_html(src, md_inputs, titles) if is_book else ""
+    book_files = _markdown_link_targets(src, out_path, md_inputs, is_book)
+    return build_markdown_file(src, kit_css=kit_css, book_files=book_files, book_nav=book_nav)
+
+
+def _print_page_problems(outputs: List[Tuple[pathlib.Path, str]], kit_css: str) -> int:
+    any_page_failed = False
+    for out_path, page in outputs:
+        problems = check_page_html(page, expected_kit=kit_css)
+        for problem in problems:
+            print(f"{out_path}: {problem}", file=sys.stderr)
+        any_page_failed = any_page_failed or bool(problems)
+    return 1 if any_page_failed else 0
+
+
 def cmd_html(args) -> int:
     t0 = time.perf_counter()
     kit_css = load_kit_css()
@@ -205,80 +294,16 @@ def cmd_html(args) -> int:
     inputs, had_dir = _expand_html_inputs(raw)
     md_inputs = [p for p in inputs if p.suffix.lower() not in _HTML_EXTS]
     many = len(inputs) > 1 or had_dir
-
-    out_dir: Optional[pathlib.Path] = None
-    if many and args.out:
-        out_dir = pathlib.Path(args.out)
-        if out_dir.exists() and not out_dir.is_dir():
-            sys.exit(f"dockit html: output directory path is an existing file: {out_dir}")
-    elif many and len({p.parent for p in md_inputs}) > 1:
-        sys.exit("dockit html: these files are in different folders; put their pages together with -o DIR")
-
-    seen: Dict[str, pathlib.Path] = {}
-    planned: List[Tuple[pathlib.Path, pathlib.Path]] = []
-    for src in inputs:
-        default = html_output_for(src)
-        if out_dir is not None:
-            out_path = out_dir / default.name
-        elif many:
-            out_path = default
-        else:
-            out_path = _resolve_output_path(args.out, default, default.name, "html")
-        key = _norm_filename_key(str(out_path.parent.resolve() / out_path.name))
-        if key in seen:
-            sys.exit(f"dockit html: output filename collision: {out_path.name} (from {seen[key]} and {src})")
-        seen[key] = src
-        if out_path.exists() and out_path.is_dir():
-            sys.exit(f"dockit html: output path is an existing directory: {out_path}")
-        _guard_output_not_input(out_path, inputs, "html")
-        _refuse_markdown_output(out_path, "html")
-        planned.append((src, out_path))
-
-    is_book = len(md_inputs) > 1
-    titles: Dict[pathlib.Path, str] = {}
-    if is_book:
-        for p in md_inputs:
-            meta, body = parse_frontmatter(p.read_text(encoding="utf-8"))
-            h1 = re.search(r"^#\s+(.+)$", body, re.M)
-            titles[p] = meta.get("title") or (h1.group(1).strip() if h1 else p.stem)
-
-    outputs: List[Tuple[pathlib.Path, str]] = []
-    for src, out_path in planned:
-        if src.suffix.lower() in _HTML_EXTS:
-            outputs.append((out_path, _wrap_fragment(src, kit_css)))
-            continue
-        book_nav = ""
-        if is_book:
-            idx = md_inputs.index(src)
-            ja = is_japanese(src.read_text(encoding="utf-8"))
-            prev_p = md_inputs[idx - 1] if idx > 0 else None
-            next_p = md_inputs[idx + 1] if idx < len(md_inputs) - 1 else None
-            prev_html = f'<a href="{_out_name(prev_p)}">← {html.escape(titles[prev_p])}</a>' if prev_p else "<span></span>"
-            toc_html = f'<a href="{_out_name(md_inputs[0])}">{"目次" if ja else "Contents"}</a>' if idx > 0 else ""
-            next_html = f'<a href="{_out_name(next_p)}">{html.escape(titles[next_p])} →</a>' if next_p else "<span></span>"
-            book_nav = f'<nav class="dk-book" aria-label="{"章の移動" if ja else "Chapters"}">{prev_html}{toc_html}{next_html}</nav>'
-            book_files = {p.name: _out_name(p) for p in md_inputs}
-        elif out_path.parent.resolve() != src.parent:
-            # Built away from its source (e.g. into a site directory), a link to a sibling .md cannot open it;
-            # point it at that file's page, as a book does. Next to its source, the .md link still works: keep it.
-            book_files = {p.name: _out_name(p) for p in src.parent.glob("*.md") if p.is_file()}
-        else:
-            book_files = {}
-        page = build_markdown_file(src, kit_css=kit_css, book_files=book_files, book_nav=book_nav)
-        outputs.append((out_path, page))
+    out_dir = _shared_output_directory(args.out, many, md_inputs)
+    planned = _plan_html_outputs(inputs, out_dir, many, args.out)
+    titles = {p: _chapter_title(p) for p in md_inputs} if len(md_inputs) > 1 else {}
+    outputs = [(out_path, _render_html_output(src, out_path, kit_css, md_inputs, titles)) for src, out_path in planned]
 
     for out_path, page in outputs:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(page, encoding="utf-8")
 
-    rc = 0
-    for out_path, page in outputs:
-        probs = check_page_html(page, expected_kit=kit_css)
-        if probs:
-            rc = 1
-            for pr in probs:
-                print(f"{out_path}: {pr}", file=sys.stderr)
-
+    rc = _print_page_problems(outputs, kit_css)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     for out_path, page in outputs:
         size = len(page.encode("utf-8"))
@@ -308,25 +333,28 @@ def cmd_check(args) -> int:
     return 1 if bad else 0
 
 
-# ---------------------------------------------------------------------------
-# Maintainer commands (hidden from --help; used by the Makefile and the desktop build)
-# ---------------------------------------------------------------------------
+def _minify_source(src_arg: Optional[str]) -> pathlib.Path:
+    if src_arg:
+        return pathlib.Path(src_arg)
+    if paths.SRC_CSS_PATH.is_file():
+        return paths.SRC_CSS_PATH
+    sys.exit("dockit minify: no input CSS specified (pass a CSS file, e.g. `dockit minify in.css -o out.css`)")
+
+
+def _minify_output(out_arg: Optional[str], src: pathlib.Path) -> pathlib.Path:
+    if out_arg:
+        return _resolve_output_path(out_arg, paths.KIT_CSS_PATH, src.name, "minify")
+    if _is_repo_checkout():
+        return paths.KIT_CSS_PATH
+    sys.exit("dockit minify: -o <out.css> is required outside a doc-kit checkout")
+
+
 def cmd_minify(args) -> int:
     t0 = time.perf_counter()
-    if args.src:
-        src = pathlib.Path(args.src)
-    elif paths.SRC_CSS_PATH.is_file():
-        src = paths.SRC_CSS_PATH
-    else:
-        sys.exit("dockit minify: no input CSS specified (pass a CSS file, e.g. `dockit minify in.css -o out.css`)")
+    src = _minify_source(args.src)
     if not src.is_file():
         sys.exit(f"dockit minify: source CSS not found: {src}")
-    if args.out:
-        out = _resolve_output_path(args.out, paths.KIT_CSS_PATH, src.name, "minify")
-    elif _is_repo_checkout():
-        out = paths.KIT_CSS_PATH
-    else:
-        sys.exit("dockit minify: -o <out.css> is required outside a doc-kit checkout")
+    out = _minify_output(args.out, src)
     _guard_output_not_input(out, [src], "minify")
     raw = src.read_text(encoding="utf-8")
     errors = audit_wcag_css(raw)
@@ -346,14 +374,59 @@ _BENCH_RUNS = 100
 _BENCH_PROCESS_RUNS = 5
 
 
+def _bench_input(input_arg: Optional[str]) -> pathlib.Path:
+    if input_arg:
+        return pathlib.Path(input_arg).resolve()
+    default_src = paths.REPO_ROOT / "src" / "sample.md"
+    if not default_src.is_file():
+        sys.exit("dockit bench: no input file specified (pass a Markdown file, e.g. `dockit bench doc.md`)")
+    return default_src
+
+
+def _build_and_check_in_process(src: pathlib.Path, raw: str, kit_css: str) -> Tuple[str, List[str]]:
+    comp = MarkdownCompiler(src.parent)
+    meta, body = comp.compile(raw)
+    title = meta.get("title") or comp.h1_text or src.stem
+    lang = meta.get("lang") or ("ja" if comp.ja else "en")
+    page = assemble_document(
+        title=title,
+        lang=lang,
+        body_html=body,
+        kit_css=kit_css,
+        meta=meta,
+        headings=comp.headings,
+        views=comp.views,
+        has_home=comp.has_home,
+        has_deep=comp.has_deep,
+        terms_payload=comp.terms_payload,
+        glossary_entries=comp.glossary_entries,
+        search_items=comp.search_items,
+    )
+    problems = check_page_html(page, expected_kit=kit_css)
+    return page, problems
+
+
+def _time_one_dockit_html_process(cmd: List[str]) -> float:
+    import subprocess
+
+    t0 = time.perf_counter()
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(paths.REPO_ROOT))
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if r.returncode != 0:
+        sys.exit(f"dockit bench: dockit html failed: {r.stderr.strip()}")
+    return elapsed_ms
+
+
+def _time_dockit_html_from_the_shell_including_python_startup(src: pathlib.Path) -> List[float]:
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        cmd = [sys.executable, "-m", "doc_kit", "html", str(src), "-o", str(pathlib.Path(td) / "bench.html")]
+        return [_time_one_dockit_html_process(cmd) for _ in range(_BENCH_PROCESS_RUNS)]
+
+
 def cmd_bench(args) -> int:
-    if args.input:
-        src = pathlib.Path(args.input).resolve()
-    else:
-        default_src = paths.REPO_ROOT / "src" / "sample.md"
-        if not default_src.is_file():
-            sys.exit("dockit bench: no input file specified (pass a Markdown file, e.g. `dockit bench doc.md`)")
-        src = default_src
+    src = _bench_input(args.input)
     if not src.is_file():
         sys.exit(f"dockit bench: file not found: {src}")
     kit_css = load_kit_css()
@@ -362,45 +435,15 @@ def cmd_bench(args) -> int:
     last_page = ""
     for _ in range(_BENCH_RUNS):
         t0 = time.perf_counter()
-        comp = MarkdownCompiler(src.parent)
-        meta, body = comp.compile(raw)
-        title = meta.get("title") or comp.h1_text or src.stem
-        lang = meta.get("lang") or ("ja" if comp.ja else "en")
-        last_page = assemble_document(
-            title=title,
-            lang=lang,
-            body_html=body,
-            kit_css=kit_css,
-            meta=meta,
-            headings=comp.headings,
-            views=comp.views,
-            has_home=comp.has_home,
-            has_deep=comp.has_deep,
-            terms_payload=comp.terms_payload,
-            glossary_entries=comp.glossary_entries,
-            search_items=comp.search_items,
-        )
-        probs = check_page_html(last_page, expected_kit=kit_css)
+        last_page, problems = _build_and_check_in_process(src, raw, kit_css)
         times.append((time.perf_counter() - t0) * 1000.0)
-        if probs:
-            sys.exit("dockit bench: check failed: " + "; ".join(probs))
+        if problems:
+            sys.exit("dockit bench: check failed: " + "; ".join(problems))
 
     mean_ms = statistics.mean(times)
     med_ms = statistics.median(times)
     p95_ms = sorted(times)[int(len(times) * 0.95) - 1]
-    # What one `dockit html` from the shell costs: Python start-up and imports come on top of the above
-    import subprocess
-    import tempfile
-
-    runs: List[float] = []
-    with tempfile.TemporaryDirectory() as td:
-        cmd = [sys.executable, "-m", "doc_kit", "html", str(src), "-o", str(pathlib.Path(td) / "bench.html")]
-        for _ in range(_BENCH_PROCESS_RUNS):
-            t0 = time.perf_counter()
-            r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(paths.REPO_ROOT))
-            runs.append((time.perf_counter() - t0) * 1000.0)
-            if r.returncode != 0:
-                sys.exit(f"dockit bench: dockit html failed: {r.stderr.strip()}")
+    runs = _time_dockit_html_from_the_shell_including_python_startup(src)
     print(
         f"dockit {_get_version()} benchmark ({_BENCH_RUNS} runs on {src.name})\n"
         f"  in-process build + WCAG check : mean {mean_ms:.2f}ms | median {med_ms:.2f}ms | p95 {p95_ms:.2f}ms\n"
@@ -412,9 +455,6 @@ def cmd_bench(args) -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------
-# Parser and entry point
-# ---------------------------------------------------------------------------
 _HELP_EPILOG = """\
 dockit <file.md> is the same as dockit html <file.md>.
 -o/--out is the only option: without it, output goes next to the input.
@@ -467,7 +507,11 @@ def build_parser() -> argparse.ArgumentParser:
     pv = user("preview", "live preview while you edit a .md file", cmd_preview)
     pv.add_argument("input", nargs="?", default=None, metavar="file.md")
 
-    # Maintainer commands: callable, but not listed (no help=) in --help or the usage.
+    _add_maintainer_commands_unlisted_in_help(sub)
+    return parser
+
+
+def _add_maintainer_commands_unlisted_in_help(sub) -> None:
     pg = sub.add_parser("playground")
     pg.add_argument("-o", "--out", default=None)
     pg.set_defaults(run=cmd_playground)
@@ -480,7 +524,6 @@ def build_parser() -> argparse.ArgumentParser:
     bn = sub.add_parser("bench")
     bn.add_argument("input", nargs="?", default=None)
     bn.set_defaults(run=cmd_bench)
-    return parser
 
 
 def _looks_like_a_path(arg: str) -> bool:
@@ -504,7 +547,6 @@ def _main(argv: List[str]) -> int:
 
 
 def dispatch(argv: List[str]) -> int:
-    """Parse `argv` and run the command; errors end in one line on stderr, never a traceback."""
     args = build_parser().parse_args(argv)
     if args.cmd is None:
         sys.stderr.write(SHORT_USAGE)
