@@ -1,40 +1,52 @@
-"""kit.css: the zero-dependency minifier, loading the bundled stylesheet, and the WCAG AA contrast audit."""
-
 import re
 import sys
 from typing import Dict, List, Optional, Tuple
 
 from . import paths
 
+_CSS_STRING_OR_COMMENT = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|/\*[\s\S]*?\*/""")
+_CSS_QUOTES = ('"', "'")
 
-# ---------------------------------------------------------------------------
-# Zero-Dependency CSS Minifier
-# ---------------------------------------------------------------------------
+
+def _strip_comments_outside_strings(css: str) -> str:
+    return _CSS_STRING_OR_COMMENT.sub(lambda match: match.group(1) or "", css)
+
+
+def _end_of_quoted_string(css: str, opening_quote_index: int) -> int:
+    quote = css[opening_quote_index]
+    index = opening_quote_index + 1
+    while index < len(css) and css[index] != quote:
+        index += 2 if css[index] == "\\" else 1
+    return index + 1
+
+
+def _end_of_unquoted_run(css: str, start: int) -> int:
+    index = start
+    while index < len(css) and css[index] not in _CSS_QUOTES:
+        index += 1
+    return index
+
+
+def _minify_unquoted_run(segment: str) -> str:
+    segment = re.sub(r"\s+", " ", segment)
+    segment = re.sub(r"\s*([{};,>~])\s*", r"\1", segment)
+    segment = re.sub(r":\s+", ":", segment)
+    segment = re.sub(r"(?<!:)\b(and|or|not)\(", r"\1 (", segment)
+    return re.sub(r";}", "}", segment)
+
+
 def minify_css(css: str) -> str:
-    # Comments go first, but only outside strings: content:"/* x */" is a string, not a comment
-    out = re.sub(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|/\*[\s\S]*?\*/""", lambda m: m.group(1) or "", css)
+    without_comments = _strip_comments_outside_strings(css)
     tokens = []
-    i, n = 0, len(out)
-    while i < n:
-        ch = out[i]
-        if ch in ('"', "'"):
-            j = i + 1
-            while j < n and out[j] != ch:
-                j += 2 if out[j] == "\\" else 1
-            tokens.append(out[i : j + 1])
-            i = j + 1
+    index = 0
+    while index < len(without_comments):
+        if without_comments[index] in _CSS_QUOTES:
+            end = _end_of_quoted_string(without_comments, index)
+            tokens.append(without_comments[index:end])
         else:
-            j = i
-            while j < n and out[j] not in ('"', "'"):
-                j += 1
-            seg = out[i:j]
-            seg = re.sub(r"\s+", " ", seg)
-            seg = re.sub(r"\s*([{};,>~])\s*", r"\1", seg)
-            seg = re.sub(r":\s+", ":", seg)
-            seg = re.sub(r"(?<!:)\b(and|or|not)\(", r"\1 (", seg)
-            seg = re.sub(r";}", "}", seg)
-            tokens.append(seg)
-            i = j
+            end = _end_of_unquoted_run(without_comments, index)
+            tokens.append(_minify_unquoted_run(without_comments[index:end]))
+        index = end
     return "".join(tokens).strip()
 
 
@@ -46,9 +58,6 @@ def load_kit_css() -> str:
     sys.exit("dockit: kit.css not found")
 
 
-# ---------------------------------------------------------------------------
-# Mathematical WCAG 2.1 Contrast Verification (Dark + Light Themes)
-# ---------------------------------------------------------------------------
 def _hex_to_rgb(hx: str) -> Optional[Tuple[float, float, float]]:
     hx = hx.strip().lstrip("#")
     if len(hx) == 3:
@@ -75,12 +84,24 @@ def contrast_ratio(fg_hex: str, bg_hex: str) -> Optional[float]:
     return (hi + 0.05) / (lo + 0.05)
 
 
+WCAG_AA_MINIMUM_CONTRAST = 4.5
 _SURFACES = ("--bg-canvas", "--bg-surface", "--bg-elevated", "--bg-subtle")
+_SURFACES_UNDER_ACCENT_INKS = ("--bg-canvas", "--bg-surface", "--bg-elevated")
 _INKS = ("--ink-primary", "--ink-body", "--ink-secondary", "--ink-muted")
-# Coloured text the kit puts on canvas, surface and elevated backgrounds, never on --bg-subtle
 _ACCENT_INKS = ("--accent", "--accent-hover", "--status-info", "--status-warn", "--status-danger", "--status-ok", "--status-analogy")
 _REQUIRED_TOKENS = _SURFACES + _INKS + _ACCENT_INKS + ("--accent-ink",)
+_AUDITED_INK_ON_SURFACE_PAIRS = tuple((ink, surface) for ink in _INKS for surface in _SURFACES) + tuple(
+    (ink, surface) for ink in _ACCENT_INKS for surface in _SURFACES_UNDER_ACCENT_INKS
+)
 _HEX_TOKEN = re.compile(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})\s*(?:;|$)")
+_PRINT_MEDIA_BLOCK_AT_END = re.compile(r"@media\s+print\s*\{([\s\S]*)\}\s*$")
+_DARK_THEME_SELECTOR = r"(?<![\w\]-]):root"
+_CHOSEN_LIGHT_THEME_SELECTOR = r':root\[data-theme=["\']?light["\']?\]'
+_OS_LIGHT_THEME_SELECTOR = r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{\s*:root:not\(\[data-theme\]\)"
+
+
+def _fails_wcag_aa(ratio: Optional[float]) -> bool:
+    return ratio is not None and ratio < WCAG_AA_MINIMUM_CONTRAST
 
 
 def _audit_token_map(label: str, tokens: Dict[str, str]) -> List[str]:
@@ -88,15 +109,12 @@ def _audit_token_map(label: str, tokens: Dict[str, str]) -> List[str]:
     if missing:
         return [f"WCAG audit [{label}]: {k} is missing or not a #rgb / #rrggbb color" for k in missing]
     errors: List[str] = []
-    for ink in _INKS + _ACCENT_INKS:
-        for bg in _SURFACES:
-            if ink in _ACCENT_INKS and bg == "--bg-subtle":
-                continue
-            cr = contrast_ratio(tokens[ink], tokens[bg])
-            if cr is not None and cr < 4.5:
-                errors.append(f"WCAG AA contrast failure [{label}]: {ink} ({tokens[ink]}) on {bg} ({tokens[bg]}) = {cr:.2f}:1 (< 4.5:1)")
+    for ink, bg in _AUDITED_INK_ON_SURFACE_PAIRS:
+        cr = contrast_ratio(tokens[ink], tokens[bg])
+        if _fails_wcag_aa(cr):
+            errors.append(f"WCAG AA contrast failure [{label}]: {ink} ({tokens[ink]}) on {bg} ({tokens[bg]}) = {cr:.2f}:1 (< 4.5:1)")
     cr = contrast_ratio(tokens["--accent-ink"], tokens["--accent"])
-    if cr is not None and cr < 4.5:
+    if _fails_wcag_aa(cr):
         errors.append(f"WCAG AA contrast failure [{label}]: --accent-ink on --accent = {cr:.2f}:1 (< 4.5:1)")
     return errors
 
@@ -106,30 +124,32 @@ def _token_block(css: str, selector: str) -> Optional[Dict[str, str]]:
     return dict(_HEX_TOKEN.findall(m.group(1).replace(";", ";\n"))) if m else None
 
 
-def audit_wcag_css(css: str) -> List[str]:
-    """Verify WCAG AA (>= 4.5:1) for every text/surface pair of the dark (:root), light (chosen or OS) and print themes.
+def _audit_theme_over_dark(label: str, theme_tokens: Optional[Dict[str, str]], dark: Dict[str, str], missing_theme_error: str) -> List[str]:
+    if theme_tokens is None:
+        return [missing_theme_error]
+    return _audit_token_map(label, {**dark, **theme_tokens})
 
-    Finding nothing to audit is a failure: a missing theme block, or a required token that is missing or is not a
-    plain hex colour, is reported instead of passing silently.
-    """
-    print_m = re.search(r"@media\s+print\s*\{([\s\S]*)\}\s*$", css)
-    screen = css[: print_m.start()] if print_m else css
-    dark = _token_block(screen, r"(?<![\w\]-]):root")
+
+def audit_wcag_css(css: str) -> List[str]:
+    print_block = _PRINT_MEDIA_BLOCK_AT_END.search(css)
+    screen = css[: print_block.start()] if print_block else css
+    dark = _token_block(screen, _DARK_THEME_SELECTOR)
     if dark is None:
         return ["WCAG audit: no :root dark theme tokens found"]
     errors = _audit_token_map("dark", dark)
-    light = _token_block(screen, r':root\[data-theme=["\']?light["\']?\]')
-    if light is None:
-        errors.append("WCAG audit: no :root[data-theme=light] theme tokens found")
-    else:
-        errors.extend(_audit_token_map("light", {**dark, **light}))
-    os_light = _token_block(screen, r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{\s*:root:not\(\[data-theme\]\)")
-    if os_light is None:
-        errors.append("WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))")
-    else:
-        errors.extend(_audit_token_map("light (OS)", {**dark, **os_light}))
-    if print_m:
-        printed = _token_block(print_m.group(1), r":root")
-        if printed:
-            errors.extend(_audit_token_map("print", {**dark, **printed}))
+    errors += _audit_theme_over_dark(
+        "light",
+        _token_block(screen, _CHOSEN_LIGHT_THEME_SELECTOR),
+        dark,
+        "WCAG audit: no :root[data-theme=light] theme tokens found",
+    )
+    errors += _audit_theme_over_dark(
+        "light (OS)",
+        _token_block(screen, _OS_LIGHT_THEME_SELECTOR),
+        dark,
+        "WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))",
+    )
+    print_tokens = _token_block(print_block.group(1), r":root") if print_block else None
+    if print_tokens:
+        errors += _audit_token_map("print", {**dark, **print_tokens})
     return errors
