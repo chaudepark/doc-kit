@@ -29,8 +29,10 @@ _BROWSERS = (
 
 
 def _find_browser() -> Optional[str]:
-    env_b = shutil.which(os.environ.get("DOCKIT_BROWSER", "")) if os.environ.get("DOCKIT_BROWSER") else None
-    if env_b:
+    if os.environ.get("DOCKIT_BROWSER"):
+        env_b = shutil.which(os.environ["DOCKIT_BROWSER"])
+        if not env_b:
+            sys.exit(f"dockit pdf: DOCKIT_BROWSER is set but is not a runnable browser: {os.environ['DOCKIT_BROWSER']}")
         return env_b
     for p in _BROWSERS:
         if pathlib.Path(p).exists():
@@ -57,6 +59,7 @@ def cmd_pdf(args) -> int:
             page = build_markdown_file(src, kit_css=kit_css, enable_toc=False)
             html_file = pathlib.Path(td) / "print.html"
             html_file.write_text(page, encoding="utf-8")
+        printed = pathlib.Path(td) / "print.pdf"  # moved over `out` only once the browser has written it
         profile_dir = pathlib.Path(td) / "browser-profile"
         profile_dir.mkdir(exist_ok=True)
         r = subprocess.run(
@@ -68,15 +71,17 @@ def cmd_pdf(args) -> int:
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--no-pdf-header-footer",
-                f"--print-to-pdf={out}",
+                f"--print-to-pdf={printed}",
                 html_file.as_uri(),
             ],
             capture_output=True,
             text=True,
             timeout=60,
         )
-        if r.returncode != 0 or not out.exists() or out.stat().st_size == 0:
-            sys.exit(f"dockit pdf: browser failed ({r.returncode}): {r.stderr.strip()[:200]}")
+        if r.returncode != 0 or not printed.is_file() or printed.stat().st_size == 0:
+            detail = " ".join(r.stderr.split())[:200] or "it wrote no PDF"
+            sys.exit(f"dockit pdf: browser failed ({r.returncode}), no PDF written: {detail}")
+        shutil.move(str(printed), str(out))
     ms = (time.perf_counter() - t0) * 1000.0
     print(f"exported {out} ({out.stat().st_size / 1024:.1f} KB) in {ms:.0f}ms")
     return 0

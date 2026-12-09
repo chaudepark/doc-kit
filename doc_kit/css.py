@@ -11,7 +11,8 @@ from . import paths
 # Zero-Dependency CSS Minifier
 # ---------------------------------------------------------------------------
 def minify_css(css: str) -> str:
-    out = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    # Comments go first, but only outside strings: content:"/* x */" is a string, not a comment
+    out = re.sub(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|/\*[\s\S]*?\*/""", lambda m: m.group(1) or "", css)
     tokens = []
     i, n = 0, len(out)
     while i < n:

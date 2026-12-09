@@ -329,6 +329,8 @@ def cmd_minify(args) -> int:
 
 
 def cmd_bench(args) -> int:
+    if args.iterations < 1:
+        sys.exit("dockit bench: -n/--iterations must be at least 1")
     if args.input:
         src = pathlib.Path(args.input).resolve()
     else:
@@ -461,4 +463,10 @@ def main() -> None:
     bn.set_defaults(run=cmd_bench)
 
     args = parser.parse_args()
-    sys.exit(args.run(args))
+    try:
+        code = args.run(args)
+    except UnicodeDecodeError as exc:
+        sys.exit(f"dockit {args.cmd}: input is not UTF-8 text ({exc.reason} at byte {exc.start}); save it as UTF-8")
+    except OSError as exc:
+        sys.exit(f"dockit {args.cmd}: {exc.strerror or exc}: {exc.filename}" if exc.filename else f"dockit {args.cmd}: {exc}")
+    sys.exit(code)

@@ -703,6 +703,50 @@ Second card.
         dup = doc_kit.page.assemble_document(title="T", lang="en", body_html='<p id="x">a</p><p id="x">b</p>', kit_css=kit)
         self.assertEqual(doc_kit.check.check_page_html(dup, expected_kit=kit), ["duplicate id: x (line 16)"])
 
+    def test_cli_errors_are_one_line_messages_not_tracebacks(self):
+        """#76: a missing or non-UTF-8 input, a bad option value or a missing browser ends with one line, not a traceback."""
+        with tempfile.TemporaryDirectory() as td:
+            t = pathlib.Path(td)
+            bad = t / "bad.md"
+            bad.write_bytes(b"# Bad \xff bytes\n")
+            (t / "bad.html").write_bytes(b"<p>\xff</p>")
+            stale = t / "stale.pdf"
+            stale.write_bytes(b"%PDF-old")
+            fake = t / "fake-browser"
+            fake.write_text("#!/bin/sh\nexit 0\n")
+            fake.chmod(0o755)
+            cases = [
+                (("check", str(t / "nope.html")), {}, "nope.html"),
+                (("check", str(t / "bad.html")), {}, "UTF-8"),
+                (("build", str(bad), "-o", str(t / "o.html")), {}, "UTF-8"),
+                (("doctor", str(bad)), {}, "UTF-8"),
+                (("export", str(bad), "-o", str(t / "o.xml")), {}, "UTF-8"),
+                (("wrap", str(t / "bad.html"), "-o", str(t / "w.html")), {}, "UTF-8"),
+                (("bench", str(bad.with_name("ok.md")), "-n", "0"), {}, "at least 1"),
+                (("pdf", str(SRC_SAMPLE), "-o", str(t / "x.pdf")), {"DOCKIT_BROWSER": str(t / "no-such-browser")}, "DOCKIT_BROWSER"),
+                (("pdf", str(SRC_SAMPLE), "-o", str(stale)), {"DOCKIT_BROWSER": str(fake)}, "no PDF"),
+            ]
+            for args, env, needle in cases:
+                with self.subTest(args=args[0], needle=needle):
+                    r = subprocess.run(
+                        [sys.executable, str(DOCKIT_BIN), *args],
+                        cwd=str(REPO),
+                        capture_output=True,
+                        text=True,
+                        env={**os.environ, **env},
+                    )
+                    self.assertNotEqual(r.returncode, 0, r.stdout)
+                    self.assertNotIn("Traceback", r.stderr)
+                    self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+                    self.assertTrue(r.stderr.startswith("dockit"), r.stderr)
+                    self.assertIn(needle, r.stderr)
+            self.assertEqual(stale.read_bytes(), b"%PDF-old", "a failed run leaves the earlier PDF alone")
+
+    def test_minify_keeps_comment_lookalikes_inside_strings(self):
+        """#76: the minifier tokenizes strings before it drops comments."""
+        css = "a{content:\"/* not a comment */\"}/* real */b{d:'x /* y */'} /* c */ e{f:g}"
+        self.assertEqual(doc_kit.css.minify_css(css), "a{content:\"/* not a comment */\"}b{d:'x /* y */'}e{f:g}")
+
     _RUNBOOK_MD = """---
 badge: v1.0
 lead: Quick runbook with flow and checklist.
