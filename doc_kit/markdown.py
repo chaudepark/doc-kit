@@ -106,6 +106,13 @@ def sniff_image_mime(data: bytes) -> Optional[str]:
     return "image/svg+xml" if "\x00" not in head and re.match(r"<svg[\s>]", lead) else None
 
 
+def split_glossary_entry(line: str) -> Optional[Tuple[str, str]]:
+    """`- Term | Alias: description` -> ('Term | Alias', 'description'), split at the first ':' or '：', whichever comes first."""
+    entry = re.sub(r"^\s*[-*+]\s+", "", line.strip())
+    m = re.search(r"[:：]", entry)
+    return (entry[: m.start()], entry[m.end() :].strip()) if m else None
+
+
 def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[str, Dict[str, object]]]:
     """Pre-scan :::glossary blocks (supports aliases: '- Term | Alias1 | Alias2: Desc')."""
     entries: List[Dict[str, object]] = []
@@ -117,10 +124,9 @@ def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[s
         if dm and dm.group(2).lower() == "glossary":
             i += 1
             while i < n and not re.fullmatch(r":{3,}", lines[i].strip()):
-                entry = re.sub(r"^[-*+]\s+", "", lines[i].strip())
-                sep = ":" if ":" in entry else ("：" if "：" in entry else None)
-                if sep:
-                    left, desc = entry.split(sep, 1)
+                split = split_glossary_entry(lines[i])
+                if split:
+                    left, desc = split
                     names = [x.strip() for x in left.split("|") if x.strip()]
                     desc = desc.strip()
                     if names and desc:
@@ -234,7 +240,7 @@ class MarkdownCompiler:
             for t in ordered:
                 esc = re.escape(t)
                 if re.fullmatch(r"[A-Za-z0-9 _-]+", t):
-                    alts.append(rf"(?<![A-Za-z0-9_]){esc}(?![A-Za-z0-9_])")
+                    alts.append(rf"(?<![A-Za-z0-9_&#]){esc}(?![A-Za-z0-9_])")  # never inside &amp; or &#x3c;
                 else:
                     alts.append(esc)
             self._glossary_re = re.compile("|".join(alts))
@@ -863,13 +869,10 @@ class MarkdownCompiler:
         if kind == "glossary":
             rows = []
             for l in inner:
-                entry = re.sub(r"^\s*[-*+]\s+", "", l.strip())
-                if not entry:
+                split = split_glossary_entry(l)
+                if not split:
                     continue
-                sep = ":" if ":" in entry else ("：" if "：" in entry else None)
-                if not sep:
-                    continue
-                left, desc = entry.split(sep, 1)
+                left, desc = split
                 names = [x.strip() for x in left.split("|") if x.strip()]
                 desc = desc.strip()
                 if names and desc:

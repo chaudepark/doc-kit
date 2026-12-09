@@ -33,13 +33,11 @@ function _isJa(body) {
   const lat = (prose.match(/[A-Za-z]/g) || []).length;
   return jp * 10 > jp + lat;
 }
-// `- Term | Alias: description` -> { head: 'Term | Alias', desc }; ASCII ':' wins over '：'
+// `- Term | Alias: description` -> { head: 'Term | Alias', desc }, split at the first ':' or '：' (the CLI's split_glossary_entry)
 function _splitGlossaryEntry(line) {
   const e = line.trim().replace(/^[-*+]\s+/, '');
-  const sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
-  if (!sp) return null;
-  const idx = e.indexOf(sp);
-  return { head: e.slice(0, idx), desc: e.slice(idx + 1).trim() };
+  const idx = e.search(/[:：]/);
+  return idx < 0 ? null : { head: e.slice(0, idx), desc: e.slice(idx + 1).trim() };
 }
 // Every entry of every :::glossary block in the document
 function _glossaryEntries(lines) {
@@ -320,7 +318,7 @@ function compileMd(raw) {
   // ASCII terms match whole words only (API, not APIary), like the CLI
   const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => {
     const e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return /^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_])${e}(?![A-Za-z0-9_])` : e;
+    return /^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_&#])${e}(?![A-Za-z0-9_])` : e;
   }).join('|'), 'g') : null;
   const seenSec = new Set(), headings = [], search = [], slug = _makeSlugger(_PAGE_IDS);
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0, pendingSearch = null;
@@ -548,11 +546,9 @@ function compileMd(raw) {
         } else if (kind === 'glossary') {
           const rows = [];
           for (const l of inner) {
-            const entry = l.trim().replace(/^\s*[-*+]\s+/, '');
-            const sp = entry.includes(':') ? ':' : (entry.includes('：') ? '：' : null);
-            if (!entry || !sp) continue;
-            const k = entry.indexOf(sp);
-            const names = entry.slice(0, k).split('|').map(x => x.trim()).filter(Boolean), desc = entry.slice(k + 1).trim();
+            const g = _splitGlossaryEntry(l);
+            if (!g) continue;
+            const names = g.head.split('|').map(x => x.trim()).filter(Boolean), desc = g.desc;
             if (!names.length || !desc) continue;
             const it = byWord.get(names[0]);
             const gid = it ? it.id : 'glossary-' + slug(names[0]);

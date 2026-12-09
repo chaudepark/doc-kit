@@ -19,6 +19,7 @@ from .markdown import (
     MarkdownCompiler,
     _restore_placeholders,
     directive_body,
+    split_glossary_entry,
 )
 from .text import _normalize_text_input, is_japanese, parse_frontmatter
 
@@ -111,10 +112,9 @@ def markdown_to_confluence(src: str) -> str:
                 elif kind == "glossary":
                     rows = []
                     for gl in inner:
-                        e = re.sub(r"^\s*[-*+]\s+", "", gl.strip())
-                        sep = ":" if ":" in e else ("：" if "：" in e else None)
-                        if sep:
-                            t, dsc = e.split(sep, 1)
+                        split = split_glossary_entry(gl)
+                        if split:
+                            t, dsc = split
                             rows.append(f"<tr><th>{html.escape(t.strip())}</th><td>{inline_cf(dsc.strip())}</td></tr>")
                     out.append(
                         f"<table><thead><tr><th>{'用語' if ja else 'Term'}</th><th>{'説明' if ja else 'Definition'}</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
