@@ -198,13 +198,13 @@ class MarkdownCompiler:
             text,
         )
 
-        # 7. Inline images ![alt](path)
+        # 7. Inline images ![alt](path) (targets in 7, 8 and 10 come from escaped text: unescape before re-escaping)
         text = re.sub(
             r"!\[([^\]]*)\]\(([^)]+)\)",
             lambda m: hold(
                 self._embed_image(
                     _placeholder_plain_text(m.group(1), placeholders, "INL"),
-                    m.group(2).strip(),
+                    html.unescape(m.group(2).strip()),
                     block=False,
                 )
             ),
@@ -213,7 +213,7 @@ class MarkdownCompiler:
 
         # 8. Action button [label](url){.btn} / {.btn-primary}
         def repl_btn(m: re.Match) -> str:
-            label, url, cls = m.group(1), self._rewrite_link(m.group(2).strip()), m.group(3)
+            label, url, cls = m.group(1), self._rewrite_link(html.unescape(m.group(2).strip())), m.group(3)
             btn_cls = "dk-btn dk-btn-primary" if cls == "btn-primary" else "dk-btn"
             return hold(f'<a class="{btn_cls}" href="{html.escape(url, quote=True)}">{label}</a>')
 
@@ -229,7 +229,7 @@ class MarkdownCompiler:
         # 10. Links [label](url)
         def repl_link(m: re.Match) -> str:
             label = m.group(1)
-            url = self._rewrite_link(m.group(2).strip())
+            url = self._rewrite_link(html.unescape(m.group(2).strip()))
             return hold(f'<a href="{html.escape(url, quote=True)}">{label}</a>')
 
         text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, text)

@@ -294,7 +294,8 @@ function compileMd(raw) {
     const aria = ja ? `${_escAttr(clean)}の説明を見る` : `Explain ${_escAttr(clean)}`;
     return `<button type="button" class="dk-term" data-term="${_escAttr(key)}" aria-label="${aria}" aria-expanded="false">${label}<span class="dk-help" aria-hidden="true">?</span></button>`;
   };
-  const href = u => _escAttr(_rewriteLink(u.trim()));
+  // Link targets come from escaped text: unescape before re-escaping, so ?a=1&b=2 survives
+  const href = u => _escAttr(_rewriteLink(_unescapeHtml(u.trim())));
 
   const inline = (txt, allowG = true) => {
     txt = txt.replace(/\x00/g, '');
@@ -307,7 +308,7 @@ function compileMd(raw) {
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
     txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(balloon(l, _plainPhText(a || b, ph, 'I'), null, '', _plainPhText(l, ph, 'I'))));
-    txt = txt.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), u.trim(), false)));
+    txt = txt.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
     txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${href(u)}">${l}</a>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
     txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${href(u)}">${l}</a>`));
