@@ -1,14 +1,9 @@
-//! Paths handed to the app by the OS (launch arguments, Dock / Finder "Open With",
-//! drag-and-drop) and the one queue that delivers them to the `WebView` exactly once.
-
 use crate::workspace::InitialTarget;
 use serde::Serialize;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-/// One path to open, plus how many other paths arrived with it and were not opened
-/// (the app opens one document or folder at a time; the frontend tells the user about the rest).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenRequest {
     pub path: PathBuf,
@@ -16,7 +11,6 @@ pub struct OpenRequest {
 }
 
 impl OpenRequest {
-    /// The first of `paths`, counting the others as ignored. `None` when there are none.
     pub fn from_paths<I: IntoIterator<Item = PathBuf>>(paths: I) -> Option<Self> {
         let mut paths = paths.into_iter();
         let path = paths.next()?;
@@ -27,8 +21,6 @@ impl OpenRequest {
     }
 }
 
-/// What `get_initial_target` hands the frontend: the target, flattened (`kind` plus its
-/// payload), and how many other paths arrived with it unopened.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct InitialOpen {
     #[serde(flatten)]
@@ -36,46 +28,49 @@ pub struct InitialOpen {
     pub ignored: usize,
 }
 
-/// The path given on the command line, if any. `args` is the whole `std::env::args_os()`
-/// (program name first); arguments need not be valid Unicode.
-pub fn launch_request_from_args<I: IntoIterator<Item = OsString>>(args: I) -> Option<OpenRequest> {
-    OpenRequest::from_paths(args.into_iter().skip(1).map(PathBuf::from))
+pub fn launch_request_from_args<I: IntoIterator<Item = OsString>>(
+    args_with_program_name_first: I,
+) -> Option<OpenRequest> {
+    OpenRequest::from_paths(
+        args_with_program_name_first
+            .into_iter()
+            .skip(1)
+            .map(PathBuf::from),
+    )
 }
 
 #[derive(Debug, Default)]
 struct QueueState {
-    ready: bool,
-    pending: Option<OpenRequest>,
+    frontend_ready: bool,
+    held_until_frontend_ready: Option<OpenRequest>,
 }
 
-/// Hands each OS open request to the frontend through exactly one route: held until the
-/// frontend asks for its initial target, dispatched directly afterwards.
 #[derive(Debug, Default)]
 pub struct OpenQueue(Mutex<QueueState>);
 
 impl OpenQueue {
-    /// Offer a request. Returns it back when the frontend is ready, so the caller dispatches
-    /// it now; otherwise keeps it for [`OpenQueue::take_on_ready`] and returns `None`.
     #[must_use]
     pub fn offer(&self, request: OpenRequest) -> Option<OpenRequest> {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.ready {
+        if state.frontend_ready {
             return Some(request);
         }
-        let replaced = state.pending.take().map_or(0, |old| old.ignored + 1);
-        state.pending = Some(OpenRequest {
+        let replaced = state
+            .held_until_frontend_ready
+            .take()
+            .map_or(0, |old| old.ignored + 1);
+        state.held_until_frontend_ready = Some(OpenRequest {
             ignored: request.ignored + replaced,
             ..request
         });
         None
     }
 
-    /// Mark the frontend ready and take the request that arrived before it was.
     #[must_use]
     pub fn take_on_ready(&self) -> Option<OpenRequest> {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        state.ready = true;
-        state.pending.take()
+        state.frontend_ready = true;
+        state.held_until_frontend_ready.take()
     }
 }
 
@@ -156,24 +151,33 @@ mod tests {
     }
 
     #[test]
-    fn queue_holds_requests_until_ready_then_dispatches_directly() {
+    fn a_request_before_the_frontend_is_ready_is_held_not_dispatched() {
         let queue = OpenQueue::default();
-        // Cold start: the frontend has not asked yet, so the request is held, not dispatched.
         assert_eq!(queue.offer(req("/a.md", 0)), None);
         assert_eq!(queue.take_on_ready(), Some(req("/a.md", 0)));
-        // Taken once: a second ask (e.g. a reload) does not open it again.
+    }
+
+    #[test]
+    fn a_held_request_is_taken_once_so_a_reload_does_not_open_it_again() {
+        let queue = OpenQueue::default();
+        assert_eq!(queue.offer(req("/a.md", 0)), None);
+        assert_eq!(queue.take_on_ready(), Some(req("/a.md", 0)));
         assert_eq!(queue.take_on_ready(), None);
-        // Once ready, every request goes straight back to the caller and is never also held.
+    }
+
+    #[test]
+    fn once_ready_every_request_goes_straight_back_to_the_caller_and_is_never_also_held() {
+        let queue = OpenQueue::default();
+        assert_eq!(queue.take_on_ready(), None);
         assert_eq!(queue.offer(req("/b", 1)), Some(req("/b", 1)));
         assert_eq!(queue.take_on_ready(), None);
     }
 
     #[test]
-    fn queue_counts_a_request_replaced_before_ready_as_ignored() {
+    fn the_latest_held_request_wins_and_reports_the_replaced_one_and_its_extras_as_ignored() {
         let queue = OpenQueue::default();
         assert_eq!(queue.offer(req("/a.md", 1)), None);
         assert_eq!(queue.offer(req("/b.md", 0)), None);
-        // The latest wins; the earlier one and its own extras are reported, not dropped silently.
         assert_eq!(queue.take_on_ready(), Some(req("/b.md", 2)));
     }
 }
