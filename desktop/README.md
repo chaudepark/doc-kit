@@ -1,6 +1,6 @@
 # doc-kit Studio (Desktop App — macOS / Windows / Linux)
 
-A tiny (**~1.5 MB installer**), zero-Node, zero-Electron, **100% air-gapped** native Markdown / PDF / Confluence editor built with **Tauri v2 (pure Rust)** and the **doc-kit** engine.
+A small (the `.dmg`, `.exe` and `.deb` installers are about **1.2–1.7 MB**), zero-Node, zero-Electron, **100% air-gapped** native Markdown / PDF / Confluence editor built with **Tauri v2 (pure Rust)** and the **doc-kit** engine.
 
 ## Features
 - **Native speed & footprint**: Uses the OS WebView (WKWebView / WebView2 / WebKitGTK) + pure Rust backend — ~100× smaller than Electron editors.
@@ -44,10 +44,10 @@ gh attestation verify <downloaded-installer> --owner chaudepark
 
 ## Local Build & Run
 
-Requires **Python 3.9+** and **Rust** (`cargo`) — no Node.js or `npm` required. Minimum supported macOS version is **macOS 10.15 (Catalina)**.
+Requires **Python 3.9+** and **Rust** (`cargo`), plus the WebKitGTK packages on Linux (see [CONTRIBUTING.md](../CONTRIBUTING.md#prerequisites)) — no Node.js or `npm` needed to build the app. Minimum supported macOS version is **macOS 10.15 (Catalina)**.
 
 ```sh
-# Build a local signed macOS .app bundle for development testing
+# Build a local ad-hoc signed macOS .app bundle for development testing
 # (compiles with --features tauri/custom-protocol and reads metadata from tauri.conf.json + Cargo.toml)
 make app
 
@@ -66,9 +66,11 @@ cd desktop/src-tauri && cargo tauri build
 > **Local helper vs. release installers**: `make app` (`desktop/scripts/bundle-macos-app.py`) is a zero-`tauri-cli` local macOS development helper; official release packages are always produced by `cargo tauri build` (**macOS `.dmg`** for Apple Silicon & Intel, **Windows `.exe`** NSIS installer, and **Linux `.deb` + `.rpm`**). Cross-platform `fileAssociations` in `tauri.conf.json` stay scoped to Markdown (`.md` / `.markdown`) so Windows and Linux installers do not register `.html` / `.xml` handlers, while macOS `Info.plist` additionally registers `public.folder` (Dock folder drops) and `Alternate`-rank Confluence HTML/XML import handlers.
 
 ## Automated Multi-OS Releases
-- Run `make release V=1.0.0` locally on clean `main` (synced with `origin/main`) to update `Cargo.toml`, `pyproject.toml`, `.claude-plugin/plugin.json`, `Cargo.lock`, and `CHANGELOG.md`, run `make ci`, and create a release commit + annotated `v1.0.0` tag.
+The step-by-step maintainer checklist is in [CONTRIBUTING.md](../CONTRIBUTING.md#release--pypi-trusted-publishing-setup-maintainers).
+
+- Run `make release V=X.Y.Z` locally on clean `main` (synced with `origin/main`) to update `Cargo.toml`, `pyproject.toml`, `.claude-plugin/plugin.json`, `Cargo.lock`, and `CHANGELOG.md`, run `make ci`, and create a release commit + annotated `vX.Y.Z` tag.
 - Pushing the tag (`git push origin main --follow-tags`) triggers `.github/workflows/release.yml`, which verifies tag ancestry/versions and tests, builds native installers for **macOS (Apple Silicon & Intel `.dmg`), Windows (`.exe` NSIS), and Linux (`.deb` + `.rpm`)** plus Python `.whl` / `.tar.gz`, generates `SHA256SUMS.txt` + SLSA build provenance attestations, and attaches them to a GitHub Release **draft** (never overwriting existing assets).
-- Publishing that draft release triggers `verify-published-release` (verifying `SHA256SUMS.txt` and `gh attestation verify`) → `publish-pypi` (when `vars.ENABLE_PYPI_PUBLISH == 'true'`, via PyPI OIDC Trusted Publishing); maintainers then fast-forward `stable` with `git push origin "v1.0.0^{commit}:refs/heads/stable"`.
+- Publishing that draft release triggers `verify-published-release` (verifying `SHA256SUMS.txt` and `gh attestation verify`) → `publish-pypi` (when `vars.ENABLE_PYPI_PUBLISH == 'true'`, via PyPI OIDC Trusted Publishing, after a reviewer approves the `pypi` environment) → `smoke-pypi` (installs the published version from PyPI and runs it); maintainers then fast-forward `stable` with `git push origin "vX.Y.Z^{commit}:refs/heads/stable"`.
 - Manually triggering `release.yml` via `workflow_dispatch` runs a read-only dry-run build and uploads all desktop + Python artifacts and `SHA256SUMS.txt` as workflow artifacts without creating or modifying any GitHub Release.
 
 ## Known Limitations

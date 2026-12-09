@@ -45,9 +45,21 @@ This table is the one list of the project's rules. A rule with a check is held b
 
 ### Prerequisites
 
-- **Python 3.9+** (standard library only for runtime/tests)
+`make ci` (which `pre-push` runs) needs all of these:
+
+- **Python 3.9+** (standard library only for runtime/tests).
+- **[`uv`](https://docs.astral.sh/uv/)** — `make test-py-floor` runs the suites on Python 3.9 found by uv (`uv python install 3.9` once), and `Makefile` runs Ruff as `uvx ruff@0.17.6` unless `ruff 0.17.6` is on `PATH`. `uvx` fetches Ruff from PyPI on first run; pre-warm it before working offline.
 - **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (bumped by hand: Dependabot sends security alerts and fixes only, no routine version-update PRs).
-- **[`uv`](https://docs.astral.sh/uv/)** (recommended) or **`ruff==0.17.6`** — `Makefile` runs `uvx ruff@0.17.6` (or a matching `ruff` on `PATH`) for Python linting and format checks. `uvx` fetches Ruff from PyPI on first run; pre-warm it or install `ruff==0.17.6` before working offline.
+- **Linux only**: the WebKitGTK headers Tauri builds against, the same list CI installs:
+  ```sh
+  sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+  ```
+- **Node.js** (any recent version; no packages are installed) — `make lint-js` runs `node --check` on the Studio scripts, and the Studio runtime tests run under it.
+- **Chrome / Chromium** (or Edge) — the headless Studio boot and PDF tests skip without one locally; CI sets `DOCKIT_REQUIRE_BROWSER=1` so they fail there instead.
+
+`make lint` builds what it needs first (`desktop/dist/index.html`); the Pages pages (`docs/syntax*.html`, the showcase, the playground) are not committed — `make site` builds them into `_site/`.
+
+The screenshots in `docs/images/*.png` are captured by hand (last in `1b81ade`); no target regenerates them. Retake them when a change alters what they show.
 
 Enable the zero-dependency Git hooks once after cloning (`make ci` refuses to run until you do):
 

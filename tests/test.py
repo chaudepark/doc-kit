@@ -2194,6 +2194,20 @@ class TestRepositoryContracts(unittest.TestCase):
             self.assertTrue(found, f"{rel} no longer names the tauri-cli version; drop this check with it")
             self.assertEqual(found - {tauri}, set(), f"{rel} names a tauri-cli other than release.yml's {tauri}")
 
+    def test_contributing_prerequisites_name_the_linux_packages_ci_installs(self):
+        read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
+        installs = {
+            rel: re.search(r"(?m)^\s*sudo apt-get install -y ([^\n]+)$", read(rel)).group(1).split()
+            for rel in (".github/workflows/test.yml", ".github/workflows/release.yml")
+        }
+        ci = installs[".github/workflows/test.yml"]
+        self.assertEqual(installs[".github/workflows/release.yml"], ci, "release.yml builds with the packages test.yml lints with")
+        contributing = read("CONTRIBUTING.md")
+        prereq = contributing[contributing.index("### Prerequisites") : contributing.index("### Local gates")]
+        self.assertIn(f"sudo apt-get install {' '.join(ci)}", prereq, "CONTRIBUTING's Linux prerequisites follow test.yml")
+        for tool in ("uv python install", "node", "Chromium"):
+            self.assertIn(tool, prereq, f"make ci needs {tool}; say so in Prerequisites")
+
     def test_contributing_shows_the_tdd_gate_table_the_gate_prints(self):
         gate = REPO / ".githooks" / "tdd-gate"
         table = subprocess.run([sys.executable, str(gate), "table"], capture_output=True, text=True, check=True).stdout
