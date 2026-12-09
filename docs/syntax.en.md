@@ -157,7 +157,7 @@ Write the folded content here. Lists and code blocks work too.
 ```
 
 ### Automatic image & SVG embedding
-Write plain Markdown such as `![caption](images/chart.png)` or `![diagram](figures/arch.svg)`. At build time PNG/JPEG/WebP files become `data:` URIs and SVG files become inline SVG, so the result is **a single HTML file with no external files**.
+Write plain Markdown such as `![caption](images/chart.png)` or `![diagram](figures/arch.svg)`. At build time PNG/JPEG/WebP files become `data:` URIs and SVG files become inline SVG, so the result is **a single HTML file with no external files**. Only image files (PNG, JPEG, GIF, WebP, AVIF or SVG, checked by their content too) of up to 5 MB inside the Markdown file's own folder tree are read: an absolute path, a `..` that leaves the folder, a symlink pointing outside it or a file that is not an image is never read; its alt text stays and a warning is printed.
 
 ### Multi-chapter book mode
 Pass several `.md` files to `dockit build` and the `.md` links between pages are rewritten to `.html`, with "Previous chapter / Contents / Next chapter" navigation added above and below each page.

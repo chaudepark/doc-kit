@@ -2,7 +2,6 @@
 
 import base64
 import html
-import mimetypes
 import pathlib
 import re
 from typing import Dict, List, Optional, Set, Tuple
@@ -49,6 +48,48 @@ def safe_image_src(target: str) -> str:
     if "\x00" in target or re.match(r"(?i)^(?:javascript|vbscript|file):|^data:(?!image/)", re.sub(r"[\x00-\x20\s]+", "", target)):
         return "#"
     return target
+
+
+# Local images (#74): only image files inside the document's own folder tree are ever read
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg")
+
+
+def is_local_image_target(target: str) -> bool:
+    """A path, not a URL: no scheme (a one-letter 'scheme' is a Windows drive, so it is a path)."""
+    return not re.match(r"^[A-Za-z][A-Za-z0-9+.-]+:", target)
+
+
+def local_image_refusal(target: str) -> Optional[str]:
+    """Why a local image path is refused before any file is touched (the rule Studio shares), or None."""
+    path = re.split(r"[?#]", target, maxsplit=1)[0]
+    if re.match(r"^(?:[/\\~]|[A-Za-z]:)", path):
+        return "absolute paths are not read"
+    if ".." in re.split(r"[/\\]", path):
+        return "'..' leaves the document's folder"
+    if not path.lower().endswith(IMAGE_EXTENSIONS):
+        return "only " + ", ".join(IMAGE_EXTENSIONS) + " files are embedded"
+    return None
+
+
+def sniff_image_mime(data: bytes) -> Optional[str]:
+    """The image type the bytes themselves show, whatever the file is called; None when they are no image."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"avif", b"avis"):
+        return "image/avif"
+    try:
+        head = data[:4096].decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    lead = re.sub(r"^(?:\s+|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*", "", head, flags=re.I)
+    return "image/svg+xml" if "\x00" not in head and re.match(r"<svg[\s>]", lead) else None
 
 
 def _extract_glossary(lines: List[str]) -> Tuple[List[Dict[str, object]], Dict[str, Dict[str, object]]]:
@@ -123,6 +164,7 @@ class MarkdownCompiler:
         self._sec_num = 0
         self._check_seq = 0
         self._pending_search_idx: Optional[int] = None
+        self.warnings: List[str] = []
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
         meta, body = parse_frontmatter(src)
@@ -305,24 +347,46 @@ class MarkdownCompiler:
 
     def _embed_image(self, alt: str, target: str, block: bool) -> str:
         safe_alt = html.escape(alt, quote=True)
+
+        def linked(src: str) -> str:
+            img = f'<img src="{html.escape(src, quote=True)}" alt="{safe_alt}">'
+            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
+
+        def refused(reason: str) -> str:
+            self.warnings.append(f"image {target!r} not embedded: {reason}; its alt text is shown instead")
+            text = html.escape(alt, quote=False)
+            return (f"<p>{text}</p>" if text else "") if block else text
+
         if safe_image_src(target) == "#":
-            img = f'<img src="#" alt="{safe_alt}">'
-            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
-        if target.startswith(("data:", "http://", "https://")):
-            img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
-            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
-        path = (self.base_dir / target).resolve()
+            return linked("#")
+        if not is_local_image_target(target):
+            return linked(target)
+        reason = local_image_refusal(target)
+        if reason:
+            return refused(reason)
+        base = self.base_dir.resolve()
+        path = (base / target).resolve()
         if not path.exists():
-            img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
-            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
-        if path.suffix.lower() == ".svg" and raw_html_safe(path.read_text(encoding="utf-8", errors="replace")):
-            svg = re.sub(r"<\?xml[^>]*\?>", "", path.read_text(encoding="utf-8")).replace("\x00", "").strip()
-            if block:
-                cap = f"<figcaption>{html.escape(alt, quote=False)}</figcaption>" if alt else ""
-                return f'<figure class="dk-fig" role="img" aria-label="{safe_alt}">{svg}{cap}</figure>'
-            return svg
-        mime = mimetypes.guess_type(str(path))[0] or "image/png"
-        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+            return linked(target)
+        if base not in path.parents:
+            return refused("it resolves outside the document's folder")
+        if not path.is_file():
+            return refused("it is not a file")
+        if path.stat().st_size > MAX_IMAGE_BYTES:
+            return refused(f"it is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = path.read_bytes()
+        mime = sniff_image_mime(data)
+        if mime is None:
+            return refused("its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image")
+        if mime == "image/svg+xml":
+            text = data.decode("utf-8-sig")
+            if raw_html_safe(text):
+                svg = re.sub(r"<\?xml[^>]*\?>", "", text).replace("\x00", "").strip()
+                if block:
+                    cap = f"<figcaption>{html.escape(alt, quote=False)}</figcaption>" if alt else ""
+                    return f'<figure class="dk-fig" role="img" aria-label="{safe_alt}">{svg}{cap}</figure>'
+                return svg
+        b64 = base64.b64encode(data).decode("ascii")
         img = f'<img src="data:{mime};base64,{b64}" alt="{safe_alt}">'
         if block:
             cap = f"<figcaption>{html.escape(alt, quote=False)}</figcaption>" if alt else ""

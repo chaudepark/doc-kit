@@ -71,7 +71,7 @@ depth: full    # full (default) | simple (collapses :::deep blocks by default)
 - **Smart dashes**: ` --- ` → optically spaced em-dash `—`, `4--8px` → en-dash `–`
 - **Keyboard key**: `[[⌘]]` `[[K]]`
 - **Action button / Static badge**: `[Start](#start){.btn-primary}`, `[Docs](#docs){.btn}`, `[beta]{.badge}`
-- **Local images & `.svg`**: `![caption](figures/arch.svg)` automatically inlined for offline single-file HTML.
+- **Local images & `.svg`**: `![caption](figures/arch.svg)` automatically inlined for offline single-file HTML (only images inside the Markdown file's folder tree, up to 5 MB; anything else keeps its alt text and prints a warning).
 
 ### Block Directives (`:::name ... :::`)
 - **3-Point Summary**: `:::tldr Title` (bulleted key takeaways at top)

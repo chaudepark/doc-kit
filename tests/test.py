@@ -561,6 +561,53 @@ Second card.
         self.assertIn("<!-- <script>", payload["glossary"][0]["desc"])
         self.assertEqual(doc_kit.check.check_page_html(out, expected_kit=kit), [], "the built page passes dockit check")
 
+    def test_local_images_are_confined_to_the_source_tree(self):
+        """#74: only image files inside the document's folder tree are embedded; nothing else is ever read."""
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 17
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            doc = root / "doc"
+            (doc / "img").mkdir(parents=True)
+            (doc / "img" / "ok.png").write_bytes(png)
+            (doc / "img" / "logo.svg").write_text('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+            (root / "secret.png").write_bytes(png + b"OUTSIDE-SECRET")
+            (doc / "fake.png").write_text("password=OUTSIDE-SECRET")
+            (doc / "notes.txt").write_text("OUTSIDE-SECRET")
+            (doc / "big.png").write_bytes(png + b"\x00" * (6 * 1024 * 1024))
+            (doc / "link.png").symlink_to(root / "secret.png")
+            (doc / "page.md").write_text(
+                "# Images\n\n"
+                "![ok](img/ok.png)\n\n"
+                "![logo](img/logo.svg)\n\n"
+                f"![abs]({root / 'secret.png'})\n\n"
+                "![up](../secret.png)\n\n"
+                "![sneaky](img/../../secret.png)\n\n"
+                "![link](link.png)\n\n"
+                "![fake](fake.png)\n\n"
+                "![notes](notes.txt)\n\n"
+                "![big](big.png)\n\n"
+                "Inline ![iabs](/etc/passwd) and ![ilink](link.png).\n",
+                encoding="utf-8",
+            )
+            r = run_cli("build", str(doc / "page.md"), "-o", str(root / "out.html"))
+            out = (root / "out.html").read_text(encoding="utf-8") if r.returncode == 0 else ""
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        import base64
+
+        self.assertIn('<img src="data:image/png;base64,' + base64.b64encode(png).decode() + '" alt="ok">', out)
+        self.assertIn('<figure class="dk-fig" role="img" aria-label="logo"><svg', out, "an SVG in the tree is still inlined")
+        self.assertFalse(base64.b64encode(b"OUTSIDE-SECRET").decode()[:12] in out, "no outside bytes are embedded")
+        self.assertFalse("OUTSIDE-SECRET" in out, "no outside text is embedded")
+        self.assertEqual(out.count("data:image/"), 1, "only the one real image in the tree is embedded")
+        for alt in ("abs", "up", "sneaky", "link", "fake", "notes", "big"):
+            self.assertIn(f"<p>{alt}</p>", out, f"a refused block image keeps its alt text: {alt}")
+        self.assertIn("Inline iabs and ilink.", out)
+        self.assertFalse("secret.png" in out, "a refused path is not echoed into the page")
+        self.assertFalse("/etc/passwd" in out, "a refused path is not echoed into the page")
+        for alt_path in ("secret.png", "link.png", "fake.png", "notes.txt", "big.png", "/etc/passwd"):
+            self.assertIn(alt_path, r.stderr, f"a refused image is named on stderr: {alt_path}")
+        self.assertIn("warning", r.stderr)
+
     _RUNBOOK_MD = """---
 badge: v1.0
 lead: Quick runbook with flow and checklist.

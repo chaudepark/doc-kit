@@ -157,7 +157,7 @@ depth: full     # full（既定）| simple（最初はかんたん表示で開�
 ```
 
 ### 画像と SVG の自動埋め込み
-通常の Markdown 記法 `![キャプション](images/chart.png)` または `![図解](figures/arch.svg)` で書くだけで、ビルド時に PNG/JPEG/WebP は `data:` URI に、SVG はインライン SVG に自動変換され、**外部ファイル不要の 1 枚 HTML** になります。
+通常の Markdown 記法 `![キャプション](images/chart.png)` または `![図解](figures/arch.svg)` で書くだけで、ビルド時に PNG/JPEG/WebP は `data:` URI に、SVG はインライン SVG に自動変換され、**外部ファイル不要の 1 枚 HTML** になります。読み込むのは Markdown と同じフォルダ以下にある 5 MB までの画像ファイル（PNG / JPEG / GIF / WebP / AVIF / SVG、中身でも確認）だけです。絶対パス、`..` でフォルダの外へ出るパス、フォルダの外を指すシンボリックリンク、画像以外のファイルは読まず、代替テキストだけを残して警告を出します。
 
 ### 複数ページを章立ての本にする
 `dockit build` に複数の `.md` ファイルを並べて渡すと、ページ間の `.md` リンクが自動で `.html` に張り替えられ、上下に「前の章 / 目次 / 次の章」ナビゲーションが付きます。

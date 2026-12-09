@@ -111,11 +111,21 @@ function _rewriteLink(u) {
   if (u.includes('\x00')) return '#';
   return /^(?:javascript|vbscript|data|file):/i.test(u.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : u;
 }
+// The CLI's local_image_refusal: an absolute path, a '..' segment or a non-image extension is never read
+function _localImageRefused(target) {
+  const p = target.split(/[?#]/)[0];
+  return /^(?:[/\\~]|[A-Za-z]:)/.test(p) || p.split(/[/\\]/).includes('..') || !/\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(p);
+}
 // The CLI inlines a local image file; Studio has no file access, so it links the path like the CLI does
-// for an external or missing image. Image sources that could run script become '#'.
+// for an external or missing image. Image sources that could run script become '#'; a local path the CLI
+// refuses to read leaves only its alt text, as in the CLI.
 function _imageHtml(alt, target, block) {
   const safeAlt = _escAttr(alt);
   const src = /^(?:javascript|vbscript|file):|^data:(?!image\/)/i.test(target.replace(/[\u0000-\u001f\s]+/g, '')) || target.includes('\x00') ? '#' : target;
+  if (src !== '#' && !/^[A-Za-z][A-Za-z0-9+.-]+:/.test(target) && _localImageRefused(target)) {
+    const text = _escText(alt);
+    return block ? (text ? `<p>${text}</p>` : '') : text;
+  }
   const img = `<img src="${_escAttr(src)}" alt="${safeAlt}">`;
   return block ? `<figure class="dk-fig">${img}<figcaption>${_escText(alt)}</figcaption></figure>` : img;
 }
