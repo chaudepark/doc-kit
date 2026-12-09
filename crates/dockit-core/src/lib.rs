@@ -19,8 +19,8 @@ pub use scope::{
 };
 pub use workspace::{
     build_folder_payload, file_name_of, js_json, list_markdown, open_target, search_files,
-    search_folder, FileEntry, FilePayload, FolderPayload, InitialTarget, ListingCache, SavedFile,
-    SearchHit, SearchLimits, WalkLimits, LISTING_TTL,
+    search_folder, FileEntry, FilePayload, FolderPayload, InitialTarget, ListingCache, SearchHit,
+    SearchLimits, WalkLimits, LISTING_TTL,
 };
 
 #[cfg(test)]
@@ -57,6 +57,12 @@ mod root_api_tests {
         let scope = std::sync::Mutex::new(crate::AuthorizedScope::default());
         assert!(crate::open_target(&scope, missing).is_err());
         assert!(!crate::is_refused_root(missing));
+        // Saves answer with the same { name, path } shape as a listing entry.
+        let saved: crate::FileEntry = crate::FileEntry {
+            name: "a.md".into(),
+            path: "/r/a.md".into(),
+        };
+        assert_eq!(saved.name, "a.md");
     }
 }
 

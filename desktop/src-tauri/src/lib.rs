@@ -139,7 +139,6 @@ fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     }
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(OpenQueue::default())
@@ -212,7 +211,7 @@ pub fn run() {
 /// macOS hands documents opened from Finder or the Dock to the running app as `Opened`.
 /// Before the frontend has asked for its initial target the request waits in [`OpenQueue`];
 /// afterwards it is dispatched at once. Never both.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     let tauri::RunEvent::Opened { urls } = event else {
         return;
@@ -231,5 +230,5 @@ fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[cfg(not(target_os = "macos"))]
 fn handle_run_event(_app: &tauri::AppHandle, _event: tauri::RunEvent) {}

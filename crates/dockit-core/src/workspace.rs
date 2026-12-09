@@ -17,12 +17,7 @@ pub struct FilePayload {
     pub content: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct SavedFile {
-    pub name: String,
-    pub path: String,
-}
-
+/// A document's display name and path: an entry of a folder listing, and what a save returns.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
@@ -417,6 +412,19 @@ mod tests {
         assert_eq!(hits[0].name, "a.md");
         assert_eq!(hits[0].line, 2);
         assert!(hits[0].preview.contains("WCAG AA"));
+    }
+
+    #[test]
+    fn file_entry_is_the_name_and_path_studio_reads() {
+        // Listings and the save commands both hand Studio exactly { name, path }.
+        let entry = FileEntry {
+            name: "a.md".into(),
+            path: "/r/a.md".into(),
+        };
+        assert_eq!(
+            js_json(&entry).unwrap(),
+            r#"{"name":"a.md","path":"/r/a.md"}"#
+        );
     }
 
     #[test]

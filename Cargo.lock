@@ -634,8 +634,6 @@ name = "doc-kit-studio"
 version = "0.9.0"
 dependencies = [
  "dockit-core",
- "serde",
- "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

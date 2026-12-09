@@ -1,9 +1,8 @@
 use dockit_core::{
     build_folder_payload, file_name_of, is_refused_root, launch_request_from_args, list_markdown,
     open_target, read_verified, search_files, write_explicit_atomic, write_verified,
-    AuthorizedScope, DirtyGuard, FilePayload, FolderPayload, InitialOpen, InitialTarget,
-    ListingCache, OpenQueue, OpenRequest, SavedFile, ScopeError, SearchHit, SearchLimits,
-    WalkLimits,
+    AuthorizedScope, DirtyGuard, FileEntry, FilePayload, FolderPayload, InitialOpen, InitialTarget,
+    ListingCache, OpenQueue, OpenRequest, ScopeError, SearchHit, SearchLimits, WalkLimits,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -226,7 +225,7 @@ pub async fn pick_save_file(
     listing: tauri::State<'_, ListingCache>,
     default_name: String,
     content: String,
-) -> Result<Option<SavedFile>, String> {
+) -> Result<Option<FileEntry>, String> {
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -255,7 +254,7 @@ pub async fn pick_save_file(
         .map_err(|e| e.to_string())?;
     listing.clear();
     let saved_canon = scope.authorize_path(&path).unwrap_or(canon);
-    Ok(Some(SavedFile {
+    Ok(Some(FileEntry {
         name: file_name_of(&path),
         path: saved_canon.to_string_lossy().into_owned(),
     }))
@@ -307,7 +306,7 @@ pub async fn pick_save_html(
     app: tauri::AppHandle,
     default_name: String,
     content: String,
-) -> Result<Option<SavedFile>, String> {
+) -> Result<Option<FileEntry>, String> {
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -327,7 +326,7 @@ pub async fn pick_save_html(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-    Ok(Some(SavedFile {
+    Ok(Some(FileEntry {
         name: file_name_of(&path),
         path: path.to_string_lossy().into_owned(),
     }))

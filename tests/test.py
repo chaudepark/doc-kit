@@ -2715,14 +2715,16 @@ class TestArchitectureInvariants(unittest.TestCase):
             self._dep_tables(studio_toml),
             {
                 "[build-dependencies]": {"tauri-build"},
-                "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog", "serde", "serde_json"},
+                "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog"},
             },
         )
         self.assertRegex(studio_text, r'(?m)^tauri\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
         self.assertRegex(studio_text, r'(?m)^tauri-build\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
 
         cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
-        self.assertEqual(cap.get("permissions"), ["core:default", "dialog:default"])
+        # Studio invokes only the app's own commands (allowed without a capability); the dialog
+        # plugin is driven from Rust. No core or plugin permission is granted to the WebView.
+        self.assertEqual(cap.get("permissions"), [])
 
         tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         self.assertFalse(tauri_conf.get("app", {}).get("withGlobalTauri", False))
@@ -3251,6 +3253,27 @@ class TestDesktopIpcContracts(unittest.TestCase):
         folder_body = self._extract_balanced(workspace_js, fm.end() - 1, "{", "}")
         self.assertRegex(folder_body, r"if \(pick && \(await openByPath\(")
         self.assertRegex(folder_body, r"setDocument\(\{ name: 'untitled\.md', text: PRESETS\.blank \}\)")
+
+    def test_desktop_crate_builds_only_what_ships(self):
+        # #103: no mobile scaffolding (the menu code cannot build for mobile), no static or dynamic
+        # library next to the binary, and every bundled icon file is one tauri.conf.json uses.
+        src_tauri = REPO / "desktop" / "src-tauri"
+        cargo = (src_tauri / "Cargo.toml").read_text(encoding="utf-8")
+        self.assertRegex(cargo, r'(?m)^crate-type\s*=\s*\["rlib"\]\s*$')
+        rust_src = "".join(p.read_text(encoding="utf-8") for p in sorted((src_tauri / "src").glob("*.rs")))
+        for leftover in ("mobile_entry_point", 'target_os = "ios"', "cfg(mobile)"):
+            self.assertNotIn(leftover, rust_src)
+        conf = json.loads((src_tauri / "tauri.conf.json").read_text(encoding="utf-8"))
+        listed = conf["bundle"]["icon"]
+        on_disk = sorted("icons/" + p.name for p in (src_tauri / "icons").iterdir())
+        self.assertEqual(sorted(listed), on_disk, "an icon file nobody references, or a referenced one that is missing")
+        # Linux takes the window icon from the first PNG listed: make it the largest one.
+        pngs = [p for p in listed if p.endswith(".png")]
+
+        def png_width(rel: str) -> int:
+            return int.from_bytes((src_tauri / rel).read_bytes()[16:20], "big")
+
+        self.assertEqual(png_width(pngs[0]), max(png_width(p) for p in pngs))
 
 
 if __name__ == "__main__":
