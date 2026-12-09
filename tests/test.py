@@ -3332,12 +3332,13 @@ class TestRepositoryContracts(unittest.TestCase):
         for tool in ("uv python install", "node", "Chromium"):
             self.assertIn(tool, prereq, f"make ci needs {tool}; say so in Prerequisites")
 
-    def test_contributing_shows_the_tdd_gate_table_the_gate_prints(self):
+    def test_tdd_gate_table_names_every_implementation_glob_the_gate_judges(self):
         gate = REPO / ".githooks" / "tdd-gate"
         table = subprocess.run([sys.executable, str(gate), "table"], capture_output=True, text=True, check=True).stdout
-        self.assertTrue(table.startswith("| Implementation staged |"), table)
-        contributing = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
-        self.assertTrue(table in contributing, "CONTRIBUTING.md's TDD table is a copy of `.githooks/tdd-gate table`; paste it again")
+        self.assertTrue(table.startswith("| Implementation staged | Its test, in the same commit |"), table)
+        globs = re.findall(r'^\s*\("([^"]+)", re\.compile', gate.read_text(encoding="utf-8"), re.M)
+        self.assertGreater(len(globs), 5)
+        self.assertEqual([g for g in globs if f"`{g}`" not in table], [], "CONTRIBUTING points at this table for the whole map")
 
     def test_every_rule_in_the_index_names_a_check_that_exists(self):
         contributing = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")

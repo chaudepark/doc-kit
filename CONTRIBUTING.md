@@ -3,13 +3,12 @@
 ```sh
 make setup   # once: install the dev tools, enable the Git hooks
 make ci      # everything CI checks, run here
+make help    # every target
 ```
-
-Contributions are warmly welcome — whether it is a typography refinement, an accessibility improvement, a directive enhancement, a Rust desktop feature, or a new showcase example.
 
 ## Rules
 
-This table is the one list of the project's rules. A rule with a check is held by that check: the prose elsewhere (README, [SECURITY.md](SECURITY.md)) explains, the check decides. A new rule comes with its check, or is marked *judgment* for reviewers. `tests/test.py::TestRepositoryContracts` keeps every check named here real.
+The one list of the project's rules: each row names the check that holds it, or *judgment* for reviewers. A new rule comes with its check. `test.py::TestRepositoryContracts.test_every_rule_in_the_index_names_a_check_that_exists` keeps every named check real.
 
 | Rule | Held by |
 | --- | --- |
@@ -42,7 +41,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Early return: no deep nesting, no `else` after `return` | `make lint-py`, `make lint-js`, `make lint-rust`, `test.py::TestFlatCommentFreeCode.test_nesting_and_else_after_return_are_errors_in_every_language` |
 | CI never cancels a run on `main`, skips the Rust jobs when no Rust, Studio or build file changed, and runs no step that asserts nothing | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |
 | Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
-| Every commit message is a [Conventional Commit](#commit-message-convention) | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
+| Every commit message is a Conventional Commit | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
 | Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
 | `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks` |
 | Every workflow pins every action to a full commit SHA (`# vX` names the tag), the same pin everywhere | `test.py::TestRepositoryContracts.test_every_workflow_pins_every_action_to_one_commit_sha` |
@@ -55,9 +54,11 @@ This table is the one list of the project's rules. A rule with a check is held b
 | The tauri-cli version agrees across files | `test.py::TestRepositoryContracts.test_tauri_cli_version_agrees_everywhere` |
 | The desktop app opens `.md` files only and is ad-hoc signed | `test.py::TestDesktopBundleMetadata.test_info_plist_matches_tauri_file_associations_and_retains_folder`, `test.py::TestDesktopBundleMetadata.test_tauri_bundle_targets_and_adhoc_signing` |
 | Documents lead with the conclusion and stay short (`dockit check` on the `.md` helps) | judgment |
+| `stable`, the branch the plugin marketplace installs, moves only forward, to a release tag | `make promote-stable`, `test.py::TestReleaseAutomation.test_promote_stable_fast_forwards_stable_to_a_release_tag_and_never_back` |
+| The screenshots in `docs/images/` are taken by hand; retake them when a change alters what they show | judgment |
 | No new user-facing flags: prefer a safe default or an interactive question | `test.py::TestFriendlyCli.test_user_cli_has_only_these_commands_and_no_flag_but_out` |
 
-## Developer Setup (Hooks, Linters, Formatters)
+## Developer Setup
 
 ### Prerequisites
 
@@ -65,7 +66,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 
 - **Python 3.9+**.
 - **[`uv`](https://docs.astral.sh/uv/)** — runs the Python dev tools from `uv.lock`, and `make test-py-floor` runs the suites on Python 3.9 (`uv python install 3.9` once).
-- **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (bumped by hand: Dependabot sends security alerts and fixes only, no routine version-update PRs).
+- **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) (`rustup` installs it on the first `cargo` run).
 - **Linux only**: the WebKitGTK headers Tauri builds against, the same list CI installs:
   ```sh
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
@@ -73,95 +74,25 @@ This table is the one list of the project's rules. A rule with a check is held b
 - **Node.js 24** and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
 - **Chrome / Chromium** (or Edge) — the headless Studio boot and PDF tests skip without one locally; CI sets `DOCKIT_REQUIRE_BROWSER=1` so they fail there instead.
 
-`make lint` builds what it needs first (`desktop/dist/index.html`); the Pages pages (`docs/syntax*.html`, the showcase, the playground) are not committed — `make site` builds them into `_site/`.
-
-The screenshots in `docs/images/*.png` are captured by hand (last in `1b81ade`); no target regenerates them. Retake them when a change alters what they show.
-
-Every commit on `main` and `stable` must be signed: GitHub refuses unsigned commits there (a repository ruleset), and the `pre-push` hook stops them first. An SSH key is enough:
-
-```sh
-git config commit.gpgsign true
-git config gpg.format ssh
-git config user.signingkey ~/.ssh/id_ed25519.pub   # also add it on GitHub as a *signing* key
-```
-
 ### Local gates
 
-Checks run on your machine before anything leaves it; CI runs the same make targets as a safety net, not as the first line.
-
-| Hook | Runs | Stops |
-| --- | --- | --- |
-| `pre-commit` | the [test-first gate](#test-first-tdd), `make lint-comments`, `make lint-py` and `make lint-js` on the staged files, then the lints and tests the staged files touch | implementation without its test; a comment; deep nesting or `else` after `return`; a failing lint or test |
-| `commit-msg` | `.githooks/commit-msg` | a message that is not a [Conventional Commit](#commit-message-convention) |
-| `post-commit` | `.githooks/tdd-gate post` | — (clears the refactor mark) |
-| `pre-push` | every commit the remote does not have yet, then `make ci` (lints, tests, `check-drift`, `site`, `smoke-installed`) | an unsigned commit or a bad message anywhere in the push; a failing `make ci` |
-
-`git commit --no-verify` / `git push --no-verify` skip them, as with any Git hook; CI still runs the lints and tests.
-
-### Everyday Commands
-
-```sh
-make fmt     # Format Rust workspace (rustfmt) & Python (ruff format)
-make lint    # uncomment --check, rustfmt --check, cargo clippy, ruff check + format --check, node --check + oxlint, commit-lint
-make build   # Rebuild minified kit.css (dockit minify) and Studio bundle (desktop/dist/index.html)
-make site    # Build and verify static Pages site into _site/
-make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites
-make test-formats  # Run only the multi-format suite (HTML/Confluence/PDF/Studio runtime, tests/test_formats.py)
-make smoke-installed  # Build the sdist + wheel, install the wheel in a fresh venv, run its dockit outside the checkout
-make ci      # Run everything CI checks (hooks + lint + test + Python 3.9 tests + check-drift + site + smoke-installed); pre-push runs it
-make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
-make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
-make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and create annotated tag v1.0.0
-```
-
-### Maintainer commands
-
-`dockit` has three more commands for building this repository. They are left out of `dockit --help` and the user docs; `make build` runs the first two, and `make site` builds the playground.
-
-```sh
-python3 skills/doc-kit/scripts/dockit playground [-o OUT]       # bundle Studio into one HTML file (default in a checkout: docs/playground.html)
-python3 skills/doc-kit/scripts/dockit minify [src.css] [-o OUT]  # WCAG-audit and minify src/kit.css into doc_kit/assets/kit.css
-python3 skills/doc-kit/scripts/dockit bench [file.md]           # 100 in-process build + check runs, then 5 whole `dockit html` runs (default: src/sample.md)
-```
+`make setup` turns on the hooks in `.githooks/`: `pre-commit` runs the test-first gate and the lints and tests the staged files touch, `commit-msg` checks the message, and `pre-push` checks signatures and messages, then runs `make ci`. Each prints what to do when it stops a commit or push.
 
 ### Test-first (TDD)
 
-Behaviour changes are written test-first: add the test that shows the change, run it and see it fail (RED), make the smallest change that passes it (GREEN), then tidy up with the tests still passing.
+Change behaviour test-first: write the test, see it fail, then make it pass. The `pre-commit` gate refuses implementation committed without its test and names the test it wants (`python3 .githooks/tdd-gate table` prints the whole map); it cannot see whether the test came first. For a behaviour-preserving refactor, the gate prints the mark to set.
 
-The `pre-commit` hook (`.githooks/tdd-gate`, enabled by `make setup`) holds this for every commit, whoever or whatever writes the code: an implementation file must be committed together with its test, or the commit stops.
+### Maintainer commands
 
-| Implementation staged | Its test, in the same commit |
-| --- | --- |
-| `doc_kit/*.py`, `doc_kit/assets/*.js`, `doc_kit/studio/js/*.js`, `doc_kit/studio/index.html`, `skills/doc-kit/scripts/dockit`, `scripts/*.py`, `desktop/scripts/*.py`, `.githooks/*` | a change to `tests/test.py`, `tests/test_formats.py`, `tests/spec/` or `tests/fixtures/` |
-| `crates/*/src/**/*.rs` | a change inside the file's own `#[cfg(test)]` module |
-| `desktop/src-tauri/src/**/*.rs` | either of the two above (the IPC contract tests live in `tests/test.py`) |
+`dockit playground`, `dockit minify` and `dockit bench` build this repository and stay out of `dockit --help`; `make build` runs the first two. `python3 skills/doc-kit/scripts/dockit bench [file.md]` gives the timings the README quotes.
 
-Styles, docs, config and deleted files need no test. Only the paths the commit names are judged (`git commit -- <paths>`), and concluding a merge, cherry-pick or revert is not judged.
+### Releasing (maintainers)
 
-For a behaviour-preserving refactor, mark it first: `touch "$(git rev-parse --git-path tdd-refactor)"` (the mark lives in `.git/`, never in a commit). While the mark is there, implementation may be committed without tests and no file under `tests/` may change (the unchanged tests are the proof). The `post-commit` hook removes the mark after the commit, so the next change starts with a test again.
+1. `make release V=X.Y.Z` on a clean `main` that matches `origin/main` bumps the manifests, writes the CHANGELOG section (a committed `docs/release-notes/X.Y.Z.md` goes on top), runs `make ci`, commits and tags. `python3 scripts/release.py --help` lists its options.
+2. `git push origin main --follow-tags`: `release.yml` checks the tag, runs the tests and builds a **draft** GitHub Release with the installers, the Python packages, `SHA256SUMS.txt` and provenance.
+3. Publish the draft: `release.yml` verifies the checksums and attestations, publishes to PyPI once a reviewer approves the `pypi` environment, then installs that version from PyPI and runs it. A broken release is yanked on PyPI, never deleted, and fixed under a new tag.
+4. `make promote-stable V=X.Y.Z` moves `stable`, which the plugin marketplace installs, to the tag.
 
-The hook checks that a commit ships with its tests; it cannot see whether the test was written first. That order is up to the author.
+One-time PyPI Trusted Publishing setup: register package `doc-kit-studio` on PyPI (PyPI refuses `doc-kit` as too close to the unrelated `dockit`) with owner `chaudepark`, repository `doc-kit`, workflow **`release.yml`** and environment **`pypi`** (give the GitHub `pypi` environment required reviewers; renaming either breaks publishing).
 
-### Release & PyPI Trusted Publishing Setup (Maintainers)
-
-1. Run `make release V=X.Y.Z` (or `python3 scripts/release.py X.Y.Z --since <rev>` for the initial tag) on clean `main` synced with `origin/main`. It refuses a version whose tag already exists and a release with no commits. To open the notes with a few hand-written lines (what this release is, highlights, how to move from old commands), commit them as `docs/release-notes/X.Y.Z.md` beforehand: the release script puts that file at the top of the new `CHANGELOG.md` section, above the commits grouped by type (Breaking Changes first), so the commit and its tag never need amending. `python3 scripts/release.py X.Y.Z --notes` prints what readers will see. Inspect `git show --stat HEAD`, then run `git push origin main --follow-tags` (the pre-push hook runs `make ci`).
-2. `.github/workflows/release.yml` verifies the tag (`make check-release-tag`: on `main`, manifests match; CHANGELOG section has entries) and tests, then creates a **draft** GitHub Release whose notes are that CHANGELOG section, with all 5 desktop installers, Python `.whl` / `.tar.gz`, `SHA256SUMS.txt`, and SLSA provenance. A tag that is already published is never released again: a fix ships under a new tag (`v*` tags cannot be moved or deleted, by repository ruleset).
-3. Publishing that draft release (a person, never CI) triggers `verify-published-release` (checking `SHA256SUMS.txt` and `gh attestation verify`) → `publish-pypi` (waits for a reviewer's approval on the `pypi` environment) → `smoke-pypi`, which installs `doc-kit-studio==X.Y.Z` from PyPI and runs it. If the smoke test fails, yank the release on PyPI (never delete) and ship the fix under a new tag.
-4. After publishing a non-prerelease version, fast-forward the `stable` branch used by the Claude Code plugin marketplace (maintainer push avoids `GITHUB_TOKEN` workflow-file push restrictions and requires no PAT):
-   ```sh
-   git push origin "vX.Y.Z^{commit}:refs/heads/stable"
-   ```
-5. **One-time PyPI Trusted Publishing setup**: register package `doc-kit-studio` on PyPI (PyPI refuses `doc-kit` as too close to the unrelated `dockit`) with owner `chaudepark`, repository `doc-kit`, workflow **`release.yml`**, and environment **`pypi`** (configure required reviewers on the GitHub `pypi` environment; do not rename `release.yml` or `pypi` afterwards or OIDC publishing will fail).
-
-### Commit Message Convention
-
-All commits follow **Conventional Commits** (enforced by the `commit-msg` and `pre-push` hooks, and in CI for every commit of a push or pull request):
-
-```text
-<type>(<optional-scope>): <subject>
-```
-
-Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-Examples: `feat(desktop): add native save dialog`, `fix(css): tighten mobile table wrapping`.
-
-Open a pull request with a brief summary (and a before/after screenshot if you changed visuals).
+Open a pull request with a brief summary, and a before/after screenshot if you changed visuals.
