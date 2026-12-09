@@ -3015,6 +3015,7 @@ class TestReleaseAutomation(unittest.TestCase):
             subprocess.run(["git", "config", "user.email", "t@t"], cwd=dst, check=True)
             subprocess.run(["git", "config", "user.name", "t"], cwd=dst, check=True)
             subprocess.run(["git", "config", "commit.gpgsign", "false"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "tag.gpgsign", "false"], cwd=dst, check=True)
             subprocess.run(["git", "add", "."], cwd=dst, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "feat(core): initial commit"], cwd=dst, check=True)
 
