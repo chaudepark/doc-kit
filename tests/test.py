@@ -2106,6 +2106,14 @@ class TestRepositoryContracts(unittest.TestCase):
         )
         self.assertNotIn("refs/heads/main' &&", wf, "no job is left waiting for a main push")
 
+    def test_build_backend_floor_reads_the_spdx_license_string(self):
+        pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertRegex(pyproject, r'(?m)^license = "[^"]+"$', "license is a PEP 639 SPDX string; drop this check if that changes")
+        floor = re.search(r'(?m)^requires = \["setuptools>=(\d+)(?:\.\d+)*"\]$', pyproject)
+        self.assertIsNotNone(floor, "[build-system] requires names a setuptools lower bound")
+        # setuptools < 77 rejects `license = "<SPDX>"`: "project.license must be valid exactly by one definition"
+        self.assertGreaterEqual(int(floor.group(1)), 77, "an SPDX license string needs setuptools>=77 (PEP 639)")
+
     def test_make_ci_runs_the_suites_on_the_oldest_supported_python(self):
         floor = re.search(r'(?m)^requires-python = ">=(\d+\.\d+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8")).group(1)
         make = (REPO / "Makefile").read_text(encoding="utf-8")

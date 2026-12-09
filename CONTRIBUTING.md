@@ -10,6 +10,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | --- | --- |
 | Python CLI and tests use the standard library only | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net` |
 | Everything runs on Python 3.9 (`requires-python`) | `make test-py-floor`, `test.py::TestRepositoryContracts.test_make_ci_runs_the_suites_on_the_oldest_supported_python` |
+| The package builds with the oldest setuptools it allows (`setuptools>=77` reads the SPDX `license = "MIT"`) | `test.py::TestRepositoryContracts.test_build_backend_floor_reads_the_spdx_license_string` |
 | No `node_modules`, Electron or JS bundler | `test.py::TestArchitectureInvariants.test_zero_node_or_electron_bloat` |
 | Rust forbids `unsafe`; desktop crates carry no network, updater or shell capability | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
 | No outbound network from the CLI or Studio | `test.py::TestArchitectureInvariants.test_python_zero_external_dependencies_and_cli_no_outbound_net`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
