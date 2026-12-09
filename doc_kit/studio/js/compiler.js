@@ -150,6 +150,7 @@ function _tableLayout(header, rows) {
   }
   return ['dk-table-prose', `<colgroup>${as.map(t => `<col class="${t < 0 ? 'dk-col-fill' : tiers[t][0]}">`).join('')}</colgroup>`];
 }
+const _RAW_HTML_OPEN = /^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b/i;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 // The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
@@ -540,6 +541,21 @@ function compileMd(raw) {
         out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${_escAttr(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja ? 'コピー' : 'Copy'}</button></div><pre><code>${_escAttr(cl.join('\n'))}</code></pre></div>`);
         continue;
       }
+      const rm = st.match(_RAW_HTML_OPEN);
+      if (rm) {
+        const close = `</${rm[1].toLowerCase()}>`, raw = [ls[i]];
+        i++;
+        if (!st.toLowerCase().includes(close)) {
+          while (i < ls.length) {
+            raw.push(ls[i]);
+            i++;
+            if (ls[i - 1].toLowerCase().includes(close)) break;
+          }
+        }
+        const h = raw.join('\n');
+        out.push(_rawHtmlSafe(h) ? h : `<p>${_escText(h)}</p>`);
+        continue;
+      }
       const im = st.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
       if (im) { out.push(_imageHtml(im[1], im[2].trim(), true)); i++; continue; }
       const hm = st.match(_HEADING_RE);
@@ -598,6 +614,7 @@ function compileMd(raw) {
         !/^(#{1,4}\s|>)/.test(ls[i].trim()) &&
         !_UL_RE.test(ls[i]) && !_OL_RE.test(ls[i]) &&
         !_FENCE_RE.test(ls[i].trim()) &&
+        !_RAW_HTML_OPEN.test(ls[i].trim()) &&
         !_HR_RE.test(ls[i].trim()) &&
         !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(ls[i].trim()) &&
         !(ls[i].includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim()))
