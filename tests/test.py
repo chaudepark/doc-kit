@@ -2899,6 +2899,38 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertEqual(mod.read_release_intro(repo, "1.0.0"), intro)
             self.assertEqual(mod.read_release_intro(repo, "1.0.1"), "")
 
+    def test_promote_stable_fast_forwards_stable_to_a_release_tag_and_never_back(self):
+        mod = self._load_release_script()
+        os.environ.update(
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@t",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@t",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_SYSTEM=os.devnull,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            sh = lambda line, cwd=root: subprocess.run(["sh", "-c", line], cwd=cwd, capture_output=True, text=True, check=True)  # noqa: E731
+            sh("git init -q --bare -b main remote.git && git init -q -b main work")
+            work = root / "work"
+            sh("git remote add origin ../remote.git && git commit -q --allow-empty -m 'chore: start'", work)
+            sh("git tag -a v0.9.0 -m v0.9.0 && git push -q origin main HEAD:refs/heads/stable", work)
+            sh("git commit -q --allow-empty -m 'feat: more' && git tag -a v1.0.0 -m v1.0.0", work)
+            mod.promote_stable(work, "1.0.0")
+            remote_stable = sh("git rev-parse stable", root / "remote.git").stdout
+            self.assertEqual(remote_stable, sh("git rev-parse 'v1.0.0^{commit}'", work).stdout)
+            with self.assertRaises(subprocess.CalledProcessError, msg="stable never moves back to an older release"):
+                mod.promote_stable(work, "0.9.0")
+            with self.assertRaises(ValueError, msg="only a tag that exists can be promoted"):
+                mod.promote_stable(work, "1.0.1")
+            with self.assertRaises(ValueError, msg="a prerelease never reaches stable"):
+                mod.promote_stable(work, "1.1.0-rc.1")
+        self.assertRegex(
+            (REPO / "Makefile").read_text(encoding="utf-8"),
+            r'(?m)^promote-stable:.*## .*\n(?:\t.*\n)*\t\$\(PYTHON\) scripts/release\.py "\$\(V\)" --promote-stable$',
+        )
+
     def test_a_release_has_content_and_its_notes_come_from_the_changelog(self):
         mod = self._load_release_script()
         with self.assertRaises(ValueError, msg="a tag with no commit since the last one releases nothing"):

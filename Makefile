@@ -1,4 +1,4 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag promote-stable
 
 PYTHON ?= python3
 PYTHON_FLOOR := 3.9
@@ -123,6 +123,10 @@ app: desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app b
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
 	$(PYTHON) scripts/release.py "$(V)"
+
+promote-stable: ## Fast-forward origin's stable branch (the plugin marketplace's ref) to tag vV after publishing it (usage: make promote-stable V=x.y.z)
+	@if [ -z "$(V)" ]; then echo "usage: make promote-stable V=x.y.z" >&2; exit 1; fi
+	$(PYTHON) scripts/release.py "$(V)" --promote-stable
 
 check-release-tag: ## Verify the manifests say V and HEAD is on origin/main (usage: make check-release-tag V=x.y.z)
 	@if [ -z "$(V)" ]; then echo "usage: make check-release-tag V=x.y.z" >&2; exit 1; fi

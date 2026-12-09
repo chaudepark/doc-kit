@@ -274,6 +274,15 @@ def check_tag(repo: pathlib.Path, version: str, *, skip_fetch: bool = False) -> 
     return problems
 
 
+def promote_stable(repo: pathlib.Path, version: str) -> str:
+    validate_version(version)
+    tag = f"v{version}"
+    if _git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode != 0:
+        raise ValueError(f"no tag {tag} here: release it first")
+    _git(repo, "push", "origin", f"{tag}^{{commit}}:refs/heads/stable")
+    return tag
+
+
 def _print_dry_run(
     current_version: str, version: str, effective_since: Optional[str], commits: List[Tuple[str, str]], section: str
 ) -> None:
@@ -388,6 +397,27 @@ def run_release(
     return section
 
 
+def _check_tag_command(version: str, skip_fetch: bool) -> int:
+    try:
+        problems = check_tag(REPO, version, skip_fetch=skip_fetch)
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        problems = [str(exc)]
+    for problem in problems:
+        print(f"release check failed: {problem}", file=sys.stderr)
+    if not problems:
+        print(f"ok: the manifests say {version} and HEAD is on origin/main")
+    return 1 if problems else 0
+
+
+def _promote_stable_command(version: str) -> int:
+    try:
+        print(f"ok: stable is now {promote_stable(REPO, version)}")
+    except (ValueError, subprocess.CalledProcessError) as exc:
+        print(f"promote failed: {getattr(exc, 'stderr', None) or exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Prepare a doc-kit release commit and annotated tag.")
     parser.add_argument("version", help="Release version in strict X.Y.Z format (e.g. 1.0.0)")
@@ -400,18 +430,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--check-tag", action="store_true", help="Check that the manifests say VERSION and HEAD is on origin/main, and exit"
     )
+    parser.add_argument(
+        "--promote-stable",
+        action="store_true",
+        help="Fast-forward origin's stable branch, which the plugin marketplace installs, to vVERSION",
+    )
     args = parser.parse_args(argv)
 
+    if args.promote_stable:
+        return _promote_stable_command(args.version)
+
     if args.check_tag:
-        try:
-            problems = check_tag(REPO, args.version, skip_fetch=args.skip_fetch)
-        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-            problems = [str(exc)]
-        for problem in problems:
-            print(f"release check failed: {problem}", file=sys.stderr)
-        if not problems:
-            print(f"ok: the manifests say {args.version} and HEAD is on origin/main")
-        return 1 if problems else 0
+        return _check_tag_command(args.version, args.skip_fetch)
 
     if args.notes:
         try:
