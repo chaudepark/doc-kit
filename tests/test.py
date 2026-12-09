@@ -2028,15 +2028,14 @@ class TestReleaseAutomation(unittest.TestCase):
 
 
 class TestTddGate(unittest.TestCase):
-    """.githooks/tdd-gate: under an agent, implementation is committed together with its test (CONTRIBUTING.md, TDD)."""
+    """.githooks/tdd-gate: implementation is committed together with its test, by anyone (CONTRIBUTING.md, TDD)."""
 
     GATE = REPO / ".githooks" / "tdd-gate"
-    AGENT_VARS = ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT")
     RUST = "crates/dockit-core/src/scope.rs"
     RUST_SRC = "pub fn f() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn f_is_one() {\n        assert_eq!(super::f(), 1);\n    }\n}\n"
 
-    def _env(self, agent: bool) -> dict:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in self.AGENT_VARS}
+    def _env(self) -> dict:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(
             GIT_AUTHOR_NAME="t",
             GIT_AUTHOR_EMAIL="t@t",
@@ -2045,12 +2044,10 @@ class TestTddGate(unittest.TestCase):
             GIT_CONFIG_GLOBAL=os.devnull,
             GIT_CONFIG_SYSTEM=os.devnull,
         )
-        if agent:
-            env["CLAUDECODE"] = "1"
         return env
 
-    def _sh(self, repo: pathlib.Path, line: str, agent: bool = True) -> subprocess.CompletedProcess:
-        return subprocess.run(["sh", "-c", line], cwd=repo, env=self._env(agent), capture_output=True, text=True, timeout=60)
+    def _sh(self, repo: pathlib.Path, line: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["sh", "-c", line], cwd=repo, env=self._env(), capture_output=True, text=True, timeout=60)
 
     def _write(self, repo: pathlib.Path, rel: str, text: str) -> None:
         f = repo / rel
@@ -2063,12 +2060,11 @@ class TestTddGate(unittest.TestCase):
                 fh.write("\n# changed\n" if not rel.endswith(".rs") else "\n// changed\n")
 
     def _subject(self, repo: pathlib.Path) -> str:
-        return self._sh(repo, "git log -1 --format=%s", agent=False).stdout.strip()
+        return self._sh(repo, "git log -1 --format=%s").stdout.strip()
 
     def _repo(self, td: str) -> pathlib.Path:
         repo = pathlib.Path(td).resolve()
         files = {
-            ".gitignore": ".claude/\n",
             "skills/doc-kit/scripts/dockit": "#!/usr/bin/env python3\n",
             "studio/js/app.js": "// app\n",
             "studio/index.html": "<!doctype html>\n",
@@ -2082,14 +2078,14 @@ class TestTddGate(unittest.TestCase):
         }
         for rel, text in files.items():
             self._write(repo, rel, text)
-        self.assertEqual(self._sh(repo, "git init -q -b main && git add -A && git commit -q -m start", agent=False).returncode, 0)
+        self.assertEqual(self._sh(repo, "git init -q -b main && git add -A && git commit -q -m start").returncode, 0)
         hooks = repo / ".git" / "hooks"
         for hook, arg in (("pre-commit", "pre"), ("post-commit", "post")):
             (hooks / hook).write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.GATE}" {arg}\n', encoding="utf-8")
             (hooks / hook).chmod(0o755)
         return repo
 
-    def test_agent_implementation_without_its_test_is_stopped_and_with_it_committed(self):
+    def test_implementation_without_its_test_is_stopped_and_with_it_committed(self):
         for impl in ("skills/doc-kit/scripts/dockit", "studio/js/app.js", "studio/index.html", "scripts/release.py"):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
@@ -2119,11 +2115,18 @@ class TestTddGate(unittest.TestCase):
             self.assertEqual(r.returncode, 1, "a test staged but left out of the commit is not the commit's test")
             self.assertEqual(self._subject(repo), "start")
 
-    def test_humans_docs_styles_and_deletions_pass(self):
+    def test_the_gate_judges_everyone_whatever_the_environment(self):
+        for var in ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT"):
+            with self.subTest(unset=var), tempfile.TemporaryDirectory() as td:
+                repo = self._repo(td)
+                self._touch(repo, "studio/js/app.js")
+                r = self._sh(repo, f"unset {var}; git commit -q -m x -- studio/js/app.js")
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertFalse(var in self.GATE.read_text(encoding="utf-8"), f"{var}: the gate knows nothing of one contributor's tools")
+
+    def test_docs_styles_and_deletions_pass(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            self._touch(repo, "studio/js/app.js")
-            self.assertEqual(self._sh(repo, "git commit -q -m human -- studio/js/app.js", agent=False).returncode, 0)
             self._touch(repo, "docs/syntax.md", "studio/styles/studio.css")
             self.assertEqual(self._sh(repo, "git commit -q -m docs -- docs/syntax.md studio/styles/studio.css").returncode, 0)
             r = self._sh(repo, "git rm -q scripts/release.py && git commit -q -m gone -- scripts/release.py")
@@ -2144,9 +2147,10 @@ class TestTddGate(unittest.TestCase):
     def test_refactor_mark_allows_no_test_forbids_test_changes_and_is_cleared_after_commit(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            mark = repo / ".claude" / "tdd-refactor"
-            mark.parent.mkdir()
-            mark.write_text("", encoding="utf-8")
+            self.assertEqual(self._sh(repo, 'touch "$(git rev-parse --git-path tdd-refactor)"').returncode, 0)
+            mark = repo / ".git" / "tdd-refactor"
+            self.assertTrue(mark.exists(), "the mark lives in .git/, never in the work tree or a commit")
+            self.assertEqual(self._sh(repo, "git status --porcelain").stdout, "")
             self._touch(repo, "studio/js/app.js", "tests/test.py")
             r = self._sh(repo, "git commit -q -m x -- studio/js/app.js tests/test.py")
             self.assertEqual(r.returncode, 1)
@@ -2163,12 +2167,12 @@ class TestTddGate(unittest.TestCase):
             repo = self._repo(td)
             steps = [
                 "git checkout -q -b side",
-                "printf 'side\\n' > studio/js/app.js && git commit -q -am side",
+                "printf 'side\\n' > studio/js/app.js && git commit -q --no-verify -am side",
                 "git checkout -q main",
-                "printf 'main\\n' > studio/js/app.js && git commit -q -am main",
+                "printf 'main\\n' > studio/js/app.js && git commit -q --no-verify -am main",
             ]
             for step in steps:
-                self.assertEqual(self._sh(repo, step, agent=False).returncode, 0, step)
+                self.assertEqual(self._sh(repo, step).returncode, 0, step)
             self.assertNotEqual(self._sh(repo, "git merge -q side").returncode, 0, "expected a conflict")
             r = self._sh(repo, "printf 'both\\n' > studio/js/app.js && git add studio/js/app.js && git commit -q --no-edit")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -2180,6 +2184,114 @@ class TestTddGate(unittest.TestCase):
         self.assertRegex(pre, r"tdd-gate\"? pre\b")
         self.assertRegex(post, r"tdd-gate\"? post\b")
         self.assertTrue(os.access(REPO / ".githooks" / "post-commit", os.X_OK))
+
+
+class TestLocalGates(unittest.TestCase):
+    """The checks run on the contributor's machine before anything leaves it (CONTRIBUTING.md, Local gates)."""
+
+    HOOKS = REPO / ".githooks"
+
+    def _env(self, **extra: str) -> dict:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CI"}
+        env.update(
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@t",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@t",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_SYSTEM=os.devnull,
+        )
+        env.update(extra)
+        return env
+
+    def _sh(self, cwd: pathlib.Path, line: str, **extra: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["sh", "-c", line], cwd=cwd, env=self._env(**extra), capture_output=True, text=True, timeout=120)
+
+    def _pushing_repo(self, td: str, ci_exit: int = 0) -> pathlib.Path:
+        root = pathlib.Path(td).resolve()
+        self.assertEqual(self._sh(root, "git init -q --bare -b main remote.git").returncode, 0)
+        repo = root / "work"
+        repo.mkdir()
+        (repo / "Makefile").write_text(f"ci:\n\t@echo ran >> ci.log\n\t@exit {ci_exit}\n", encoding="utf-8")
+        steps = "git init -q -b main && git add -A && git commit -q -m 'chore: start' && git remote add origin ../remote.git"
+        self.assertEqual(self._sh(repo, steps).returncode, 0)
+        hook = repo / ".git" / "hooks" / "pre-push"
+        hook.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.HOOKS / "pre-push"}" "$@"\n', encoding="utf-8")
+        hook.chmod(0o755)
+        return repo
+
+    def _commit(self, repo: pathlib.Path, subject: str) -> None:
+        r = self._sh(repo, f"echo x >> f.txt && git add f.txt && git commit -q --no-verify -m '{subject}'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_commit_msg_checks_every_commit_in_a_range_and_exempts_merges(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._pushing_repo(td)
+            self._commit(repo, "feat: one")
+            self._commit(repo, "Bad message")
+            self._commit(repo, "fix: three")
+            lint = f'"{sys.executable}" "{self.HOOKS / "commit-msg"}" --range'
+            r = self._sh(repo, f"{lint} HEAD~3..HEAD")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn("Bad message", r.stderr)
+            self.assertEqual(self._sh(repo, f"{lint} HEAD~1..HEAD").returncode, 0)
+            self.assertEqual(self._sh(repo, f"{lint} HEAD").returncode, 0, "a single revision checks that commit only")
+            self.assertEqual(self._sh(repo, f"{lint} HEAD~1").returncode, 1)
+            steps = "git checkout -q -b side HEAD~1 && echo y > g.txt && git add g.txt && git commit -q -m 'docs: side' && git checkout -q main && git merge -q --no-ff --no-edit side"
+            self.assertEqual(self._sh(repo, steps).returncode, 0)
+            self.assertEqual(self._sh(repo, f"{lint} HEAD~1..HEAD").returncode, 0, "the merge commit itself is exempt")
+
+    def test_pre_push_checks_every_pushed_message_then_runs_make_ci(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._pushing_repo(td)
+            self._commit(repo, "Bad message")
+            self._commit(repo, "fix: fine")
+            r = self._sh(repo, "git push -q origin main")
+            self.assertNotEqual(r.returncode, 0, "a bad message below the tip still stops the push")
+            self.assertIn("Bad message", r.stderr)
+            self.assertFalse((repo / "ci.log").exists(), "make ci is not run for a push that is refused anyway")
+            self.assertEqual(self._sh(repo, "git reset -q --soft HEAD~2 && git commit -q --no-verify -m 'feat: squashed'").returncode, 0)
+            r = self._sh(repo, "git push -q origin main")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((repo / "ci.log").read_text(encoding="utf-8"), "ran\n")
+            self._commit(repo, "feat: second")
+            self.assertEqual(self._sh(repo, "git push -q origin main").returncode, 0)
+            self.assertEqual((repo / "ci.log").read_text(encoding="utf-8"), "ran\nran\n", "only commits the remote lacks are judged")
+
+    def test_pre_push_refuses_when_make_ci_fails_and_deleting_a_ref_runs_nothing(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._pushing_repo(td, ci_exit=1)
+            r = self._sh(repo, "git push -q origin main")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("make ci", r.stderr)
+            self.assertEqual(self._sh(repo, "git push -q --no-verify origin main HEAD:refs/heads/gone").returncode, 0)
+            (repo / "ci.log").unlink()
+            self.assertEqual(self._sh(repo, "git push -q origin :gone").returncode, 0, "a deletion carries no code")
+            self.assertFalse((repo / "ci.log").exists())
+
+    def test_setup_enables_every_hook_and_make_ci_refuses_without_them(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertTrue("chmod +x .githooks/*" in make, "make setup must enable every hook")
+        self.assertTrue(re.search(r"(?m)^ci: check-hooks ", make), "make ci must start by checking the hooks")
+        for hook in ("pre-commit", "commit-msg", "post-commit", "pre-push", "tdd-gate"):
+            self.assertTrue(os.access(self.HOOKS / hook, os.X_OK), f".githooks/{hook} must be executable in git")
+        off = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": "elsewhere"}
+        r = self._sh(REPO, "make -s check-hooks", **off)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("make setup", r.stderr)
+        on = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": ".githooks"}
+        self.assertEqual(self._sh(REPO, "make -s check-hooks", **on).returncode, 0)
+        self.assertEqual(self._sh(REPO, "make -s check-hooks", CI="true", **off).returncode, 0, "CI clones run no hooks")
+
+    def test_lint_commit_checks_the_range_ci_was_given(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertTrue('.githooks/commit-msg --range "$(COMMIT_RANGE)"' in make, "lint-commit checks a range, not only the tip")
+        wf = (REPO / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+        step = wf[wf.index("Lint commit messages") :][:900]
+        self.assertIn("github.event.pull_request.base.sha", step)
+        self.assertIn("github.event.pull_request.head.sha", step, "a PR checks its own commits, not GitHub's merge commit")
+        self.assertIn("github.event.before", step)
+        self.assertIn("make lint-commit", step)
 
 
 class TestArchitectureInvariants(unittest.TestCase):

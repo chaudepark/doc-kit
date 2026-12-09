@@ -20,11 +20,24 @@ Before changing `src/kit.css`, `skills/doc-kit/scripts/dockit`, `studio/`, `crat
 - **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) — `rustup` automatically installs the pinned version on the first `cargo` run (periodic toolchain bumps are tracked in [#46](https://github.com/chaudepark/doc-kit/issues/46)).
 - **[`uv`](https://docs.astral.sh/uv/)** (recommended) or **`ruff==0.17.6`** — `Makefile` runs `uvx ruff@0.17.6` (or a matching `ruff` on `PATH`) for Python linting and format checks. `uvx` fetches Ruff from PyPI on first run; pre-warm it or install `ruff==0.17.6` before working offline.
 
-Enable the zero-dependency Git hooks (`pre-commit` + Conventional Commits `commit-msg`) once after cloning:
+Enable the zero-dependency Git hooks once after cloning (`make ci` refuses to run until you do):
 
 ```sh
 make setup
 ```
+
+### Local gates
+
+Checks run on your machine before anything leaves it; CI repeats them as a safety net, not as the first line.
+
+| Hook | Runs | Stops |
+| --- | --- | --- |
+| `pre-commit` | the [test-first gate](#test-first-tdd), then the lints and tests the staged files touch | implementation without its test; a failing lint or test |
+| `commit-msg` | `.githooks/commit-msg` | a message that is not a [Conventional Commit](#commit-message-convention) |
+| `post-commit` | `.githooks/tdd-gate post` | — (clears the refactor mark) |
+| `pre-push` | every message the remote does not have yet, then `make ci` | a bad message anywhere in the push; a failing `make ci` |
+
+`git commit --no-verify` / `git push --no-verify` skip them, as with any Git hook; CI still runs the lints and tests.
 
 ### Everyday Commands
 
@@ -34,7 +47,7 @@ make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + forma
 make build   # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/
 make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites
-make ci      # Run the full local CI suite (lint + test + check-drift + site)
+make ci      # Run the full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
 make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and create annotated tag v1.0.0
@@ -44,7 +57,7 @@ make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, an
 
 Behaviour changes are written test-first: add the test that shows the change, run it and see it fail (RED), make the smallest change that passes it (GREEN), then tidy up with the tests still passing.
 
-The `pre-commit` hook (`.githooks/tdd-gate`, enabled by `make setup`) holds this for commits made by an AI agent (`CLAUDECODE`, `DOCKIT_PANE` or `ANTIGRAVITY_AGENT` set): an implementation file must be committed together with its test, or the commit stops.
+The `pre-commit` hook (`.githooks/tdd-gate`, enabled by `make setup`) holds this for every commit, whoever or whatever writes the code: an implementation file must be committed together with its test, or the commit stops.
 
 | Implementation staged | Its test, in the same commit |
 | --- | --- |
@@ -54,7 +67,7 @@ The `pre-commit` hook (`.githooks/tdd-gate`, enabled by `make setup`) holds this
 
 Styles, docs, config and deleted files need no test. Only the paths the commit names are judged (`git commit -- <paths>`), and concluding a merge, cherry-pick or revert is not judged.
 
-For a behaviour-preserving refactor, mark it first: `mkdir -p .claude && touch .claude/tdd-refactor`. While the mark is there, implementation may be committed without tests and no file under `tests/` may change (the unchanged tests are the proof). The `post-commit` hook removes the mark after the commit, so the next change starts with a test again.
+For a behaviour-preserving refactor, mark it first: `touch "$(git rev-parse --git-path tdd-refactor)"` (the mark lives in `.git/`, never in a commit). While the mark is there, implementation may be committed without tests and no file under `tests/` may change (the unchanged tests are the proof). The `post-commit` hook removes the mark after the commit, so the next change starts with a test again.
 
 The hook checks that a commit ships with its tests; it cannot see whether the test was written first. That order is up to the author.
 
@@ -71,7 +84,7 @@ The hook checks that a commit ships with its tests; it cannot see whether the te
 
 ### Commit Message Convention
 
-All commits follow **Conventional Commits** (enforced locally by `.githooks/commit-msg` and in CI):
+All commits follow **Conventional Commits** (enforced by the `commit-msg` and `pre-push` hooks, and in CI for every commit of a push or pull request):
 
 ```text
 <type>(<optional-scope>): <subject>

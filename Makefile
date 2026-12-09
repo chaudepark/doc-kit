@@ -1,4 +1,4 @@
-.PHONY: help setup fmt lint lint-py lint-js lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release
+.PHONY: help setup check-hooks fmt lint lint-py lint-js lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release
 
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
@@ -26,10 +26,17 @@ desktop/dist/index.html: $(STUDIO_SRCS)
 help: ## Show available targets and descriptions
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## Enable local pre-commit and commit-msg Git hooks
-	chmod +x .githooks/pre-commit .githooks/commit-msg
+setup: ## Enable the repository's Git hooks (pre-commit, commit-msg, post-commit, pre-push)
+	chmod +x .githooks/*
 	git config core.hooksPath .githooks
-	@echo "✓ Git hooks enabled (.githooks/pre-commit + .githooks/commit-msg)"
+	@echo "✓ Git hooks enabled: $$(ls .githooks | tr '\n' ' ')"
+
+check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, whose clones run none
+	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: Git hooks are local"; exit 0; fi; \
+	hp=$$(git config core.hooksPath || true); \
+	if [ "$$hp" != ".githooks" ]; then echo "error: Git hooks are off (core.hooksPath='$$hp'); run make setup" >&2; exit 1; fi; \
+	for h in .githooks/*; do [ -x "$$h" ] || { echo "error: $$h is not executable; run make setup" >&2; exit 1; }; done; \
+	echo "✓ Git hooks enabled"
 
 fmt: ## Format Rust workspace (rustfmt) and Python files (ruff 0.17.6)
 	cargo fmt --all
@@ -50,9 +57,12 @@ lint-rust: desktop/dist/index.html ## Run rustfmt --check, clippy -D warnings, a
 	cargo clippy --workspace --all-targets -- -D warnings
 	$(PYTHON) desktop/scripts/check-airgap-deps.py
 
-lint-commit: ## Validate latest commit message against Conventional Commits
+# Commits not yet on the upstream branch (or the tip alone); CI passes the range it was given
+COMMIT_RANGE ?= $(shell git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 && echo '@{upstream}..HEAD' || echo HEAD)
+
+lint-commit: ## Validate every commit message in COMMIT_RANGE against Conventional Commits
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
-		$(PYTHON) .githooks/commit-msg --message "$$(git log -1 --pretty=%B)"; \
+		$(PYTHON) .githooks/commit-msg --range "$(COMMIT_RANGE)"; \
 	else \
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi
@@ -97,7 +107,7 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) skills/doc-kit/scripts/dockit build $(SHOWCASE_SRCS) -o _site/showcase
 	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 
-ci: lint test check-drift site ## Run full local CI suite (lint + test + check-drift + site)
+ci: check-hooks lint test check-drift site ## Run full local CI suite (hooks + lint + test + check-drift + site); pre-push runs it
 
 studio: desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
 	cargo run -p doc-kit-studio

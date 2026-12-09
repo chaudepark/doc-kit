@@ -82,7 +82,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Lint commit message (Conventional Commits)
+      - name: Lint commit messages (Conventional Commits)
+        # Every commit of the PR (not GitHub's merge commit) or of the push; the tip alone for a new branch
+        env:
+          COMMIT_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || (github.event.before && github.event.before != '0000000000000000000000000000000000000000') && format('{0}..{1}', github.event.before, github.sha) || github.sha }}
         run: make lint-commit
       - name: Install pinned Ruff (0.17.6)
         uses: astral-sh/ruff-action@v3

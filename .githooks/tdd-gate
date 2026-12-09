@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
-"""Test-first gate for commits made by an agent (CONTRIBUTING.md, "Test-first (TDD)").
+"""Test-first gate for every commit (CONTRIBUTING.md, "Test-first (TDD)").
 
 pre:  an implementation file is committed together with its test, else the commit stops.
-      With .claude/tdd-refactor (a behaviour-preserving refactor) the rule turns around:
-      implementation without tests, and no test may change.
+      With the mark .git/tdd-refactor (a behaviour-preserving refactor) the rule turns
+      around: implementation without tests, and no test may change.
 post: once a commit has taken implementation, the refactor mark goes, so the next change
       starts with a test again.
 
-Only commits made under an agent (CLAUDECODE, DOCKIT_PANE or ANTIGRAVITY_AGENT set) are
-judged; people commit as they like. Concluding a merge, cherry-pick or revert is not judged.
+Everyone is judged alike, whoever or whatever writes the code. Concluding a merge,
+cherry-pick or revert is not judged.
 The commit is read from the index git gives the hook, so `git commit -- <paths>` is judged
 by exactly the paths it names. Python 3.9+ standard library only.
 """
 
-import os
 import pathlib
 import re
 import subprocess
 import sys
 from typing import List, Optional, Tuple
 
-AGENT_VARS = ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT")
-REFACTOR_MARK = pathlib.Path(".claude") / "tdd-refactor"
+REFACTOR_MARK = "tdd-refactor"  # in the git dir: never in the work tree, never committed
 SUITES = re.compile(r"^tests/(test\.py|test_formats\.py|spec/.+|fixtures/.+)$")
 SUITES_TEXT = "tests/test.py, tests/test_formats.py, tests/spec/ or tests/fixtures/"
 # Implementation file -> what counts as its test. "rust" is a change inside the file's own
@@ -48,17 +46,13 @@ def lines(text: str) -> List[str]:
     return [line for line in text.splitlines() if line]
 
 
-def under_agent() -> bool:
-    return any(os.environ.get(name) for name in AGENT_VARS)
-
-
-def toplevel() -> pathlib.Path:
-    return pathlib.Path(git("rev-parse", "--show-toplevel").strip())
+def git_path(name: str) -> pathlib.Path:
+    return pathlib.Path(git("rev-parse", "--git-path", name).strip())
 
 
 def concluding() -> bool:
     for head in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
-        if pathlib.Path(git("rev-parse", "--git-path", head).strip()).exists():
+        if git_path(head).exists():
             return True
     return False
 
@@ -103,18 +97,18 @@ def staged() -> Tuple[List[str], List[str]]:
 
 
 def pre() -> List[str]:
-    if not under_agent() or concluding():
+    if concluding():
         return []
     kept, every = staged()
     implementation = [p for p in kept if rule_for(p)]
     suites = [p for p in every if SUITES.match(p)]
-    mark = toplevel() / REFACTOR_MARK
+    mark = git_path(REFACTOR_MARK)
     if mark.exists():
         tests = [p for p in every if p.startswith("tests/")]
         if tests:
             return [
-                f"TDD: a refactoring ({REFACTOR_MARK}) changes no test, but these are staged: {', '.join(tests)}. "
-                f"Commit the refactoring alone, or delete {REFACTOR_MARK} if the behaviour is meant to change."
+                f"TDD: a refactoring (.git/{REFACTOR_MARK}) changes no test, but these are staged: {', '.join(tests)}. "
+                f'Commit the refactoring alone, or rm "$(git rev-parse --git-path {REFACTOR_MARK})" if the behaviour is meant to change.'
             ]
         return []
     stops = []
@@ -132,17 +126,15 @@ def pre() -> List[str]:
     if stops:
         stops.append(
             f"Write the failing test first, see it fail, then commit it with the change. A behaviour-preserving refactor: "
-            f"mkdir -p .claude && touch {REFACTOR_MARK} (cleared after the commit). CONTRIBUTING.md, Test-first (TDD)."
+            f'touch "$(git rev-parse --git-path {REFACTOR_MARK})" (cleared after the commit). CONTRIBUTING.md, Test-first (TDD).'
         )
     return stops
 
 
 def post() -> None:
-    if not under_agent():
-        return
     taken = lines(git("-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "HEAD"))
     if any(rule_for(p) for p in taken):
-        (toplevel() / REFACTOR_MARK).unlink(missing_ok=True)
+        git_path(REFACTOR_MARK).unlink(missing_ok=True)
 
 
 def main(argv: List[str]) -> int:
