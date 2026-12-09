@@ -1,5 +1,6 @@
 """dockit dev: the live-reload preview server."""
 
+import html
 import http.server
 import pathlib
 import queue
@@ -13,6 +14,18 @@ from . import paths
 from .css import load_kit_css, minify_css
 from .page import build_markdown_file
 from .studio import _is_allowed_origin, _is_loopback_host
+
+_RELOAD_JS = "<script>new EventSource('/__events').onmessage=()=>location.reload();</script>"
+
+
+def build_error_page(src: pathlib.Path, exc: BaseException) -> str:
+    """What the browser shows while the file does not build: the error, and the reload hook for the next save."""
+    detail = html.escape(f"{type(exc).__name__}: {exc}")
+    return (
+        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>dockit dev: build failed</title></head>'
+        f"<body><main><h1>dockit dev: build failed</h1><p>{html.escape(src.name)} did not build:</p><pre>{detail}</pre>"
+        f"<p>Fix the file and save it; this page reloads by itself.</p></main>{_RELOAD_JS}</body></html>\n"
+    )
 
 
 def make_dev_server(
@@ -35,7 +48,13 @@ def make_dev_server(
     def rebuild():
         kit = minify_css(paths.SRC_CSS_PATH.read_text(encoding="utf-8")) if paths.SRC_CSS_PATH.exists() else load_kit_css()
         t0 = time.perf_counter()
-        rendered = build_markdown_file(src, kit_css=kit, dev_reload=True)
+        try:
+            rendered = build_markdown_file(src, kit_css=kit, dev_reload=True)
+        except Exception as exc:  # a bad save must not stop the watcher: show it, wait for the next save
+            with lock:
+                state["html"] = build_error_page(src, exc)
+            print(f"[dev] {src.name} did not build: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            return
         with lock:
             state["html"] = rendered
         if not quiet:
@@ -57,8 +76,10 @@ def make_dev_server(
                     with lock:
                         for q in list(clients):
                             q.put("reload")
-            except OSError:
+            except OSError:  # the file is briefly missing during an editor's atomic save
                 pass
+            except Exception as exc:  # anything else: report it and keep watching
+                print(f"[dev] watching {src.name}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, fmt, *a):

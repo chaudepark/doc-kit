@@ -1406,6 +1406,46 @@ class TestStudioServerSecurity(unittest.TestCase):
             finally:
                 outside.unlink(missing_ok=True)
 
+    def test_dev_server_survives_a_bad_save_and_shows_the_error(self):
+        """#75: one save that does not build shows the error in the page; the next good save reloads as usual."""
+        with tempfile.TemporaryDirectory() as td:
+            md_path = pathlib.Path(td) / "live.md"
+            md_path.write_bytes(b"# Broken \xff\xfe start\n")
+            server, stop_event, watcher = doc_kit.dev.make_dev_server(md_path, port=0, poll_interval=0.02, quiet=True)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def page() -> str:
+                req = f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii")
+                return self._raw_request(port, req)[2].decode("utf-8")
+
+            def wait_for(text: str) -> str:
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    body = page()
+                    if text in body:
+                        return body
+                    time.sleep(0.02)
+                self.fail(f"page never showed {text!r}")
+
+            try:
+                first = wait_for("dockit dev: build failed")
+                self.assertIn("UnicodeDecodeError", first)
+                self.assertIn("/__events", first, "the error page still reloads on the next save")
+                md_path.write_text("# Fixed v2\n", encoding="utf-8")
+                wait_for("Fixed v2")
+                md_path.write_bytes(b"# Broken again \xff\n")
+                wait_for("dockit dev: build failed")
+                md_path.write_text("# Fixed v3\n", encoding="utf-8")
+                wait_for("Fixed v3")
+                self.assertTrue(watcher.is_alive(), "the watcher thread outlives bad saves")
+            finally:
+                stop_event.set()
+                server.shutdown()
+                server.server_close()
+                watcher.join(timeout=2)
+
     def test_dev_server_enforces_host_origin_and_streams_reload(self):
         with tempfile.TemporaryDirectory() as td:
             md_path = pathlib.Path(td) / "live.md"
