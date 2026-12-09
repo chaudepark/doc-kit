@@ -26,7 +26,7 @@ function _splitFrontmatter(raw) {
 // The CLI's is_japanese: comments, style/script/pre/code elements, tags and entities are not prose
 function _isJa(body) {
   const prose = body.replace(/<!--[\s\S]*?-->|<(style|script|pre|code)\b[\s\S]*?<\/\1>|<[^>]*>|&#?[0-9a-z]+;/gi, ' ');
-  const jp = (prose.match(/[぀-ヿ一-鿿]/g) || []).length;
+  const jp = (prose.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
   const lat = (prose.match(/[A-Za-z]/g) || []).length;
   return jp * 10 > jp + lat;
 }
@@ -77,7 +77,15 @@ function _safeUrl(u) {
 // Python's html.escape(s) (quote=True) and html.escape(s, quote=False)
 const _escAttr = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const _escText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const _NAMED_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', colon: ':', tab: '\t', newline: '\n' };
+// Named references a document or a Confluence export realistically holds (names are case-sensitive, as in HTML)
+const _NAMED_ENT = {
+  amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'", nbsp: '\u00a0', colon: ':', Tab: '\t', NewLine: '\n',
+  copy: '©', reg: '®', trade: '™', hellip: '…', mdash: '—', ndash: '–', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»',
+  middot: '·', bull: '•', times: '×', divide: '÷', deg: '°', plusmn: '±', para: '¶', sect: '§', euro: '€', yen: '¥', pound: '£', cent: '¢',
+  rarr: '→', larr: '←', uarr: '↑', darr: '↓', harr: '↔', rArr: '⇒', lArr: '⇐', hArr: '⇔', check: '✓', ensp: '\u2002', emsp: '\u2003', thinsp: '\u2009', zwj: '\u200d', zwnj: '\u200c', shy: '\u00ad',
+};
+// Python's str.splitlines (minus the trailing-newline subtlety, which callers trim anyway)
+const _splitLines = s => s.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/);
 // Python's html.unescape for the entities a document realistically holds
 function _unescapeHtml(s) {
   return String(s).replace(/&(?:(#[xX][0-9a-fA-F]+|#\d+);?|([a-zA-Z]+);)/g, (m, num, name) => {
@@ -86,7 +94,7 @@ function _unescapeHtml(s) {
       const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '\ufffd';
     }
-    const v = _NAMED_ENT[e.toLowerCase()];
+    const v = Object.prototype.hasOwnProperty.call(_NAMED_ENT, e) ? _NAMED_ENT[e] : undefined;
     return v === undefined ? m : v;
   });
 }
@@ -95,7 +103,7 @@ function _makeSlugger() {
   const counts = new Map();
   return text => {
     const plain = _unescapeHtml(String(text).replace(/<[^>]+>/g, '')).trim().toLowerCase();
-    const base = plain.replace(/[^\p{L}\p{N}_぀-ヿ一-鿿-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
+    const base = plain.replace(/[^\p{L}\p{N}_\u3040-\u30ff\u4e00-\u9fff-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
     const c = (counts.get(base) || 0) + 1;
     counts.set(base, c);
     return c === 1 ? base : `${base}-${c}`;
@@ -162,9 +170,9 @@ function _tableLayout(header, rows) {
 const _RAW_HTML_OPEN = /^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b/i;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 // The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
-const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
+const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 // Raw width as the CLI's Doctor counts it: wide (CJK) characters count 2, nothing stripped
-const _rawW = s => [...s].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
+const _rawW = s => [...s].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 // Line-for-line port of dockit doctor (doc_kit/doctor.py): same score, same findings, same wording
 function diagnoseMd(raw) {
   const { meta, body } = _splitFrontmatter(raw);
@@ -682,22 +690,24 @@ function compileMd(raw) {
   };
 }
 
+// Line-for-line port of the CLI's markdown_to_confluence (doc_kit/confluence.py)
 function toConfluence(md) {
   const { meta, body } = _splitFrontmatter(md);
   const ja = _isJa(body);
+  const cfUrl = u => (_rewriteLink(u) === '#' ? '#' : _escAttr(u.trim()));
 
   const inlineCf = txt => {
     txt = txt.replace(/\x00/g, '');
     const ph = [];
     const hold = s => { ph.push(s); return `\x00CF${ph.length - 1}\x00`; };
-    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, '$1($2)');
-    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${esc(l)}</strong>（${esc(a || b || '')}）`));
-    txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${esc(k)}</code>`));
-    txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${esc(l)}</ac:parameter></ac:structured-macro>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${esc(l)}</strong></a>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${esc(l)}</a>`));
-    txt = esc(txt);
+    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${_escAttr(l)}</strong>（${_escAttr(a || b || '')}）`));
+    txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${_escAttr(k)}</code>`));
+    txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${_escAttr(l)}</ac:parameter></ac:structured-macro>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${cfUrl(u)}"><strong>${_escAttr(l)}</strong></a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${cfUrl(u)}">${_escAttr(l)}</a>`));
+    txt = _escText(txt);
     txt = txt.replace(/==(.+?)==/g, '<strong>$1</strong>');
     txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
@@ -706,7 +716,7 @@ function toConfluence(md) {
     return _restorePh(txt, ph, 'CF');
   };
   const macro = (name, innerHtml, title = '') => {
-    const tp = title ? `<ac:parameter ac:name="title">${esc(title)}</ac:parameter>` : '';
+    const tp = title ? `<ac:parameter ac:name="title">${_escAttr(title)}</ac:parameter>` : '';
     return `<ac:structured-macro ac:name="${name}">${tp}<ac:rich-text-body>${innerHtml}</ac:rich-text-body></ac:structured-macro>`;
   };
   const renderCf = ls => {
@@ -728,47 +738,47 @@ function toConfluence(md) {
           const rows = [];
           for (const gl of inner) {
             const g = _splitGlossaryEntry(gl);
-            if (g) rows.push(`<tr><th>${esc(g.head.trim())}</th><td>${inlineCf(g.desc)}</td></tr>`);
+            if (g) rows.push(`<tr><th>${_escAttr(g.head.trim())}</th><td>${inlineCf(g.desc)}</td></tr>`);
           }
           out.push(`<table><thead><tr><th>${ja ? '用語' : 'Term'}</th><th>${ja ? '説明' : 'Definition'}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
         } else if (kind === 'flow') {
-          const fl = inner.map(l => l.trim()).filter(Boolean).map(esc);
+          const fl = inner.map(l => l.trim()).filter(Boolean).map(_escAttr);
           out.push(macro('panel', `<p><code>${fl.join(' / ')}</code></p>`, arg || (ja ? 'フロー' : 'Flow')));
         } else out.push(renderCf(inner));
         continue;
       }
-      const fm2 = st.match(/^(`{3,})([^\s`]*)/);
-      if (fm2) {
-        const lang = fm2[2].trim(), cl = [];
+      const fm = st.match(_FENCE_RE);
+      if (fm) {
+        const close = new RegExp(`^\\s*${fm[1][0]}{${fm[1].length},}\\s*$`), lang = fm[2].trim(), cl = [];
         i++;
-        while (i < ls.length && !ls[i].trim().startsWith(fm2[1])) { cl.push(ls[i]); i++; }
-        if (i < ls.length) i++;
-        const lp = lang ? `<ac:parameter ac:name="language">${esc(lang)}</ac:parameter>` : '';
+        while (i < ls.length) {
+          if (close.test(ls[i])) { i++; break; }
+          cl.push(ls[i]); i++;
+        }
+        const lp = lang ? `<ac:parameter ac:name="language">${_escAttr(lang)}</ac:parameter>` : '';
         const cdata = cl.join('\n').replace(/]]>/g, ']]]]><![CDATA[>');
         out.push(`<ac:structured-macro ac:name="code">${lp}<ac:plain-text-body><![CDATA[${cdata}]]></ac:plain-text-body></ac:structured-macro>`);
         continue;
       }
-      const hm = st.match(/^(#{1,4})\s+(.+)$/);
+      const hm = st.match(_HEADING_RE);
       if (hm) { out.push(`<h${hm[1].length}>${inlineCf(hm[2].trim())}</h${hm[1].length}>`); i++; continue; }
-      if (/^[-*_]{3,}$/.test(st)) { out.push('<hr />'); i++; continue; }
+      if (_HR_RE.test(st)) { out.push('<hr />'); i++; continue; }
       if (st.startsWith('>')) {
         const ql = [];
-        while (i < ls.length && ls[i].trim().startsWith('>')) { ql.push(ls[i].trim().replace(/^>\s?/, '')); i++; }
+        while (i < ls.length && ls[i].trim().startsWith('>')) { ql.push(ls[i].replace(/^\s*>\s?/, '')); i++; }
         out.push(`<blockquote>${renderCf(ql)}</blockquote>`); continue;
       }
-      if (st.includes('|') && i + 1 < ls.length && /^\|?\s*:?-{2,}/.test(ls[i + 1].trim())) {
-        const sp = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-        const hdr = sp(st); i += 2;
-        const rows = [];
-        while (i < ls.length && ls[i].trim().includes('|')) { rows.push(sp(ls[i])); i++; }
+      if (st.includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim())) {
+        const hdr = _splitRow(st), rows = [];
+        i += 2;
+        while (i < ls.length && ls[i].trim() && ls[i].includes('|')) { rows.push(_splitRow(ls[i].trim())); i++; }
         out.push(`<table><thead><tr>${hdr.map(c => `<th>${inlineCf(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map(c => `<td>${inlineCf(c)}</td>`).join('') + '</tr>').join('')}</tbody></table>`);
         continue;
       }
-      if (/^[-*+]\s+/.test(st) || /^\d+[.)]\s+/.test(st)) {
-        const isOl = /^\d+[.)]\s+/.test(st), re = isOl ? /^\d+[.)]\s+(.*)$/ : /^[-*+]\s+(.*)$/, lis = [];
-        while (i < ls.length && re.test(ls[i].trim())) {
-          let txt = ls[i].trim().match(re)[1].trim();
-          txt = txt.replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
+      if (_UL_RE.test(ls[i]) || _OL_RE.test(ls[i])) {
+        const isOl = _OL_RE.test(ls[i]), pat = isOl ? _OL_RE : _UL_RE, lis = [];
+        while (i < ls.length && pat.test(ls[i])) {
+          const txt = ls[i].match(pat)[2].trim().replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
           lis.push(`<li>${inlineCf(txt)}</li>`);
           i++;
         }
@@ -776,59 +786,64 @@ function toConfluence(md) {
         continue;
       }
       const pl = [];
-      do {
-        pl.push(ls[i].trim());
-        i++;
-      } while (
-        i < ls.length &&
-        ls[i].trim() &&
-        !_DIR_OPEN_RE.test(ls[i].trim()) &&
-        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s|>|[-*_]{3,}$)/.test(ls[i].trim())
-      );
+      while (
+        i < ls.length && ls[i].trim() &&
+        !(_DIR_OPEN_RE.test(ls[i].trim()) || _FENCE_RE.test(ls[i].trim()) || _HEADING_RE.test(ls[i].trim()) || _HR_RE.test(ls[i].trim()) ||
+          ls[i].trim().startsWith('>') || _UL_RE.test(ls[i]) || _OL_RE.test(ls[i]))
+      ) { pl.push(ls[i].trim()); i++; }
       out.push(`<p>${inlineCf(pl.join(' '))}</p>`);
     }
     return out.join('\n');
   };
-  const head = meta.lead ? [macro('info', `<p>${esc(meta.lead)}</p>`, meta.badge || '')] : [];
+  const head = meta.lead ? [macro('info', `<p>${_escAttr(meta.lead)}</p>`, meta.badge || '')] : [];
   return [...head, renderCf(body.split('\n'))].join('\n') + '\n';
 }
 
+// Line-for-line port of the CLI's confluence_to_markdown (doc_kit/confluence.py)
 function fromConfluence(raw) {
   let s = _normalizeInput(raw);
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (bm) s = bm[1];
+  const noTags = t => t.replace(/<[^>]+>/g, '');
   s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
   s = s.replace(/<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, '');
-  s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>([\s\S]*?)<\/ac:structured-macro>/gi, (_, b) => {
-    const lm = b.match(/ac:name="language"[^>]*>([^<]+)</i);
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, b => {
+    const lm = b.match(/ac:name="language"[^>]*>([^<]+)</);
     const cm = b.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
-    const code = cm ? cm[1] : b.replace(/<[^>]+>/g, '');
+    const code = cm ? cm[1] : noTags(b);
     return `\n\n\`\`\`${lm ? lm[1].trim() : ''}\n${code.trim()}\n\`\`\`\n\n`;
   });
   const mmap = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
   s = s.replace(/<ac:structured-macro[^>]*ac:name="(info|note|warning|tip|expand|panel)"[^>]*>([\s\S]*?)<\/ac:structured-macro>/gi, (_, k, inner) => {
-    const tm = inner.match(/ac:name="title"[^>]*>([^<]+)</i);
+    const tm = inner.match(/ac:name="title"[^>]*>([^<]+)</);
     const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
     return `\n\n:::${mmap[k.toLowerCase()] || 'info'}${tm ? ' ' + tm[1].trim() : ''}\n${fromConfluence(rm ? rm[1] : inner).trim()}\n:::\n\n`;
   });
   s = s.replace(/<div[^>]*class="[^"]*confluence-information-macro([^"]*)"[^>]*>([\s\S]*?)<\/div>/gi, (_, cls, b) => {
-    const kind = /warning/i.test(cls) ? 'warn' : (/tip/i.test(cls) ? 'ok' : 'info');
+    const c = cls.toLowerCase(), kind = c.includes('warning') ? 'warn' : (c.includes('tip') ? 'ok' : 'info');
     return `\n\n:::${kind}\n${fromConfluence(b).trim()}\n:::\n\n`;
   });
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="status"[^>]*>[\s\S]*?ac:name="title"[^>]*>([^<]+)<[\s\S]*?<\/ac:structured-macro>/gi, (_, t) => `[${t.trim()}]{.badge}`);
   s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tbl) => {
     const trs = [...tbl.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m =>
-      [...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => c[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
+      [...m[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => _unescapeHtml(noTags(c[1])).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
     ).filter(r => r.length);
     if (!trs.length) return '';
     const cols = Math.max(...trs.map(r => r.length));
     const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
     return '\n\n' + ['| ' + norm[0].join(' | ') + ' |', '| ' + Array(cols).fill('---').join(' | ') + ' |', ...norm.slice(1).map(r => '| ' + r.join(' | ') + ' |')].join('\n') + '\n\n';
   });
-  s = s.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, '\n\n# $1\n\n').replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, '\n\n## $1\n\n').replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n\n### $1\n\n');
-  s = s.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${t.replace(/<[^>]+>/g, '').trim()}](${u})`);
+  for (let lv = 1; lv <= 4; lv++) {
+    s = s.replace(new RegExp(`<h${lv}\\b[^>]*>([\\s\\S]*?)<\\/h${lv}>`, 'gi'), (_, t) => `\n\n${'#'.repeat(lv)} ${noTags(_unescapeHtml(t)).trim()}\n\n`);
+  }
+  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => `\n\n\`\`\`\n${_unescapeHtml(noTags(t)).trim()}\n\`\`\`\n\n`);
+  s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => '\n\n' + _splitLines(fromConfluence(t).trim()).map(l => '> ' + l).join('\n') + '\n\n');
+  s = s.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${noTags(t).trim()}](${u})`);
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
-  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`').replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => `\n- ${t.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}`);
+  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => `\`${_unescapeHtml(t)}\``);
+  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + _unescapeHtml(noTags(t)).split(/\s+/).filter(Boolean).join(' '));
   s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
-  s = s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-  return s.replace(/\n{3,}/g, '\n\n').trim();
+  s = s.replace(/<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
+  s = _unescapeHtml(noTags(s));
+  return _splitLines(s).map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }

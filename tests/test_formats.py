@@ -928,6 +928,64 @@ process.stdout.write('COMMANDS_OK');
                 score, findings = doc_kit.doctor.diagnose_markdown(md)
                 self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit doctor for {name}")
 
+    def test_studio_confluence_matches_the_cli(self):
+        """#52: Studio's Confluence export and import give the CLI's output byte for byte."""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        md_docs = {
+            p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8")
+            for p in sorted(
+                [
+                    *REPO.glob("docs/*.md"),
+                    *REPO.glob("showcase/*.md"),
+                    *(REPO / "tests" / "spec").glob("*.md"),
+                    REPO / "src" / "sample.md",
+                    REPO / "README.md",
+                    KITCHEN_SINK,
+                ]
+            )
+        }
+        html_docs = {f"export:{k}": doc_kit.confluence.markdown_to_confluence(v) for k, v in md_docs.items()}
+        html_docs["fixture:confluence_export.html"] = (REPO / "tests" / "fixtures" / "confluence_export.html").read_text(encoding="utf-8")
+        html_docs["exported_page"] = (
+            "<html><body><h1>Title &amp; more</h1><p>First paragraph.</p><p>Second &ldquo;quoted&rdquo; paragraph&nbsp;here.</p>"
+            "<h4>Small <em>heading</em></h4><pre>line 1\n  &lt;tag&gt; line 2</pre>"
+            "<blockquote><p>Quoted one.</p><p>Quoted two.</p></blockquote>"
+            '<div class="confluence-information-macro confluence-information-macro-warning"><p>Careful.</p></div>'
+            '<p>Status <ac:structured-macro ac:name="status"><ac:parameter ac:name="title">DONE</ac:parameter></ac:structured-macro> and <code>a &amp;&amp; b</code>.</p>'
+            "<table><tr><th>K</th><th>V</th></tr><tr><td>a &amp; b</td><td>x | y</td></tr></table>"
+            "<ul><li>one <b>bold</b></li><li>two</li></ul><section><span>Loose span text</span></section></body></html>"
+        )
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst MD = "
+            + json.dumps(md_docs)
+            + ";\nconst HT = "
+            + json.dumps(html_docs)
+            + ";\nconst out = { to: {}, from: {} };\n"
+            + "for (const [k, v] of Object.entries(MD)) out.to[k] = toConfluence(v);\n"
+            + "for (const [k, v] of Object.entries(HT)) out.from[k] = fromConfluence(v);\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "confluence.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = json.loads(r.stdout)
+        for name, md in md_docs.items():
+            with self.subTest(export=name):
+                self.assertEqual(
+                    js["to"][name], doc_kit.confluence.markdown_to_confluence(md), f"Studio Confluence export differs for {name}"
+                )
+        for name, cf in html_docs.items():
+            with self.subTest(import_=name):
+                self.assertEqual(
+                    js["from"][name], doc_kit.confluence.confluence_to_markdown(cf), f"Studio Confluence import differs for {name}"
+                )
+
     def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
         node_bin = shutil.which("node")
         browser = doc_kit.pdf._find_browser()
