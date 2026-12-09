@@ -105,32 +105,8 @@ document.addEventListener('click', e => {
 let cmdItems = [], cmdIdx = 0;
 function buildCmdItems() {
   return [
-    { label: 'ファイル内を検索…', group: '検索', kbd: '⌘F', run: () => openFind(false) },
-    { label: 'ファイル内を検索して置換…', group: '検索', kbd: '⌥⌘F', run: () => openFind(true) },
-    { label: 'プロジェクト内を横断検索…', group: '検索', kbd: '⇧⌘F', run: openProjectSearch },
-    { label: '元に戻す (Undo)', group: '編集', kbd: '⌘Z', run: doUndo },
-    { label: 'やり直す (Redo)', group: '編集', kbd: '⌘⇧Z', run: doRedo },
-    { label: 'Markdown を保存', group: 'ファイル', kbd: '⌘S', run: saveFile },
-    { label: '名前を付けて保存…', group: 'ファイル', kbd: '⇧⌘S', run: saveFileAs },
-    { label: 'ローカルファイルを開く…', group: 'ファイル', kbd: '⌘O', run: openFile },
-    { label: 'プロジェクトフォルダを開く…', group: 'ファイル', kbd: '⇧⌘O', run: openFolder },
-    { label: '白紙ドキュメントを新規作成', group: 'ファイル', kbd: '⌘N', run: () => newDocument() },
-    { label: '単一 HTML として書き出す', group: '書き出し', kbd: '⇧⌘E', run: exportHtml },
-    { label: 'PDF として印刷・保存', group: '書き出し', kbd: '⌘P', run: () => { pv.contentWindow?.focus(); pv.contentWindow?.print(); } },
-    { label: 'Confluence Storage Format をコピー', group: '書き出し', kbd: '', run: async () => { await navigator.clipboard.writeText(toConfluence(ed.value)); showToast('Confluence 形式をコピーしました ✓'); } },
-    { label: 'Confluence HTML / XML を取り込む…', group: 'インポート', kbd: '', run: () => { cfMod.classList.add('open'); cfIn.focus(); } },
-    { label: '文字サイズを拡大', group: '表示', kbd: '⌘=', run: () => setEditorZoom(1.5) },
-    { label: '文字サイズを縮小', group: '表示', kbd: '⌘-', run: () => setEditorZoom(-1.5) },
-    { label: '文字サイズをリセット', group: '表示', kbd: '⌘0', run: () => setEditorZoom(0) },
-    { label: '連動スクロールを切替', group: '表示', kbd: '', run: toggleSyncScroll },
-    { label: '表示：分割モード', group: '表示', kbd: '⌘1', run: () => setViewMode('split') },
-    { label: '表示：編集に集中', group: '表示', kbd: '⌘2', run: () => setViewMode('edit') },
-    { label: '表示：プレビュー全画面', group: '表示', kbd: '⌘3', run: () => setViewMode('preview') },
-    { label: 'サイドバーを開閉', group: '表示', kbd: '⌘\\', run: () => bodyEl.classList.toggle('no-side') },
+    ...paletteCommands(),
     ...SLASH_ITEMS.map(it => ({ label: `ブロック挿入：${it.name}`, group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
-    { label: '雛形：日本語ガイドを読み込む', group: 'テンプレート', kbd: '', run: () => loadPreset('ja', '日本語ガイド雛形を読み込みました') },
-    { label: '雛形：English Guide を読み込む', group: 'テンプレート', kbd: '', run: () => loadPreset('en', 'English template loaded') },
-    { label: '雛形：障害対応 Runbook を読み込む', group: 'テンプレート', kbd: '', run: () => loadPreset('runbook', 'Runbook 雛形を読み込みました') },
     ...appState.workspaceFiles.map(f => ({ label: `ファイルを開く：${f.name}`, group: 'ワークスペース', kbd: '', run: () => openByPath(f.path, f.name) })),
   ];
 }
@@ -148,7 +124,6 @@ function renderCmdList() {
 function openCmd() { closeMenus(); closeSlash(); cmdBg.classList.add('open'); cmdIn.value = ''; cmdIdx = 0; renderCmdList(); cmdIn.focus(); }
 function closeCmd() { cmdBg.classList.remove('open'); ed.focus(); }
 
-document.getElementById('btn-cmd').addEventListener('click', openCmd);
 cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });
 cmdIn.addEventListener('input', () => { cmdIdx = 0; renderCmdList(); });
 cmdIn.addEventListener('keydown', e => {

@@ -12,14 +12,14 @@
   <!-- Calm 3-Zone Header -->
   <header class="st-bar">
     <div class="st-left">
-      <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-side" title="サイドバー切替 (⌘\)">
+      <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-side" data-cmd="view-sidebar" title="サイドバー切替 (⌘\)">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg>
       </button>
       <span class="st-logo">
         <svg viewBox="0 0 20 20" fill="none"><rect x="1.5" y="1.5" width="17" height="17" rx="4.5" fill="#1e2126" stroke="#3e4450" stroke-width="1.2"/><rect x="4.5" y="5" width="5" height="2" rx="1" fill="#6eb4ff"/><rect x="4.5" y="8.8" width="11" height="2" rx="1" fill="#f3f5f8"/><rect x="4.5" y="12.5" width="8" height="1.7" rx=".85" fill="#8c93a3"/></svg>
         <span>doc-kit</span>
       </span>
-      <button type="button" class="st-crumb" id="file-label" title="クリックでファイルを開く (⌘O)">
+      <button type="button" class="st-crumb" id="file-label" data-cmd="file-open" title="クリックでファイルを開く (⌘O)">
         <span class="st-dot"></span>
         <span class="st-crumb-txt" id="file-name">untitled.md</span>
       </button>
@@ -28,19 +28,19 @@
 
     <div class="st-center">
       <div class="st-seg" role="group" aria-label="表示モード">
-        <button type="button" data-view="edit" aria-pressed="false">編集</button>
-        <button type="button" data-view="split" aria-pressed="true">分割</button>
-        <button type="button" data-view="preview" aria-pressed="false">プレビュー</button>
+        <button type="button" data-view="edit" data-cmd="view-mode-edit" aria-pressed="false">編集</button>
+        <button type="button" data-view="split" data-cmd="view-mode-split" aria-pressed="true">分割</button>
+        <button type="button" data-view="preview" data-cmd="view-mode-preview" aria-pressed="false">プレビュー</button>
       </div>
     </div>
 
     <div class="st-right">
-      <button type="button" class="st-btn st-btn-ghost" id="btn-cmd" title="コマンドパレット (⌘K)">
+      <button type="button" class="st-btn st-btn-ghost" id="btn-cmd" data-cmd="view-cmd" title="コマンドパレット (⌘K)">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>
         <span>コマンド</span>
         <span class="st-kbd">⌘K</span>
       </button>
-      <button type="button" class="st-btn" id="btn-save" title="Markdown を保存 (⌘S)">保存</button>
+      <button type="button" class="st-btn" id="btn-save" data-cmd="file-save" title="Markdown を保存 (⌘S)">保存</button>
       <div class="st-menu-wrap">
         <button type="button" class="st-btn st-btn-pri" id="btn-export-menu" aria-haspopup="menu" aria-expanded="false">
           <span>書き出し</span>
@@ -48,21 +48,21 @@
         </button>
         <div class="st-menu" id="export-menu" role="menu">
           <div class="st-menu-lbl">エクスポート</div>
-          <button type="button" class="st-menu-item" id="btn-dl" role="menuitem"><span>単一 HTML を保存</span><span class="st-menu-sub">.html</span></button>
-          <button type="button" class="st-menu-item" id="btn-pdf" role="menuitem"><span>PDF として印刷・保存</span><span class="st-kbd">⌘P</span></button>
-          <button type="button" class="st-menu-item" id="btn-copy-cf" role="menuitem"><span>Confluence 形式をコピー</span><span class="st-menu-sub">XML</span></button>
+          <button type="button" class="st-menu-item" id="btn-dl" data-cmd="file-export-html" role="menuitem"><span>単一 HTML を保存</span><span class="st-menu-sub">.html</span></button>
+          <button type="button" class="st-menu-item" id="btn-pdf" data-cmd="file-export-pdf" role="menuitem"><span>PDF として印刷・保存</span><span class="st-kbd">⌘P</span></button>
+          <button type="button" class="st-menu-item" id="btn-copy-cf" data-cmd="file-copy-confluence" role="menuitem"><span>Confluence 形式をコピー</span><span class="st-menu-sub">XML</span></button>
           <div class="st-menu-sep"></div>
           <div class="st-menu-lbl">インポート・ファイル</div>
-          <button type="button" class="st-menu-item" id="btn-import-cf" role="menuitem"><span>Confluence HTML を取込…</span></button>
-          <button type="button" class="st-menu-item" id="btn-open" role="menuitem"><span>ローカルファイルを開く…</span><span class="st-kbd">⌘O</span></button>
-          <button type="button" class="st-menu-item" id="btn-open-folder-menu" role="menuitem"><span>プロジェクトフォルダを開く…</span><span class="st-kbd">⇧⌘O</span></button>
-          <button type="button" class="st-menu-item" id="btn-save-as" role="menuitem"><span>名前を付けて保存…</span><span class="st-kbd">⇧⌘S</span></button>
-          <button type="button" class="st-menu-item" id="btn-new" role="menuitem"><span>白紙ドキュメントを新規作成</span><span class="st-kbd">⌘N</span></button>
+          <button type="button" class="st-menu-item" id="btn-import-cf" data-cmd="file-import-confluence" role="menuitem"><span>Confluence HTML を取込…</span></button>
+          <button type="button" class="st-menu-item" id="btn-open" data-cmd="file-open" role="menuitem"><span>ローカルファイルを開く…</span><span class="st-kbd">⌘O</span></button>
+          <button type="button" class="st-menu-item" id="btn-open-folder-menu" data-cmd="file-open-folder" role="menuitem"><span>プロジェクトフォルダを開く…</span><span class="st-kbd">⇧⌘O</span></button>
+          <button type="button" class="st-menu-item" id="btn-save-as" data-cmd="file-save-as" role="menuitem"><span>名前を付けて保存…</span><span class="st-kbd">⇧⌘S</span></button>
+          <button type="button" class="st-menu-item" id="btn-new" data-cmd="file-new" role="menuitem"><span>白紙ドキュメントを新規作成</span><span class="st-kbd">⌘N</span></button>
           <div class="st-menu-sep"></div>
           <div class="st-menu-lbl">テンプレート（⌘Z で戻せます）</div>
-          <button type="button" class="st-menu-item" data-preset="ja" role="menuitem"><span>雛形：日本語ガイド</span></button>
-          <button type="button" class="st-menu-item" data-preset="en" role="menuitem"><span>Template: English Guide</span></button>
-          <button type="button" class="st-menu-item" data-preset="runbook" role="menuitem"><span>雛形：障害対応 Runbook</span></button>
+          <button type="button" class="st-menu-item" data-cmd="help-welcome" role="menuitem"><span>雛形：日本語ガイド</span></button>
+          <button type="button" class="st-menu-item" data-cmd="template-en" role="menuitem"><span>Template: English Guide</span></button>
+          <button type="button" class="st-menu-item" data-cmd="help-runbook" role="menuitem"><span>雛形：障害対応 Runbook</span></button>
         </div>
       </div>
     </div>
@@ -74,7 +74,7 @@
       <div class="st-side-head">
         <span class="st-side-title" id="side-title">ワークスペース</span>
         <div class="st-side-acts">
-          <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-folder" title="フォルダを開く">
+          <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-folder" data-cmd="file-open-folder" title="フォルダを開く">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4.5A1.5 1.5 0 013.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z"/></svg>
           </button>
         </div>
@@ -175,7 +175,7 @@
     <div class="st-foot-r">
       <button type="button" class="st-foot-btn" id="btn-sync" aria-pressed="true" title="エディタとプレビューのスクロールを連動">連動スクロール ON</button>
       <span id="stat">ready</span>
-      <button type="button" class="st-doc-btn" id="btn-doctor" aria-expanded="false">Doctor 100 · A</button>
+      <button type="button" class="st-doc-btn" id="btn-doctor" data-cmd="view-doctor" aria-expanded="false">Doctor 100 · A</button>
     </div>
   </footer>
 </div>

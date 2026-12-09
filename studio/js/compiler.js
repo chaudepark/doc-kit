@@ -3,16 +3,71 @@ const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$/;
 function _normalizeInput(raw) {
   return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
-function diagnoseMd(raw) {
-  let meta = {}, body = _normalizeInput(raw);
+// Normalize input and split off leading `---` frontmatter (keys lowercased, values unquoted)
+function _splitFrontmatter(raw) {
+  const meta = {};
+  let body = _normalizeInput(raw);
   const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm) {
-    fm[1].split('\n').forEach(l => { const i = l.indexOf(':'); if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); });
+    fm[1].split('\n').forEach(l => {
+      const i = l.indexOf(':');
+      if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+    });
     body = body.slice(fm[0].length);
   }
+  return { meta, body };
+}
+function _isJa(body) {
   const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
   const lat = (body.match(/[A-Za-z]/g) || []).length;
-  const ja = jp * 10 > jp + lat;
+  return jp * 10 > jp + lat;
+}
+// `- Term | Alias: description` -> { head: 'Term | Alias', desc }; ASCII ':' wins over '：'
+function _splitGlossaryEntry(line) {
+  const e = line.trim().replace(/^[-*+]\s+/, '');
+  const sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
+  if (!sp) return null;
+  const idx = e.indexOf(sp);
+  return { head: e.slice(0, idx), desc: e.slice(idx + 1).trim() };
+}
+// Every entry of every :::glossary block in the document
+function _glossaryEntries(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/^:{3,}\s*glossary\b/i.test(lines[i].trim())) {
+      i++;
+      while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
+        const g = _splitGlossaryEntry(lines[i]);
+        if (g) out.push(g);
+        i++;
+      }
+    }
+  }
+  return out;
+}
+// Lines inside a directive whose opener is just before `start`, up to its matching `:::`
+function _directiveBody(ls, start) {
+  const inner = [];
+  let d = 1, i = start;
+  while (i < ls.length && d > 0) {
+    const s = ls[i].trim();
+    if (/^:{3,}\s*[a-zA-Z]/.test(s)) { d++; inner.push(ls[i]); }
+    else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
+    else inner.push(ls[i]);
+    i++;
+  }
+  return { inner, next: i };
+}
+// Link targets: javascript:/vbscript:/data:/file: (even split by control chars or spaces) become '#'
+function _safeUrl(u) {
+  if ((u || '').includes('\x00')) return '#';
+  const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
+  if (/^(?:javascript|vbscript|data|file):/i.test(clean)) return '#';
+  return esc(u.trim());
+}
+function diagnoseMd(raw) {
+  const { meta, body } = _splitFrontmatter(raw);
+  const ja = _isJa(body);
   const lines = body.split('\n');
   const prose = [];
   let inCode = false, uiD = 0;
@@ -63,16 +118,7 @@ function diagnoseMd(raw) {
     findings.push(ja ? `代替テキスト（alt）が空の画像が ${noAlt} 件あります` : `${noAlt} image(s) missing alt text.`);
   }
   const known = new Set();
-  for (let i = 0; i < lines.length; i++) {
-    if (/^:{3,}\s*glossary\b/i.test(lines[i].trim())) {
-      i++;
-      while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
-        const e = lines[i].trim().replace(/^[-*+]\s+/, ''), sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
-        if (sp) e.slice(0, e.indexOf(sp)).split('|').forEach(x => known.add(x.trim().toLowerCase()));
-        i++;
-      }
-    }
-  }
+  _glossaryEntries(lines).forEach(g => g.head.split('|').forEach(x => known.add(x.trim().toLowerCase())));
   const okSet = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
   const acMap = {};
   (pTxt.replace(/`[^`]+`/g, ' ').match(/\b[A-Z][A-Z0-9]{2,}\b/g) || []).forEach(a => {
@@ -120,52 +166,24 @@ function _plainPhText(s, ph, tag) {
 }
 
 function compileMd(raw) {
-  let meta = {}, body = _normalizeInput(raw);
-  const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (fm) {
-    fm[1].split('\n').forEach(l => {
-      const i = l.indexOf(':');
-      if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
-    });
-    body = body.slice(fm[0].length);
-  }
-  const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
-  const lat = (body.match(/[A-Za-z]/g) || []).length;
-  const ja = jp * 10 > jp + lat;
+  const { meta, body } = _splitFrontmatter(raw);
+  const ja = _isJa(body);
   const lines = body.split('\n');
 
   const gloss = [], byWord = new Map(), terms = {};
-  for (let i = 0; i < lines.length; i++) {
-    if (/^:{3,}\s*glossary\b/i.test(lines[i].trim())) {
-      i++;
-      while (i < lines.length && !/^:{3,}$/.test(lines[i].trim())) {
-        const e = lines[i].trim().replace(/^[-*+]\s+/, '');
-        const sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
-        if (sp) {
-          const idx = e.indexOf(sp), names = e.slice(0, idx).split('|').map(x => x.trim()).filter(Boolean), desc = e.slice(idx + 1).trim();
-          if (names.length && desc) {
-            const gid = 'glossary-' + names[0].toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g, '-');
-            const item = { id: gid, term: names[0], aliases: names.slice(1), desc };
-            gloss.push(item);
-            terms[gid] = { title: names[0], desc, href: '#' + gid };
-            names.forEach(w => byWord.set(w, item));
-          }
-        }
-        i++;
-      }
-    }
+  for (const { head, desc } of _glossaryEntries(lines)) {
+    const names = head.split('|').map(x => x.trim()).filter(Boolean);
+    if (!names.length || !desc) continue;
+    const gid = 'glossary-' + names[0].toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g, '-');
+    const item = { id: gid, term: names[0], aliases: names.slice(1), desc };
+    gloss.push(item);
+    terms[gid] = { title: names[0], desc, href: '#' + gid };
+    names.forEach(w => byWord.set(w, item));
   }
   const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
   const seenSec = new Set(), headings = [], search = [];
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0;
   gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 90), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
-
-  const safeHref = u => {
-    if ((u || '').includes('\x00')) return '#';
-    const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
-    if (/^(?:javascript|vbscript|data|file):/i.test(clean)) return '#';
-    return esc(u.trim());
-  };
 
   const inline = (txt, allowG = true) => {
     txt = txt.replace(/\x00/g, '');
@@ -180,9 +198,9 @@ function compileMd(raw) {
       terms[k] = { title: _plainPhText(l, ph, 'I'), desc: _plainPhText(a || b || c || '', ph, 'I'), href: '' };
       return hold(`<button type="button" class="dk-term" data-term="${k}" aria-expanded="false">${l}<span class="dk-help" aria-hidden="true">?</span></button>`);
     });
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${safeHref(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${_safeUrl(u)}">${l}</a>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${safeHref(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${l}</a>`));
     if (allowG && glossRe) {
       txt = txt.split(/(\x00I\d+\x00)/g).map((seg, idx) => (
         idx % 2 === 1 ? seg : seg.replace(glossRe, m => {
@@ -255,15 +273,9 @@ function compileMd(raw) {
       if (!st) { i++; continue; }
       const dm = st.match(_DIR_OPEN_RE);
       if (dm) {
-        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
-        let d = 1; i++;
-        while (i < ls.length && d > 0) {
-          const s = ls[i].trim();
-          if (/^:{3,}\s*[a-zA-Z]/.test(s)) { d++; inner.push(ls[i]); }
-          else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
-          else inner.push(ls[i]);
-          i++;
-        }
+        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim();
+        const { inner, next } = _directiveBody(ls, i + 1);
+        i = next;
         if (['info', 'note', 'warn', 'warning', 'danger', 'ok', 'tip'].includes(kind)) {
           const v = { note: 'info', tip: 'info', warning: 'warn' }[kind] || kind;
           out.push(`<div class="dk-callout dk-callout-${v}"><p class="dk-callout-title">${esc(arg || v.toUpperCase())}</p>${blocks(inner)}</div>`);
@@ -400,24 +412,9 @@ function compileMd(raw) {
 }
 
 function toConfluence(md) {
-  let meta = {}, body = _normalizeInput(md);
-  const fm = body.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (fm) {
-    fm[1].split('\n').forEach(l => {
-      const i = l.indexOf(':');
-      if (i > 0) meta[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
-    });
-    body = body.slice(fm[0].length);
-  }
-  const jp = (body.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
-  const lat = (body.match(/[A-Za-z]/g) || []).length;
-  const ja = jp * 10 > jp + lat;
+  const { meta, body } = _splitFrontmatter(md);
+  const ja = _isJa(body);
 
-  const safeCfUrl = u => {
-    if ((u || '').includes('\x00')) return '#';
-    const clean = (u || '').trim().replace(/[\u0000-\u001f\s]+/g, '');
-    return /^(?:javascript|vbscript|data|file):/i.test(clean) ? '#' : esc(u.trim());
-  };
   const inlineCf = txt => {
     txt = txt.replace(/\x00/g, '');
     const ph = [];
@@ -427,8 +424,8 @@ function toConfluence(md) {
     txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(`<strong>${esc(l)}</strong>（${esc(a || b || '')}）`));
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<code>${esc(k)}</code>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<ac:structured-macro ac:name="status"><ac:parameter ac:name="title">${esc(l)}</ac:parameter></ac:structured-macro>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${safeCfUrl(u)}"><strong>${esc(l)}</strong></a>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${safeCfUrl(u)}">${esc(l)}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(?:btn-primary|btn)\}/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}"><strong>${esc(l)}</strong></a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${esc(l)}</a>`));
     txt = esc(txt);
     txt = txt.replace(/==(.+?)==/g, '<strong>$1</strong>');
     txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -448,15 +445,9 @@ function toConfluence(md) {
       if (!st) { i++; continue; }
       const dm = st.match(_DIR_OPEN_RE);
       if (dm) {
-        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim(), inner = [];
-        let d = 1; i++;
-        while (i < ls.length && d > 0) {
-          const s = ls[i].trim();
-          if (/^:{3,}\s*[a-zA-Z]/.test(s)) { d++; inner.push(ls[i]); }
-          else if (/^:{3,}$/.test(s)) { d--; if (d > 0) inner.push(ls[i]); }
-          else inner.push(ls[i]);
-          i++;
-        }
+        const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim();
+        const { inner, next } = _directiveBody(ls, i + 1);
+        i = next;
         if (['info', 'note', 'tip'].includes(kind)) out.push(macro('info', renderCf(inner), arg || (ja ? '補足' : 'Note')));
         else if (['warn', 'warning', 'danger'].includes(kind)) out.push(macro('warning', renderCf(inner), arg || (ja ? '注意' : 'Warning')));
         else if (kind === 'ok') out.push(macro('tip', renderCf(inner), arg || (ja ? 'ポイント' : 'Tip')));
@@ -465,11 +456,8 @@ function toConfluence(md) {
         else if (kind === 'glossary') {
           const rows = [];
           for (const gl of inner) {
-            const e = gl.trim().replace(/^[-*+]\s+/, ''), sp = e.includes(':') ? ':' : (e.includes('：') ? '：' : null);
-            if (sp) {
-              const idx = e.indexOf(sp);
-              rows.push(`<tr><th>${esc(e.slice(0, idx).trim())}</th><td>${inlineCf(e.slice(idx + 1).trim())}</td></tr>`);
-            }
+            const g = _splitGlossaryEntry(gl);
+            if (g) rows.push(`<tr><th>${esc(g.head.trim())}</th><td>${inlineCf(g.desc)}</td></tr>`);
           }
           out.push(`<table><thead><tr><th>${ja ? '用語' : 'Term'}</th><th>${ja ? '説明' : 'Definition'}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
         } else if (kind === 'flow') {

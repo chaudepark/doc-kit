@@ -30,7 +30,7 @@ make setup
 
 ```sh
 make fmt     # Format Rust workspace (rustfmt) & Python (ruff 0.17.6 format)
-make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + format --check, and commit-lint
+make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + format --check, node --check on Studio JS, and commit-lint
 make build   # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/
 make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites

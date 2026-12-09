@@ -1,8 +1,8 @@
-.PHONY: help setup fmt lint lint-py lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release
+.PHONY: help setup fmt lint lint-py lint-js lint-rust lint-commit test test-py test-rust test-formats build check-drift site ci studio app release
 
 PYTHON ?= python3
 RUFF_VERSION := 0.17.6
-STUDIO_SRCS := $(wildcard studio/index.html studio/js/*.js studio/styles/*.css) src/kit.css skills/doc-kit/kit.css skills/doc-kit/scripts/dockit
+STUDIO_SRCS := $(wildcard studio/index.html studio/js/*.js studio/js/manifest.json studio/styles/*.css) src/kit.css skills/doc-kit/kit.css skills/doc-kit/scripts/dockit
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
@@ -39,6 +39,11 @@ lint-py: ## Run pinned ruff check and format --check across all Python files
 	$(call run_ruff,check)
 	$(call run_ruff,format --check)
 
+lint-js: ## Syntax-check every Studio script with node --check (the bundled whole is checked in test-py)
+	@command -v node >/dev/null 2>&1 || { echo "error: node is required for make lint-js (Studio scripts are plain JS; no packages are installed)" >&2; exit 1; }
+	@for f in studio/js/*.js; do node --check "$$f" || exit 1; done
+	@echo "✓ node --check: $$(ls studio/js/*.js | wc -l | tr -d ' ') Studio scripts"
+
 # Checks normal+build trees across all 4 shipping desktop targets (plus host via CI matrix)
 lint-rust: desktop/dist/index.html ## Run rustfmt --check, clippy -D warnings, and desktop air-gap crate check
 	cargo fmt --all -- --check
@@ -52,7 +57,7 @@ lint-commit: ## Validate latest commit message against Conventional Commits
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi
 
-lint: lint-rust lint-py lint-commit ## Run all Rust, Python, and commit-message lints
+lint: lint-rust lint-py lint-js lint-commit ## Run all Rust, Python, JS syntax, and commit-message lints
 
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core

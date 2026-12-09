@@ -2886,18 +2886,12 @@ def cmd_check(args) -> int:
     return 1 if bad else 0
 
 
-_STUDIO_JS_MODULES = (
-    "state.js",
-    "presets.js",
-    "compiler.js",
-    "history.js",
-    "preview.js",
-    "find.js",
-    "palette.js",
-    "workspace.js",
-    "resizer.js",
-    "app.js",
-)
+_STUDIO_MANIFEST = pathlib.Path("js") / "manifest.json"
+_STUDIO_PLACEHOLDER_RE = re.compile(r"__(STUDIO_TOKEN|STUDIO_CSS|STUDIO_JS|KIT_CSS|KIT_JS)__")
+
+
+class StudioAssetError(Exception):
+    """A Studio template, stylesheet, script or manifest is missing or malformed."""
 
 
 _STUDIO_MD_EXTS = frozenset({".md", ".markdown"})
@@ -2916,33 +2910,75 @@ def _resolve_studio_dir() -> Optional[pathlib.Path]:
     return None
 
 
+def _studio_js_modules(studio_dir: pathlib.Path) -> List[str]:
+    """Return the Studio script load order from studio/js/manifest.json."""
+    manifest = studio_dir / _STUDIO_MANIFEST
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise StudioAssetError(f"Studio JS manifest not found: {manifest}") from None
+    except (OSError, ValueError) as exc:
+        raise StudioAssetError(f"Studio JS manifest is unreadable: {manifest}: {exc}") from None
+    modules = data.get("modules") if isinstance(data, dict) else None
+    if (
+        not isinstance(modules, list)
+        or not modules
+        or not all(isinstance(m, str) and re.fullmatch(r"[a-z][a-z0-9_-]*\.js", m) for m in modules)
+        or len(set(modules)) != len(modules)
+    ):
+        raise StudioAssetError(f"Studio JS manifest must list unique plain *.js file names under 'modules': {manifest}")
+    return modules
+
+
+def _bundle_studio_js(studio_dir: pathlib.Path) -> str:
+    """Concatenate the Studio scripts in manifest order into one IIFE (they share one scope)."""
+    chunks = []
+    for name in _studio_js_modules(studio_dir):
+        mod_path = studio_dir / "js" / name
+        if not mod_path.is_file():
+            raise StudioAssetError(f"Studio JS asset not found: {mod_path}")
+        chunks.append(f"// --- {name} ---\n" + mod_path.read_text(encoding="utf-8"))
+    return "(() => {\n" + "\n".join(chunks) + "\n})();"
+
+
 def _build_playground_html(template_path: Optional[pathlib.Path] = None, studio_token: str = "") -> str:
+    """Inline kit.css, the kit JS, Studio CSS/JS and the API token into the Studio template.
+
+    Every placeholder is substituted in a single pass over the template, so text that an
+    inlined asset happens to contain is never treated as another placeholder.
+    Raises StudioAssetError when an asset the template asks for is missing.
+    """
     studio_dir = _resolve_studio_dir()
     tpl_path = template_path or (studio_dir / "index.html" if studio_dir else None)
     if tpl_path is None or not tpl_path.is_file():
-        sys.exit(f"dockit: Studio template not found: {tpl_path or 'studio/index.html'}")
-    kit_css = load_kit_css()
+        raise StudioAssetError(f"Studio template not found: {tpl_path or 'studio/index.html'}")
     raw = tpl_path.read_text(encoding="utf-8")
-    raw = raw.replace("__STUDIO_TOKEN__", html.escape(studio_token, quote=True))
-    if "__STUDIO_CSS__" in raw:
+
+    def studio_css() -> str:
         if studio_dir is None or not (studio_dir / "styles" / "studio.css").is_file():
-            sys.exit("dockit: Studio stylesheet asset not found: studio/styles/studio.css")
-        studio_css = minify_css((studio_dir / "styles" / "studio.css").read_text(encoding="utf-8"))
-        raw = raw.replace("__STUDIO_CSS__", re.sub(r"(?i)</style", r"<\/style", studio_css))
-    if "__STUDIO_JS__" in raw:
+            raise StudioAssetError("Studio stylesheet asset not found: studio/styles/studio.css")
+        css = minify_css((studio_dir / "styles" / "studio.css").read_text(encoding="utf-8"))
+        return re.sub(r"(?i)</style", r"<\/style", css)
+
+    def studio_js() -> str:
         if studio_dir is None:
-            sys.exit("dockit: Studio JS assets not found: studio/js/")
-        chunks = []
-        for name in _STUDIO_JS_MODULES:
-            mod_path = studio_dir / "js" / name
-            if not mod_path.is_file():
-                sys.exit(f"dockit: Studio JS asset not found: {mod_path}")
-            chunks.append(f"// --- {name} ---\n" + mod_path.read_text(encoding="utf-8"))
-        bundled_js = "(() => {\n" + "\n".join(chunks) + "\n})();"
-        raw = raw.replace("__STUDIO_JS__", re.sub(r"(?i)</script", r"<\/script", bundled_js))
-    safe_css = re.sub(r"(?i)</script", r"<\/script", kit_css)
-    safe_js = re.sub(r"(?i)</script", r"<\/script", _ENHANCE_JS)
-    return raw.replace("__KIT_CSS__", safe_css).replace("__KIT_JS__", safe_js)
+            raise StudioAssetError("Studio JS assets not found: studio/js/")
+        return re.sub(r"(?i)</script", r"<\/script", _bundle_studio_js(studio_dir))
+
+    def kit_css() -> str:
+        if not (KIT_CSS_PATH.exists() or SRC_CSS_PATH.exists()):
+            raise StudioAssetError("kit.css not found")
+        return re.sub(r"(?i)</script", r"<\/script", load_kit_css())
+
+    producers = {
+        "STUDIO_TOKEN": lambda: html.escape(studio_token, quote=True),
+        "STUDIO_CSS": studio_css,
+        "STUDIO_JS": studio_js,
+        "KIT_CSS": kit_css,
+        "KIT_JS": lambda: re.sub(r"(?i)</script", r"<\/script", _ENHANCE_JS),
+    }
+    values = {name: producers[name]() for name in sorted(set(_STUDIO_PLACEHOLDER_RE.findall(raw)))}
+    return _STUDIO_PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], raw)
 
 
 def _is_loopback_host(host_header: Optional[str], port: int) -> bool:
@@ -2978,7 +3014,10 @@ def cmd_playground(args) -> int:
     effective_tpl = tpl_path or (studio_dir / "index.html" if studio_dir else None)
     if effective_tpl is not None:
         _guard_output_not_input(out, [effective_tpl], "playground")
-    out_html = _build_playground_html(tpl_path)
+    try:
+        out_html = _build_playground_html(tpl_path)
+    except StudioAssetError as exc:
+        sys.exit(f"dockit playground: {exc}")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(out_html, encoding="utf-8")
     ms = (time.perf_counter() - t0) * 1000.0
@@ -2995,7 +3034,9 @@ def make_studio_server(
     root_dir = root_dir.resolve()
     api_token = secrets.token_urlsafe(32)
     api_token_bytes = api_token.encode("ascii")
-    studio_html = _build_playground_html(studio_token=api_token).encode("utf-8")
+    # Built once up front so a broken checkout fails at startup, then rebuilt on every page
+    # request (about 3 ms) so edits to studio/ show up on reload without restarting the server.
+    _build_playground_html(studio_token=api_token)
 
     def resolve_allowed_md(raw_p: object) -> Optional[pathlib.Path]:
         if not isinstance(raw_p, str) or not raw_p or "\x00" in raw_p:
@@ -3118,9 +3159,14 @@ def make_studio_server(
                 elif is_api:
                     self._send(404, b"Not found", "text/plain")
                 else:
+                    try:
+                        page = _build_playground_html(studio_token=api_token).encode("utf-8")
+                    except StudioAssetError as exc:
+                        self._send(500, f"doc-kit Studio assets are broken: {exc}".encode("utf-8"), "text/plain; charset=utf-8")
+                        return
                     self._send(
                         200,
-                        studio_html,
+                        page,
                         "text/html; charset=utf-8",
                         extra_headers={
                             "Content-Security-Policy": "frame-ancestors 'none'",
@@ -3214,7 +3260,7 @@ def cmd_studio(args) -> int:
     active_file = target if target.is_file() else None
     try:
         server, _token = make_studio_server(root_dir, active_file=active_file, port=args.port)
-    except ValueError as exc:
+    except (ValueError, StudioAssetError) as exc:
         sys.exit(f"dockit studio: {exc}")
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}"

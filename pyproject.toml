@@ -54,7 +54,7 @@ include-package-data = true
 dockit_pkg = ["kit.css", "SKILL.md"]
 "dockit_pkg.scripts" = ["dockit"]
 "dockit_pkg._studio" = ["index.html"]
-"dockit_pkg._studio.js" = ["*.js"]
+"dockit_pkg._studio.js" = ["*.js", "manifest.json"]
 "dockit_pkg._studio.styles" = ["*.css"]
 
 [tool.ruff]

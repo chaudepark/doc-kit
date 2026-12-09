@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Multi-format rendering verification suite (HTML, strict Confluence XHTML, Import, PDF, Studio)."""
 
+import html
 import html.parser
 import importlib.machinery
 import importlib.util
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -24,6 +26,79 @@ STUDIO_JS_PREAMBLE = (
     "\n"
 )
 KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
+STUDIO_JS_DIR = REPO / "studio" / "js"
+
+
+def studio_js_modules():
+    """Studio script load order, from the same manifest dockit bundles with."""
+    return json.loads((STUDIO_JS_DIR / "manifest.json").read_text(encoding="utf-8"))["modules"]
+
+
+def studio_js_source(exclude=()):
+    """Concatenate the Studio scripts in manifest order, leaving out the ones a harness stubs."""
+    unknown = set(exclude) - set(studio_js_modules())
+    assert not unknown, f"not in studio/js/manifest.json: {sorted(unknown)}"
+    return "\n".join((STUDIO_JS_DIR / n).read_text(encoding="utf-8") for n in studio_js_modules() if n not in exclude)
+
+
+# Minimal DOM for running the Studio UI scripts in Node (preview.js and resizer.js are stubbed out).
+# Define `const STUB_TAURI = true;` before it to run as the desktop app.
+STUDIO_DOM_STUB = r"""const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
+const assert = require('assert');
+function makeEl(id = '') {
+  const classes = new Set();
+  const attrs = {};
+  const listeners = new Map();
+  return {
+    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
+    selectionStart: 0, selectionEnd: 0, dataset: {},
+    style: { setProperty() {} },
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return attrs[k] ?? null; },
+    addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
+    dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
+    setRangeText(rep, s, e) {
+      this.value = this.value.slice(0, s) + rep + this.value.slice(e);
+      this.selectionStart = this.selectionEnd = s + rep.length;
+    },
+    querySelectorAll() { return []; },
+    appendChild() {},
+    focus() {},
+    select() {},
+    click() {},
+  };
+}
+const els = new Map();
+const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
+const docListeners = new Map();
+global.window = {
+  __TAURI_INTERNALS__: __TAURI_INTERNALS__,
+  addEventListener() {},
+  confirm: () => true,
+};
+global.location = { protocol: 'file:' };
+global.document = {
+  title: '',
+  activeElement: null,
+  documentElement: makeEl('html'),
+  getElementById: getEl,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  createElement: tag => makeEl(tag),
+  addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
+  dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
+};
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+function render() {}
+function updateCursorStats() {}
+function toggleSyncScroll() {}
+"""
 CF_HTML_FIXTURE = REPO / "tests" / "fixtures" / "confluence_export.html"
 
 
@@ -176,7 +251,8 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             bundle = out_pg.read_text(encoding="utf-8")
             # Confirm upgraded strict XHTML Confluence converter is bundled into Studio
-            self.assertIn("safeCfUrl", bundle)
+            self.assertIn("function toConfluence(", bundle)
+            self.assertIn("function _safeUrl(", bundle)
             self.assertIn("]]]]><![CDATA[>", bundle)
             self.assertIn("confluence-information-macro", bundle)
             self.assertIn("☑ ", bundle)
@@ -614,66 +690,9 @@ async function runTauriSuite() {
         if not node_bin:
             self.skipTest("Node.js not available for Studio IME runtime test")
 
-        studio_js = REPO / "studio" / "js"
-        modules_src = "\n".join(
-            (studio_js / name).read_text(encoding="utf-8")
-            for name in ("state.js", "presets.js", "compiler.js", "history.js", "find.js", "palette.js", "workspace.js", "app.js")
-        )
+        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
         harness = r"""
-const assert = require('assert');
-function makeEl(id = '') {
-  const classes = new Set();
-  const attrs = {};
-  const listeners = new Map();
-  return {
-    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
-    selectionStart: 0, selectionEnd: 0, dataset: {},
-    style: { setProperty() {} },
-    classList: {
-      add(c) { classes.add(c); },
-      remove(c) { classes.delete(c); },
-      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
-      contains(c) { return classes.has(c); },
-    },
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) { return attrs[k] ?? null; },
-    addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
-    dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
-    setRangeText(rep, s, e) {
-      this.value = this.value.slice(0, s) + rep + this.value.slice(e);
-      this.selectionStart = this.selectionEnd = s + rep.length;
-    },
-    querySelectorAll() { return []; },
-    appendChild() {},
-    focus() {},
-    select() {},
-    click() {},
-  };
-}
-const els = new Map();
-const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
-const docListeners = new Map();
-global.window = {
-  addEventListener() {},
-  confirm: () => true,
-};
-global.location = { protocol: 'file:' };
-global.document = {
-  title: '',
-  activeElement: null,
-  documentElement: makeEl('html'),
-  getElementById: getEl,
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  createElement: tag => makeEl(tag),
-  addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
-  dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
-};
-global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-function render() {}
-function updateCursorStats() {}
-function toggleSyncScroll() {}
-
+__DOM_STUB__
 __MODULES__
 
 function makeKeyEvent(props) {
@@ -742,13 +761,216 @@ for (const props of [
 
 process.stdout.write('IME_GUARD_OK');
 """
-        script = harness.replace("__MODULES__", modules_src)
+        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td) / "test_ime.js"
             p.write_text(script, encoding="utf-8")
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "IME_GUARD_OK")
+
+    def test_studio_command_table_drives_shortcuts_native_menu_and_palette(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available for Studio command table test")
+        harness = r"""
+__DOM_STUB__
+__MODULES__
+function key(k, props = {}) {
+  const ev = Object.assign({
+    key: k, code: '', keyCode: 0, isComposing: false, metaKey: false, ctrlKey: true, shiftKey: false, altKey: false,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  }, props);
+  document.dispatch('keydown', ev);
+  return ev.defaultPrevented;
+}
+const ids = new Set(COMMANDS.map(c => c.id));
+assert.strictEqual(ids.size, COMMANDS.length, 'command ids must be unique');
+
+// Shortcut matching and labels
+assert.ok(keyMatches('mod+shift+s', { key: 'S', metaKey: true, shiftKey: true }));
+assert.ok(!keyMatches('mod+s', { key: 's', metaKey: true, shiftKey: true }), 'Shift must not be ignored for letters');
+assert.ok(!keyMatches('mod+s', { key: 's', metaKey: true, altKey: true }), 'Alt must not be ignored');
+assert.ok(keyMatches('mod+alt+f', { key: 'ƒ', code: 'KeyF', metaKey: true, altKey: true }), 'macOS Option changes e.key');
+assert.ok(!keyMatches('mod+s', { key: 'o', code: 'KeyS', ctrlKey: true }), 'a layout letter wins over the physical key');
+assert.ok(keyMatches('mod++', { key: '+', ctrlKey: true, shiftKey: true }));
+assert.ok(keyMatches('mod+=', { key: '=', ctrlKey: true }));
+assert.strictEqual(formatKeys('mod+shift+s'), IS_MAC ? '⇧⌘S' : 'Ctrl+Shift+S');
+assert.strictEqual(formatKeys('mod++'), IS_MAC ? '⌘+' : 'Ctrl++');
+
+// Browser host: menu shortcuts are handled in JS
+if (!STUB_TAURI) {
+  assert.strictEqual(key('2'), true);
+  assert.strictEqual(splitEl.dataset.mode, 'edit');
+  assert.strictEqual(key('m', { shiftKey: true }), true, 'Doctor shortcut works in the browser too');
+  assert.strictEqual(docPop.classList.contains('open'), true);
+  assert.strictEqual(docBtn.getAttribute('aria-expanded'), 'true');
+  // Unavailable command: no folder support in the offline playground
+  assert.strictEqual(commandAvailable(COMMAND_BY_ID.get('file-open-folder')), false);
+  assert.strictEqual(commandAvailable(COMMAND_BY_ID.get('edit-find-project')), false);
+  const labels = paletteCommands().map(c => c.label);
+  assert.ok(!labels.some(l => l.includes('横断検索')), 'palette must hide project search outside the desktop app');
+  assert.ok(labels.includes('単一 HTML として書き出す'));
+  assert.strictEqual(paletteCommands().find(c => c.label === '単一 HTML として書き出す').kbd, formatKeys('mod+shift+e'));
+  // Undo shortcut is left to the text field while the palette is open
+  openCmd();
+  assert.strictEqual(key('z'), false);
+  closeCmd();
+} else {
+  // Desktop host: the native menu runs menu commands, JS must not run them a second time
+  assert.strictEqual(key('2'), false);
+  assert.strictEqual(key('z', { shiftKey: true }), false, 'Shift+Ctrl+Z is the native Redo accelerator');
+  assert.strictEqual(key('y'), true, 'Ctrl+Y has no native accelerator, so JS runs Redo');
+  assert.strictEqual(key('='), false, 'Ctrl+= is the native Zoom In accelerator');
+  assert.strictEqual(key('+', { shiftKey: true }), true, 'Ctrl++ has no native accelerator, so JS zooms in');
+  assert.strictEqual(splitEl.dataset.mode, undefined);
+  window.__dkNative.action('view-mode-preview');
+  assert.strictEqual(splitEl.dataset.mode, 'preview');
+  window.__dkNative.action('no-such-command');
+  assert.strictEqual(commandAvailable(COMMAND_BY_ID.get('edit-find-project')), true);
+}
+// Editor-only shortcuts have no native menu item, so they run on every host
+ed.value = 'word';
+ed.selectionStart = 0; ed.selectionEnd = 4;
+document.activeElement = ed;
+assert.strictEqual(key('b'), true);
+assert.strictEqual(ed.value, '**word**');
+document.activeElement = null;
+assert.strictEqual(key('b'), false, 'bold shortcut only applies in the editor');
+process.stdout.write('COMMANDS_OK');
+"""
+        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        for tauri in (False, True):
+            with self.subTest(desktop=tauri):
+                script = harness.replace("__DOM_STUB__", f"const STUB_TAURI = {'true' if tauri else 'false'};\n" + STUDIO_DOM_STUB).replace(
+                    "__MODULES__", modules_src
+                )
+                with tempfile.TemporaryDirectory() as td:
+                    p = pathlib.Path(td) / "test_commands.js"
+                    p.write_text(script, encoding="utf-8")
+                    r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout, "COMMANDS_OK")
+
+    def test_studio_doctor_reads_quoted_frontmatter_like_the_cli(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        body = "\n\n".join(["This paragraph explains one small idea in plain words so the page stays long enough."] * 14)
+        docs = {
+            "empty_quoted_lead": '---\nlead: ""\n---\n# Title\n\n' + body + "\n",
+            "quoted_lead": "---\nlead: 'A real lead'\n---\n# Title\n\n" + body + "\n",
+        }
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst docs = "
+            + json.dumps(docs)
+            + ";\nprocess.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).score]))));\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "doctor.js"
+            p.write_text(harness, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js_scores = json.loads(r.stdout)
+        for name, md in docs.items():
+            self.assertEqual(js_scores[name], dockit.diagnose_markdown(md)[0], f"Studio Doctor score differs from dockit doctor for {name}")
+        self.assertLess(js_scores["empty_quoted_lead"], js_scores["quoted_lead"], 'lead: "" is no lead')
+
+    def test_studio_bundle_parses_and_boots_in_headless_chrome(self):
+        node_bin = shutil.which("node")
+        browser = dockit._find_browser()
+        require = os.environ.get("DOCKIT_REQUIRE_BROWSER") == "1"
+        if not node_bin or not browser:
+            if require:
+                self.fail(f"DOCKIT_REQUIRE_BROWSER=1 but node={node_bin!r} browser={browser!r}")
+            self.skipTest("Node.js or a Chromium-family browser is not available")
+        with tempfile.TemporaryDirectory() as td:
+            tdp = pathlib.Path(td)
+            out_pg = tdp / "studio.html"
+            r = run_cli("playground", "-o", str(out_pg))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            page = out_pg.read_text(encoding="utf-8")
+
+            # 1. The concatenated bundle is valid JS (catches a const declared in two files)
+            bundle = re.findall(r"<script>([\s\S]*?)</script>", page)[-1]
+            (tdp / "bundle.js").write_text(bundle, encoding="utf-8")
+            chk = subprocess.run([node_bin, "--check", str(tdp / "bundle.js")], capture_output=True, text=True, timeout=30)
+            self.assertEqual(chk.returncode, 0, chk.stderr)
+
+            # 2. It boots in a real browser and the command table drives buttons, shortcuts and the palette
+            probe_head = (
+                "<script>window.__dkErrors = []; addEventListener('error', e => window.__dkErrors.push(String(e.message)));</script>"
+            )
+            probe = r"""<script>
+(async () => {
+  const out = {};
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 100 && !document.documentElement.dataset.studioReady; i++) await wait(20);
+  out.ready = document.documentElement.dataset.studioReady || '';
+  const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, ctrlKey: true, bubbles: true, cancelable: true }, o)));
+  key('k');
+  out.paletteOpen = document.getElementById('cmd-palette').classList.contains('open');
+  const items = [...document.querySelectorAll('#cmd-list [data-cmd-i]')].map(b => b.textContent);
+  out.paletteItems = items.length;
+  out.paletteHasProjectSearch = items.some(t => t.includes('横断検索'));
+  key('Escape', { ctrlKey: false });
+  out.paletteClosed = !document.getElementById('cmd-palette').classList.contains('open');
+  key('2');
+  out.modeAfterKey = document.getElementById('st-split').dataset.mode;
+  document.querySelector('[data-cmd="view-mode-split"]').click();
+  out.modeAfterClick = document.getElementById('st-split').dataset.mode;
+  // What the user sees: an author style such as .st-btn { display: inline-flex } would beat [hidden]
+  const gone = el => el.hidden && getComputedStyle(el).display === 'none';
+  out.folderButtonsHidden = [...document.querySelectorAll('[data-cmd="file-open-folder"]')].every(gone);
+  out.searchTabHidden = gone(document.getElementById('tab-search'));
+  key('m', { shiftKey: true });
+  out.doctorOpen = document.getElementById('doc-pop').classList.contains('open');
+  await wait(200);
+  const pdoc = document.getElementById('pv').contentDocument;
+  out.previewRendered = Boolean(pdoc?.querySelector('header.dk-header h1') && pdoc.querySelector('main.dk-main h2'));
+  out.errors = window.__dkErrors;
+  document.documentElement.dataset.smoke = JSON.stringify(out);
+})();
+</script>"""
+            probe_page = page.replace("<head>", "<head>" + probe_head, 1)
+            idx = probe_page.rindex("</body>")
+            probe_page = probe_page[:idx] + probe + probe_page[idx:]
+            (tdp / "probe.html").write_text(probe_page, encoding="utf-8")
+            cmd = [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                f"--user-data-dir={tdp / 'profile'}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--virtual-time-budget=10000",
+                "--dump-dom",
+                (tdp / "probe.html").as_uri(),
+            ]
+            if os.environ.get("CI"):
+                # GitHub's Ubuntu runners block Chromium's user-namespace sandbox; the page is our own build
+                cmd.insert(1, "--no-sandbox")
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            m = re.search(r'data-smoke="([^"]*)"', r.stdout)
+            if not m and not require and ("sandbox" in r.stderr.lower() or "Operation not permitted" in r.stderr):
+                self.skipTest("Headless Chromium blocked by OS sandbox")
+            self.assertIsNotNone(m, f"no smoke result in dumped DOM; stderr: {r.stderr[-2000:]}")
+            res = json.loads(html.unescape(m.group(1)))
+            self.assertEqual(res["errors"], [])
+            self.assertEqual(res["ready"], "1")
+            self.assertTrue(res["paletteOpen"])
+            self.assertGreaterEqual(res["paletteItems"], 10)
+            self.assertFalse(res["paletteHasProjectSearch"])
+            self.assertTrue(res["paletteClosed"])
+            self.assertEqual(res["modeAfterKey"], "edit")
+            self.assertEqual(res["modeAfterClick"], "split")
+            self.assertTrue(res["folderButtonsHidden"])
+            self.assertTrue(res["searchTabHidden"])
+            self.assertTrue(res["doctorOpen"])
+            self.assertTrue(res["previewRendered"])
 
     def test_studio_js_blocks_all_dangerous_uri_schemes(self):
         node_bin = shutil.which("node")
@@ -832,7 +1054,7 @@ const findBar = { classList: { contains: () => false } };
 const envBadge = { textContent: '' };
 const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
 const secEl = { hidden: true };
-global.document = { getElementById: (id) => (id === 'stat-sec' ? secEl : null) };
+global.document = { documentElement: { dataset: {} }, getElementById: (id) => (id === 'stat-sec' ? secEl : null) };
 const appState = {
   lastHtml: '',
   syncScroll: false,

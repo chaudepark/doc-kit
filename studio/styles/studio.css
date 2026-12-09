@@ -28,6 +28,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* `hidden` must win over component display rules (.st-btn, .st-menu-item): commands.js hides what a host cannot run */
+[hidden] { display: none !important; }
 html, body {
   margin: 0; height: 100%; background: var(--bg); color: var(--fg);
   font-family: var(--sans); font-size: 14px; -webkit-font-smoothing: antialiased; overflow: hidden;

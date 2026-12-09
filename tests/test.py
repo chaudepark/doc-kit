@@ -1236,6 +1236,115 @@ class TestStudioServerSecurity(unittest.TestCase):
             self.assertFalse(watcher.is_alive())
 
 
+class TestStudioBundler(unittest.TestCase):
+    """studio/js/manifest.json drives the bundle; placeholders are filled in one pass; dockit studio re-bundles per request."""
+
+    def _fake_studio(self, root: pathlib.Path, modules, files) -> pathlib.Path:
+        studio = root / "studio"
+        (studio / "js").mkdir(parents=True)
+        (studio / "styles").mkdir()
+        (studio / "styles" / "studio.css").write_text("body { color: red; }", encoding="utf-8")
+        (studio / "index.html").write_text(
+            '<html><head><meta name=t content="__STUDIO_TOKEN__"><style>__STUDIO_CSS__</style></head><body>'
+            '<script type="text/plain">__KIT_CSS__</script><script type="text/plain">__KIT_JS__</script>'
+            "<script>__STUDIO_JS__</script></body></html>",
+            encoding="utf-8",
+        )
+        (studio / "js" / "manifest.json").write_text(json.dumps({"modules": modules}), encoding="utf-8")
+        for name, src in files.items():
+            (studio / "js" / name).write_text(src, encoding="utf-8")
+        return studio
+
+    def test_repo_manifest_lists_every_studio_script_once(self):
+        js_dir = REPO / "studio" / "js"
+        modules = json.loads((js_dir / "manifest.json").read_text(encoding="utf-8"))["modules"]
+        self.assertEqual(
+            sorted(modules), sorted(p.name for p in js_dir.glob("*.js")), "every studio/js/*.js must be in manifest.json, and only those"
+        )
+        self.assertEqual(dockit._studio_js_modules(REPO / "studio"), modules)
+        self.assertEqual(modules[0], "state.js", "state.js declares the shared DOM refs and must load first")
+        self.assertEqual(modules[-1], "app.js", "app.js runs the startup bootstrap and must load last")
+
+    def test_bundle_follows_manifest_order_and_fills_placeholders_in_one_pass(self):
+        with tempfile.TemporaryDirectory() as td:
+            studio = self._fake_studio(
+                pathlib.Path(td),
+                ["b.js", "a.js"],
+                {"a.js": "const A = '__KIT_CSS__ and __STUDIO_TOKEN__';\n", "b.js": "const B = '</script>';\n"},
+            )
+            with unittest.mock.patch.object(dockit, "_resolve_studio_dir", return_value=studio):
+                out = dockit._build_playground_html(studio_token='tok"en')
+            self.assertLess(out.index("// --- b.js ---"), out.index("// --- a.js ---"))
+            self.assertIn("const A = '__KIT_CSS__ and __STUDIO_TOKEN__';", out, "placeholder text inside an inlined script must survive")
+            self.assertIn("const B = '<\\/script>';", out)
+            self.assertIn('content="tok&quot;en"', out)
+            self.assertNotRegex(out.split("<script>", 1)[0], r"__(STUDIO|KIT)_[A-Z]+__")
+
+    def test_broken_manifest_raises_asset_error_and_cli_exits_cleanly(self):
+        cases = {
+            "missing": None,
+            "not json": "{",
+            "empty": json.dumps({"modules": []}),
+            "path escape": json.dumps({"modules": ["../x.js"]}),
+            "duplicate": json.dumps({"modules": ["a.js", "a.js"]}),
+            "missing file": json.dumps({"modules": ["a.js", "gone.js"]}),
+        }
+        for label, manifest in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as td:
+                studio = self._fake_studio(pathlib.Path(td), ["a.js"], {"a.js": "1;\n"})
+                mpath = studio / "js" / "manifest.json"
+                if manifest is None:
+                    mpath.unlink()
+                else:
+                    mpath.write_text(manifest, encoding="utf-8")
+                with unittest.mock.patch.object(dockit, "_resolve_studio_dir", return_value=studio):
+                    with self.assertRaises(dockit.StudioAssetError):
+                        dockit._build_playground_html()
+                    with self.assertRaises(SystemExit) as cm:
+                        dockit.cmd_playground(unittest.mock.Mock(template=None, out=str(pathlib.Path(td) / "pg.html")))
+                    self.assertIn("dockit playground:", str(cm.exception.code))
+
+    def test_studio_server_rebundles_on_each_page_load(self):
+        with tempfile.TemporaryDirectory() as td:
+            tdp = pathlib.Path(td)
+            studio = self._fake_studio(tdp, ["a.js"], {"a.js": "const VERSION = 'one';\n"})
+            root = tdp / "docs"
+            root.mkdir()
+            (root / "a.md").write_text("# A\n", encoding="utf-8")
+            with unittest.mock.patch.object(dockit, "_resolve_studio_dir", return_value=studio):
+                server, token = dockit.make_studio_server(root, port=0)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+
+                    def get_page():
+                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                        try:
+                            conn.request("GET", "/", headers={"Host": f"127.0.0.1:{port}"})
+                            resp = conn.getresponse()
+                            return resp.status, resp.read().decode("utf-8")
+                        finally:
+                            conn.close()
+
+                    status, body = get_page()
+                    self.assertEqual(status, 200)
+                    self.assertIn("const VERSION = 'one';", body)
+                    self.assertIn(token, body)
+                    (studio / "js" / "a.js").write_text("const VERSION = 'two';\n", encoding="utf-8")
+                    status, body = get_page()
+                    self.assertEqual(status, 200)
+                    self.assertIn("const VERSION = 'two';", body, "a reload must pick up edited Studio scripts")
+                    (studio / "js" / "a.js").unlink()
+                    status, body = get_page()
+                    self.assertEqual(status, 500)
+                    self.assertIn("Studio JS asset not found", body)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=5)
+
+
 class TestPlaceholderInjectionDefense(unittest.TestCase):
     def _assert_safe_html(self, html_text: str):
         self.assertNotIn("\x00", html_text)
@@ -2441,27 +2550,56 @@ class TestDesktopIpcContracts(unittest.TestCase):
         menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         app_js = (REPO / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        commands_js = (REPO / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
 
-        # 1. Menu item IDs (excluding app-quit handled natively in Rust) match __dkNative.action switch cases
+        # 1. Menu item IDs (excluding app-quit handled natively in Rust) are exactly the COMMANDS marked menu: true
         menu_ids = set(re.findall(r'menu_item\s*\(\s*app\s*,\s*"([^"]+)"', menu_src))
         self.assertIn("app-quit", menu_ids)
         self.assertIsNotNone(re.search(r'id\s*==\s*"app-quit"', lib_src), "lib.rs must handle app-quit natively")
         expected_js_menu_ids = menu_ids - {"app-quit"}
         self.assertTrue(expected_js_menu_ids, "expected at least one JS-handled menu ID")
 
-        nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
-        self.assertIsNotNone(nm, "missing window.__dkNative definition in studio/js/app.js")
-        bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
-
-        am = re.search(r"\baction\s*\([^)]*\)\s*\{", bridge_body)
-        self.assertIsNotNone(am, "missing action(id) handler in window.__dkNative")
-        action_body = self._extract_balanced(bridge_body, am.end() - 1, "{", "}")
-        js_menu_ids = set(re.findall(r"case\s+['\"]([^'\"]+)['\"]\s*:", action_body))
+        table_start = commands_js.index("const COMMANDS = [")
+        table = commands_js[table_start : commands_js.index("\n];", table_start)]
+        rows = re.findall(r"^\s*\{\s*id:\s*'([^']+)'(.*)$", table, flags=re.M)
+        all_ids = [cid for cid, _ in rows]
+        self.assertEqual(len(all_ids), len(set(all_ids)), f"duplicate command ids: {sorted(all_ids)}")
+        js_menu_ids = {cid for cid, rest in rows if re.search(r"\bmenu:\s*true\b", rest)}
         self.assertEqual(
             js_menu_ids,
             expected_js_menu_ids,
             f"menu ID mismatch: JS-only={sorted(js_menu_ids - expected_js_menu_ids)}, Rust-only={sorted(expected_js_menu_ids - js_menu_ids)}",
         )
+
+        nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
+        self.assertIsNotNone(nm, "missing window.__dkNative definition in studio/js/app.js")
+        bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
+
+        am = re.search(r"\baction\s*\(([^)]*)\)\s*\{", bridge_body)
+        self.assertIsNotNone(am, "missing action(id) handler in window.__dkNative")
+        action_body = self._extract_balanced(bridge_body, am.end() - 1, "{", "}")
+        self.assertRegex(
+            action_body, r"\brunCommand\(\s*" + re.escape(am.group(1).strip()) + r"\s*\)", "action(id) must dispatch through runCommand"
+        )
+
+        # 3. The first shortcut of each menu command is exactly its native accelerator (the desktop app leaves that
+        #    key to the menu and runs any other listed key in JS)
+        accels = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"[^"]*"\s*,\s*(None|Some\("[^"]*"\))', menu_src))
+
+        def to_spec(acc: str) -> str:
+            if acc == "None":
+                return ""
+            parts = re.fullmatch(r'Some\("(.*)"\)', acc).group(1).replace("\\\\", "\\").split("+")
+            names = {"CmdOrCtrl": "mod", "Shift": "shift", "Alt": "alt"}
+            return "+".join([names[m] for m in parts[:-1]] + [parts[-1].lower()])
+
+        self.assertEqual(set(accels), menu_ids, "could not read every menu item's accelerator from menu.rs")
+        for cid, rest in rows:
+            if cid not in js_menu_ids:
+                continue
+            km = re.search(r"keys:\s*\[\s*'((?:[^'\\]|\\.)*)'", rest)
+            first = km.group(1).replace("\\\\", "\\") if km else ""
+            self.assertEqual(first, to_spec(accels[cid]), f"{cid}: first key {first!r} != native accelerator {accels[cid]}")
 
         # 2. Every window.__dkNative.<method>(...) called by Rust matches defined methods in app.js
         rust_bridge_calls = set(re.findall(r"window\.__dkNative\.([A-Za-z_$][\w$]*)\s*\(", lib_src))

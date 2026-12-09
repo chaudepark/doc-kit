@@ -51,22 +51,7 @@ ed.addEventListener('keydown', e => {
   }
 });
 
-// Button bindings
-document.getElementById('btn-side').addEventListener('click', () => bodyEl.classList.toggle('no-side'));
-fileLabel.addEventListener('click', openFile);
-document.getElementById('btn-new').addEventListener('click', async () => { closeMenus(); if (await newDocument()) ed.focus(); });
-document.getElementById('btn-open').addEventListener('click', openFile);
-document.getElementById('btn-open-folder-menu').addEventListener('click', openFolder);
-document.getElementById('btn-save').addEventListener('click', () => saveFile());
-document.getElementById('btn-save-as').addEventListener('click', saveFileAs);
-document.getElementById('btn-folder').addEventListener('click', openFolder);
-document.getElementById('btn-dl').addEventListener('click', exportHtml);
-document.getElementById('btn-pdf').addEventListener('click', () => { closeMenus(); pv.contentWindow?.focus(); pv.contentWindow?.print(); });
-document.getElementById('btn-copy-cf').addEventListener('click', async () => { closeMenus(); await navigator.clipboard.writeText(toConfluence(ed.value)); showToast('Confluence Storage Format をコピーしました ✓'); });
-document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { closeMenus(); loadPreset(b.dataset.preset); }));
-document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.view)));
-docBtn.addEventListener('click', e => { e.stopPropagation(); const o = docPop.classList.toggle('open'); docBtn.setAttribute('aria-expanded', o ? 'true' : 'false'); });
-document.getElementById('btn-import-cf').addEventListener('click', () => { closeMenus(); cfMod.classList.add('open'); cfIn.focus(); });
+// Buttons with data-cmd are bound in commands.js; these are the dialog-local ones
 document.getElementById('cf-cancel').addEventListener('click', () => cfMod.classList.remove('open'));
 document.getElementById('cf-apply').addEventListener('click', () => { cfMod.classList.remove('open'); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
 document.getElementById('file-in').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; await loadIncomingText(f.name, await f.text()); e.target.value = ''; });
@@ -92,35 +77,8 @@ window.__dkNative = {
     }
   },
   action(id) {
-    const inField = document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement === cfIn);
-    switch (id) {
-      case 'file-new': document.getElementById('btn-new').click(); break;
-      case 'file-open': openFile(); break;
-      case 'file-open-folder': openFolder(); break;
-      case 'file-save': saveFile(); break;
-      case 'file-save-as': saveFileAs(); break;
-      case 'file-export-html': exportHtml(); break;
-      case 'file-export-pdf': pv.contentWindow?.focus(); pv.contentWindow?.print(); break;
-      case 'file-copy-confluence': document.getElementById('btn-copy-cf').click(); break;
-      case 'file-import-confluence': document.getElementById('btn-import-cf').click(); break;
-      case 'edit-undo': if (inField) document.execCommand('undo'); else doUndo(); break;
-      case 'edit-redo': if (inField) document.execCommand('redo'); else doRedo(); break;
-      case 'edit-find': openFind(false); break;
-      case 'edit-replace': openFind(true); break;
-      case 'edit-find-project': openProjectSearch(); break;
-      case 'view-cmd': cmdBg.classList.contains('open') ? closeCmd() : openCmd(); break;
-      case 'view-zoom-in': setEditorZoom(1.5); break;
-      case 'view-zoom-out': setEditorZoom(-1.5); break;
-      case 'view-zoom-reset': setEditorZoom(0); break;
-      case 'view-sidebar': bodyEl.classList.toggle('no-side'); break;
-      case 'view-mode-split': setViewMode('split'); break;
-      case 'view-mode-edit': setViewMode('edit'); break;
-      case 'view-mode-preview': setViewMode('preview'); break;
-      case 'view-sync-scroll': toggleSyncScroll(); break;
-      case 'view-doctor': docPop.classList.toggle('open'); break;
-      case 'help-welcome': loadPreset('ja', 'ウェルカムガイドを開きました'); break;
-      case 'help-runbook': loadPreset('runbook', 'Runbook 雛形を開きました'); break;
-    }
+    // Native menu ids are command ids (see COMMANDS in commands.js)
+    runCommand(id);
   },
 };
 
@@ -142,12 +100,10 @@ if (!IS_TAURI) {
   });
 }
 
-// Global keyboard shortcuts (non-Tauri fallback for menu-bound accelerators)
+// Global keyboard shortcuts, generated from COMMANDS. In the desktop app a menu command's first
+// key is its native accelerator (the menu runs it); its other keys (Ctrl+Y, Ctrl++) run here.
 document.addEventListener('keydown', e => {
   if (isImeComposing(e)) return;
-  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
-  if (mod && k === 'b' && document.activeElement === ed) { e.preventDefault(); insertSnippet('bold'); return; }
-  if (mod && e.shiftKey && k === 'h' && document.activeElement === ed) { e.preventDefault(); insertSnippet('mark'); return; }
   if (e.key === 'Escape') {
     closeMenus(); closeSlash();
     if (findBar.classList.contains('open')) closeFind();
@@ -155,33 +111,15 @@ document.addEventListener('keydown', e => {
     if (cmdBg.classList.contains('open')) closeCmd();
     return;
   }
-  if (IS_TAURI) return;
-  if (mod && k === 'k') { e.preventDefault(); cmdBg.classList.contains('open') ? closeCmd() : openCmd(); }
-  else if (mod && k === 'f' && e.shiftKey) { e.preventDefault(); openProjectSearch(); }
-  else if (mod && k === 'f' && e.altKey) { e.preventDefault(); openFind(true); }
-  else if (mod && k === 'f') { e.preventDefault(); openFind(false); }
-  else if (mod && k === 'z' && !cmdBg.classList.contains('open') && !cfMod.classList.contains('open')) {
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    e.preventDefault(); e.shiftKey ? doRedo() : doUndo();
-  }
-  else if (mod && k === 'y' && !cmdBg.classList.contains('open') && !cfMod.classList.contains('open')) {
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    e.preventDefault(); doRedo();
-  }
-  else if (mod && k === 's' && e.shiftKey) { e.preventDefault(); saveFileAs(); }
-  else if (mod && k === 's') { e.preventDefault(); saveFile(); }
-  else if (mod && k === 'o' && e.shiftKey) { e.preventDefault(); openFolder(); }
-  else if (mod && k === 'o') { e.preventDefault(); openFile(); }
-  else if (mod && k === 'n') { e.preventDefault(); document.getElementById('btn-new').click(); }
-  else if (mod && k === 'p') { e.preventDefault(); pv.contentWindow?.focus(); pv.contentWindow?.print(); }
-  else if (mod && e.key === '\\') { e.preventDefault(); bodyEl.classList.toggle('no-side'); }
-  else if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); setEditorZoom(1.5); }
-  else if (mod && e.key === '-') { e.preventDefault(); setEditorZoom(-1.5); }
-  else if (mod && e.key === '0') { e.preventDefault(); setEditorZoom(0); }
-  else if (mod && e.key === '1') { e.preventDefault(); setViewMode('split'); }
-  else if (mod && e.key === '2') { e.preventDefault(); setViewMode('edit'); }
-  else if (mod && e.key === '3') { e.preventDefault(); setViewMode('preview'); }
+  const cmd = commandForKey(e);
+  if (!cmd || (IS_TAURI && cmd.menu && keyMatches(cmd.keys[0], e))) return;
+  if (cmd.keyWhen && !cmd.keyWhen()) return;
+  e.preventDefault();
+  runCommand(cmd.id);
 });
+
+// Hide buttons for what this host cannot do (again once the Studio server answers)
+refreshCommandUi();
 
 // Startup runtime bootstrap
 (async () => {
@@ -205,6 +143,7 @@ document.addEventListener('keydown', e => {
       if (r.ok) {
         const d = await r.json();
         appState.isStudioServer = true;
+        refreshCommandUi();
         envBadge.textContent = 'Local';
         bodyEl.classList.remove('no-side');
         renderSidebar(d.files, d.root);
@@ -216,4 +155,7 @@ document.addEventListener('keydown', e => {
   try { saved = localStorage.getItem('dk-studio-draft') || ''; } catch (_) {}
   const initial = saved || PRESETS.ja;
   setDocument({ name: 'untitled.md', path: null, handle: null, text: initial, dirty: false });
-})();
+})().then(
+  () => { document.documentElement.dataset.studioReady = '1'; },
+  err => { document.documentElement.dataset.studioReady = 'error'; console.error(err); },
+);

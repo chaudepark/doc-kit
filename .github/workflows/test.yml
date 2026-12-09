@@ -91,7 +91,12 @@ jobs:
           args: "--version"
       - name: Lint and check Python formatting
         run: make lint-py
+      - name: Syntax-check Studio scripts
+        run: make lint-js
       - name: Run Python tests (unit, WCAG AA, multi-format)
+        env:
+          # Fail instead of skip when the Studio headless-browser smoke test cannot run
+          DOCKIT_REQUIRE_BROWSER: "1"
         run: make test-py
       - name: Verify generated artifacts have no drift
         run: |

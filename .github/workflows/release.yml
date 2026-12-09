@@ -160,6 +160,7 @@ jobs:
               wnames = zf.namelist()
           assert "dockit_pkg/kit.css" in wnames
           assert "dockit_pkg/_studio/index.html" in wnames
+          assert "dockit_pkg/_studio/js/manifest.json" in wnames, "wheel missing Studio JS manifest"
           print(f"Verified sdist ({sdists[0].name}) and wheel ({wheels[0].name})")
           '
           python3 -m pip install --no-deps --force-reinstall dist/*.whl
