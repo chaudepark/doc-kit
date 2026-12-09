@@ -125,6 +125,46 @@ class TestDesignSystem(unittest.TestCase):
         rgb = built.replace("--ink-body:#dde1e8", "--ink-body:rgb(221,225,232)", 1)
         self.assertEqual(doc_kit.css.audit_wcag_css(rgb), ["WCAG audit [dark]: --ink-body is missing or not a #rgb / #rrggbb color"])
 
+    def test_every_kit_css_hook_is_one_something_emits(self):
+        # #50: a class, data attribute or custom property the stylesheet styles must be one that the
+        # compilers, the page script, Studio or the repository's own documents can produce; rules
+        # for hooks nothing emits are dead weight in every built page.
+        css = re.sub(r"/\*[\s\S]*?\*/", "", SRC_CSS.read_text(encoding="utf-8"))
+        producers = [
+            *sorted((REPO / "doc_kit").glob("*.py")),
+            REPO / "doc_kit" / "assets" / "enhance.js",
+            *sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js")),
+            REPO / "doc_kit" / "studio" / "index.html",
+            REPO / "src" / "sample.md",
+            *sorted(REPO.glob("showcase/*.md")),
+            *sorted(REPO.glob("docs/*.md")),
+        ]
+        text = "\n".join(p.read_text(encoding="utf-8") for p in producers)
+        # Classes built from a variant name: dk-callout-{variant} / dk-callout-${v}
+        templated = set(re.findall(r"\b(dk-[\w-]+-)(?:\{|\$\{)", text))
+
+        def emitted(name: str) -> bool:
+            return bool(re.search(re.escape(name) + r"(?![\w-])", text)) or any(name.startswith(t) for t in templated)
+
+        hooks = set(re.findall(r"\.(dk-[\w-]+)", css)) | set(re.findall(r"\[(data-[\w-]+)", css))
+        hooks |= set(re.findall(r"var\((--[\w-]+)", css)) - set(re.findall(r"(--[\w-]+)\s*:", css))
+        self.assertEqual(sorted(h for h in hooks if not emitted(h)), [], "src/kit.css styles hooks nothing emits")
+        self.assertNotRegex(css, r"\.is-active\b", "the current tab is marked with aria-current")
+        header = SRC_CSS.read_text(encoding="utf-8")[:1200]
+        scales = re.findall(r':root\[data-scale="(?:lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+%)', css)
+        self.assertEqual(len(scales), 2)
+        self.assertIn(f"100% / {scales[0]} / {scales[1]}", header, "the header comment names the real reader font scales")
+
+    def test_python_keeps_no_leftovers_of_removed_features(self):
+        # #50: reading time no longer strips a balloon span nothing emits; export has no branch
+        # argparse makes unreachable; the page script's size is not claimed in a stale comment.
+        pkg = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "doc_kit").glob("*.py")))
+        self.assertNotIn('<span class="dk-balloon"', pkg)
+        self.assertNotIn("unsupported format", pkg)
+        self.assertNotIn("gloss_entries", pkg)
+        self.assertNotRegex(pkg, r"JS \(~[0-9.]+ KB")
+        self.assertEqual(doc_kit.text.estimate_reading_minutes("word " * 440), 2)
+
     def test_spacing_tokens_are_multiples_of_4px_in_rem(self):
         css = SRC_CSS.read_text(encoding="utf-8")
         tokens = re.findall(r"(--s-\d+)\s*:\s*([0-9.]+)rem", css)
@@ -144,7 +184,6 @@ class TestDesignSystem(unittest.TestCase):
         self.assertIsNotNone(h1_block, "missing .dk-header h1, .dk-main h1 rule in src/kit.css")
         self.assertRegex(h1_block.group(1), r"margin-inline-start\s*:\s*-[0-9.]+em")  # optical h1 alignment
         self.assertIn('font-feature-settings: "palt" 1', css)
-        self.assertIn("[data-tip]", css)
         # Inline code must NOT use --accent
         code_block = re.search(r"\.dk-main code\s*\{([^}]+)\}", css)
         self.assertIsNotNone(code_block)

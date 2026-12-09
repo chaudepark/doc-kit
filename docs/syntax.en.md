@@ -24,6 +24,7 @@ badge: doc-kit
 lead: State the main takeaway in one or two crisp sentences right under the title.
 toc: auto       # auto (default when >= 2 H2s) | true | false
 depth: full     # full (default) | simple (start with :::deep blocks folded)
+title: Tab title # default: the first # heading (browser tab and multi-page index)
 ---
 
 # Your First Document
@@ -230,6 +231,11 @@ Use the same words for the card heading and the `##` heading of the screen it op
 | `{漢字\|ふりがな}` | Ruby / Furigana | Phonetic reading above kanji |
 | `[term]{tip="..."}` | Single `?` speech balloon | Unified hover, Tab & tap UI |
 | `==mark==` / `[[Key]]` | Highlight / Keycap | Soft AAA highlight & `<kbd>` |
+| `:::lead` / `:::how` | Lead paragraph / one-line action | Same look as the frontmatter `lead`; a single how-to line |
+| `:::vals` / `:::vals few` | Side-by-side grid | Each block inside (figure, paragraph ...) gets a cell; `few` sizes cells for a handful |
+| `:::section` | Plain `<section>` | Groups content without changing its look |
+
+Aliases are read too: `:::note` / `:::tip` (= `info`), `:::warning` (= `warn`), `:::summary` (= `tldr`), `:::abstract` (= `lead`).
 
 ### What differs from CommonMark
 

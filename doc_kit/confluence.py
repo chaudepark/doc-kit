@@ -500,18 +500,17 @@ def cmd_export(args) -> int:
     src = pathlib.Path(args.input).resolve()
     if not src.is_file():
         sys.exit(f"dockit export: file not found: {src}")
-    if args.to == "confluence":
-        out = _resolve_output_path(args.out, src.with_suffix(".confluence.xml"), f"{src.stem}.confluence.xml", "export")
-        _guard_output_not_input(out, [src], "export")
-        _guard_markdown_overwrite(out, bool(getattr(args, "force", False)), "export")
-        raw = src.read_text(encoding="utf-8")
-        converted = markdown_to_confluence(raw)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(converted, encoding="utf-8")
-        ms = (time.perf_counter() - t0) * 1000.0
-        print(f"exported Confluence Storage Format -> {out} ({len(converted.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
-        return 0
-    sys.exit(f"dockit export: unsupported format: {args.to}")
+    # argparse limits --to to "confluence", the one format there is
+    out = _resolve_output_path(args.out, src.with_suffix(".confluence.xml"), f"{src.stem}.confluence.xml", "export")
+    _guard_output_not_input(out, [src], "export")
+    _guard_markdown_overwrite(out, bool(getattr(args, "force", False)), "export")
+    raw = src.read_text(encoding="utf-8")
+    converted = markdown_to_confluence(raw)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(converted, encoding="utf-8")
+    ms = (time.perf_counter() - t0) * 1000.0
+    print(f"exported Confluence Storage Format -> {out} ({len(converted.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+    return 0
 
 
 def cmd_import(args) -> int:

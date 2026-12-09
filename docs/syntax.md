@@ -24,6 +24,7 @@ badge: doc-kit
 lead: タイトル直下に置かれる要約文。読む人が「自分に関係あるか」を 3 秒で判断できます。
 toc: auto       # auto（既定: h2 が 2 つ以上で表示）| true | false
 depth: full     # full（既定）| simple（最初はかんたん表示で開く）
+title: タブの題 # 省略時は最初の # 見出し（ブラウザのタブと複数ページの目次に出る）
 ---
 
 # はじめてのドキュメント
@@ -230,6 +231,11 @@ dockit import exported-confluence.html -o guide.md # Confluence HTML / XML か�
 | `{漢字\|ふりがな}` | ルビ（ふりがな） | 難読語・老若男女向け |
 | `[語]{tip="説明"}` | 単発 `?` バルーン | 1 回きりの用語補足 |
 | `==文字==` / `[[キー]]` | ハイライト / キー表記 | 重要語とショートカット表示 |
+| `:::lead` / `:::how` | 要約文 / 一行の操作説明 | 本文中に置く `lead` と同じ見た目の段落と、手順の一行 |
+| `:::vals` / `:::vals few` | 並べて見せるグリッド | 中の各ブロック（図・段落など）を 1 マスずつ並べる。`few` は少数向けの幅 |
+| `:::section` | 区切り（`<section>`） | 見た目は変えずにまとまりを示す |
+
+別名として `:::note` / `:::tip`（＝ `info`）、`:::warning`（＝ `warn`）、`:::summary`（＝ `tldr`）、`:::abstract`（＝ `lead`）も読みます。
 
 ### 一般的な Markdown（CommonMark）との違い
 

@@ -53,6 +53,7 @@ dockit build guide.md -o guide.html                # 単一 HTML ビルド ＋ W
 dockit pdf guide.md -o guide.pdf                   # 印刷・配布用 PDF を出力
 dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ出力
 dockit import confluence-export.html -o guide.md   # Confluence HTML / XML から取込（既存上書きは --force）
+dockit wrap fragment.html -o page.html             # 手書きの HTML 断片を kit.css で包んで検証
 ```
 
 **Claude Code プラグイン**としてもそのまま使えます（現在は準備版 `0.9.0` が入ります。旧版からの更新が反映されない場合は一度 `claude plugin uninstall doc-kit@doc-kit` してから入れ直してください）：

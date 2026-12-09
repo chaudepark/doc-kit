@@ -12,7 +12,7 @@ from .markdown import MarkdownCompiler
 from .text import estimate_reading_minutes
 
 # ---------------------------------------------------------------------------
-# Progressive Enhancement JS (~3.4 KB, 0 external deps, 100% graceful)
+# Progressive Enhancement JS (assets/enhance.js, inlined into every page; 0 external deps, 100% graceful)
 #   - Shared viewport-clamped floating speech balloon (hover, Tab, tap-pin, jump-to-glossary)
 #   - Instant in-page search (/ shortcut, auto-expands :::deep, target .dk-flash)
 #   - Interactive :::picker tabs & :::cards filter chips

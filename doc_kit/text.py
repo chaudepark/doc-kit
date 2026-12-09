@@ -23,9 +23,8 @@ def is_japanese(text: str) -> bool:
 
 
 def estimate_reading_minutes(text: str) -> int:
-    """Estimate reading time from prose (JP ~500 chars/min, Latin ~220 words/min), excluding hidden balloons."""
-    no_balloons = re.sub(r'<span class="dk-balloon"[\s\S]*?</span></span>', "", text)
-    prose = _PROSE_STRIP.sub(" ", no_balloons)
+    """Estimate reading time from prose (JP ~500 chars/min, Latin ~220 words/min)."""
+    prose = _PROSE_STRIP.sub(" ", text)
     jp_chars = len(_JP_CHARS.findall(prose))
     en_words = len(re.findall(r"[A-Za-z0-9]+", prose))
     mins = (jp_chars / 500.0) + (en_words / 220.0)

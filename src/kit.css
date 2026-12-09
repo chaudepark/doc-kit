@@ -6,7 +6,7 @@
       Accent color is strictly reserved for user-interactive UI.
    2. Every text/surface pair passes WCAG AA (>= 4.5:1) mathematically.
    3. Strict 4px / 8px spatial scale expressed in relative units (rem / lh / em)
-      so reader font-size scaling (100% / 115% / 130%) scales the whole rhythm.
+      so reader font-size scaling (100% / 112.5% / 125%) scales the whole rhythm.
    4. Explicit typographic intent + JP/EN kerning, bold/italic/dash/ruby polish.
    5. Optical alignment over mathematical alignment; concentric border radii.
    6. Tactile 150ms ease-out micro-interactions (respects prefers-reduced-motion).
@@ -1685,47 +1685,9 @@ ol > li.dk-task-li > .dk-check-item {
   transform: scale(0.98);
 }
 
-.dk-tab[aria-current="page"],
-.dk-tab.is-active {
+.dk-tab[aria-current="page"] {
   color: var(--accent);
   background: var(--accent-surface);
-}
-
-/* Fallback pure-CSS [data-tip] for buttons/badges */
-[data-tip] {
-  position: relative;
-}
-
-[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + var(--s-2));
-  z-index: 45;
-  width: max-content;
-  max-width: 18rem;
-  padding: var(--s-2) var(--s-3);
-  font-family: var(--font-sans);
-  font-size: var(--text-meta);
-  font-weight: 400;
-  line-height: 1.45;
-  color: var(--ink-primary);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-balloon);
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 3px);
-  transition:
-    opacity var(--t-fast) var(--ease-out),
-    transform var(--t-fast) var(--ease-out);
-}
-
-[data-tip]:hover::after,
-[data-tip]:focus-visible::after {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 /* ---- Cards & Grids ---- */
@@ -1884,33 +1846,6 @@ a.dk-card:active {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 20rem));
 }
 
-.dk-pic {
-  margin: 0;
-  display: grid;
-  align-content: start;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-  min-width: 0;
-}
-
-.dk-pic figcaption {
-  font-size: var(--text-ui);
-  line-height: 1.5;
-  color: var(--ink-secondary);
-}
-
-.dk-pic figcaption b {
-  display: block;
-  margin-block-end: var(--s-1);
-  font-family: var(--font-mono);
-  font-size: var(--text-ui);
-  font-weight: 600;
-  color: var(--ink-primary);
-}
-
 .dk-main svg:not(.dk-fig svg) {
   display: block;
   width: 100%;
@@ -1919,7 +1854,7 @@ a.dk-card:active {
 }
 
 .dk-svg-bg { fill: var(--bg-elevated); }
-.dk-svg-hi { fill: var(--dk-hi, var(--accent)); }
+.dk-svg-hi { fill: var(--accent); }
 .dk-svg-dim { fill: var(--border-strong); }
 
 /* ---- Callouts / Alerts ---- */
@@ -2188,7 +2123,6 @@ a.dk-card:active {
 .dk-col-sm { width: 16%; }
 .dk-col-md { width: 22%; }
 .dk-col-lg { width: 34%; }
-.dk-col-xl { width: 52%; }
 .dk-col-fill { width: auto; }
 
 .dk-main thead th {
@@ -2246,14 +2180,6 @@ a.dk-card:active {
 }
 
 /* ---- Single-Screen Views ---- */
-.dk-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  padding-block: var(--s-2);
-  background: var(--bg-canvas);
-}
-
 .dk-view { display: none; }
 
 .dk-view:target,

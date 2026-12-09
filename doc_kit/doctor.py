@@ -131,7 +131,7 @@ def diagnose_markdown(src: str) -> Tuple[int, List[Tuple[str, str]]]:
         findings.append(("a11y", f"代替テキスト（alt）が空の画像が {no_alt} 件あります" if ja else f"{no_alt} image(s) missing alt text."))
 
     # 5. Frequent undefined acronyms (jargon without :::glossary)
-    gloss_entries, gloss_map = _extract_glossary(lines)
+    _, gloss_map = _extract_glossary(lines)
     known = {k.lower() for k in gloss_map}
     acronyms = re.findall(r"\b[A-Z][A-Z0-9]{2,}\b", re.sub(r"`[^`]+`", " ", prose_text))
     common_ok = {

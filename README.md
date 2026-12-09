@@ -53,6 +53,7 @@ dockit build guide.md -o guide.html                # single offline HTML + WCAG 
 dockit pdf guide.md -o guide.pdf                   # print-ready executive PDF
 dockit export guide.md --to confluence -o out.xml  # Atlassian Confluence Storage Format
 dockit import confluence-export.html -o guide.md   # import Confluence HTML/XML -> Markdown (--force to overwrite)
+dockit wrap fragment.html -o page.html             # wrap a hand-written HTML fragment in kit.css + checks
 ```
 
 Or install directly as a **Claude Code plugin** (currently pre-release `0.9.0`; if upgrading from an older pre-v1 install does not auto-refresh, reinstall with `claude plugin uninstall doc-kit@doc-kit` first):
