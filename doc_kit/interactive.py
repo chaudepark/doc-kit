@@ -1,9 +1,3 @@
-"""The two ways dockit runs: with a person at a terminal (it may ask), or from a script, CI or a skill (it never asks).
-
-With a person there, plain `dockit` is a numbered menu and a command run without its file asks for one with
-the same picker. Everything here reads and writes the streams it is given, so it is tested with fake ones.
-"""
-
 import os
 import pathlib
 import sys
@@ -71,10 +65,14 @@ _TEXT = {
 _MD = (".md", ".markdown")
 _HTML = (".html", ".htm")
 _PICKER_LIMIT = 20
+_LOCALE_VARIABLES_BY_PRIORITY = ("LC_ALL", "LC_MESSAGES", "LANG")
+_YES_ANSWERS_INCLUDING_ENTER = ("", "y", "yes", "はい")
+_NO_ANSWERS = ("n", "no", "いいえ")
+_QUIT_ANSWERS_INCLUDING_ENTER = ("", "0", "q", "quit", "exit")
+_EXIT_CODES_THAT_ARE_NOT_A_FAILURE = (0, 1)
 
 
 def is_interactive() -> bool:
-    """A person is there: stdin and stdout are terminals and `CI` is not set."""
     if "CI" in os.environ:
         return False
     try:
@@ -84,9 +82,8 @@ def is_interactive() -> bool:
 
 
 def ui_lang(env: Optional[Mapping[str, str]] = None) -> str:
-    """`ja` when the locale (LC_ALL, then LC_MESSAGES, then LANG) is Japanese, else `en`."""
     env = os.environ if env is None else env
-    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+    for key in _LOCALE_VARIABLES_BY_PRIORITY:
         value = env.get(key)
         if value:
             return "ja" if value.lower().startswith("ja") else "en"
@@ -94,8 +91,6 @@ def ui_lang(env: Optional[Mapping[str, str]] = None) -> str:
 
 
 class _Terminal:
-    """Asks and tells on the given streams; end of input (Ctrl-D) raises EOFError."""
-
     def __init__(self, inp: TextIO, out: TextIO, lang: str) -> None:
         self.inp, self.out, self.t = inp, out, _TEXT[lang]
         try:
@@ -119,18 +114,21 @@ class _Terminal:
         return line.strip()
 
 
-def _choice(text: str) -> str:
-    """A menu answer as typed on any keyboard: full-width digits from a Japanese IME count."""
+def _fold_fullwidth_digits_and_case(text: str) -> str:
     return unicodedata.normalize("NFKC", text).strip().lower()
 
 
-def _as_path(text: str, cwd: pathlib.Path) -> Optional[pathlib.Path]:
-    """A typed or dragged path (quoted, or with shell-escaped spaces) to an existing file."""
+def _unquote_typed_or_dragged_path(text: str) -> str:
     text = text.strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
-        text = text[1:-1]
-    elif "\\ " in text:
-        text = text.replace("\\ ", " ")
+        return text[1:-1]
+    if "\\ " in text:
+        return text.replace("\\ ", " ")
+    return text
+
+
+def _existing_file_at_typed_path(text: str, cwd: pathlib.Path) -> Optional[pathlib.Path]:
+    text = _unquote_typed_or_dragged_path(text)
     if not text:
         return None
     p = pathlib.Path(text).expanduser()
@@ -139,51 +137,65 @@ def _as_path(text: str, cwd: pathlib.Path) -> Optional[pathlib.Path]:
     return p if p.is_file() else None
 
 
-def pick_file(term: _Terminal, cwd: pathlib.Path, exts: Sequence[str]) -> Optional[pathlib.Path]:
-    """A numbered list of the folder's matching files (newest first, at most 20), or a typed path; None to go back."""
-    t = term.t
-    shown_exts = " / ".join(exts)
+def _newest_visible_files_first(cwd: pathlib.Path, exts: Sequence[str]) -> List[pathlib.Path]:
     try:
         found = [p for p in cwd.iterdir() if p.is_file() and p.suffix.lower() in exts and not p.name.startswith(".")]
     except OSError:
         found = []
-    files = sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)[:_PICKER_LIMIT]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)[:_PICKER_LIMIT]
+
+
+def pick_file(term: _Terminal, cwd: pathlib.Path, exts: Sequence[str]) -> Optional[pathlib.Path]:
+    shown_exts = " / ".join(exts)
+    files = _newest_visible_files_first(cwd, exts)
+    if not files:
+        term.say(term.t["none_here"].format(exts=shown_exts))
+        return _ask_typed_path_until_found_or_back(term, cwd, exts)
     while True:
-        if files:
-            term.say(t["pick"].format(exts=shown_exts), bold=True)
-            for i, f in enumerate(files, 1):
-                term.say(f"  {i}) {f.name}")
-            term.say(f"  p) {t['type_path']}")
-            term.say(f"  Enter) {t['back']}")
-            answer = term.ask(t["choose"])
-            if not answer:
-                return None
-            pick = _choice(answer)
-            if pick.isdigit():
-                if 1 <= int(pick) <= len(files):
-                    return files[int(pick) - 1]
-                term.say(t["again"])
-                continue
-            if pick != "p":
-                chosen = _check_typed(term, answer, cwd, exts)
-                if chosen:
-                    return chosen
-                continue
-        else:
-            term.say(t["none_here"].format(exts=shown_exts))
-        while True:
-            answer = term.ask(t["path"])
-            if not answer:
-                if files:
-                    break
-                return None
-            chosen = _check_typed(term, answer, cwd, exts)
-            if chosen:
-                return chosen
+        answer = _show_numbered_files_and_ask(term, files, shown_exts)
+        if not answer:
+            return None
+        chosen = _file_for_menu_answer(term, answer, files, cwd, exts)
+        if chosen:
+            return chosen
+
+
+def _show_numbered_files_and_ask(term: _Terminal, files: List[pathlib.Path], shown_exts: str) -> str:
+    t = term.t
+    term.say(t["pick"].format(exts=shown_exts), bold=True)
+    for i, f in enumerate(files, 1):
+        term.say(f"  {i}) {f.name}")
+    term.say(f"  p) {t['type_path']}")
+    term.say(f"  Enter) {t['back']}")
+    return term.ask(t["choose"])
+
+
+def _file_for_menu_answer(
+    term: _Terminal, answer: str, files: List[pathlib.Path], cwd: pathlib.Path, exts: Sequence[str]
+) -> Optional[pathlib.Path]:
+    pick = _fold_fullwidth_digits_and_case(answer)
+    if pick == "p":
+        return _ask_typed_path_until_found_or_back(term, cwd, exts)
+    if not pick.isdigit():
+        return _check_typed(term, answer, cwd, exts)
+    if 1 <= int(pick) <= len(files):
+        return files[int(pick) - 1]
+    term.say(term.t["again"])
+    return None
+
+
+def _ask_typed_path_until_found_or_back(term: _Terminal, cwd: pathlib.Path, exts: Sequence[str]) -> Optional[pathlib.Path]:
+    while True:
+        answer = term.ask(term.t["path"])
+        if not answer:
+            return None
+        chosen = _check_typed(term, answer, cwd, exts)
+        if chosen:
+            return chosen
 
 
 def _check_typed(term: _Terminal, answer: str, cwd: pathlib.Path, exts: Sequence[str]) -> Optional[pathlib.Path]:
-    p = _as_path(answer, cwd)
+    p = _existing_file_at_typed_path(answer, cwd)
     if p is None:
         term.say(term.t["not_found"].format(path=answer))
         return None
@@ -194,18 +206,16 @@ def _check_typed(term: _Terminal, answer: str, cwd: pathlib.Path, exts: Sequence
 
 
 def ask_yes(term: _Terminal, question: str) -> bool:
-    """Yes unless the person says no; Enter means yes."""
     while True:
-        answer = _choice(term.ask(question))
-        if answer in ("", "y", "yes", "はい"):
+        answer = _fold_fullwidth_digits_and_case(term.ask(question))
+        if answer in _YES_ANSWERS_INCLUDING_ENTER:
             return True
-        if answer in ("n", "no", "いいえ"):
+        if answer in _NO_ANSWERS:
             return False
         term.say(term.t["yes_no"])
 
 
 def tell_written(plain: str, path: pathlib.Path, size: int) -> None:
-    """One line per written file: in the person's language at a terminal, the stable `plain` line for scripts."""
     if is_interactive():
         print(_TEXT[ui_lang()]["done"].format(name=path.name, kb=size / 1024), flush=True)
     else:
@@ -213,7 +223,6 @@ def tell_written(plain: str, path: pathlib.Path, size: int) -> None:
 
 
 def need_file(cmd: str, exts: Sequence[str], example: str) -> str:
-    """The file a command was run without: asked for at a terminal, a usage error (exit 2) anywhere else."""
     if not is_interactive():
         print(f"dockit {cmd}: which file? e.g. dockit {cmd} {example}", file=sys.stderr)
         sys.exit(2)
@@ -230,17 +239,19 @@ def open_with_os(path: pathlib.Path) -> None:
     webbrowser.open(path.resolve().as_uri())
 
 
-def _run(term: _Terminal, run: Callable[[List[str]], int], argv: List[str]) -> int:
-    """Run one command from the menu; its failure is reported and the menu goes on."""
+def _exit_code_of(exc: SystemExit) -> int:
+    if isinstance(exc.code, str):
+        print(exc.code, file=sys.stderr)
+        return 1
+    return exc.code or 0
+
+
+def _run_and_report_failure(term: _Terminal, run: Callable[[List[str]], int], argv: List[str]) -> int:
     try:
         rc = run(argv)
     except SystemExit as exc:
-        if isinstance(exc.code, str):
-            print(exc.code, file=sys.stderr)
-            rc = 1
-        else:
-            rc = exc.code or 0
-    if rc not in (0, 1):
+        rc = _exit_code_of(exc)
+    if rc not in _EXIT_CODES_THAT_ARE_NOT_A_FAILURE:
         term.say(term.t["failed"])
     return rc
 
@@ -253,6 +264,88 @@ def _short(folder: pathlib.Path) -> str:
         return str(folder)
 
 
+def _html_output_for_imported_late_because_cli_imports_this_module(src: pathlib.Path) -> pathlib.Path:
+    from .cli import html_output_for
+
+    return html_output_for(src)
+
+
+class _MenuSession:
+    def __init__(
+        self,
+        term: _Terminal,
+        run: Callable[[List[str]], int],
+        cwd: pathlib.Path,
+        open_file: Callable[[pathlib.Path], None],
+    ) -> None:
+        self.term, self.run, self.cwd, self.open_file = term, run, cwd, open_file
+
+    def _run(self, *argv: str) -> int:
+        return _run_and_report_failure(self.term, self.run, list(argv))
+
+    def _offer_to_open(self, rc: int, result: pathlib.Path) -> None:
+        if rc not in _EXIT_CODES_THAT_ARE_NOT_A_FAILURE or not result.is_file():
+            return
+        if ask_yes(self.term, self.term.t["open"].format(name=result.name)):
+            self.open_file(result)
+
+    def open_studio(self) -> None:
+        self.term.say(self.term.t["studio_stop"])
+        self._run("studio", str(self.cwd))
+
+    def make_html(self) -> None:
+        src = pick_file(self.term, self.cwd, _MD)
+        if src:
+            self._offer_to_open(self._run("html", str(src)), _html_output_for_imported_late_because_cli_imports_this_module(src))
+
+    def make_pdf(self) -> None:
+        src = pick_file(self.term, self.cwd, _MD + _HTML)
+        if src:
+            self._offer_to_open(self._run("pdf", str(src)), src.with_suffix(".pdf"))
+
+    def convert_confluence(self) -> None:
+        src = pick_file(self.term, self.cwd, _MD + _HTML + (".xml",))
+        if src:
+            self._run("confluence", str(src))
+
+    def start_new_document(self) -> None:
+        name = self.term.ask(self.term.t["name"]) or "doc.md"
+        self._run("new", str(self.cwd / name))
+
+    def check_document(self) -> None:
+        src = pick_file(self.term, self.cwd, _MD + _HTML)
+        if src:
+            self._run("check", str(src))
+
+
+_MENU_ACTIONS_BY_NUMBER = {
+    "1": _MenuSession.open_studio,
+    "2": _MenuSession.make_html,
+    "3": _MenuSession.make_pdf,
+    "4": _MenuSession.convert_confluence,
+    "5": _MenuSession.start_new_document,
+    "6": _MenuSession.check_document,
+}
+
+
+def _show_menu_until_quit(session: _MenuSession) -> int:
+    term, t = session.term, session.term.t
+    while True:
+        term.say(t["title"].format(folder=_short(session.cwd)), bold=True)
+        for i, item in enumerate(t["items"], 1):
+            term.say(f"  {i}) {item}")
+        term.say(f"  0) {t['quit']}")
+        choice = _fold_fullwidth_digits_and_case(term.ask(t["choose"]))
+        if choice in _QUIT_ANSWERS_INCLUDING_ENTER:
+            return 0
+        action = _MENU_ACTIONS_BY_NUMBER.get(choice)
+        if action is None:
+            term.say(t["again"])
+            continue
+        action(session)
+        term.say()
+
+
 def run_menu(
     inp: TextIO,
     out: TextIO,
@@ -261,51 +354,9 @@ def run_menu(
     lang: Optional[str] = None,
     open_file: Callable[[pathlib.Path], None] = open_with_os,
 ) -> int:
-    """Plain `dockit` at a terminal: pick what to do by number, then the file; 0, q, Enter or Ctrl-D quits."""
-    from .cli import html_output_for  # cli imports this module: import at call time
-
     cwd = (cwd or pathlib.Path.cwd()).resolve()
     term = _Terminal(inp, out, lang or ui_lang())
-    t = term.t
-
-    def offer_to_open(rc: int, result: pathlib.Path) -> None:
-        if rc in (0, 1) and result.is_file() and ask_yes(term, t["open"].format(name=result.name)):
-            open_file(result)
-
     try:
-        while True:
-            term.say(t["title"].format(folder=_short(cwd)), bold=True)
-            for i, item in enumerate(t["items"], 1):
-                term.say(f"  {i}) {item}")
-            term.say(f"  0) {t['quit']}")
-            choice = _choice(term.ask(t["choose"]))
-            if choice in ("", "0", "q", "quit", "exit"):
-                return 0
-            if choice == "1":
-                term.say(t["studio_stop"])
-                _run(term, run, ["studio", str(cwd)])
-            elif choice == "2":
-                src = pick_file(term, cwd, _MD)
-                if src:
-                    offer_to_open(_run(term, run, ["html", str(src)]), html_output_for(src))
-            elif choice == "3":
-                src = pick_file(term, cwd, _MD + _HTML)
-                if src:
-                    offer_to_open(_run(term, run, ["pdf", str(src)]), src.with_suffix(".pdf"))
-            elif choice == "4":
-                src = pick_file(term, cwd, _MD + _HTML + (".xml",))
-                if src:
-                    _run(term, run, ["confluence", str(src)])
-            elif choice == "5":
-                name = term.ask(t["name"]) or "doc.md"
-                _run(term, run, ["new", str(cwd / name)])
-            elif choice == "6":
-                src = pick_file(term, cwd, _MD + _HTML)
-                if src:
-                    _run(term, run, ["check", str(src)])
-            else:
-                term.say(t["again"])
-                continue
-            term.say()
+        return _show_menu_until_quit(_MenuSession(term, run, cwd, open_file))
     except EOFError:
         return 0
