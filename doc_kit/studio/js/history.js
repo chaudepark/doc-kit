@@ -17,12 +17,26 @@ function resetHistory(val) {
   updateHistUI();
 }
 
+// The text an edit removed and inserted (common prefix and suffix left out)
+function editSpan(before, after) {
+  const n = Math.min(before.length, after.length);
+  let p = 0;
+  while (p < n && before[p] === after[p]) p++;
+  let q = 0;
+  while (q < n - p && before[before.length - 1 - q] === after[after.length - 1 - q]) q++;
+  return [before.slice(p, before.length - q), after.slice(p, after.length - q)];
+}
+
 function pushHistory(force = false) {
   const v = ed.value, s = ed.selectionStart, e = ed.selectionEnd, now = Date.now();
   const cur = hist[histIdx];
   if (cur && cur.v === v) { cur.s = s; cur.e = e; return; }
-  if (!force && cur && (now - lastTypeAt) < 450 && Math.abs(v.length - cur.v.length) <= 2 && !v.endsWith('\n')) {
-    cur.v = v; cur.s = s; cur.e = e; lastTypeAt = now; return;
+  // Quick small keystrokes join the current step; a line break (typed or removed) starts a new one
+  if (!force && cur && (now - lastTypeAt) < 450) {
+    const [removed, inserted] = editSpan(cur.v, v);
+    if (removed.length + inserted.length <= 2 && !removed.includes('\n') && !inserted.includes('\n')) {
+      cur.v = v; cur.s = s; cur.e = e; lastTypeAt = now; return;
+    }
   }
   if (histIdx < hist.length - 1) hist = hist.slice(0, histIdx + 1);
   hist.push({ v, s, e });

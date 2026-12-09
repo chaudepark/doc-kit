@@ -853,6 +853,63 @@ process.stdout.write('IME_GUARD_OK');
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "IME_GUARD_OK")
 
+    def test_studio_undo_groups_typing_by_what_was_typed(self):
+        # #82: whether keystrokes merge into one undo step depends on the typed text, not on the document's end
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        modules_src = studio_js_source(exclude=("preview.js", "resizer.js"))
+        harness = r"""
+__DOM_STUB__
+__MODULES__
+let now = 1000;
+Date.now = () => now;
+const typeAt = (pos, text) => {
+  for (const ch of text) {
+    ed.value = ed.value.slice(0, pos) + ch + ed.value.slice(pos);
+    pos += ch.length;
+    ed.selectionStart = ed.selectionEnd = pos;
+    now += 100;
+    ed.dispatch('input', {});
+  }
+};
+const steps = start => {
+  setDocument({ text: start });
+  return () => hist.length;
+};
+
+// Typing a word is one step, whether or not the document ends with a newline
+for (const [start, at] of [['abc', 3], ['abc\n', 3], ['abc\n', 4], ['x\n\n', 1]]) {
+  const n = steps(start);
+  typeAt(at, 'hello');
+  assert.strictEqual(n(), 2, `typing a word in ${JSON.stringify(start)} at ${at} must be one undo step, got ${n() - 1}`);
+}
+
+// A new line starts a new step, so undo walks back line by line
+for (const start of ['', 'end\n']) {
+  steps(start);
+  typeAt(0, 'a\nb\nc');
+  const seen = [];
+  while (histIdx > 0) { doUndo(); seen.push(ed.value); }
+  assert.deepStrictEqual(seen, ['a\nb' + start, 'a' + start, start], `undo after typing lines into ${JSON.stringify(start)}`);
+}
+
+// A pause still ends a step
+steps('');
+typeAt(0, 'ab');
+now += 2000;
+typeAt(2, 'cd');
+assert.strictEqual(hist.length, 3);
+process.stdout.write('UNDO_GROUPING_OK');
+"""
+        script = harness.replace("__DOM_STUB__", STUDIO_DOM_STUB).replace("__MODULES__", modules_src)
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td) / "test_undo.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "UNDO_GROUPING_OK")
+
     def test_studio_command_table_drives_shortcuts_native_menu_and_palette(self):
         node_bin = shutil.which("node")
         if not node_bin:
