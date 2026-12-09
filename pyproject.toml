@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "doc-kit"
+name = "doc-kit-studio"
 version = "0.10.0"
 description = "Fast (~5 ms per page in-process), zero-dependency Markdown, PDF & Confluence documentation platform with a WCAG AA verified universal design system."
 readme = "README.md"

@@ -37,11 +37,9 @@
 
 ### 3. コマンドライン（Python 3.9+）
 
-> **準備版（`0.9.0`）**: `v1.0.0` を PyPI（パッケージ名 `doc-kit`）へ公開するまでは Git から直接導入します（公開後は `uv tool install doc-kit` または `@v1.0.0` 固定を利用してください。PyPI の `dockit` は無関係の別パッケージです）。
-
 ```sh
-uv tool install git+https://github.com/chaudepark/doc-kit
-# または: pipx install git+https://github.com/chaudepark/doc-kit
+uv tool install doc-kit-studio
+# または: pipx install doc-kit-studio
 ```
 
 あとは `dockit` と打つだけです。番号つきのメニューが、やりたいこと（Studio を開く・HTML や PDF にする・Confluence と変換する・新しい文書を作る・文章をチェックする）と対象のファイルを聞いてくれます。覚えることはありません。

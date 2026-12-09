@@ -8,12 +8,14 @@ from typing import Optional
 
 from . import paths
 
+DIST_NAME = "doc-kit-studio"
+
 
 def _read_pyproject_version(pyproject: pathlib.Path) -> Optional[str]:
     if not pyproject.is_file():
         return None
     in_project = False
-    is_dockit = False
+    is_ours = False
     version: Optional[str] = None
     try:
         lines = pyproject.read_text(encoding="utf-8").splitlines()
@@ -25,13 +27,13 @@ def _read_pyproject_version(pyproject: pathlib.Path) -> Optional[str]:
             in_project = st == "[project]"
             continue
         if in_project:
-            if re.match(r'^name\s*=\s*"doc-kit"\s*$', st):
-                is_dockit = True
+            if st == f'name = "{DIST_NAME}"':
+                is_ours = True
             else:
                 m = re.match(r'^version\s*=\s*"([^"]+)"', st)
                 if m:
                     version = m.group(1)
-    return version if (is_dockit and version) else None
+    return version if (is_ours and version) else None
 
 
 def _get_version() -> str:
@@ -40,7 +42,7 @@ def _get_version() -> str:
     if v:
         return v
     try:
-        return importlib.metadata.version("doc-kit")
+        return importlib.metadata.version(DIST_NAME)
     except importlib.metadata.PackageNotFoundError:
         pass
     plugin_json = paths.REPO_ROOT / ".claude-plugin" / "plugin.json"

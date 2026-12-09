@@ -38,11 +38,9 @@ Most people never open a terminal: they write in **doc-kit Studio**, the desktop
 
 ### 3. Command Line (Python 3.9+)
 
-> **Pre-release (`0.9.0`)**: Before `v1.0.0` is published on PyPI as `doc-kit`, install directly from Git (once tagged, pin `@v1.0.0` or use `uv tool install doc-kit` — note that PyPI's `dockit` package is an unrelated third-party project).
-
 ```sh
-uv tool install git+https://github.com/chaudepark/doc-kit
-# or: pipx install git+https://github.com/chaudepark/doc-kit
+uv tool install doc-kit-studio
+# or: pipx install doc-kit-studio
 ```
 
 Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, convert to or from Confluence, start a new document, check a document) and which file. Nothing to memorize.

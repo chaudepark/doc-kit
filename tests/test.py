@@ -29,6 +29,7 @@ import warnings
 import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
+DIST_NAME = re.search(r'^name = "([^"]+)"', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
 DOCKIT_BIN = REPO / "skills" / "doc-kit" / "scripts" / "dockit"
 SRC_CSS = REPO / "src" / "kit.css"
 BUILT_CSS = REPO / "doc_kit" / "assets" / "kit.css"
@@ -2682,7 +2683,7 @@ class TestVersionConsistency(unittest.TestCase):
                 unittest.mock.patch.object(
                     doc_kit.version.importlib.metadata,
                     "version",
-                    side_effect=doc_kit.version.importlib.metadata.PackageNotFoundError("doc-kit"),
+                    side_effect=doc_kit.version.importlib.metadata.PackageNotFoundError("doc-kit-studio"),
                 ),
             ):
                 self.assertEqual(doc_kit.version._get_version(), "0.0.0+unknown")
@@ -2900,8 +2901,15 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertIn("already published", draft, "a published tag is never released again; fixes take a new tag")
         smoke = wf[wf.index("\n  smoke-pypi:") :]
         self.assertIn("needs: [publish-pypi]", smoke)
-        self.assertIn('"doc-kit==${VERSION}"', smoke)
+        self.assertIn(f'"{DIST_NAME}==${{VERSION}}"', smoke)
         self.assertIn("dockit --version", smoke)
+
+    def test_the_pypi_name_is_written_once_and_everyone_installs_that_name(self):
+        self.assertEqual(DIST_NAME, "doc-kit-studio", "PyPI refuses doc-kit: it reads as the unrelated dockit")
+        self.assertEqual(doc_kit.version.DIST_NAME, DIST_NAME)
+        for doc in ("README.md", "README.ja.md"):
+            self.assertIn(f"uv tool install {DIST_NAME}", (REPO / doc).read_text(encoding="utf-8"), doc)
+        self.assertIn(f"register package `{DIST_NAME}`", (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8"))
 
     def test_release_dry_run_rollback_on_ci_failure_and_success(self):
         mod = self._load_release_script()
@@ -3011,12 +3019,63 @@ class TestReleaseAutomation(unittest.TestCase):
         verify = wf[wf.index("\n  verify:") : wf.index("\n  build-python:")]
         self.assertIn('make check-release-tag V="${TAG_NAME#v}"', verify)
 
+    def test_publishing_a_release_checks_its_tag_in_a_checkout_of_that_tag(self):
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        job = wf[wf.index("\n  verify-published-release:") :]
+        step = job[job.index("- name: Verify published tag is on main") :]
+        script = step[step.index("run: |\n") + len("run: |\n") :].split("\n\n")[0]
+        script = "\n".join(line[10:] for line in script.splitlines())
+        env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_EDITOR": "false",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        }
+
+        def git(cwd, *args):
+            return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+        def verify(work, tag, sha):
+            return subprocess.run(
+                ["bash", "-e", "-c", script],
+                cwd=work,
+                env={**env, "TAG_NAME": tag, "GITHUB_SHA": sha},
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            origin, work = pathlib.Path(td, "origin"), pathlib.Path(td, "work")
+            git(td, "init", "-q", "-b", "main", str(origin))
+            git(origin, "commit", "-q", "--allow-empty", "-m", "chore(release): v9.9.9")
+            git(origin, "tag", "-a", "v9.9.9", "-m", "v9.9.9")
+            on_main = git(origin, "rev-parse", "HEAD")
+            git(origin, "checkout", "-q", "-b", "side")
+            git(origin, "commit", "-q", "--allow-empty", "-m", "off main")
+            git(origin, "tag", "-a", "v9.9.8", "-m", "v9.9.8")
+            off_main = git(origin, "rev-parse", "HEAD")
+            # actions/checkout of a release event leaves the tag as a lightweight tag on its commit
+            git(td, "clone", "-q", "--no-tags", str(origin), str(work))
+            git(work, "fetch", "-q", "--no-tags", "origin", "side")
+            git(work, "tag", "v9.9.9", on_main)
+            git(work, "tag", "v9.9.8", off_main)
+            r = verify(work, "v9.9.9", on_main)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotEqual(verify(work, "v9.9.8", off_main).returncode, 0, "a tag off main must not publish")
+
     def test_release_workflow_gates_pypi_and_skill_dir(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertNotIn("--clobber", wf)
         self.assertIn("types: [published]", wf)
         self.assertIn("github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", wf)
-        self.assertIn("vars.ENABLE_PYPI_PUBLISH == 'true'", wf)
+        self.assertNotIn("ENABLE_PYPI_PUBLISH", wf, "a variable that silently skips publishing hides why nothing reached PyPI")
+        publish = wf[wf.index("\n  publish-pypi:") : wf.index("\n  smoke-pypi:")]
+        self.assertIn("environment: pypi", publish, "the pypi environment's reviewer is the gate")
         self.assertIn("gh attestation verify", wf)
         self.assertIn("pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086", wf)
         self.assertFalse((REPO / ".github" / "workflows" / "release-desktop.yml").exists())

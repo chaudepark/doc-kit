@@ -304,9 +304,9 @@ jobs:
         env:
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main "refs/tags/${TAG_NAME}:refs/tags/${TAG_NAME}"
-          tag_sha="$(git rev-list -n 1 "refs/tags/${TAG_NAME}")"
-          git merge-base --is-ancestor "$tag_sha" origin/main
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse "refs/tags/${TAG_NAME}^{commit}")" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Download and verify wheel/sdist checksums and SLSA provenance
         env:
@@ -339,7 +339,7 @@ jobs:
 
   publish-pypi:
     needs: [verify-published-release]
-    if: github.event_name == 'release' && vars.ENABLE_PYPI_PUBLISH == 'true'
+    if: github.event_name == 'release'
     environment: pypi
     permissions:
       id-token: write
@@ -372,7 +372,7 @@ jobs:
         run: |
           VERSION="${TAG_NAME#v}"
           for i in 1 2 3 4 5 6 7 8 9 10; do
-            python -m pip install --no-cache-dir "doc-kit==${VERSION}" && break
+            python -m pip install --no-cache-dir "doc-kit-studio==${VERSION}" && break
             echo "PyPI has not served ${VERSION} yet (try $i); waiting" >&2
             sleep 30
           done
