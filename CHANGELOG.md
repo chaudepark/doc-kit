@@ -3,6 +3,25 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2026-12-09
+
+The command line is now on PyPI, as **`doc-kit-studio`** (PyPI refuses `doc-kit`, which it reads as the unrelated `dockit`). The command is still `dockit`:
+
+```sh
+uv tool install doc-kit-studio
+```
+
+Nothing else changes for people using doc-kit. v0.10.0 never reached PyPI: the step that checks a published release's tag failed in the release's own checkout.
+
+### Fixes
+- **release**: publish to PyPI as doc-kit-studio, and check a published tag in its own checkout (`1f6b1e3`)
+
+### Documentation
+- open CONTRIBUTING and README with make setup and make ci (`da859d2`)
+
+### CI & Build
+- run every CI check through a make target that also runs locally (`f392a93`)
+
 ## [0.10.0] - 2026-12-09
 
 First public release (beta). doc-kit turns Markdown into one self-contained, accessible HTML page — or a PDF, or a Confluence page — with no network, no dependencies and no build step. Most people will want the **Studio** desktop app; the `dockit` command is for terminals, scripts and AI agents.
