@@ -1,41 +1,35 @@
-//! Pure-Rust main-frame navigation allowlist for `doc-kit Studio`.
-//!
-//! Used by `desktop/src-tauri`'s Tauri `on_navigation` plugin hook as the
-//! main-frame navigation guard. Iframe navigation isolation is enforced
-//! independently at the engine CSP layer via `frame-src 'none'`.
+const PREVIEW_IFRAME_DOCUMENTS: [&str; 2] = ["about:blank", "about:srcdoc"];
 
-/// Exact-match navigation allowlist for the specified OS target.
-///
-/// Tauri normalizes `Url::as_str()` before passing it to `on_navigation`:
-/// - macOS / Linux custom protocol uses `tauri://localhost/`
-/// - Windows custom protocol (without `useHttpsScheme`) uses `http://tauri.localhost/`
-/// - `about:blank` and `about:srcdoc` (plus in-document fragments `about:srcdoc#...` and
-///   `WebKit`'s percent-encoded `about:srcdoc%23...`) are emitted when initializing the preview
-///   `<iframe>` or scrolling to an in-page `#heading` anchor via `location.hash`.
-///
-/// Any main-frame fragment (`tauri://localhost/#...`), subpath (`/other.md`), external scheme
-/// (`http(s)://`, `file://`, `javascript:`, `data:`), or unused scheme (`https://tauri.localhost/`)
-/// is denied.
-#[must_use]
-pub fn is_allowed_webview_navigation_for_os(url: &str, is_windows: bool) -> bool {
-    if url == "about:blank"
-        || url == "about:srcdoc"
-        || url.starts_with("about:srcdoc#")
-        || url.starts_with("about:srcdoc%23")
-    {
-        return true;
-    }
+const PREVIEW_IFRAME_FRAGMENT_PREFIXES_PLAIN_AND_WEBKIT_PERCENT_ENCODED: [&str; 2] =
+    ["about:srcdoc#", "about:srcdoc%23"];
+
+const MACOS_AND_LINUX_APP_ROOTS: [&str; 2] = ["tauri://localhost/", "tauri://localhost/index.html"];
+
+const WINDOWS_APP_ROOTS_WITHOUT_HTTPS_SCHEME: [&str; 2] = [
+    "http://tauri.localhost/",
+    "http://tauri.localhost/index.html",
+];
+
+fn is_preview_iframe_navigation(url: &str) -> bool {
+    PREVIEW_IFRAME_DOCUMENTS.contains(&url)
+        || PREVIEW_IFRAME_FRAGMENT_PREFIXES_PLAIN_AND_WEBKIT_PERCENT_ENCODED
+            .iter()
+            .any(|prefix| url.starts_with(prefix))
+}
+
+fn app_roots_for_os(is_windows: bool) -> [&'static str; 2] {
     if is_windows {
-        matches!(
-            url,
-            "http://tauri.localhost/" | "http://tauri.localhost/index.html"
-        )
+        WINDOWS_APP_ROOTS_WITHOUT_HTTPS_SCHEME
     } else {
-        matches!(url, "tauri://localhost/" | "tauri://localhost/index.html")
+        MACOS_AND_LINUX_APP_ROOTS
     }
 }
 
-/// Exact-match navigation allowlist for the current compilation target OS.
+#[must_use]
+pub fn is_allowed_webview_navigation_for_os(url: &str, is_windows: bool) -> bool {
+    is_preview_iframe_navigation(url) || app_roots_for_os(is_windows).contains(&url)
+}
+
 #[must_use]
 pub fn is_allowed_webview_navigation(url: &str) -> bool {
     is_allowed_webview_navigation_for_os(url, cfg!(target_os = "windows"))
@@ -45,55 +39,58 @@ pub fn is_allowed_webview_navigation(url: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn allows_only_exact_platform_root_and_srcdoc() {
-        // macOS / Linux
-        assert!(is_allowed_webview_navigation_for_os(
-            "tauri://localhost/",
-            false
-        ));
-        assert!(is_allowed_webview_navigation_for_os(
-            "tauri://localhost/index.html",
-            false
-        ));
-        assert!(is_allowed_webview_navigation_for_os("about:srcdoc", false));
-        assert!(is_allowed_webview_navigation_for_os(
-            "about:srcdoc#features",
-            false
-        ));
-        assert!(is_allowed_webview_navigation_for_os(
-            "about:srcdoc%23%E7%94%A8%E8%AA%9E%E9%9B%86",
-            false
-        ));
-        assert!(is_allowed_webview_navigation_for_os("about:blank", false));
-        assert!(!is_allowed_webview_navigation_for_os(
-            "http://tauri.localhost/",
-            false
-        ));
+    fn refused_on(urls: &[&'static str], is_windows: bool) -> Vec<&'static str> {
+        urls.iter()
+            .copied()
+            .filter(|url| !is_allowed_webview_navigation_for_os(url, is_windows))
+            .collect()
+    }
 
-        // Windows
-        assert!(is_allowed_webview_navigation_for_os(
-            "http://tauri.localhost/",
-            true
-        ));
-        assert!(is_allowed_webview_navigation_for_os(
-            "http://tauri.localhost/index.html",
-            true
-        ));
-        assert!(is_allowed_webview_navigation_for_os("about:srcdoc", true));
-        assert!(is_allowed_webview_navigation_for_os(
-            "about:srcdoc#features",
-            true
-        ));
-        assert!(is_allowed_webview_navigation_for_os(
-            "about:srcdoc%23x",
-            true
-        ));
-        assert!(is_allowed_webview_navigation_for_os("about:blank", true));
-        assert!(!is_allowed_webview_navigation_for_os(
-            "tauri://localhost/",
-            true
-        ));
+    fn allowed_on(urls: &[&'static str], is_windows: bool) -> Vec<&'static str> {
+        urls.iter()
+            .copied()
+            .filter(|url| is_allowed_webview_navigation_for_os(url, is_windows))
+            .collect()
+    }
+
+    const PREVIEW_IFRAME_URLS: [&str; 5] = [
+        "about:srcdoc",
+        "about:srcdoc#features",
+        "about:srcdoc%23%E7%94%A8%E8%AA%9E%E9%9B%86",
+        "about:srcdoc%23x",
+        "about:blank",
+    ];
+
+    #[test]
+    fn allows_only_the_exact_macos_and_linux_app_root_and_the_preview_iframe() {
+        let allowed = [
+            ["tauri://localhost/", "tauri://localhost/index.html"].as_slice(),
+            &PREVIEW_IFRAME_URLS,
+        ]
+        .concat();
+        assert_eq!(refused_on(&allowed, false), Vec::<&str>::new());
+        assert_eq!(
+            allowed_on(&["http://tauri.localhost/"], false),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn allows_only_the_exact_windows_app_root_and_the_preview_iframe() {
+        let allowed = [
+            [
+                "http://tauri.localhost/",
+                "http://tauri.localhost/index.html",
+            ]
+            .as_slice(),
+            &PREVIEW_IFRAME_URLS,
+        ]
+        .concat();
+        assert_eq!(refused_on(&allowed, true), Vec::<&str>::new());
+        assert_eq!(
+            allowed_on(&["tauri://localhost/"], true),
+            Vec::<&str>::new()
+        );
     }
 
     #[test]
@@ -114,13 +111,7 @@ mod tests {
             "data:text/html,<script>alert(1)</script>",
             "",
         ];
-        for is_win in [false, true] {
-            for url in denied {
-                assert!(
-                    !is_allowed_webview_navigation_for_os(url, is_win),
-                    "expected denied (windows={is_win}): {url}"
-                );
-            }
-        }
+        assert_eq!(allowed_on(&denied, false), Vec::<&str>::new());
+        assert_eq!(allowed_on(&denied, true), Vec::<&str>::new());
     }
 }
