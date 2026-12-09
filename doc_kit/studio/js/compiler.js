@@ -433,6 +433,13 @@ function compileMd(raw) {
         }
         i++; continue;
       }
+      if (_HR_RE.test(st)) { out.push('<hr>'); i++; continue; }
+      if (st.startsWith('>')) {
+        const ql = [];
+        while (i < ls.length && ls[i].trim().startsWith('>')) { ql.push(ls[i].replace(/^\s*>\s?/, '')); i++; }
+        out.push(`<blockquote>${blocks(ql)}</blockquote>`);
+        continue;
+      }
       if (/^[-*+]\s+/.test(st) || /^\d+[.)]\s+/.test(st)) {
         const isOl = /^\d+[.)]\s+/.test(st);
         const tag = isOl ? 'ol' : 'ul';
@@ -487,7 +494,8 @@ function compileMd(raw) {
         i < ls.length &&
         ls[i].trim() &&
         !_DIR_OPEN_RE.test(ls[i].trim()) &&
-        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim()) &&
+        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s|>)/.test(ls[i].trim()) &&
+        !_HR_RE.test(ls[i].trim()) &&
         !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(ls[i].trim())
       );
       const paraRaw = pl.join(' ');

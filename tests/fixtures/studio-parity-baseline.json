@@ -1,5 +1,5 @@
 {
-  "README.md": 4,
+  "README.md": 1,
   "docs/syntax.en.md": 30,
   "docs/syntax.md": 24,
   "showcase/dashi-miso-soup.md": 0,
@@ -7,5 +7,5 @@
   "showcase/index.md": 25,
   "showcase/ipod-classic.md": 5,
   "src/sample.md": 83,
-  "tests/fixtures/kitchen_sink.md": 13
+  "tests/fixtures/kitchen_sink.md": 7
 }
