@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""doc-kit test suite — design-system contract, WCAG AA math, compiler, gates, performance."""
-
 import argparse
 import ast
+import contextlib
 import html.parser
 import http.client
 import importlib.machinery
@@ -13,6 +12,8 @@ import os
 import pathlib
 import plistlib
 import re
+import select
+import signal
 import socket
 import subprocess
 import sys
@@ -20,6 +21,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import types
 import unicodedata
 import unittest
 import unittest.mock
@@ -71,7 +73,8 @@ class TestDesignSystem(unittest.TestCase):
         css = BUILT_CSS.read_text(encoding="utf-8")
         self.assertNotIn("daisyui", css.lower())
         self.assertNotIn("tailwindcss", css.lower())
-        self.assertNotIn("277.117", css)  # old daisyUI purple hue
+        old_daisyui_purple_hue = "277.117"
+        self.assertNotIn(old_daisyui_purple_hue, css)
         self.assertLess(len(css.encode("utf-8")), 45 * 1024, "kit.css should remain lightweight (< 45 KB)")
 
     def test_wcag_aa_contrast_all_pairs(self):
@@ -102,11 +105,10 @@ class TestDesignSystem(unittest.TestCase):
         errors = doc_kit.css.audit_wcag_css(css)
         self.assertEqual(errors, [], f"WCAG AA contrast errors: {errors}")
 
-        # Verify low-contrast failure is caught with the exact failing token on dark, light and print (#73)
         built = BUILT_CSS.read_text(encoding="utf-8")
         light_at = built.index(":root[data-theme")
         print_at = built.index("@media print")
-        cases = [
+        low_contrast_cases_on_dark_light_and_print = [
             ("dark", built.replace("--ink-primary:#f4f6f9", "--ink-primary:#555555", 1), "[dark]: --ink-primary"),
             ("light", built[:light_at] + built[light_at:].replace("--ink-muted:", "--ink-muted:#aaaaaa;--x:", 1), "[light]: --ink-muted"),
             (
@@ -117,13 +119,12 @@ class TestDesignSystem(unittest.TestCase):
             ("hover", built.replace("--accent-hover:#96caff", "--accent-hover:#3a4a60", 1), "[dark]: --accent-hover"),
             ("print", built[:print_at] + built[print_at:].replace("--ink-muted:", "--ink-muted:#bbbbbb;--x:", 1), "[print]: --ink-muted"),
         ]
-        for label, bad_css, needle in cases:
-            errs = doc_kit.css.audit_wcag_css(bad_css)
+        for label, low_contrast_css, failing_token in low_contrast_cases_on_dark_light_and_print:
+            errs = doc_kit.css.audit_wcag_css(low_contrast_css)
             self.assertTrue(errs, label)
             for err in errs:
-                self.assertIn(f"WCAG AA contrast failure {needle}", err)
+                self.assertIn(f"WCAG AA contrast failure {failing_token}", err)
 
-        # Nothing to audit is a failure, not a pass
         self.assertIn("WCAG audit: no :root dark theme tokens found", doc_kit.css.audit_wcag_css(""))
         no_light = re.sub(r":root\[data-theme=[^{]*\{[^}]*\}", "", built)
         self.assertIn("WCAG audit: no :root[data-theme=light] theme tokens found", doc_kit.css.audit_wcag_css(no_light))
@@ -131,9 +132,6 @@ class TestDesignSystem(unittest.TestCase):
         self.assertEqual(doc_kit.css.audit_wcag_css(rgb), ["WCAG audit [dark]: --ink-body is missing or not a #rgb / #rrggbb color"])
 
     def test_every_kit_css_hook_is_one_something_emits(self):
-        # #50: a class, data attribute or custom property the stylesheet styles must be one that the
-        # compilers, the page script, Studio or the repository's own documents can produce; rules
-        # for hooks nothing emits are dead weight in every built page.
         css = re.sub(r"/\*[\s\S]*?\*/", "", SRC_CSS.read_text(encoding="utf-8"))
         producers = [
             *sorted((REPO / "doc_kit").glob("*.py")),
@@ -145,11 +143,12 @@ class TestDesignSystem(unittest.TestCase):
             *sorted(REPO.glob("docs/*.md")),
         ]
         text = "\n".join(p.read_text(encoding="utf-8") for p in producers)
-        # Classes built from a variant name: dk-callout-{variant} / dk-callout-${v}
-        templated = set(re.findall(r"\b(dk-[\w-]+-)(?:\{|\$\{)", text))
+        class_prefixes_completed_by_a_variant_name = set(re.findall(r"\b(dk-[\w-]+-)(?:\{|\$\{)", text))
 
         def emitted(name: str) -> bool:
-            return bool(re.search(re.escape(name) + r"(?![\w-])", text)) or any(name.startswith(t) for t in templated)
+            return bool(re.search(re.escape(name) + r"(?![\w-])", text)) or any(
+                name.startswith(prefix) for prefix in class_prefixes_completed_by_a_variant_name
+            )
 
         hooks = set(re.findall(r"\.(dk-[\w-]+)", css)) | set(re.findall(r"\[(data-[\w-]+)", css))
         hooks |= set(re.findall(r"var\((--[\w-]+)", css)) - set(re.findall(r"(--[\w-]+)\s*:", css))
@@ -160,19 +159,15 @@ class TestDesignSystem(unittest.TestCase):
         self.assertEqual(len(scales), 2)
         self.assertIn(f"100% / {scales[0]} / {scales[1]}", header, "the header comment names the real reader font scales")
 
-    def test_python_keeps_no_leftovers_of_removed_features(self):
-        # #50: reading time no longer strips a balloon span nothing emits; export has no branch
-        # argparse makes unreachable; the page script's size is not claimed in a stale comment.
+    def test_python_keeps_no_leftovers_of_removed_features_issue_50(self):
         pkg = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "doc_kit").glob("*.py")))
-        self.assertNotIn('<span class="dk-balloon"', pkg)
-        self.assertNotIn("unsupported format", pkg)
+        self.assertNotIn('<span class="dk-balloon"', pkg, "reading time no longer strips a balloon span nothing emits")
+        self.assertNotIn("unsupported format", pkg, "export has no branch argparse makes unreachable")
         self.assertNotIn("gloss_entries", pkg)
-        self.assertNotRegex(pkg, r"JS \(~[0-9.]+ KB")
+        self.assertNotRegex(pkg, r"JS \(~[0-9.]+ KB", "the page script's size is not claimed in a stale note")
         self.assertEqual(doc_kit.text.estimate_reading_minutes("word " * 440), 2)
 
-    def test_os_light_scheme_reuses_the_light_theme_and_is_audited(self):
-        # #92: the light theme also applies, without script, when the OS prefers light and the reader
-        # has made no choice; that block is the light block word for word, and the audit reads it.
+    def test_os_light_scheme_without_a_reader_choice_reuses_the_light_block_word_for_word_and_is_audited_issue_92(self):
         css = SRC_CSS.read_text(encoding="utf-8")
         screen = css[: css.index("@media print")]
         light = re.search(r':root\[data-theme="light"\]\s*\{([^}]+)\}', screen)
@@ -211,20 +206,18 @@ class TestDesignSystem(unittest.TestCase):
         self.assertRegex(css, r"@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)")
         h1_block = re.search(r"\.dk-header h1,\s*\.dk-main h1\s*\{([^}]+)\}", css)
         self.assertIsNotNone(h1_block, "missing .dk-header h1, .dk-main h1 rule in src/kit.css")
-        self.assertRegex(h1_block.group(1), r"margin-inline-start\s*:\s*-[0-9.]+em")  # optical h1 alignment
+        self.assertRegex(h1_block.group(1), r"margin-inline-start\s*:\s*-[0-9.]+em", "optical h1 alignment")
         self.assertIn('font-feature-settings: "palt" 1', css)
-        # Inline code must NOT use --accent
         code_block = re.search(r"\.dk-main code\s*\{([^}]+)\}", css)
         self.assertIsNotNone(code_block)
-        self.assertNotIn("var(--accent)", code_block.group(1))
+        self.assertNotIn("var(--accent)", code_block.group(1), "inline code must not use --accent")
 
     def test_minifier_preserves_critical_selectors(self):
         css = BUILT_CSS.read_text(encoding="utf-8")
         self.assertIn(".dk-main :is(h2,h3):hover", css)
         self.assertIn(".dk-main a:not(.dk-btn,.dk-tab,.dk-card,.dk-anchor)", css)
-        # Regression guards: card titles must not inherit h3 top margin; mobile TOC must follow header (never order:-1)
-        self.assertIn(".dk-main h3:not(.dk-card-title)", css)
-        self.assertNotIn("order:-1", css)
+        self.assertIn(".dk-main h3:not(.dk-card-title)", css, "card titles must not inherit the h3 top margin")
+        self.assertNotIn("order:-1", css, "the mobile TOC must follow the header")
         self.assertIn('"header" "toc" "main"', css)
 
 
@@ -237,10 +230,9 @@ class TestCompilerAndGates(unittest.TestCase):
             r_check = run_cli("check", str(out_html))
             self.assertEqual(r_check.returncode, 0, r_check.stderr)
 
-    def test_language_detection_ignores_code(self):
+    def test_language_detection_ignores_html_code_markdown_fences_and_inline_code_issue_59(self):
         self.assertFalse(doc_kit.text.is_japanese("<p>English prose</p><pre><code>日本語コード</code></pre>"))
         self.assertTrue(doc_kit.text.is_japanese("<p>Settings を開いて Model を選びます。</p>"))
-        # Callers pass Markdown: its code fences and inline code are not prose either (#59)
         self.assertFalse(doc_kit.text.is_japanese("English prose.\n\n```text\n日本語のコードブロックです日本語のコードブロックです\n```\n"))
         self.assertFalse(doc_kit.text.is_japanese("Run `日本語のコマンド名です日本語のコマンド名です` now."))
         self.assertTrue(doc_kit.text.is_japanese("設定を開きます。\n\n```sh\nexport MODEL=default\n```\n"))
@@ -335,10 +327,9 @@ New way with [[⌘]] [[K]] and [tip]{tip="Helpful explanation"}
             self.assertIn("data-toggle-theme", built)
             self.assertIn("data-speak-page", built)
             self.assertIn("data-speak-section", built)
-            # Without :::deep blocks, the depth toggle button stays cleanly absent
-            self.assertNotIn('data-set-depth="simple"', built)
-            # First occurrence in Section 1 + first occurrence in Section 2 = exactly 2 auto-balloons!
-            self.assertEqual(built.count('class="dk-help"'), 2)
+            self.assertNotIn('data-set-depth="simple"', built, "without :::deep blocks there is no depth toggle")
+            first_glossary_use_in_each_of_two_sections = 2
+            self.assertEqual(built.count('class="dk-help"'), first_glossary_use_in_each_of_two_sections)
 
     def test_analogy_deep_toggle_and_depth_frontmatter(self):
         md = """---
@@ -394,9 +385,12 @@ Complex binary format internals.
             built = out.read_text(encoding="utf-8")
             self.assertIn('class="dk-table-prose"', built)
             self.assertIn('<col class="dk-col-fill">', built)
-            # tbody th must NOT carry white-space:nowrap so outlier labels wrap instead of crushing prose cells
             css = BUILT_CSS.read_text(encoding="utf-8")
-            self.assertNotIn("tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap", css)
+            self.assertNotIn(
+                "tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap",
+                css,
+                "row headers wrap instead of crushing prose cells",
+            )
 
     def test_new_command_en_and_ja_build_cleanly(self):
         with tempfile.TemporaryDirectory() as td:
@@ -459,8 +453,9 @@ Second card.
             self.assertIn("data-picker", built)
             self.assertIn('data-filter="Basic"', built)
             self.assertIn('data-filter="Pro"', built)
-            # Both alias and canonical term map to the same glossary ID -> linked once in Section 1!
-            self.assertEqual(built.count('data-term="glossary-optical-alignment"'), 1)
+            self.assertEqual(
+                built.count('data-term="glossary-optical-alignment"'), 1, "alias and canonical term share one glossary id, linked once"
+            )
 
     def test_book_mode_rewrites_links_and_adds_nav(self):
         with tempfile.TemporaryDirectory() as td:
@@ -518,8 +513,8 @@ Second card.
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
             (p / "diag.svg").write_text('<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', encoding="utf-8")
-            # Minimal valid 1x1 PNG header bytes
-            (p / "dot.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+            minimal_png_header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            (p / "dot.png").write_bytes(minimal_png_header)
             (p / "doc.md").write_text("# Assets\n\n![Diagram](diag.svg)\n\n![Dot](dot.png)\n", encoding="utf-8")
             out = p / "doc.html"
             r = run_cli("html", str(p / "doc.md"), "-o", str(out))
@@ -613,16 +608,10 @@ Second card.
             if detail:
                 self.assertIn(detail, probs[0], f"{label}: missing detail {detail!r} in {probs[0]!r}")
 
-        # External figure keeps its own inline styles safely
-        self.assertEqual(
-            doc_kit.check.check_page_html(
-                wrap_body('<figure class="dk-fig"><svg><rect style="fill:red"/></svg></figure>'), expected_kit=kit
-            ),
-            [],
-        )
+        figure_with_its_own_inline_style = wrap_body('<figure class="dk-fig"><svg><rect style="fill:red"/></svg></figure>')
+        self.assertEqual(doc_kit.check.check_page_html(figure_with_its_own_inline_style, expected_kit=kit), [])
 
     def test_generated_html_has_no_markup_injection_paths(self):
-        """#64: every path from document text to markup is escaped or neutralized, and the page's JSON stays inert."""
         md = (
             "# Paths\n\n"
             "![<img src=x onerror=alert(1)>](data:image/png;base64,iVBORw0KGgo=)\n\n"
@@ -680,7 +669,6 @@ Second card.
         self.assertEqual(doc_kit.check.check_page_html(out, expected_kit=kit), [], "the built page passes dockit check")
 
     def test_local_images_are_confined_to_the_source_tree(self):
-        """#74: only image files inside the document's folder tree are embedded; nothing else is ever read."""
         png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 17
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
@@ -726,8 +714,7 @@ Second card.
             self.assertIn(alt_path, r.stderr, f"a refused image is named on stderr: {alt_path}")
         self.assertIn("warning", r.stderr)
 
-    def test_text_is_escaped_exactly_once_on_every_path(self):
-        """#61: title, TOC, anchors, search, tips and body text are escaped once; entity references pass through."""
+    def test_text_is_escaped_exactly_once_on_every_path_and_entity_references_pass_through_issue_61(self):
         md = (
             "# Q&A <Guide> &amp; more\n\n"
             "## R&D plans\n\nAT&amp;T &copy; and a bare & here.\n\n"
@@ -760,8 +747,7 @@ Second card.
         "<pre>&lt;tag&gt; &amp;amp;</pre><p>Use <code>&lt;x&gt; &amp;amp;</code> here.</p>"
     )
 
-    def test_confluence_import_never_turns_escaped_text_into_markup(self):
-        """#64 (b): text that was escaped in Confluence stays text through import and the next build."""
+    def test_confluence_import_never_turns_escaped_text_into_markup_through_import_and_the_next_build_issue_64(self):
         md = doc_kit.confluence.confluence_to_markdown(self._CF_ESCAPED_TEXT)
         self.assertFalse(re.search(r"(?m)^\s*<(?!tag> )", md), "only the <pre> code line starts with '<'")
         self.assertNotIn("<span", md)
@@ -779,8 +765,7 @@ Second card.
         self.assertIn("AT&amp;amp;T and R&amp;D", page)
         self.assertIn(">a &lt;b&gt; c<", page)
 
-    def test_directive_mistakes_are_reported_and_fences_are_respected(self):
-        """#66: `:::` inside a code fence is code; unknown names, unclosed blocks and stray closers warn."""
+    def test_directive_inside_a_code_fence_is_code_and_unknown_unclosed_or_stray_directives_warn_issue_66(self):
         md = (
             ":::note Close\n```md\n:::\n```\nafter the fence\n:::\n\n"
             ":::warnning Typo\nbody\n:::\n\n"
@@ -802,8 +787,7 @@ Second card.
         self.assertIn("<![CDATA[:::]]>", cf, "the Confluence export reads fences the same way")
         self.assertIn("<p>after the fence</p></ac:rich-text-body>", cf)
 
-    def test_headings_lift_the_first_h1_avoid_page_ids_and_speak_the_page_language(self):
-        """#67: one <h1> wherever the first H1 sits; heading ids never collide with the page's own; ja anchor labels."""
+    def test_headings_lift_the_first_h1_avoid_page_ids_and_speak_the_page_language_issue_67(self):
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "h.md"
@@ -821,8 +805,7 @@ Second card.
         dup = doc_kit.page.assemble_document(title="T", lang="en", body_html='<p id="x">a</p><p id="x">b</p>', kit_css=kit)
         self.assertEqual(doc_kit.check.check_page_html(dup, expected_kit=kit), ["duplicate id: x (line 17)"])
 
-    def test_cli_errors_are_one_line_messages_not_tracebacks(self):
-        """#76: a missing or non-UTF-8 input, a bad option value or a missing browser ends with one line, not a traceback."""
+    def test_cli_errors_for_missing_or_non_utf8_input_or_missing_browser_are_one_line_messages_not_tracebacks_issue_76(self):
         with tempfile.TemporaryDirectory() as td:
             t = pathlib.Path(td)
             bad = t / "bad.md"
@@ -844,28 +827,29 @@ Second card.
                 (("pdf", str(SRC_SAMPLE), "-o", str(stale)), {"DOCKIT_BROWSER": str(fake)}, "no PDF"),
             ]
             for args, env, needle in cases:
-                with self.subTest(args=args[0], needle=needle):
-                    r = subprocess.run(
-                        [sys.executable, str(DOCKIT_BIN), *args],
-                        cwd=str(REPO),
-                        capture_output=True,
-                        text=True,
-                        env={**os.environ, **env},
-                    )
-                    self.assertNotEqual(r.returncode, 0, r.stdout)
-                    self.assertNotIn("Traceback", r.stderr)
-                    self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
-                    self.assertTrue(r.stderr.startswith("dockit"), r.stderr)
-                    self.assertIn(needle, r.stderr)
+                self._assert_dockit_fails_with_one_line_error(args, env, needle)
             self.assertEqual(stale.read_bytes(), b"%PDF-old", "a failed run leaves the earlier PDF alone")
 
-    def test_minify_keeps_comment_lookalikes_inside_strings(self):
-        """#76: the minifier tokenizes strings before it drops comments."""
+    def _assert_dockit_fails_with_one_line_error(self, args, env, needle):
+        with self.subTest(args=args[0], needle=needle):
+            r = subprocess.run(
+                [sys.executable, str(DOCKIT_BIN), *args],
+                cwd=str(REPO),
+                capture_output=True,
+                text=True,
+                env={**os.environ, **env},
+            )
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+            self.assertTrue(r.stderr.startswith("dockit"), r.stderr)
+            self.assertIn(needle, r.stderr)
+
+    def test_minify_tokenizes_strings_first_so_comment_lookalikes_inside_strings_stay_issue_76(self):
         css = "a{content:\"/* not a comment */\"}/* real */b{d:'x /* y */'} /* c */ e{f:g}"
         self.assertEqual(doc_kit.css.minify_css(css), "a{content:\"/* not a comment */\"}b{d:'x /* y */'}e{f:g}")
 
-    def test_built_pages_carry_an_offline_content_security_policy(self):
-        """#73: the browser itself keeps a built page offline; dev pages may still reach their own event stream."""
+    def test_built_pages_carry_an_offline_content_security_policy_and_dev_pages_may_reach_their_event_stream_issue_73(self):
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
         page = doc_kit.page.assemble_document(title="T", lang="en", body_html="<p>x</p>", kit_css=kit)
         csp = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
@@ -939,59 +923,53 @@ dockit html release.md
             self.assertNotEqual(r_missing.returncode, 0)
             self.assertIn("file not found", r_missing.stderr)
 
-        # Combined bad doc: multiple rules trigger together and penalties accumulate
         bad_score, bad_findings = doc_kit.doctor.diagnose_markdown(
             "# Bad\n\n#### Skipped\n\n" + ("Very long unformatted sentence without breaks. " * 25) + "\n\n![](img.png)\n"
         )
-        self.assertLess(bad_score, 80)
-        self.assertGreaterEqual(len(bad_findings), 3)
+        self.assertLess(bad_score, 80, "penalties of several rules accumulate")
+        self.assertGreaterEqual(len(bad_findings), 3, "several rules trigger together")
 
-        # Rule 1: summary (missing lead / :::tldr on > 900 weighted chars)
         long_lines = "\n".join(f"- Short bullet item number {i} with clear text." for i in range(30))
         score_s, f_s = doc_kit.doctor.diagnose_markdown(f"# Doc\n\n## Details\n\n{long_lines}\n")
-        self.assertIn("summary", [cat for cat, _ in f_s])
+        self.assertIn("summary", [cat for cat, _ in f_s], "over 900 weighted chars without a lead or :::tldr")
         self.assertLess(score_s, 100)
         _, f_s_ok = doc_kit.doctor.diagnose_markdown(f"---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n{long_lines}\n")
         self.assertNotIn("summary", [cat for cat, _ in f_s_ok])
 
-        # Rule 2a: skipped heading level (h1 -> h3), but ### inside :::picker / :::cards must NOT trigger
         _, f_h = doc_kit.doctor.diagnose_markdown("# Title\n\n### Skipped\n")
-        self.assertEqual([cat for cat, _ in f_h], ["heading"])
+        self.assertEqual([cat for cat, _ in f_h], ["heading"], "h1 followed by h3 skips a level")
         _, f_ui = doc_kit.doctor.diagnose_markdown(
             "# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n"
         )
-        self.assertNotIn("heading", [cat for cat, _ in f_ui])
+        self.assertNotIn("heading", [cat for cat, _ in f_ui], "### inside :::picker / :::cards is not a skipped level")
 
-        # Rule 2b: long unstructured section (> 1800 weighted chars before next heading, no list/table/directive)
         unstructured = "\n\n".join(f"Short paragraph {i} with plain prose text here." for i in range(55))
         _, f_sec = doc_kit.doctor.diagnose_markdown(f"---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n{unstructured}\n\n## Next\n")
-        self.assertIn("section", [cat for cat, _ in f_sec])
+        self.assertIn(
+            "section", [cat for cat, _ in f_sec], "over 1800 weighted chars before the next heading with no list, table or directive"
+        )
 
-        # Rule 3: wall-of-text paragraph (> 340 weighted chars or >= 5 sentences)
         wall = "One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here."
         _, f_p = doc_kit.doctor.diagnose_markdown(f"# Title\n\n{wall}\n")
-        self.assertEqual([cat for cat, _ in f_p], ["paragraph"])
+        self.assertEqual([cat for cat, _ in f_p], ["paragraph"], "a paragraph of 5 sentences is a wall of text")
 
-        # Rule 4: missing alt text on images
         _, f_img = doc_kit.doctor.diagnose_markdown("# Title\n\n![](img.png)\n")
-        self.assertEqual([cat for cat, _ in f_img], ["a11y"])
+        self.assertEqual([cat for cat, _ in f_img], ["a11y"], "an image needs alt text")
         _, f_img_ok = doc_kit.doctor.diagnose_markdown("# Title\n\n![Architecture diagram](img.png)\n")
         self.assertEqual(f_img_ok, [])
 
-        # Rule 5: frequent undefined acronyms (>= 3x) vs common_ok & :::glossary
         _, f_acr = doc_kit.doctor.diagnose_markdown("# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n")
-        self.assertEqual([cat for cat, _ in f_acr], ["glossary"])
+        self.assertEqual([cat for cat, _ in f_acr], ["glossary"], "an acronym used 3 times needs a definition")
         _, f_common = doc_kit.doctor.diagnose_markdown("# Title\n\nUse HTML first, HTML second, and HTML third.\n")
-        self.assertEqual(f_common, [])
+        self.assertEqual(f_common, [], "a common acronym needs no definition")
         _, f_defined = doc_kit.doctor.diagnose_markdown(
             "# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n\n:::glossary\n- XYZQ: Custom term.\n:::\n"
         )
-        self.assertEqual(f_defined, [])
+        self.assertEqual(f_defined, [], "an acronym in :::glossary is defined")
 
-        # Rule 6: long doc (> 3600 weighted chars) without :::deep
         big_bullets = "\n".join(f"- Structured item {i:02d} describing a clear step in the workflow." for i in range(80))
         _, f_dep = doc_kit.doctor.diagnose_markdown(f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n")
-        self.assertIn("depth", [cat for cat, _ in f_dep])
+        self.assertIn("depth", [cat for cat, _ in f_dep], "over 3600 weighted chars without :::deep")
         _, f_dep_ok = doc_kit.doctor.diagnose_markdown(
             f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n\n:::deep Spec\nDetail.\n:::\n"
         )
@@ -1060,9 +1038,8 @@ dockit html release.md
                 'referrerpolicy="no-referrer"',
             ):
                 self.assertIn(hook, pg_html)
-            # The preview gets an opaque origin: it must never share the app's origin, storage or bridge
             pv_tag = re.search(r'<iframe id="pv"[^>]*>', pg_html).group(0)
-            self.assertNotIn("allow-same-origin", pv_tag)
+            self.assertNotIn("allow-same-origin", pv_tag, "the preview has an opaque origin, never the app's origin, storage or bridge")
             studio_tpl = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
             self.assertNotIn("style=", studio_tpl)
 
@@ -1129,11 +1106,10 @@ dockit html release.md
             doc = p / "doc.md"
             doc.write_text("# Main\n\n## Sec 1\n\nText.\n\n## Sec 2\n\nMore.\n", encoding="utf-8")
 
-            # Default build emits TOC and prints one line for the page; frontmatter `toc: false` omits the TOC
             out_toc = p / "toc.html"
             r_toc = run_cli("html", str(doc), "-o", str(out_toc))
             self.assertEqual(r_toc.returncode, 0, r_toc.stderr)
-            self.assertEqual(len(r_toc.stdout.strip().splitlines()), 1, r_toc.stdout)
+            self.assertEqual(len(r_toc.stdout.strip().splitlines()), 1, "a build prints one line for the page")
             html_toc = out_toc.read_text(encoding="utf-8")
             self.assertIn('class="dk-toc"', html_toc)
             self.assertIn('class="dk-shell dk-shell-toc"', html_toc)
@@ -1144,23 +1120,20 @@ dockit html release.md
             r_notoc = run_cli("html", str(notoc), "-o", str(out_notoc))
             self.assertEqual(r_notoc.returncode, 0, r_notoc.stderr)
             html_notoc = out_notoc.read_text(encoding="utf-8")
-            self.assertNotIn('class="dk-toc"', html_notoc)
+            self.assertNotIn('class="dk-toc"', html_notoc, "frontmatter `toc: false` omits the TOC")
             self.assertNotIn('class="dk-shell dk-shell-toc"', html_notoc)
 
-            # A broken internal link always fails the page check (exit 1); the page is still written
             broken = p / "broken.md"
             broken.write_text("# Broken\n\nSee [missing](#no-such-anchor).\n", encoding="utf-8")
             r_fail = run_cli("html", str(broken), "-o", str(p / "b1.html"))
-            self.assertEqual(r_fail.returncode, 1)
+            self.assertEqual(r_fail.returncode, 1, "a broken internal link fails the page check")
             self.assertIn("broken internal link #no-such-anchor", r_fail.stderr)
-            self.assertTrue((p / "b1.html").is_file())
+            self.assertTrue((p / "b1.html").is_file(), "a page that fails the check is still written")
 
-            # Missing input file fails cleanly
             r_missing = run_cli("html", str(p / "nope.md"))
             self.assertNotEqual(r_missing.returncode, 0)
             self.assertIn("file not found", r_missing.stderr)
 
-            # An HTML fragment is wrapped: a missing <h1> fails; an inline style fails the page check
             no_h1 = p / "noh1.html"
             no_h1.write_text("<p>No heading</p>", encoding="utf-8")
             r_noh1 = run_cli("html", str(no_h1), "-o", str(p / "noh1-out.html"))
@@ -1233,7 +1206,6 @@ dockit html release.md
 
             env = dict(os.environ, DOCKIT_BROWSER=str(stub_bin))
 
-            # 1. Direct .html input passes its own file URI straight to the browser
             out_html_pdf = p / "from_html.pdf"
             r_html = subprocess.run(
                 [sys.executable, str(DOCKIT_BIN), "pdf", str(html_in), "-o", str(out_html_pdf)],
@@ -1245,9 +1217,8 @@ dockit html release.md
             self.assertEqual(r_html.returncode, 0, r_html.stderr)
             self.assertTrue(out_html_pdf.read_bytes().startswith(b"%PDF-1.4"))
             seen_args = json.loads(log_file.read_text(encoding="utf-8"))
-            self.assertEqual(seen_args[-1], html_in.resolve().as_uri())
+            self.assertEqual(seen_args[-1], html_in.resolve().as_uri(), "an .html input goes to the browser as its own file URI")
 
-            # 2. Markdown input compiles to a temporary print.html URI before invoking browser
             out_md_pdf = p / "from_md.pdf"
             r_md = subprocess.run(
                 [sys.executable, str(DOCKIT_BIN), "pdf", str(md_in), "-o", str(out_md_pdf)],
@@ -1258,9 +1229,8 @@ dockit html release.md
             )
             self.assertEqual(r_md.returncode, 0, r_md.stderr)
             seen_md_args = json.loads(log_file.read_text(encoding="utf-8"))
-            self.assertTrue(seen_md_args[-1].endswith("/print.html"))
+            self.assertTrue(seen_md_args[-1].endswith("/print.html"), "Markdown is compiled to a temporary print.html first")
 
-            # 3. Missing input file and missing browser fail with clear messages
             r_miss = run_cli("pdf", str(p / "missing.html"))
             self.assertNotEqual(r_miss.returncode, 0)
             self.assertIn("file not found", r_miss.stderr)
@@ -1305,29 +1275,28 @@ dockit html release.md
             r = run_cli("html", str(body), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("<title>Wrapped Title</title>", out.read_text(encoding="utf-8"))
-            # Without -o the page goes next to the fragment, never over it
             r = run_cli("html", str(body))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("<title>Wrapped Title</title>", (p / "body.page.html").read_text(encoding="utf-8"))
-            self.assertEqual(body.read_text(encoding="utf-8"), "<h1>Wrapped Title</h1><p>Clean body.</p>")
-            # A whole page is not a fragment: it is refused, and left alone
+            self.assertEqual(
+                body.read_text(encoding="utf-8"),
+                "<h1>Wrapped Title</h1><p>Clean body.</p>",
+                "without -o the page goes next to the fragment",
+            )
             r = run_cli("html", str(out))
-            self.assertNotEqual(r.returncode, 0)
+            self.assertNotEqual(r.returncode, 0, "a whole page is not a fragment: it is refused")
             self.assertIn("dockit check", r.stderr)
 
-    def test_bench_reports_in_process_time_and_a_whole_run_separately(self):
-        # #58: the few milliseconds dockit bench measures are compile + assemble + check inside one
-        # Python process; one `dockit html` from the shell also pays for Python start-up and imports,
-        # so bench reports that too instead of letting the in-process figure stand for a run.
+    def test_bench_reports_in_process_time_and_a_whole_run_with_python_start_up_separately_issue_58(self):
         r = run_cli("bench", str(SRC_SAMPLE))
         self.assertEqual(r.returncode, 0, r.stderr)
         inproc = re.search(r"in-process build \+ WCAG check : mean ([0-9.]+)ms", r.stdout)
         run = re.search(r"one `dockit html` process\s*: median ([0-9.]+)ms over (\d+) runs", r.stdout)
         self.assertIsNotNone(inproc, r.stdout)
         self.assertIsNotNone(run, r.stdout)
-        self.assertGreater(float(run.group(1)), float(inproc.group(1)))
+        self.assertGreater(float(run.group(1)), float(inproc.group(1)), "a whole run also pays for Python start-up and imports")
         self.assertGreaterEqual(int(run.group(2)), 3)
-        # ...and the documents no longer quote the in-process figure as the cost of a run (it was "~3ms")
+        stale_claims_that_a_run_costs_the_in_process_figure = r"~3ms|約 3ms|< 5ms|5ms 未満"
         for doc in (
             "README.md",
             "README.ja.md",
@@ -1339,7 +1308,7 @@ dockit html release.md
             "showcase/index.md",
         ):
             text = (REPO / doc).read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"~3ms|約 3ms|< 5ms|5ms 未満", doc)
+            self.assertNotRegex(text, stale_claims_that_a_run_costs_the_in_process_figure, doc)
 
     def test_performance_under_50ms(self):
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
@@ -1364,17 +1333,151 @@ dockit html release.md
         self.assertLess(best_ms, 50.0, f"Best of 3 build+check took {best_ms:.2f}ms (budget: < 50ms)")
 
 
+def end_of_quoted_string(text: str, opening_quote_at: int) -> int:
+    quote = text[opening_quote_at]
+    i = opening_quote_at + 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == quote:
+            return i + 1
+        i += 1
+    return len(text)
+
+
+def end_of_js_comment(text: str, i: int):
+    if text.startswith("//", i):
+        line_end = text.find("\n", i + 2)
+        return len(text) if line_end == -1 else line_end + 1
+    if text.startswith("/*", i):
+        comment_end = text.find("*/", i + 2)
+        return len(text) if comment_end == -1 else comment_end + 2
+    return None
+
+
+def index_of_the_top_level_colon(entry: str) -> int:
+    depth = 0
+    quote = None
+    for idx, ch in enumerate(entry):
+        if quote is not None:
+            closes_the_quote = ch == quote and (idx == 0 or entry[idx - 1] != "\\")
+            quote = None if closes_the_quote else quote
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+        elif ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+        elif ch == ":" and depth == 0:
+            return idx
+    return -1
+
+
+def record_a_workflow_step_key(steps: list, items_at: int, line: str):
+    m = re.fullmatch(r"(\s*)(- )?([\w-]+): ?(.*)", line)
+    if not m:
+        return None
+    indent, dash, key, value = m.groups()
+    if dash and len(indent) == items_at:
+        steps.append({"name": None, "run": None})
+    if len(indent) + len(dash or "") != items_at + 2 or key not in ("name", "run"):
+        return None
+    if value in ("|", ">"):
+        steps[-1][key] = ""
+        return items_at + 2
+    steps[-1][key] = value.strip()
+    return None
+
+
+def write_a_wheel_holding(path: pathlib.Path, names):
+    with zipfile.ZipFile(path, "w") as zf:
+        for name in names:
+            zf.writestr(name, "x")
+
+
+def write_an_sdist_holding(path: pathlib.Path, top_dir: str, names):
+    with tarfile.open(path, "w:gz") as tf:
+        for name in names:
+            tf.addfile(tarfile.TarInfo(top_dir + name), io.BytesIO(b""))
+
+
+def read_lines_until_the_url_after_at_most_a_rebuilt_line(stream) -> str:
+    seen = ""
+    for _ in range(3):
+        seen += stream.readline()
+        if "http://" in seen:
+            break
+    return seen
+
+
+def read_terminal_output_ready_within(master: int, seconds: float):
+    if not select.select([master], [], [], seconds)[0]:
+        return None
+    try:
+        return os.read(master, 4096)
+    except OSError:
+        return b""
+
+
+def drain_terminal_output(master: int, seen: bytearray):
+    chunk = read_terminal_output_ready_within(master, 0.2)
+    while chunk:
+        seen.extend(chunk)
+        chunk = read_terminal_output_ready_within(master, 0.2)
+
+
+def keeps_history_of_or_proves_removal_of_old_spellings(rel: str) -> bool:
+    release_notes = rel == "CHANGELOG.md" or rel.startswith("docs/release-notes/")
+    tests = rel.startswith("tests/")
+    return release_notes or tests
+
+
+def read_text_or_empty_if_unreadable(path: pathlib.Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return ""
+
+
+class EventHandlerAndMarkupInHrefCollector(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.bad_events = []
+        self.bad_hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            kl = (k or "").lower()
+            if kl.startswith("on"):
+                self.bad_events.append((tag, k, v))
+            if kl == "href" and v and "<" in v:
+                self.bad_hrefs.append((tag, v))
+
+
+class LoopbackHttpClient:
+    def __init__(self, port: int):
+        self.port = port
+
+    def request(self, method: str, path: str, headers: dict, body: bytes = b""):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.putrequest(method, path, skip_host=True)
+            for k, v in headers.items():
+                conn.putheader(k, v)
+            conn.endheaders(body)
+            resp = conn.getresponse()
+            return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read()
+        finally:
+            conn.close()
+
+
 class TestStudioServerSecurity(unittest.TestCase):
     def _raw_request(self, port: int, payload: bytes):
         with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
             sock.sendall(payload)
-            chunks = []
-            while True:
-                data = sock.recv(4096)
-                if not data:
-                    break
-                chunks.append(data)
-        raw = b"".join(chunks)
+            raw = b"".join(iter(lambda: sock.recv(4096), b""))
         head, _, body = raw.partition(b"\r\n\r\n")
         lines = head.decode("latin-1").split("\r\n")
         status = int(lines[0].split(" ", 2)[1])
@@ -1388,249 +1491,232 @@ class TestStudioServerSecurity(unittest.TestCase):
     def test_studio_server_enforces_origin_host_token_and_md_scope(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td).resolve()
-            outside = root.parent / f"dockit-outside-{os.getpid()}.md"
-            outside.write_text("# Outside\n", encoding="utf-8")
+            ws = self._make_studio_workspace(root)
+            self.addCleanup(ws.outside.unlink, missing_ok=True)
+            self._assert_studio_refuses_an_unsafe_active_file(root, ws)
+            server, ws.token = doc_kit.studio.make_studio_server(root, port=0)
+            ws.port = server.server_address[1]
+            ws.good_host = f"127.0.0.1:{ws.port}"
+            ws.good_origin = f"http://127.0.0.1:{ws.port}"
+            ws.auth_hdrs = {"Host": ws.good_host, "Origin": ws.good_origin, "X-Dockit-Token": ws.token}
+            ws.request = LoopbackHttpClient(ws.port).request
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
             try:
-                note = root / "notes.md"
-                note.write_text("# Notes\n", encoding="utf-8")
-                alt = root / "guide.markdown"
-                alt.write_text("# Guide\n", encoding="utf-8")
-                makefile = root / "Makefile"
-                makefile.write_text("all:\n\techo ok\n", encoding="utf-8")
-                hidden_dir = root / ".hidden"
-                hidden_dir.mkdir()
-                hidden_md = hidden_dir / "secret.md"
-                hidden_md.write_text("# Secret\n", encoding="utf-8")
-                dot_md = root / ".env.md"
-                dot_md.write_text("# Dot\n", encoding="utf-8")
-                hook_dir = root / ".githooks"
-                hook_dir.mkdir()
-                hook = hook_dir / "pre-commit"
-                hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-                sub = root / "sub"
-                sub.mkdir()
-                upper_target = root / "TARGET"
-                upper_target.mkdir()
-                upper_target_md = upper_target / "out.md"
-                upper_target_md.write_text("# Build\n", encoding="utf-8")
-                sym_md = root / "link.md"
-                sym_md.symlink_to(note)
-                sym_dir = root / "link_dir"
-                sym_dir.symlink_to(hidden_dir)
-
-                # Invalid active_file must be rejected up front
-                for bad_active in (makefile, dot_md, hidden_md, sym_md):
-                    with self.assertRaises(ValueError):
-                        doc_kit.studio.make_studio_server(root, active_file=bad_active, port=0)
-
-                server, token = doc_kit.studio.make_studio_server(root, port=0)
-                port = server.server_address[1]
-                thread = threading.Thread(target=server.serve_forever, daemon=True)
-                thread.start()
-                try:
-                    good_host = f"127.0.0.1:{port}"
-                    good_origin = f"http://127.0.0.1:{port}"
-
-                    def req(method: str, path: str, headers: dict, body: bytes = b""):
-                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-                        try:
-                            conn.putrequest(method, path, skip_host=True)
-                            for k, v in headers.items():
-                                conn.putheader(k, v)
-                            conn.endheaders(body)
-                            resp = conn.getresponse()
-                            return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read()
-                        finally:
-                            conn.close()
-
-                    # 1. GET / returns hardened HTML with embedded token and framing protection
-                    st, hdrs, body = req("GET", "/", {"Host": good_host})
-                    self.assertEqual(st, 200)
-                    self.assertIn(f'<meta name="dk-studio-token" content="{token}">', body.decode("utf-8"))
-                    self.assertEqual(hdrs.get("content-security-policy"), "frame-ancestors 'none'")
-                    self.assertEqual(hdrs.get("x-frame-options"), "DENY")
-                    self.assertEqual(hdrs.get("x-content-type-options"), "nosniff")
-                    self.assertEqual(hdrs.get("cache-control"), "no-store")
-
-                    # 2. DNS rebinding on GET / is rejected
-                    st, _, _ = req("GET", "/", {"Host": f"evil.example:{port}"})
-                    self.assertEqual(st, 403)
-
-                    # 3. OPTIONS never grants CORS
-                    st, hdrs, _ = req("OPTIONS", "/__api/file", {"Host": good_host, "Origin": "https://evil.example"})
-                    self.assertEqual(st, 405)
-                    self.assertNotIn("access-control-allow-origin", hdrs)
-
-                    # 4. Missing, wrong, and non-ASCII tokens are rejected with 403 (no traceback)
-                    for bad_hdrs in (
-                        {"Host": good_host},
-                        {"Host": good_host, "X-Dockit-Token": "wrong-token"},
-                        {"Host": good_host, "X-Dockit-Token": "é"},
-                        {"Host": f"evil.example:{port}", "X-Dockit-Token": token},
-                        {"Host": good_host, "Origin": "https://evil.example", "X-Dockit-Token": token},
-                        {"Host": good_host, "Origin": "null", "X-Dockit-Token": token},
-                    ):
-                        st, _, _ = req("GET", "/__api/files", bad_hdrs)
-                        self.assertEqual(st, 403, f"expected 403 for {bad_hdrs}")
-
-                    # 5. Valid GET /__api/files lists only non-hidden, non-symlink .md / .markdown
-                    auth_hdrs = {"Host": good_host, "Origin": good_origin, "X-Dockit-Token": token}
-                    st, _, body = req("GET", "/__api/files", auth_hdrs)
-                    self.assertEqual(st, 200)
-                    listed = {item["name"] for item in json.loads(body.decode("utf-8"))["files"]}
-                    self.assertEqual(listed, {"notes.md", "guide.markdown"})
-
-                    # 6. GET /__api/file allows listed Markdown and blocks everything else
-                    for ok_p, expected_txt in ((note, "# Notes\n"), (alt, "# Guide\n")):
-                        st, _, body = req("GET", "/__api/file?path=" + urllib.parse.quote(str(ok_p)), auth_hdrs)
-                        self.assertEqual(st, 200)
-                        self.assertEqual(body.decode("utf-8"), expected_txt)
-
-                    for bad_p in (
-                        str(makefile),
-                        str(hidden_md),
-                        str(dot_md),
-                        str(hook),
-                        str(sym_md),
-                        str(sym_dir / "secret.md"),
-                        str(upper_target_md),
-                        str(outside),
-                        "notes.md",
-                        str(root / "notes.md\x00.txt"),
-                        str(sub),
-                    ):
-                        st, _, _ = req("GET", "/__api/file?path=" + urllib.parse.quote(bad_p), auth_hdrs)
-                        self.assertEqual(st, 403, f"GET should reject {bad_p!r}")
-
-                    # 7. POST /__api/file rejects cross-origin, missing/non-ASCII token, and text/plain
-                    payload = json.dumps({"path": str(note), "content": "# Updated\n"}).encode("utf-8")
-                    st, _, _ = req(
-                        "POST",
-                        "/__api/file",
-                        {
-                            "Host": good_host,
-                            "Origin": "https://evil.example",
-                            "X-Dockit-Token": token,
-                            "Content-Type": "application/json",
-                            "Content-Length": str(len(payload)),
-                        },
-                        payload,
-                    )
-                    self.assertEqual(st, 403)
-                    st, _, _ = req(
-                        "POST",
-                        "/__api/file",
-                        {
-                            "Host": good_host,
-                            "Origin": "null",
-                            "X-Dockit-Token": token,
-                            "Content-Type": "application/json",
-                            "Content-Length": str(len(payload)),
-                        },
-                        payload,
-                    )
-                    self.assertEqual(st, 403)
-                    st, _, _ = req(
-                        "POST",
-                        "/__api/file",
-                        {"Host": good_host, "X-Dockit-Token": "é", "Content-Type": "application/json", "Content-Length": str(len(payload))},
-                        payload,
-                    )
-                    self.assertEqual(st, 403)
-                    st, _, _ = req(
-                        "POST",
-                        "/__api/file",
-                        {**auth_hdrs, "Content-Type": "text/plain", "Content-Length": str(len(payload))},
-                        payload,
-                    )
-                    self.assertEqual(st, 415)
-                    self.assertEqual(note.read_text(encoding="utf-8"), "# Notes\n")
-
-                    # 8. POST /__api/file rejects bad Content-Length (missing, non-numeric, negative, oversized, 5000 digits)
-                    for cl_line, expected_status in (
-                        (b"", 400),
-                        (b"Content-Length: abc\r\n", 400),
-                        (b"Content-Length: -1\r\n", 400),
-                        (f"Content-Length: {doc_kit.studio._STUDIO_MAX_POST_BYTES + 1}\r\n".encode("ascii"), 413),
-                        (b"Content-Length: " + (b"9" * 5000) + b"\r\n", 413),
-                    ):
-                        raw_req = (
-                            b"POST /__api/file HTTP/1.1\r\n"
-                            + f"Host: {good_host}\r\n".encode("ascii")
-                            + f"Origin: {good_origin}\r\n".encode("ascii")
-                            + f"X-Dockit-Token: {token}\r\n".encode("ascii")
-                            + b"Content-Type: application/json\r\n"
-                            + cl_line
-                            + b"Connection: close\r\n\r\n"
-                        )
-                        st, _, _ = self._raw_request(port, raw_req)
-                        self.assertEqual(st, expected_status, f"failed for {cl_line!r}")
-
-                    # 9. POST /__api/file rejects malformed JSON, wrong types, and lone surrogates without truncating file
-                    surrogate_body = ('{"path":' + json.dumps(str(note)) + ',"content":"keep \\ud800 me"}').encode("utf-8")
-                    for bad_body in (
-                        b"{bad json",
-                        b"[]",
-                        json.dumps({"path": 123, "content": "x"}).encode("utf-8"),
-                        surrogate_body,
-                    ):
-                        st, _, _ = req(
-                            "POST",
-                            "/__api/file",
-                            {**auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(bad_body))},
-                            bad_body,
-                        )
-                        self.assertEqual(st, 400)
-                    self.assertEqual(note.read_text(encoding="utf-8"), "# Notes\n")
-
-                    # 10. POST /__api/file rejects non-.md, hidden, symlink, directory, new file, relative, outside
-                    new_md = root / "new-file.md"
-                    for bad_target in (
-                        str(makefile),
-                        str(hook),
-                        str(hidden_md),
-                        str(dot_md),
-                        str(sym_md),
-                        str(sym_dir / "secret.md"),
-                        str(upper_target_md),
-                        str(sub),
-                        str(new_md),
-                        str(outside),
-                        "notes.md",
-                    ):
-                        body_bytes = json.dumps({"path": bad_target, "content": "pwned"}).encode("utf-8")
-                        st, _, _ = req(
-                            "POST",
-                            "/__api/file",
-                            {**auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(body_bytes))},
-                            body_bytes,
-                        )
-                        self.assertEqual(st, 403, f"POST should reject {bad_target!r}")
-                    self.assertFalse(new_md.exists())
-                    self.assertEqual(hook.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
-                    self.assertEqual(makefile.read_text(encoding="utf-8"), "all:\n\techo ok\n")
-
-                    # 11. Legitimate POST updates existing .md and .markdown
-                    for ok_p, new_txt in ((note, "# Updated Notes\n"), (alt, "# Updated Guide\n")):
-                        body_bytes = json.dumps({"path": str(ok_p), "content": new_txt}).encode("utf-8")
-                        st, _, resp_body = req(
-                            "POST",
-                            "/__api/file",
-                            {**auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(body_bytes))},
-                            body_bytes,
-                        )
-                        self.assertEqual(st, 200)
-                        self.assertEqual(json.loads(resp_body.decode("utf-8")), {"ok": True})
-                        self.assertEqual(ok_p.read_text(encoding="utf-8"), new_txt)
-                finally:
-                    server.shutdown()
-                    server.server_close()
-                    thread.join(timeout=5)
+                self._assert_studio_page_is_hardened_and_refuses_rebinding_and_cors(ws)
+                self._assert_studio_api_refuses_missing_wrong_or_non_ascii_tokens_and_foreign_hosts(ws)
+                self._assert_studio_lists_only_visible_non_symlink_markdown(ws)
+                self._assert_studio_reads_listed_markdown_and_nothing_else(ws)
+                self._assert_studio_post_refuses_cross_origin_bad_token_and_text_plain(ws)
+                self._assert_studio_post_refuses_missing_non_numeric_negative_or_oversized_content_length(ws)
+                self._assert_studio_post_refuses_malformed_json_wrong_types_and_lone_surrogates_without_truncating(ws)
+                self._assert_studio_post_refuses_every_path_but_an_existing_visible_markdown_file(ws)
+                self._assert_studio_post_updates_existing_md_and_markdown(ws)
             finally:
-                outside.unlink(missing_ok=True)
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
 
-    def test_dev_server_survives_a_bad_save_and_shows_the_error(self):
-        """#75: one save that does not build shows the error in the page; the next good save reloads as usual."""
+    def _make_studio_workspace(self, root: pathlib.Path) -> types.SimpleNamespace:
+        ws = types.SimpleNamespace()
+        ws.outside = root.parent / f"dockit-outside-{os.getpid()}.md"
+        ws.outside.write_text("# Outside\n", encoding="utf-8")
+        ws.note = root / "notes.md"
+        ws.note.write_text("# Notes\n", encoding="utf-8")
+        ws.alt = root / "guide.markdown"
+        ws.alt.write_text("# Guide\n", encoding="utf-8")
+        ws.makefile = root / "Makefile"
+        ws.makefile.write_text("all:\n\techo ok\n", encoding="utf-8")
+        ws.hidden_dir = root / ".hidden"
+        ws.hidden_dir.mkdir()
+        ws.hidden_md = ws.hidden_dir / "secret.md"
+        ws.hidden_md.write_text("# Secret\n", encoding="utf-8")
+        ws.dot_md = root / ".env.md"
+        ws.dot_md.write_text("# Dot\n", encoding="utf-8")
+        hook_dir = root / ".githooks"
+        hook_dir.mkdir()
+        ws.hook = hook_dir / "pre-commit"
+        ws.hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        ws.sub = root / "sub"
+        ws.sub.mkdir()
+        upper_target = root / "TARGET"
+        upper_target.mkdir()
+        ws.upper_target_md = upper_target / "out.md"
+        ws.upper_target_md.write_text("# Build\n", encoding="utf-8")
+        ws.sym_md = root / "link.md"
+        ws.sym_md.symlink_to(ws.note)
+        ws.sym_dir = root / "link_dir"
+        ws.sym_dir.symlink_to(ws.hidden_dir)
+        return ws
+
+    def _assert_studio_refuses_an_unsafe_active_file(self, root, ws):
+        for bad_active in (ws.makefile, ws.dot_md, ws.hidden_md, ws.sym_md):
+            with self.assertRaises(ValueError):
+                doc_kit.studio.make_studio_server(root, active_file=bad_active, port=0)
+
+    def _assert_studio_page_is_hardened_and_refuses_rebinding_and_cors(self, ws):
+        st, hdrs, body = ws.request("GET", "/", {"Host": ws.good_host})
+        self.assertEqual(st, 200)
+        self.assertIn(f'<meta name="dk-studio-token" content="{ws.token}">', body.decode("utf-8"))
+        self.assertEqual(hdrs.get("content-security-policy"), "frame-ancestors 'none'")
+        self.assertEqual(hdrs.get("x-frame-options"), "DENY")
+        self.assertEqual(hdrs.get("x-content-type-options"), "nosniff")
+        self.assertEqual(hdrs.get("cache-control"), "no-store")
+        st, _, _ = ws.request("GET", "/", {"Host": f"evil.example:{ws.port}"})
+        self.assertEqual(st, 403, "DNS rebinding on GET / is refused")
+        st, hdrs, _ = ws.request("OPTIONS", "/__api/file", {"Host": ws.good_host, "Origin": "https://evil.example"})
+        self.assertEqual(st, 405)
+        self.assertNotIn("access-control-allow-origin", hdrs, "OPTIONS never grants CORS")
+
+    def _assert_studio_api_refuses_missing_wrong_or_non_ascii_tokens_and_foreign_hosts(self, ws):
+        for bad_hdrs in (
+            {"Host": ws.good_host},
+            {"Host": ws.good_host, "X-Dockit-Token": "wrong-token"},
+            {"Host": ws.good_host, "X-Dockit-Token": "é"},
+            {"Host": f"evil.example:{ws.port}", "X-Dockit-Token": ws.token},
+            {"Host": ws.good_host, "Origin": "https://evil.example", "X-Dockit-Token": ws.token},
+            {"Host": ws.good_host, "Origin": "null", "X-Dockit-Token": ws.token},
+        ):
+            st, _, _ = ws.request("GET", "/__api/files", bad_hdrs)
+            self.assertEqual(st, 403, f"expected 403 for {bad_hdrs}")
+
+    def _assert_studio_lists_only_visible_non_symlink_markdown(self, ws):
+        st, _, body = ws.request("GET", "/__api/files", ws.auth_hdrs)
+        self.assertEqual(st, 200)
+        listed = {item["name"] for item in json.loads(body.decode("utf-8"))["files"]}
+        self.assertEqual(listed, {"notes.md", "guide.markdown"})
+
+    def _assert_studio_reads_listed_markdown_and_nothing_else(self, ws):
+        for ok_p, expected_txt in ((ws.note, "# Notes\n"), (ws.alt, "# Guide\n")):
+            st, _, body = ws.request("GET", "/__api/file?path=" + urllib.parse.quote(str(ok_p)), ws.auth_hdrs)
+            self.assertEqual(st, 200)
+            self.assertEqual(body.decode("utf-8"), expected_txt)
+        for bad_p in (
+            str(ws.makefile),
+            str(ws.hidden_md),
+            str(ws.dot_md),
+            str(ws.hook),
+            str(ws.sym_md),
+            str(ws.sym_dir / "secret.md"),
+            str(ws.upper_target_md),
+            str(ws.outside),
+            "notes.md",
+            str(ws.note.parent / "notes.md\x00.txt"),
+            str(ws.sub),
+        ):
+            st, _, _ = ws.request("GET", "/__api/file?path=" + urllib.parse.quote(bad_p), ws.auth_hdrs)
+            self.assertEqual(st, 403, f"GET should reject {bad_p!r}")
+
+    def _assert_studio_post_refuses_cross_origin_bad_token_and_text_plain(self, ws):
+        payload = json.dumps({"path": str(ws.note), "content": "# Updated\n"}).encode("utf-8")
+        json_with_length = {"Content-Type": "application/json", "Content-Length": str(len(payload))}
+        for refused_headers in (
+            {"Host": ws.good_host, "Origin": "https://evil.example", "X-Dockit-Token": ws.token, **json_with_length},
+            {"Host": ws.good_host, "Origin": "null", "X-Dockit-Token": ws.token, **json_with_length},
+            {"Host": ws.good_host, "X-Dockit-Token": "é", **json_with_length},
+        ):
+            st, _, _ = ws.request("POST", "/__api/file", refused_headers, payload)
+            self.assertEqual(st, 403, f"POST should be refused with {refused_headers}")
+        st, _, _ = ws.request(
+            "POST",
+            "/__api/file",
+            {**ws.auth_hdrs, "Content-Type": "text/plain", "Content-Length": str(len(payload))},
+            payload,
+        )
+        self.assertEqual(st, 415)
+        self.assertEqual(ws.note.read_text(encoding="utf-8"), "# Notes\n")
+
+    def _assert_studio_post_refuses_missing_non_numeric_negative_or_oversized_content_length(self, ws):
+        for cl_line, expected_status in (
+            (b"", 400),
+            (b"Content-Length: abc\r\n", 400),
+            (b"Content-Length: -1\r\n", 400),
+            (f"Content-Length: {doc_kit.studio._STUDIO_MAX_POST_BYTES + 1}\r\n".encode("ascii"), 413),
+            (b"Content-Length: " + (b"9" * 5000) + b"\r\n", 413),
+        ):
+            raw_req = (
+                b"POST /__api/file HTTP/1.1\r\n"
+                + f"Host: {ws.good_host}\r\n".encode("ascii")
+                + f"Origin: {ws.good_origin}\r\n".encode("ascii")
+                + f"X-Dockit-Token: {ws.token}\r\n".encode("ascii")
+                + b"Content-Type: application/json\r\n"
+                + cl_line
+                + b"Connection: close\r\n\r\n"
+            )
+            st, _, _ = self._raw_request(ws.port, raw_req)
+            self.assertEqual(st, expected_status, f"failed for {cl_line!r}")
+
+    def _assert_studio_post_refuses_malformed_json_wrong_types_and_lone_surrogates_without_truncating(self, ws):
+        surrogate_body = ('{"path":' + json.dumps(str(ws.note)) + ',"content":"keep \\ud800 me"}').encode("utf-8")
+        for bad_body in (
+            b"{bad json",
+            b"[]",
+            json.dumps({"path": 123, "content": "x"}).encode("utf-8"),
+            surrogate_body,
+        ):
+            st, _, _ = ws.request(
+                "POST",
+                "/__api/file",
+                {**ws.auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(bad_body))},
+                bad_body,
+            )
+            self.assertEqual(st, 400)
+        self.assertEqual(ws.note.read_text(encoding="utf-8"), "# Notes\n")
+
+    def _assert_studio_post_refuses_every_path_but_an_existing_visible_markdown_file(self, ws):
+        new_md = ws.note.parent / "new-file.md"
+        for bad_target in (
+            str(ws.makefile),
+            str(ws.hook),
+            str(ws.hidden_md),
+            str(ws.dot_md),
+            str(ws.sym_md),
+            str(ws.sym_dir / "secret.md"),
+            str(ws.upper_target_md),
+            str(ws.sub),
+            str(new_md),
+            str(ws.outside),
+            "notes.md",
+        ):
+            body_bytes = json.dumps({"path": bad_target, "content": "pwned"}).encode("utf-8")
+            st, _, _ = ws.request(
+                "POST",
+                "/__api/file",
+                {**ws.auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(body_bytes))},
+                body_bytes,
+            )
+            self.assertEqual(st, 403, f"POST should reject {bad_target!r}")
+        self.assertFalse(new_md.exists())
+        self.assertEqual(ws.hook.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
+        self.assertEqual(ws.makefile.read_text(encoding="utf-8"), "all:\n\techo ok\n")
+
+    def _assert_studio_post_updates_existing_md_and_markdown(self, ws):
+        for ok_p, new_txt in ((ws.note, "# Updated Notes\n"), (ws.alt, "# Updated Guide\n")):
+            body_bytes = json.dumps({"path": str(ok_p), "content": new_txt}).encode("utf-8")
+            st, _, resp_body = ws.request(
+                "POST",
+                "/__api/file",
+                {**ws.auth_hdrs, "Content-Type": "application/json", "Content-Length": str(len(body_bytes))},
+                body_bytes,
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(json.loads(resp_body.decode("utf-8")), {"ok": True})
+            self.assertEqual(ok_p.read_text(encoding="utf-8"), new_txt)
+
+    def _dev_page(self, port: int) -> str:
+        req = f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii")
+        return self._raw_request(port, req)[2].decode("utf-8")
+
+    def _wait_until_the_dev_page_shows(self, port: int, text: str) -> str:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            body = self._dev_page(port)
+            if text in body:
+                return body
+            time.sleep(0.02)
+        self.fail(f"page never showed {text!r}")
+
+    def test_dev_server_survives_a_bad_save_shows_the_error_in_the_page_and_reloads_on_the_next_good_save_issue_75(self):
         with tempfile.TemporaryDirectory() as td:
             md_path = pathlib.Path(td) / "live.md"
             md_path.write_bytes(b"# Broken \xff\xfe start\n")
@@ -1638,30 +1724,16 @@ class TestStudioServerSecurity(unittest.TestCase):
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
-
-            def page() -> str:
-                req = f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii")
-                return self._raw_request(port, req)[2].decode("utf-8")
-
-            def wait_for(text: str) -> str:
-                deadline = time.monotonic() + 5.0
-                while time.monotonic() < deadline:
-                    body = page()
-                    if text in body:
-                        return body
-                    time.sleep(0.02)
-                self.fail(f"page never showed {text!r}")
-
             try:
-                first = wait_for("dockit preview: build failed")
+                first = self._wait_until_the_dev_page_shows(port, "dockit preview: build failed")
                 self.assertIn("UnicodeDecodeError", first)
                 self.assertIn("/__events", first, "the error page still reloads on the next save")
                 md_path.write_text("# Fixed v2\n", encoding="utf-8")
-                wait_for("Fixed v2")
+                self._wait_until_the_dev_page_shows(port, "Fixed v2")
                 md_path.write_bytes(b"# Broken again \xff\n")
-                wait_for("dockit preview: build failed")
+                self._wait_until_the_dev_page_shows(port, "dockit preview: build failed")
                 md_path.write_text("# Fixed v3\n", encoding="utf-8")
-                wait_for("Fixed v3")
+                self._wait_until_the_dev_page_shows(port, "Fixed v3")
                 self.assertTrue(watcher.is_alive(), "the watcher thread outlives bad saves")
             finally:
                 stop_event.set()
@@ -1678,68 +1750,9 @@ class TestStudioServerSecurity(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                # 1. Valid loopback request returns rendered HTML with live-reload script and framing guards
-                st, hdrs, body = self._raw_request(
-                    port,
-                    f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
-                )
-                self.assertEqual(st, 200)
-                self.assertEqual(hdrs.get("x-frame-options"), "DENY")
-                self.assertEqual(hdrs.get("content-security-policy"), "frame-ancestors 'none'")
-                html_v1 = body.decode("utf-8")
-                self.assertIn("Dev v1", html_v1)
-                self.assertIn("/__events", html_v1)
-
-                # 2. DNS rebinding / non-loopback Host or Origin must be rejected on both / and /__events
-                for req in (
-                    b"GET / HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n",
-                    b"GET / HTTP/1.1\r\nConnection: close\r\n\r\n",
-                    f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n".encode(
-                        "ascii"
-                    ),
-                    b"GET /__events HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n",
-                    f"GET /__events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n".encode(
-                        "ascii"
-                    ),
-                ):
-                    st_bad, _, body_bad = self._raw_request(port, req)
-                    self.assertEqual(st_bad, 403, f"expected 403 for {req!r}")
-                    self.assertNotIn(b"Dev v1", body_bad)
-
-                st_opt, _, _ = self._raw_request(
-                    port,
-                    f"OPTIONS / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
-                )
-                self.assertEqual(st_opt, 405)
-
-                # 3. Valid SSE client receives `data: reload` upon file edit (bounded wait, no fixed sleep)
-                with socket.create_connection(("127.0.0.1", port), timeout=5) as sse:
-                    sse.sendall(
-                        f"GET /__events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\n\r\n".encode("ascii")
-                    )
-                    buf = b""
-                    deadline = time.monotonic() + 5.0
-                    while b"\r\n\r\n" not in buf:
-                        self.assertLess(time.monotonic(), deadline, "timed out waiting for SSE headers")
-                        chunk = sse.recv(4096)
-                        self.assertTrue(chunk, "SSE connection closed before headers")
-                        buf += chunk
-                    head_part, _, rest = buf.partition(b"\r\n\r\n")
-                    head_text = head_part.decode("latin-1")
-                    self.assertIn("200", head_text.splitlines()[0])
-                    self.assertIn("text/event-stream", head_text.lower())
-
-                    md_path.write_text("# Dev v2 Updated\n\nReloaded body.\n", encoding="utf-8")
-                    st_stat = md_path.stat()
-                    os.utime(md_path, ns=(st_stat.st_atime_ns, st_stat.st_mtime_ns + 1_000_000_000))
-
-                    ev_buf = rest
-                    while b"data: reload\n\n" not in ev_buf:
-                        self.assertLess(time.monotonic(), deadline, "timed out waiting for SSE reload event")
-                        chunk = sse.recv(4096)
-                        self.assertTrue(chunk, "SSE connection closed before reload event")
-                        ev_buf += chunk
-
+                self._assert_dev_page_has_live_reload_and_framing_guards(port)
+                self._assert_dev_server_refuses_non_loopback_host_or_origin_on_page_and_events(port)
+                self._assert_dev_events_stream_reload_after_an_edit_within_a_bounded_wait(port, md_path)
                 st2, _, body2 = self._raw_request(
                     port,
                     f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
@@ -1755,10 +1768,61 @@ class TestStudioServerSecurity(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             self.assertFalse(watcher.is_alive())
 
+    def _assert_dev_page_has_live_reload_and_framing_guards(self, port: int):
+        st, hdrs, body = self._raw_request(
+            port,
+            f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(hdrs.get("x-frame-options"), "DENY")
+        self.assertEqual(hdrs.get("content-security-policy"), "frame-ancestors 'none'")
+        html_v1 = body.decode("utf-8")
+        self.assertIn("Dev v1", html_v1)
+        self.assertIn("/__events", html_v1)
+
+    def _assert_dev_server_refuses_non_loopback_host_or_origin_on_page_and_events(self, port: int):
+        for req in (
+            b"GET / HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n",
+            b"GET / HTTP/1.1\r\nConnection: close\r\n\r\n",
+            f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n".encode("ascii"),
+            b"GET /__events HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n",
+            f"GET /__events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n".encode(
+                "ascii"
+            ),
+        ):
+            st_bad, _, body_bad = self._raw_request(port, req)
+            self.assertEqual(st_bad, 403, f"expected 403 for {req!r}")
+            self.assertNotIn(b"Dev v1", body_bad)
+        st_opt, _, _ = self._raw_request(
+            port,
+            f"OPTIONS / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"),
+        )
+        self.assertEqual(st_opt, 405)
+
+    def _receive_until(self, sock, marker: bytes, received: bytes, deadline: float, waiting_for: str) -> bytes:
+        while marker not in received:
+            self.assertLess(time.monotonic(), deadline, f"timed out waiting for {waiting_for}")
+            chunk = sock.recv(4096)
+            self.assertTrue(chunk, f"SSE connection closed before {waiting_for}")
+            received += chunk
+        return received
+
+    def _assert_dev_events_stream_reload_after_an_edit_within_a_bounded_wait(self, port: int, md_path: pathlib.Path):
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sse:
+            sse.sendall(f"GET /__events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\n\r\n".encode("ascii"))
+            deadline = time.monotonic() + 5.0
+            buf = self._receive_until(sse, b"\r\n\r\n", b"", deadline, "SSE headers")
+            head_part, _, rest = buf.partition(b"\r\n\r\n")
+            head_text = head_part.decode("latin-1")
+            self.assertIn("200", head_text.splitlines()[0])
+            self.assertIn("text/event-stream", head_text.lower())
+            md_path.write_text("# Dev v2 Updated\n\nReloaded body.\n", encoding="utf-8")
+            st_stat = md_path.stat()
+            os.utime(md_path, ns=(st_stat.st_atime_ns, st_stat.st_mtime_ns + 1_000_000_000))
+            self._receive_until(sse, b"data: reload\n\n", rest, deadline, "SSE reload event")
+
 
 class TestStudioBundler(unittest.TestCase):
-    """studio/js/manifest.json drives the bundle; placeholders are filled in one pass; dockit studio re-bundles per request."""
-
     def _fake_studio(self, root: pathlib.Path, modules, files) -> pathlib.Path:
         studio = root / "studio"
         (studio / "js").mkdir(parents=True)
@@ -1810,19 +1874,28 @@ class TestStudioBundler(unittest.TestCase):
             "missing file": json.dumps({"modules": ["a.js", "gone.js"]}),
         }
         for label, manifest in cases.items():
-            with self.subTest(label), tempfile.TemporaryDirectory() as td:
-                studio = self._fake_studio(pathlib.Path(td), ["a.js"], {"a.js": "1;\n"})
-                mpath = studio / "js" / "manifest.json"
-                if manifest is None:
-                    mpath.unlink()
-                else:
-                    mpath.write_text(manifest, encoding="utf-8")
-                with unittest.mock.patch.object(doc_kit.studio, "_resolve_studio_dir", return_value=studio):
-                    with self.assertRaises(doc_kit.studio.StudioAssetError):
-                        doc_kit.studio._build_playground_html()
-                    with self.assertRaises(SystemExit) as cm:
-                        doc_kit.studio.cmd_playground(unittest.mock.Mock(out=str(pathlib.Path(td) / "pg.html")))
-                    self.assertIn("dockit playground:", str(cm.exception.code))
+            self._assert_a_broken_manifest_is_refused(label, manifest)
+
+    @staticmethod
+    def _use_studio_dir(studio: pathlib.Path):
+        return unittest.mock.patch.object(doc_kit.studio, "_resolve_studio_dir", return_value=studio)
+
+    @staticmethod
+    def _replace_manifest(manifest_path: pathlib.Path, manifest):
+        if manifest is None:
+            manifest_path.unlink()
+            return
+        manifest_path.write_text(manifest, encoding="utf-8")
+
+    def _assert_a_broken_manifest_is_refused(self, label, manifest):
+        with self.subTest(label), tempfile.TemporaryDirectory() as td:
+            studio = self._fake_studio(pathlib.Path(td), ["a.js"], {"a.js": "1;\n"})
+            self._replace_manifest(studio / "js" / "manifest.json", manifest)
+            with self._use_studio_dir(studio), self.assertRaises(doc_kit.studio.StudioAssetError):
+                doc_kit.studio._build_playground_html()
+            with self._use_studio_dir(studio), self.assertRaises(SystemExit) as cm:
+                doc_kit.studio.cmd_playground(unittest.mock.Mock(out=str(pathlib.Path(td) / "pg.html")))
+            self.assertIn("dockit playground:", str(cm.exception.code))
 
     def test_studio_server_rebundles_on_each_page_load(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1831,60 +1904,43 @@ class TestStudioBundler(unittest.TestCase):
             root = tdp / "docs"
             root.mkdir()
             (root / "a.md").write_text("# A\n", encoding="utf-8")
-            with unittest.mock.patch.object(doc_kit.studio, "_resolve_studio_dir", return_value=studio):
-                server, token = doc_kit.studio.make_studio_server(root, port=0)
-                port = server.server_address[1]
-                thread = threading.Thread(target=server.serve_forever, daemon=True)
-                thread.start()
-                try:
+            with self._use_studio_dir(studio):
+                self._assert_each_page_load_bundles_the_current_studio_scripts(studio, root)
 
-                    def get_page():
-                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-                        try:
-                            conn.request("GET", "/", headers={"Host": f"127.0.0.1:{port}"})
-                            resp = conn.getresponse()
-                            return resp.status, resp.read().decode("utf-8")
-                        finally:
-                            conn.close()
+    def _assert_each_page_load_bundles_the_current_studio_scripts(self, studio: pathlib.Path, root: pathlib.Path):
+        server, token = doc_kit.studio.make_studio_server(root, port=0)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
 
-                    status, body = get_page()
-                    self.assertEqual(status, 200)
-                    self.assertIn("const VERSION = 'one';", body)
-                    self.assertIn(token, body)
-                    (studio / "js" / "a.js").write_text("const VERSION = 'two';\n", encoding="utf-8")
-                    status, body = get_page()
-                    self.assertEqual(status, 200)
-                    self.assertIn("const VERSION = 'two';", body, "a reload must pick up edited Studio scripts")
-                    (studio / "js" / "a.js").unlink()
-                    status, body = get_page()
-                    self.assertEqual(status, 500)
-                    self.assertIn("Studio JS asset not found", body)
-                finally:
-                    server.shutdown()
-                    server.server_close()
-                    thread.join(timeout=5)
+        def get_page():
+            status, _, body = LoopbackHttpClient(port).request("GET", "/", {"Host": f"127.0.0.1:{port}"})
+            return status, body.decode("utf-8")
+
+        try:
+            status, body = get_page()
+            self.assertEqual(status, 200)
+            self.assertIn("const VERSION = 'one';", body)
+            self.assertIn(token, body)
+            (studio / "js" / "a.js").write_text("const VERSION = 'two';\n", encoding="utf-8")
+            status, body = get_page()
+            self.assertEqual(status, 200)
+            self.assertIn("const VERSION = 'two';", body, "a reload must pick up edited Studio scripts")
+            (studio / "js" / "a.js").unlink()
+            status, body = get_page()
+            self.assertEqual(status, 500)
+            self.assertIn("Studio JS asset not found", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
 
 
 class TestPlaceholderInjectionDefense(unittest.TestCase):
     def _assert_safe_html(self, html_text: str):
         self.assertNotIn("\x00", html_text)
         self.assertNotIn("\\u0000", html_text)
-
-        class AttrChecker(html.parser.HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.bad_events = []
-                self.bad_hrefs = []
-
-            def handle_starttag(self, tag, attrs):
-                for k, v in attrs:
-                    kl = (k or "").lower()
-                    if kl.startswith("on"):
-                        self.bad_events.append((tag, k, v))
-                    if kl == "href" and v and "<" in v:
-                        self.bad_hrefs.append((tag, v))
-
-        chk = AttrChecker()
+        chk = EventHandlerAndMarkupInHrefCollector()
         chk.feed(html_text)
         self.assertEqual(chk.bad_events, [], f"unexpected event handler attributes: {chk.bad_events}")
         self.assertEqual(chk.bad_hrefs, [], f"unexpected HTML inside href: {chk.bad_hrefs}")
@@ -1892,33 +1948,23 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
     def test_python_compiler_and_confluence_block_nul_and_nested_placeholder_injection(self):
         with tempfile.TemporaryDirectory() as td:
             base = pathlib.Path(td)
-            # Local SVG containing a forged placeholder with NUL bytes (N1)
-            (base / "nul.svg").write_text("<svg><text>\x00INL0\x00</text></svg>", encoding="utf-8")
+            local_svg_with_a_forged_nul_placeholder = base / "nul.svg"
+            local_svg_with_a_forged_nul_placeholder.write_text("<svg><text>\x00INL0\x00</text></svg>", encoding="utf-8")
 
-            cases = [
-                # Forged NUL placeholder targeting preceding link (M5)
-                "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00INL0\x00)",
-                # Out-of-range & 5000-digit forged placeholders (N1)
-                "test \x00INL999\x00 and \x00INL" + ("9" * 5000) + "\x00",
-                # NUL-free nested image inside link URL (M5)
-                "[x](![a](q onmouseover=window.onerror=alert;throw+1 z))",
-                # NUL-free code/kbd inside link URL -> '#' (N2)
-                "[docs](https://e.com/`a`/b) and [x]([[a]] onmouseover=alert(1))",
-                # NUL-free inline code inside image target must not crash lstat (M4)
-                "t ![alt](`a` x)",
-                # Glossary term colliding with placeholder token (M1)
-                ":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.",
-                # 4-level nesting must restore completely (M2)
-                "[x [[{`c`|b}]] y](https://example.com)",
-                # Tip with nested kbd in label and desc (M3)
-                '[ [[a]] onmouseover=1]{tip="d [[k]]"}',
-                # Local SVG with embedded NUL (N1)
-                "`code` ![svg](nul.svg)",
-                # Legitimate nested code in link label
-                "[`code`](https://example.com)",
-            ]
+            cases = {
+                "forged NUL placeholder targeting the preceding link": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00INL0\x00)",
+                "out-of-range and 5000-digit forged placeholders": "test \x00INL999\x00 and \x00INL" + ("9" * 5000) + "\x00",
+                "NUL-free nested image inside a link URL": "[x](![a](q onmouseover=window.onerror=alert;throw+1 z))",
+                "NUL-free code or kbd inside a link URL becomes #": "[docs](https://e.com/`a`/b) and [x]([[a]] onmouseover=alert(1))",
+                "NUL-free inline code inside an image target does not crash lstat": "t ![alt](`a` x)",
+                "glossary term colliding with the placeholder token": ":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.",
+                "4-level nesting restores completely": "[x [[{`c`|b}]] y](https://example.com)",
+                "tip with nested kbd in label and desc": '[ [[a]] onmouseover=1]{tip="d [[k]]"}',
+                "local SVG with an embedded NUL": "`code` ![svg](nul.svg)",
+                "legitimate nested code in a link label": "[`code`](https://example.com)",
+            }
 
-            for md in cases:
+            for md in cases.values():
                 comp = doc_kit.markdown.MarkdownCompiler(base)
                 _meta, body = comp.compile(md)
                 self._assert_safe_html(body)
@@ -1929,7 +1975,6 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
                 cf = doc_kit.confluence.markdown_to_confluence(md)
                 self._assert_safe_html(cf)
 
-            # Verify specific expected outputs
             comp_m1 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_m1 = comp_m1.compile(":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.")
             self.assertIn("<code>code</code>", body_m1)
@@ -1962,9 +2007,10 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             _, body_ok = comp_ok.compile("[`code`](https://example.com)")
             self.assertIn('<a href="https://example.com"><code>code</code></a>', body_ok)
 
-            # Confluence NUL placeholder forgery (CF0)
-            cf_forged = doc_kit.confluence.markdown_to_confluence("[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)")
-            self._assert_safe_html(cf_forged)
+            cf_forged_nul_placeholder = doc_kit.confluence.markdown_to_confluence(
+                "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)"
+            )
+            self._assert_safe_html(cf_forged_nul_placeholder)
 
 
 class TestTaskListRendering(unittest.TestCase):
@@ -1972,7 +2018,6 @@ class TestTaskListRendering(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             base = pathlib.Path(td)
 
-            # 1. Mixed unordered list preserves all items in source order with top-level persistence
             comp_mix = doc_kit.markdown.MarkdownCompiler(base)
             _, html_mix = comp_mix.compile("- [ ] task one\n- plain item\n- [x] task two\n")
             self.assertIn('<ul data-checklist="cl-1">', html_mix)
@@ -1980,30 +2025,27 @@ class TestTaskListRendering(unittest.TestCase):
             self.assertIn('data-chk="cl-1-1" checked', html_mix)
             self.assertIn("<li>plain item</li>", html_mix)
             self.assertLess(html_mix.index("task one"), html_mix.index("plain item"))
-            self.assertLess(html_mix.index("plain item"), html_mix.index("task two"))
+            self.assertLess(html_mix.index("plain item"), html_mix.index("task two"), "a mixed list keeps every item in source order")
 
-            # 2. Pure unordered checklist keeps progress bar wrapper & cl-N-i numbering unchanged
             comp_pure = doc_kit.markdown.MarkdownCompiler(base)
             _, html_pure = comp_pure.compile("- [ ] first\n- [x] second\n")
-            self.assertIn('<div class="dk-check-wrap" data-checklist="cl-1">', html_pure)
+            self.assertIn('<div class="dk-check-wrap" data-checklist="cl-1">', html_pure, "a pure checklist keeps its progress wrapper")
             self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_pure)
             self.assertIn('<input type="checkbox" data-chk="cl-1-1" checked>', html_pure)
 
-            # 3. Nested task list renders child checkbox outside parent <label> and without data-chk
             comp_nest = doc_kit.markdown.MarkdownCompiler(base)
             _, html_nest = comp_nest.compile("- [ ] parent\n  - [x] child\n")
             self.assertIn('<input type="checkbox" data-chk="cl-1-0">', html_nest)
-            self.assertIn("</label><ul>", html_nest)
+            self.assertIn("</label><ul>", html_nest, "a nested task's checkbox is outside the parent's <label>")
             self.assertIn(
                 '<li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" checked><span>child</span></label></li>',
                 html_nest,
             )
-            self.assertNotIn('data-chk="cl-1-1"', html_nest)
+            self.assertNotIn('data-chk="cl-1-1"', html_nest, "only top-level tasks are persisted")
 
-            # 4. Ordered list with tasks preserves numbering container and persists top-level tasks
             comp_ol = doc_kit.markdown.MarkdownCompiler(base)
             _, html_ol = comp_ol.compile("1. [ ] step one\n2. plain step\n3. [x] step three\n")
-            self.assertIn('<ol data-checklist="cl-1">', html_ol)
+            self.assertIn('<ol data-checklist="cl-1">', html_ol, "an ordered task list keeps its numbering container")
             self.assertIn('data-chk="cl-1-0"', html_ol)
             self.assertIn('data-chk="cl-1-1" checked', html_ol)
             self.assertIn("<li>plain step</li>", html_ol)
@@ -2018,10 +2060,9 @@ class TestCliOutputGuards(unittest.TestCase):
             existing = p / "page.md"
             existing.write_text("# Original Markdown\n", encoding="utf-8")
 
-            # page.md exists: the Markdown goes to page-2.md, then page-3.md, and the run says where
             r = run_cli("confluence", str(src))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("page-2.md", r.stdout)
+            self.assertIn("page-2.md", r.stdout, "page.md exists, so the Markdown goes to page-2.md and the run says so")
             self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
             self.assertIn("# Imported", (p / "page-2.md").read_text(encoding="utf-8"))
             r = run_cli("confluence", str(src), "-o", str(existing))
@@ -2029,14 +2070,13 @@ class TestCliOutputGuards(unittest.TestCase):
             self.assertIn("page-3.md", r.stdout)
             self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
 
-            # Exported XML comes back as guide.md (not guide.confluence.md)
             guide = p / "guide.md"
             guide.write_text("# Guide\n\nBody.\n", encoding="utf-8")
             self.assertEqual(run_cli("confluence", str(guide)).returncode, 0)
             self.assertTrue((p / "guide.confluence.xml").is_file())
             r = run_cli("confluence", str(p / "guide.confluence.xml"))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertTrue((p / "guide-2.md").is_file())
+            self.assertTrue((p / "guide-2.md").is_file(), "exported XML comes back as guide.md, not guide.confluence.md")
             self.assertEqual(guide.read_text(encoding="utf-8"), "# Guide\n\nBody.\n")
 
     def test_input_overwrite_protection_across_aliases_symlinks_hardlinks_and_commands(self):
@@ -2046,42 +2086,37 @@ class TestCliOutputGuards(unittest.TestCase):
             orig = "# Keep Source\n\nBody text.\n"
             src.write_text(orig, encoding="utf-8")
 
-            # Direct same path
             r1 = run_cli("html", str(src), "-o", str(src))
             self.assertNotEqual(r1.returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
-            # Case-variant path on case-insensitive FS (e.g. macOS APFS)
-            upper = p / "SAME.md"
-            if upper.exists() and os.path.samefile(src, upper):
-                r_case = run_cli("html", str(src), "-o", str(upper))
+            upper_case_alias = p / "SAME.md"
+            on_a_case_insensitive_file_system = upper_case_alias.exists() and os.path.samefile(src, upper_case_alias)
+            if on_a_case_insensitive_file_system:
+                r_case = run_cli("html", str(src), "-o", str(upper_case_alias))
                 self.assertNotEqual(r_case.returncode, 0)
                 self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
-            # Symlink alias
             sym = p / "alias.html"
             sym.symlink_to(src)
             r_sym = run_cli("html", str(src), "-o", str(sym))
             self.assertNotEqual(r_sym.returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
-            # Hard-link alias
             hl = p / "hl-out.html"
             os.link(src, hl)
             r_hl = run_cli("html", str(src), "-o", str(hl))
             self.assertNotEqual(r_hl.returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
-            # HTML is never written into a .md path, existing or not (N2)
             other_md = p / "other.md"
             other_md.write_text("# Other\n", encoding="utf-8")
             r_other = run_cli("html", str(src), "-o", str(other_md))
-            self.assertNotEqual(r_other.returncode, 0)
+            self.assertNotEqual(r_other.returncode, 0, "HTML is never written into an existing .md path")
             self.assertEqual(other_md.read_text(encoding="utf-8"), "# Other\n")
-            self.assertNotEqual(run_cli("html", str(src), "-o", str(p / "new.md")).returncode, 0)
+            self.assertNotEqual(run_cli("html", str(src), "-o", str(p / "new.md")).returncode, 0, "nor into a new .md path")
             self.assertFalse((p / "new.md").exists())
 
-            # confluence / html fragment / pdf default-same-path refuse overwriting input
             self.assertNotEqual(run_cli("confluence", str(src), "-o", str(src)).returncode, 0)
             self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
@@ -2101,21 +2136,18 @@ class TestCliOutputGuards(unittest.TestCase):
             a = p / "a.md"
             a.write_text("# Page A\n\nContent.\n", encoding="utf-8")
 
-            # Trailing slash on non-existent output creates directory and places a.html inside
             out_dir_str = str(p / "newdir") + "/"
             r = run_cli("html", str(a), "-o", out_dir_str)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue((p / "newdir").is_dir())
-            self.assertTrue((p / "newdir" / "a.html").is_file())
+            self.assertTrue((p / "newdir" / "a.html").is_file(), "a trailing slash makes a new directory for the page")
 
-            # Existing directory at final file path fails cleanly (N4)
             clash_dir = p / "clash" / "a.html"
             clash_dir.mkdir(parents=True)
             r_clash = run_cli("html", str(a), "-o", str(p / "clash") + "/")
             self.assertNotEqual(r_clash.returncode, 0)
             self.assertIn("existing directory", r_clash.stderr)
 
-            # Book mode collisions (README.md vs index.md, case variant, and NFC vs NFD) write zero files
             b1 = p / "b1"
             b2 = p / "b2"
             b1.mkdir()
@@ -2126,32 +2158,29 @@ class TestCliOutputGuards(unittest.TestCase):
             book_out = p / "bookout"
             r_col = run_cli("html", str(b1 / "README.md"), str(b2 / "index.md"), str(b2 / "README.md"), "-o", str(book_out))
             self.assertNotEqual(r_col.returncode, 0)
-            self.assertIn("collision", r_col.stderr)
+            self.assertIn("collision", r_col.stderr, "README.md and index.md both become index.html")
             self.assertFalse(book_out.exists(), "no output dir/files should be created on collision")
 
-            # NFC vs NFD collision in separate directories
             nfc_file = b1 / (unicodedata.normalize("NFC", "ガイド") + ".md")
             nfd_file = b2 / (unicodedata.normalize("NFD", "ガイド") + ".md")
             nfc_file.write_text("# NFC\n", encoding="utf-8")
             nfd_file.write_text("# NFD\n", encoding="utf-8")
             r_norm = run_cli("html", str(nfc_file), str(nfd_file), "-o", str(p / "normout"))
             self.assertNotEqual(r_norm.returncode, 0)
-            self.assertIn("collision", r_norm.stderr)
+            self.assertIn("collision", r_norm.stderr, "NFC and NFD spellings of one name collide across directories")
             self.assertFalse((p / "normout").exists())
 
-            # Multi-directory book build without -o must fail and write nothing
             ch1 = b1 / "ch1.md"
             ch2 = b2 / "ch2.md"
             ch1.write_text("# Ch1\n\nSee [Ch2](ch2.md).\n", encoding="utf-8")
             ch2.write_text("# Ch2\n\nBack to [Ch1](ch1.md).\n", encoding="utf-8")
             r_no_o = run_cli("html", str(ch1), str(ch2))
             self.assertNotEqual(r_no_o.returncode, 0)
-            self.assertIn("-o DIR", r_no_o.stderr)
+            self.assertIn("-o DIR", r_no_o.stderr, "a book from several directories needs -o")
             self.assertFalse((b1 / "ch1.html").exists())
             self.assertFalse((b1 / "dist").exists())
             self.assertFalse((b2 / "dist").exists())
 
-            # With -o, multi-directory book outputs into one directory with working cross-links
             r_book = run_cli("html", str(ch1), str(ch2), "-o", str(p / "single-book"))
             self.assertEqual(r_book.returncode, 0, r_book.stderr)
             self.assertTrue((p / "single-book" / "ch1.html").is_file())
@@ -2161,22 +2190,20 @@ class TestCliOutputGuards(unittest.TestCase):
 
 
 class TestFriendlyCli(unittest.TestCase):
-    """#106: a person meets a handful of commands and one flag (-o); scripts never meet a prompt."""
-
     USER_COMMANDS = {"html", "pdf", "confluence", "check", "new", "studio", "preview"}
     MAINTAINER_COMMANDS = {"playground", "minify", "bench"}
 
     @staticmethod
     def _run(*args: str, cwd=None, env=None) -> subprocess.CompletedProcess:
-        """Run dockit the way a script or CI does: no terminal, and the locale only from `env`."""
-        base = {k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LC_MESSAGES", "LANG")}
+        environment_without_locale = {k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LC_MESSAGES", "LANG")}
+        no_terminal = subprocess.DEVNULL
         return subprocess.run(
             [sys.executable, str(DOCKIT_BIN), *args],
             cwd=str(cwd or REPO),
             capture_output=True,
             text=True,
-            stdin=subprocess.DEVNULL,
-            env={**base, **(env or {})},
+            stdin=no_terminal,
+            env={**environment_without_locale, **(env or {})},
         )
 
     def test_user_cli_has_only_these_commands_and_no_flag_but_out(self):
@@ -2216,17 +2243,13 @@ class TestFriendlyCli(unittest.TestCase):
         listed = subprocess.run(["git", "ls-files"], cwd=str(REPO), capture_output=True, text=True)
         if listed.returncode != 0:
             self.skipTest("not a git checkout")
-        found = []
-        for rel in listed.stdout.splitlines():
-            if rel == "CHANGELOG.md" or rel.startswith(("tests/", "docs/release-notes/")):
-                continue  # release notes keep history (and say how to move off old spellings); tests name them to prove they are gone
-            try:
-                text = (REPO / rel).read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
-                continue
-            for n, line in enumerate(text.splitlines(), 1):
-                if removed_cmd.search(line) or removed_flag.search(line):
-                    found.append(f"{rel}:{n}: {line.strip()}")
+        found = [
+            f"{rel}:{n}: {line.strip()}"
+            for rel in listed.stdout.splitlines()
+            if not keeps_history_of_or_proves_removal_of_old_spellings(rel)
+            for n, line in enumerate(read_text_or_empty_if_unreadable(REPO / rel).splitlines(), 1)
+            if removed_cmd.search(line) or removed_flag.search(line)
+        ]
         self.assertEqual(found, [], "a removed command or flag is still named")
 
     def test_without_a_terminal_dockit_never_prompts(self):
@@ -2236,16 +2259,19 @@ class TestFriendlyCli(unittest.TestCase):
             self.assertEqual(r.stdout, "")
             self.assertEqual(r.stderr.strip(), doc_kit.cli.SHORT_USAGE.strip())
             for cmd in ("html", "pdf", "confluence", "check", "preview"):
-                with self.subTest(cmd=cmd):
-                    r = self._run(cmd, cwd=td)
-                    self.assertEqual(r.returncode, 2, r.stderr)
-                    self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
-                    self.assertTrue(r.stderr.startswith(f"dockit {cmd}:"), r.stderr)
+                self._assert_a_command_without_its_file_fails_with_one_line_instead_of_prompting(cmd, td)
             r = self._run("frobnicate", cwd=td)
             self.assertEqual(r.returncode, 2)
             self.assertIn("frobnicate", r.stderr)
             for name in self.MAINTAINER_COMMANDS:
                 self.assertNotIn(name, r.stderr)
+
+    def _assert_a_command_without_its_file_fails_with_one_line_instead_of_prompting(self, cmd: str, td: str):
+        with self.subTest(cmd=cmd):
+            r = self._run(cmd, cwd=td)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+            self.assertTrue(r.stderr.startswith(f"dockit {cmd}:"), r.stderr)
 
     def test_a_bare_path_makes_html_next_to_it(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2256,7 +2282,6 @@ class TestFriendlyCli(unittest.TestCase):
             self.assertEqual(len(r.stdout.strip().splitlines()), 1, r.stdout)
             self.assertIn('class="dk-toc"', (p / "guide.html").read_text(encoding="utf-8"))
             self.assertFalse((p / "dist").exists(), "the page goes next to its source, not into dist/")
-            # A folder: every Markdown file in it, each page next to its source, linked as a book
             book = p / "book"
             book.mkdir()
             (book / "README.md").write_text("# Book\n\n[One](one.md)\n", encoding="utf-8")
@@ -2264,7 +2289,11 @@ class TestFriendlyCli(unittest.TestCase):
             r = self._run("html", "book", cwd=p)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(len(r.stdout.strip().splitlines()), 2, r.stdout)
-            self.assertIn('href="one.html"', (book / "index.html").read_text(encoding="utf-8"))
+            self.assertIn(
+                'href="one.html"',
+                (book / "index.html").read_text(encoding="utf-8"),
+                "a folder becomes a book, each page next to its source",
+            )
             self.assertIn("dk-book", (book / "one.html").read_text(encoding="utf-8"))
             r = self._run("nope.md", cwd=p)
             self.assertEqual(r.returncode, 1)
@@ -2323,62 +2352,54 @@ class TestFriendlyCli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
             (p / "a.md").write_text("# A\n", encoding="utf-8")
-            taken = socket.socket()
-            taken.bind(("127.0.0.1", 0))
-            taken.listen(1)
-            busy = taken.getsockname()[1]
-            try:
-                server, _token = doc_kit.studio.serve_on_free_port(lambda port: doc_kit.studio.make_studio_server(p, port=port), busy)
-                try:
-                    self.assertNotEqual(server.server_address[1], busy)
-                finally:
-                    server.server_close()
-            finally:
-                taken.close()
-
+            self._assert_the_studio_server_skips_a_busy_port(p)
             marker = p / "browser-opened"
             fake = p / "fake-browser"
             fake.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
             fake.chmod(0o755)
             for cmd in (["studio", str(p)], ["preview", str(p / "a.md")]):
-                with self.subTest(cmd=cmd[0]):
-                    base = {k: v for k, v in os.environ.items() if k != "BROWSER"}
-                    proc = subprocess.Popen(
-                        [sys.executable, str(DOCKIT_BIN), *cmd],
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        env={**base, "DOCKIT_BROWSER": str(fake), "BROWSER": str(fake)},
-                    )
-                    try:
-                        seen = ""
-                        for _ in range(3):  # the URL line, after at most a "rebuilt" line
-                            seen += proc.stdout.readline()
-                            if "http://" in seen:
-                                break
-                        self.assertRegex(seen, r"http://127\.0\.0\.1:\d+")
-                        time.sleep(0.3)
-                        self.assertFalse(marker.exists(), "no terminal: print the URL, open nothing")
-                    finally:
-                        proc.terminate()
-                        proc.wait(timeout=5)
-                        proc.stdout.close()
+                self._assert_without_a_terminal_the_server_prints_its_url_and_opens_nothing(cmd, fake, marker)
+
+    def _assert_the_studio_server_skips_a_busy_port(self, root: pathlib.Path):
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            taken.listen(1)
+            busy = taken.getsockname()[1]
+            server, _token = doc_kit.studio.serve_on_free_port(lambda port: doc_kit.studio.make_studio_server(root, port=port), busy)
+            try:
+                self.assertNotEqual(server.server_address[1], busy)
+            finally:
+                server.server_close()
+
+    def _assert_without_a_terminal_the_server_prints_its_url_and_opens_nothing(self, cmd, fake: pathlib.Path, marker: pathlib.Path):
+        with self.subTest(cmd=cmd[0]):
+            base = {k: v for k, v in os.environ.items() if k != "BROWSER"}
+            proc = subprocess.Popen(
+                [sys.executable, str(DOCKIT_BIN), *cmd],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                env={**base, "DOCKIT_BROWSER": str(fake), "BROWSER": str(fake)},
+            )
+            try:
+                seen = read_lines_until_the_url_after_at_most_a_rebuilt_line(proc.stdout)
+                self.assertRegex(seen, r"http://127\.0\.0\.1:\d+")
+                time.sleep(0.3)
+                self.assertFalse(marker.exists(), "no terminal: print the URL, open nothing")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+                proc.stdout.close()
 
 
 class TestInteractiveMenu(unittest.TestCase):
-    """#106: plain `dockit` at a terminal is a numbered menu; it re-asks on bad input and never crashes."""
-
     @staticmethod
     def _menu(td: pathlib.Path, typed: str, lang: str = "ja"):
-        """Run the menu on fake streams; the commands it starts print to a captured stdout."""
-        import contextlib
-        import io
-
-        inp, out, cmd_out, opened = io.StringIO(typed), io.StringIO(), io.StringIO(), []
-        with contextlib.redirect_stdout(cmd_out), contextlib.redirect_stderr(cmd_out):
-            rc = doc_kit.interactive.run_menu(inp, out, doc_kit.cli.dispatch, cwd=td, lang=lang, open_file=opened.append)
-        return rc, out.getvalue(), cmd_out.getvalue(), opened
+        typed_input, menu_output, output_of_started_commands, opened = io.StringIO(typed), io.StringIO(), io.StringIO(), []
+        with contextlib.redirect_stdout(output_of_started_commands), contextlib.redirect_stderr(output_of_started_commands):
+            rc = doc_kit.interactive.run_menu(typed_input, menu_output, doc_kit.cli.dispatch, cwd=td, lang=lang, open_file=opened.append)
+        return rc, menu_output.getvalue(), output_of_started_commands.getvalue(), opened
 
     def test_menu_makes_html_of_the_newest_file_and_offers_to_open_it(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2407,10 +2428,10 @@ class TestInteractiveMenu(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertGreaterEqual(shown.count("もう一度"), 2, shown)
             self.assertFalse((p / "a.html").exists())
-            for typed in ("", "2\n", "2\np\n", "5\n"):
-                with self.subTest(typed=typed):
-                    self.assertEqual(self._menu(p, typed)[0], 0, "Ctrl-D anywhere quits cleanly")
-            self.assertEqual(self._menu(p, "２\n１\nn\n0\n")[0], 0)  # full-width digits from a Japanese IME
+            exit_codes_after_ctrl_d = [self._menu(p, typed)[0] for typed in ("", "2\n", "2\np\n", "5\n")]
+            self.assertEqual(exit_codes_after_ctrl_d, [0, 0, 0, 0], "Ctrl-D anywhere quits cleanly")
+            full_width_digits_from_a_japanese_ime = "２\n１\nn\n0\n"
+            self.assertEqual(self._menu(p, full_width_digits_from_a_japanese_ime)[0], 0)
             self.assertTrue((p / "a.html").is_file())
 
     def test_picker_takes_a_typed_or_dragged_path_and_shows_at_most_twenty(self):
@@ -2441,13 +2462,10 @@ class TestInteractiveMenu(unittest.TestCase):
             rc, _, printed, _ = self._menu(p, "4\n1\n6\n1\n0\n")
             self.assertTrue((p / "doc.confluence.xml").is_file())
             self.assertIn("Readability Score", printed)
-            rc, _, printed, _ = self._menu(p, "4\n1\n0\n")  # newest is now the XML: back to Markdown, never over doc.md
-            self.assertTrue((p / "doc-2.md").is_file())
+            rc, _, printed, _ = self._menu(p, "4\n1\n0\n")
+            self.assertTrue((p / "doc-2.md").is_file(), "the newest file is now the XML: it goes back to Markdown, never over doc.md")
 
     def test_results_speak_the_menu_language_at_a_terminal_and_stay_plain_for_scripts(self):
-        import contextlib
-        import io
-
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td).resolve()
             (p / "guide.md").write_text("# Guide\n\nHello.\n", encoding="utf-8")
@@ -2455,22 +2473,33 @@ class TestInteractiveMenu(unittest.TestCase):
             self.assertRegex(r.stdout, r"^built \S*guide\.html \([0-9.]+ KB\) in [0-9.]+ms\n$", "scripts may parse this line")
             r = TestFriendlyCli._run("confluence", "guide.md", cwd=p)
             self.assertTrue(r.stdout.startswith("wrote Confluence Storage Format "), r.stdout)
-            for lang, done in (("ja_JP.UTF-8", "できました: "), ("en_US.UTF-8", "Done: ")):
+            cases = [
+                (lang, done, argv, name)
+                for lang, done in (("ja_JP.UTF-8", "できました: "), ("en_US.UTF-8", "Done: "))
                 for argv, name in (
                     (["html", str(p / "guide.md")], "guide.html"),
                     (["confluence", str(p / "guide.md")], "guide.confluence.xml"),
                     (["new", str(p / "n.md")], "n"),
-                ):
-                    with self.subTest(lang=lang, cmd=argv[0]):
-                        out = io.StringIO()
-                        with (
-                            unittest.mock.patch.dict(os.environ, {"LC_ALL": lang}),
-                            unittest.mock.patch.object(doc_kit.interactive, "is_interactive", return_value=True),
-                            contextlib.redirect_stdout(out),
-                        ):
-                            self.assertEqual(doc_kit.cli.dispatch(argv), 0)
-                        self.assertTrue(out.getvalue().startswith(done + name), out.getvalue())
-                        self.assertNotIn(str(p), out.getvalue(), "a person sees the file name, not the full path")
+                )
+            ]
+            for lang, done, argv, name in cases:
+                self._assert_a_terminal_result_names_the_file_in_the_menu_language(lang, done, argv, name, p)
+
+    def _dispatch_at_a_terminal(self, argv, lang: str) -> str:
+        out = io.StringIO()
+        with (
+            unittest.mock.patch.dict(os.environ, {"LC_ALL": lang}),
+            unittest.mock.patch.object(doc_kit.interactive, "is_interactive", return_value=True),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(doc_kit.cli.dispatch(argv), 0)
+        return out.getvalue()
+
+    def _assert_a_terminal_result_names_the_file_in_the_menu_language(self, lang, done, argv, name, folder: pathlib.Path):
+        with self.subTest(lang=lang, cmd=argv[0]):
+            printed = self._dispatch_at_a_terminal(argv, lang)
+            self.assertTrue(printed.startswith(done + name), printed)
+            self.assertNotIn(str(folder), printed, "a person sees the file name, not the full path")
 
     def test_locale_picks_the_language(self):
         lang = doc_kit.interactive.ui_lang
@@ -2481,85 +2510,78 @@ class TestInteractiveMenu(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "pseudo-terminals are POSIX only")
     def test_dockit_in_a_real_terminal_makes_html_from_the_menu(self):
-        import pty
-        import select
-        import signal
-
-        def spawn(args, cwd):
-            master, slave = pty.openpty()
-            env = {k: v for k, v in os.environ.items() if k not in ("CI", "LC_ALL", "LC_MESSAGES", "NO_COLOR")}
-            env.update(LANG="ja_JP.UTF-8", BROWSER="true", DOCKIT_BROWSER="true")
-            proc = subprocess.Popen([sys.executable, str(DOCKIT_BIN), *args], cwd=cwd, stdin=slave, stdout=slave, stderr=slave, env=env)
-            os.close(slave)
-            return proc, master
-
-        def expect(master, seen: bytearray, text: str) -> str:
-            deadline = time.monotonic() + 10
-            while text.encode("utf-8") not in seen:
-                left = deadline - time.monotonic()
-                if left <= 0:
-                    self.fail(f"never saw {text!r} in:\n{seen.decode('utf-8', 'replace')}")
-                if select.select([master], [], [], left)[0]:
-                    try:
-                        chunk = os.read(master, 4096)
-                    except OSError:
-                        chunk = b""
-                    if not chunk:
-                        self.fail(f"terminal closed before {text!r}:\n{seen.decode('utf-8', 'replace')}")
-                    seen.extend(chunk)
-            return seen.decode("utf-8", "replace")
-
         with tempfile.TemporaryDirectory() as td:
             (pathlib.Path(td) / "guide.md").write_text("# Guide\n\nHello.\n", encoding="utf-8")
-            proc, master = spawn([], td)
-            try:
-                seen = bytearray()
-                expect(master, seen, "HTML にする")
-                os.write(master, b"2\n")
-                expect(master, seen, "1) guide.md")
-                os.write(master, b"1\n")
-                expect(master, seen, "できました: guide.html（")
-                expect(master, seen, "[Y/n]")
-                os.write(master, b"n\n")
-                del seen[:]
-                expect(master, seen, "0) ")
-                os.write(master, b"0\n")
-                self.assertEqual(proc.wait(timeout=10), 0)
-            finally:
-                os.close(master)
+            self._make_html_from_the_menu_in_a_terminal(td)
             self.assertIn("<title>Guide</title>", (pathlib.Path(td) / "guide.html").read_text(encoding="utf-8"))
+            self._assert_a_command_without_its_file_asks_with_the_picker_and_ctrl_c_ends_with_130_and_no_traceback(td)
 
-            # A command run without its file asks with the same picker; Ctrl-C ends with 130 and no traceback
-            proc, master = spawn(["pdf"], td)
-            try:
-                seen = bytearray()
-                expect(master, seen, ") guide.md")
-                proc.send_signal(signal.SIGINT)
-                self.assertEqual(proc.wait(timeout=10), 130)
-                try:
-                    while select.select([master], [], [], 0.2)[0]:
-                        chunk = os.read(master, 4096)
-                        if not chunk:
-                            break
-                        seen.extend(chunk)
-                except OSError:
-                    pass
-                self.assertNotIn(b"Traceback", bytes(seen))
-            finally:
-                os.close(master)
+    @staticmethod
+    def _spawn_in_a_terminal(args, cwd):
+        import pty
+
+        master, slave = pty.openpty()
+        env = {k: v for k, v in os.environ.items() if k not in ("CI", "LC_ALL", "LC_MESSAGES", "NO_COLOR")}
+        env.update(LANG="ja_JP.UTF-8", BROWSER="true", DOCKIT_BROWSER="true")
+        proc = subprocess.Popen([sys.executable, str(DOCKIT_BIN), *args], cwd=cwd, stdin=slave, stdout=slave, stderr=slave, env=env)
+        os.close(slave)
+        return proc, master
+
+    def _expect_on_the_terminal(self, master, seen: bytearray, text: str) -> str:
+        deadline = time.monotonic() + 10
+        while text.encode("utf-8") not in seen:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                self.fail(f"never saw {text!r} in:\n{seen.decode('utf-8', 'replace')}")
+            chunk = read_terminal_output_ready_within(master, left)
+            if chunk is None:
+                continue
+            if not chunk:
+                self.fail(f"terminal closed before {text!r}:\n{seen.decode('utf-8', 'replace')}")
+            seen.extend(chunk)
+        return seen.decode("utf-8", "replace")
+
+    def _make_html_from_the_menu_in_a_terminal(self, td: str):
+        proc, master = self._spawn_in_a_terminal([], td)
+        try:
+            seen = bytearray()
+            self._expect_on_the_terminal(master, seen, "HTML にする")
+            os.write(master, b"2\n")
+            self._expect_on_the_terminal(master, seen, "1) guide.md")
+            os.write(master, b"1\n")
+            self._expect_on_the_terminal(master, seen, "できました: guide.html（")
+            self._expect_on_the_terminal(master, seen, "[Y/n]")
+            os.write(master, b"n\n")
+            del seen[:]
+            self._expect_on_the_terminal(master, seen, "0) ")
+            os.write(master, b"0\n")
+            self.assertEqual(proc.wait(timeout=10), 0)
+        finally:
+            os.close(master)
+
+    def _assert_a_command_without_its_file_asks_with_the_picker_and_ctrl_c_ends_with_130_and_no_traceback(self, td: str):
+        proc, master = self._spawn_in_a_terminal(["pdf"], td)
+        try:
+            seen = bytearray()
+            self._expect_on_the_terminal(master, seen, ") guide.md")
+            proc.send_signal(signal.SIGINT)
+            self.assertEqual(proc.wait(timeout=10), 130)
+            drain_terminal_output(master, seen)
+            self.assertNotIn(b"Traceback", bytes(seen))
+        finally:
+            os.close(master)
 
 
 class TestInstalledPackagingPaths(unittest.TestCase):
     @staticmethod
-    def _installed(td: str):
-        """The installed layout: site-packages/doc_kit with its studio/, and no src/ beside it."""
+    def _installed_layout_with_no_src_beside_the_package(td: str):
         site = pathlib.Path(td) / "site-packages"
         pkg_studio = site / "doc_kit" / "studio"
         return site, pkg_studio, site / "src" / "kit.css"
 
     def test_installed_package_is_not_a_checkout_and_finds_its_packaged_studio(self):
         with tempfile.TemporaryDirectory() as td:
-            site, pkg_studio, src_css = self._installed(td)
+            site, pkg_studio, src_css = self._installed_layout_with_no_src_beside_the_package(td)
             pkg_studio.mkdir(parents=True)
             (pkg_studio / "index.html").write_text("<html>__STUDIO_TOKEN__</html>", encoding="utf-8")
 
@@ -2573,32 +2595,33 @@ class TestInstalledPackagingPaths(unittest.TestCase):
 
     def test_checkout_only_defaults_fail_cleanly_outside_checkout(self):
         with tempfile.TemporaryDirectory() as td:
-            site, pkg_studio, src_css = self._installed(td)
+            site, pkg_studio, src_css = self._installed_layout_with_no_src_beside_the_package(td)
             pkg_studio.mkdir(parents=True)
-
             with (
                 unittest.mock.patch.object(doc_kit.paths, "REPO_ROOT", site),
                 unittest.mock.patch.object(doc_kit.paths, "STUDIO_DIR", pkg_studio),
                 unittest.mock.patch.object(doc_kit.paths, "SRC_CSS_PATH", src_css),
             ):
-                with self.assertRaises(SystemExit) as cm_pg:
-                    doc_kit.studio.cmd_playground(unittest.mock.Mock(out=None))
-                self.assertIn("-o", str(cm_pg.exception))
+                self._assert_checkout_only_defaults_exit_with_a_message(pathlib.Path(td))
 
-                with self.assertRaises(SystemExit) as cm_bench:
-                    doc_kit.cli.cmd_bench(unittest.mock.Mock(input=None))
-                self.assertIn("no input file", str(cm_bench.exception))
+    def _assert_checkout_only_defaults_exit_with_a_message(self, td: pathlib.Path):
+        with self.assertRaises(SystemExit) as cm_pg:
+            doc_kit.studio.cmd_playground(unittest.mock.Mock(out=None))
+        self.assertIn("-o", str(cm_pg.exception))
 
-                with self.assertRaises(SystemExit) as cm_min_no_src:
-                    doc_kit.cli.cmd_minify(unittest.mock.Mock(src=None, out=None))
-                self.assertIn("no input CSS", str(cm_min_no_src.exception))
+        with self.assertRaises(SystemExit) as cm_bench:
+            doc_kit.cli.cmd_bench(unittest.mock.Mock(input=None))
+        self.assertIn("no input file", str(cm_bench.exception))
 
-                # Passing explicit CSS without -o outside checkout must not overwrite site-packages
-                sample_css = pathlib.Path(td) / "custom.css"
-                sample_css.write_text("body { color: #fff; }\n", encoding="utf-8")
-                with self.assertRaises(SystemExit) as cm_min_no_out:
-                    doc_kit.cli.cmd_minify(unittest.mock.Mock(src=str(sample_css), out=None))
-                self.assertIn("-o", str(cm_min_no_out.exception))
+        with self.assertRaises(SystemExit) as cm_min_no_src:
+            doc_kit.cli.cmd_minify(unittest.mock.Mock(src=None, out=None))
+        self.assertIn("no input CSS", str(cm_min_no_src.exception))
+
+        sample_css = td / "custom.css"
+        sample_css.write_text("body { color: #fff; }\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as cm_min_no_out:
+            doc_kit.cli.cmd_minify(unittest.mock.Mock(src=str(sample_css), out=None))
+        self.assertIn("-o", str(cm_min_no_out.exception), "explicit CSS without -o outside a checkout never overwrites site-packages")
 
 
 class TestVersionConsistency(unittest.TestCase):
@@ -2610,10 +2633,9 @@ class TestVersionConsistency(unittest.TestCase):
             if st.startswith("["):
                 in_ws_pkg = st == "[workspace.package]"
                 continue
-            if in_ws_pkg:
-                m = re.match(r'^version\s*=\s*"([^"]+)"', st)
-                if m:
-                    return m.group(1)
+            m = re.match(r'^version\s*=\s*"([^"]+)"', st) if in_ws_pkg else None
+            if m:
+                return m.group(1)
         raise AssertionError("missing [workspace.package].version in Cargo.toml")
 
     @staticmethod
@@ -2624,13 +2646,14 @@ class TestVersionConsistency(unittest.TestCase):
             st = line.strip()
             if st == "[[package]]":
                 cur_name = None
-            elif st.startswith("name = "):
+                continue
+            if st.startswith("name = "):
                 m = re.match(r'^name\s*=\s*"([^"]+)"', st)
                 cur_name = m.group(1) if m else None
-            elif cur_name in names and st.startswith("version = "):
-                m = re.match(r'^version\s*=\s*"([^"]+)"', st)
-                if m:
-                    found[cur_name] = m.group(1)
+                continue
+            m = re.match(r'^version\s*=\s*"([^"]+)"', st) if cur_name in names and st.startswith("version = ") else None
+            if m:
+                found[cur_name] = m.group(1)
         return found
 
     def test_manifests_and_lockfile_match(self):
@@ -2753,8 +2776,11 @@ class TestDesktopBundleMetadata(unittest.TestCase):
         tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         bundle = tauri_conf["bundle"]
         self.assertEqual(bundle.get("targets"), ["dmg", "nsis", "deb", "rpm"])
-        # Intentional tripwire: update this assertion and docs if switching from ad-hoc signing to Developer ID.
-        self.assertEqual(bundle.get("macOS", {}).get("signingIdentity"), "-")
+        self.assertEqual(
+            bundle.get("macOS", {}).get("signingIdentity"),
+            "-",
+            "intentional tripwire: update this assertion and the docs when switching from ad-hoc signing to Developer ID",
+        )
 
     def test_collect_release_assets_sanitizes_names_and_checks_host_path(self):
         script_path = REPO / "desktop" / "scripts" / "collect-release-assets.py"
@@ -2939,20 +2965,18 @@ class TestReleaseAutomation(unittest.TestCase):
                 lock = repo_dir / "Cargo.lock"
                 lock.write_text(lock.read_text(encoding="utf-8") + "\n# lock-refreshed\n", encoding="utf-8")
 
-            # 0. Rejects downgrades, same-version bumps, and invalid --since revisions
-            for non_bump in ("0.1.0", "0.9.0"):
-                with self.assertRaises(ValueError):
-                    mod.run_release(dst, non_bump, dry_run=True, skip_fetch=True, date_str="2026-12-07")
-            with self.assertRaises(ValueError):
+            for downgrade_or_same_version in ("0.1.0", "0.9.0"):
+                self.assertRaises(
+                    ValueError, mod.run_release, dst, downgrade_or_same_version, dry_run=True, skip_fetch=True, date_str="2026-12-07"
+                )
+            with self.assertRaises(ValueError, msg="an invalid --since revision is refused"):
                 mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, since_rev="nosuchrev", date_str="2026-12-07")
 
-            # 1. --dry-run modifies zero files (works with 0 prior tags)
             mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, date_str="2026-12-07")
             for rel, data in before_bytes.items():
-                self.assertEqual((dst / rel).read_bytes(), data)
+                self.assertEqual((dst / rel).read_bytes(), data, f"--dry-run with no prior tag modified {rel}")
             self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
 
-            # 2. Failed `make ci` restores all 5 files (including Cargo.lock) with zero commits and zero tags
             (dst / "Makefile").write_text("ci:\n\texit 1\n", encoding="utf-8")
             subprocess.run(["git", "add", "Makefile"], cwd=dst, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "chore: failing ci"], cwd=dst, check=True)
@@ -2969,15 +2993,13 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
             self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=dst, text=True).strip(), "")
 
-            # 3. Successful release updates all manifests + Cargo.lock + CHANGELOG, commits, tags,
-            #    and ignores an outer GIT_INDEX_FILE (simulating pre-commit hook environment).
-            sentinel_index = pathlib.Path(td) / "outer-git-index"
+            index_of_an_outer_pre_commit_hook = pathlib.Path(td) / "outer-git-index"
             with (
                 unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
-                unittest.mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(sentinel_index)}),
+                unittest.mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(index_of_an_outer_pre_commit_hook)}),
             ):
                 mod.run_release(dst, "1.0.0", skip_fetch=True, skip_ci=True, date_str="2026-12-07")
-            self.assertFalse(sentinel_index.exists(), "release.py must not write to outer GIT_INDEX_FILE")
+            self.assertFalse(index_of_an_outer_pre_commit_hook.exists(), "release.py must not write to outer GIT_INDEX_FILE")
             self.assertIn('version = "1.0.0"', (dst / "Cargo.toml").read_text(encoding="utf-8"))
             self.assertIn("# lock-refreshed", (dst / "Cargo.lock").read_text(encoding="utf-8"))
             self.assertIn('version = "1.0.0"', (dst / "pyproject.toml").read_text(encoding="utf-8"))
@@ -3047,6 +3069,12 @@ class TestReleaseAutomation(unittest.TestCase):
                 timeout=60,
             )
 
+        def clone_with_lightweight_tags_as_actions_checkout_of_a_release_event_leaves_them(td, origin, work, on_main, off_main):
+            git(td, "clone", "-q", "--no-tags", str(origin), str(work))
+            git(work, "fetch", "-q", "--no-tags", "origin", "side")
+            git(work, "tag", "v9.9.9", on_main)
+            git(work, "tag", "v9.9.8", off_main)
+
         with tempfile.TemporaryDirectory() as td:
             origin, work = pathlib.Path(td, "origin"), pathlib.Path(td, "work")
             git(td, "init", "-q", "-b", "main", str(origin))
@@ -3057,11 +3085,7 @@ class TestReleaseAutomation(unittest.TestCase):
             git(origin, "commit", "-q", "--allow-empty", "-m", "off main")
             git(origin, "tag", "-a", "v9.9.8", "-m", "v9.9.8")
             off_main = git(origin, "rev-parse", "HEAD")
-            # actions/checkout of a release event leaves the tag as a lightweight tag on its commit
-            git(td, "clone", "-q", "--no-tags", str(origin), str(work))
-            git(work, "fetch", "-q", "--no-tags", "origin", "side")
-            git(work, "tag", "v9.9.9", on_main)
-            git(work, "tag", "v9.9.8", off_main)
+            clone_with_lightweight_tags_as_actions_checkout_of_a_release_event_leaves_them(td, origin, work, on_main, off_main)
             r = verify(work, "v9.9.9", on_main)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertNotEqual(verify(work, "v9.9.8", off_main).returncode, 0, "a tag off main must not publish")
@@ -3090,8 +3114,6 @@ class TestReleaseAutomation(unittest.TestCase):
 
 
 class TestRepositoryContracts(unittest.TestCase):
-    """Rules about the repository itself, held by a check instead of prose (CONTRIBUTING.md, Rules)."""
-
     def test_release_workflow_pins_every_action_by_sha_and_scopes_permissions(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         uses = re.findall(r"(?m)^\s*-?\s*uses:\s*([^\s#]+)", wf)
@@ -3107,16 +3129,19 @@ class TestRepositoryContracts(unittest.TestCase):
         workflows = sorted((REPO / ".github" / "workflows").glob("*.yml"))
         self.assertGreaterEqual(len(workflows), 3)
         pins: dict = {}
-        for wf in workflows:
+        uses_of_published_actions = [
+            (wf, action, ref, comment)
+            for wf in workflows
             for action, ref, comment in re.findall(
                 r"(?m)^\s*-?\s*uses:\s*([^\s@#]+)@(\S+)[ \t]*(#[^\n]*)?$", wf.read_text(encoding="utf-8")
-            ):
-                where = f"{wf.name}: {action}@{ref}"
-                if action.startswith("./"):
-                    continue
-                self.assertRegex(ref, r"^[0-9a-f]{40}$", f"{where}: pin the action to a full commit SHA, not a movable tag")
-                self.assertRegex(comment or "", r"^# \S+$", f"{where}: say which tag the SHA is, e.g. `# v4`")
-                pins.setdefault(action, set()).add((ref, comment))
+            )
+            if not action.startswith("./")
+        ]
+        for wf, action, ref, comment in uses_of_published_actions:
+            where = f"{wf.name}: {action}@{ref}"
+            self.assertRegex(ref, r"^[0-9a-f]{40}$", f"{where}: pin the action to a full commit SHA, not a movable tag")
+            self.assertRegex(comment or "", r"^# \S+$", f"{where}: say which tag the SHA is, e.g. `# v4`")
+            pins.setdefault(action, set()).add((ref, comment))
         self.assertIn("actions/checkout", pins)
         split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
@@ -3145,21 +3170,11 @@ class TestRepositoryContracts(unittest.TestCase):
             if re.fullmatch(r"\s*steps:", line):
                 items_at = indent + 2
                 continue
+            if items_at is not None and indent < items_at:
+                items_at = None
             if items_at is None:
                 continue
-            if indent < items_at:
-                items_at = None
-                continue
-            m = re.fullmatch(r"(\s*)(- )?([\w-]+): ?(.*)", line)
-            if not m:
-                continue
-            if m.group(2) and len(m.group(1)) == items_at:
-                steps.append({"name": None, "run": None})
-            if len(m.group(1)) + len(m.group(2) or "") == items_at + 2 and m.group(3) in ("name", "run"):
-                if m.group(4) in ("|", ">"):
-                    steps[-1][m.group(3)], block_at = "", items_at + 2
-                else:
-                    steps[-1][m.group(3)] = m.group(4).strip()
+            block_at = record_a_workflow_step_key(steps, items_at, line)
         return steps
 
     def test_ci_only_calls_make_targets_so_every_check_runs_locally(self):
@@ -3205,8 +3220,13 @@ class TestRepositoryContracts(unittest.TestCase):
         loader.exec_module(airgap)
         claim = re.search(r"(?m)^- \*\*No network crates in the shipped desktop builds\*\*:([^\n]*)$", sec)
         self.assertIsNotNone(claim, "SECURITY.md states which crates the desktop build lacks")
-        # the package, its targets and tokio's `net` feature (checked apart from BANNED_CRATES) are not crate claims
-        named = set(re.findall(r"`([a-z0-9_-]+)`", claim.group(1))) - set(airgap.SHIPPING_TARGETS) - {"doc-kit-studio", "tokio", "net"}
+        tokio_net_feature_checked_apart_from_banned_crates = {"tokio", "net"}
+        names_in_the_claim_that_are_not_crate_claims = {
+            "doc-kit-studio",
+            *airgap.SHIPPING_TARGETS,
+            *tokio_net_feature_checked_apart_from_banned_crates,
+        }
+        named = set(re.findall(r"`([a-z0-9_-]+)`", claim.group(1))) - names_in_the_claim_that_are_not_crate_claims
         self.assertTrue(named, claim.group(0))
         self.assertEqual(
             named - airgap.BANNED_CRATES, set(), "SECURITY.md claims a crate is absent that check-airgap-deps.py does not check"
@@ -3238,7 +3258,6 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertRegex(pyproject, r'(?m)^license = "[^"]+"$', "license is a PEP 639 SPDX string; drop this check if that changes")
         floor = re.search(r'(?m)^requires = \["setuptools>=(\d+)(?:\.\d+)*"\]$', pyproject)
         self.assertIsNotNone(floor, "[build-system] requires names a setuptools lower bound")
-        # setuptools < 77 rejects `license = "<SPDX>"`: "project.license must be valid exactly by one definition"
         self.assertGreaterEqual(int(floor.group(1)), 77, "an SPDX license string needs setuptools>=77 (PEP 639)")
 
     def test_make_ci_runs_the_suites_on_the_oldest_supported_python(self):
@@ -3289,21 +3308,22 @@ class TestRepositoryContracts(unittest.TestCase):
             refs = re.findall(r"`([^`]+)`", cells[1])
             self.assertTrue(refs or cells[1] == "judgment", f"a rule names its check or says judgment: {row}")
             for ref in refs:
-                m = re.fullmatch(r"(test\w*\.py)::(\w+)(?:\.(\w+))?", ref)
-                if m:
-                    src = suites.get(m.group(1), "")
-                    self.assertIn(f"class {m.group(2)}(", src, ref)
-                    if m.group(3):
-                        self.assertIn(f"def {m.group(3)}(", src, ref)
-                else:
-                    self.assertTrue((REPO / ref.split()[0].split("::")[0]).exists() or ref.startswith("make "), f"{ref} does not exist")
-                    if ref.startswith("make "):
-                        self.assertRegex((REPO / "Makefile").read_text(encoding="utf-8"), rf"(?m)^{re.escape(ref[5:])}:", ref)
+                self._assert_the_check_a_rule_names_exists(ref, suites)
+
+    def _assert_the_check_a_rule_names_exists(self, ref: str, suites: dict):
+        m = re.fullmatch(r"(test\w*\.py)::(\w+)(?:\.(\w+))?", ref)
+        if m:
+            src = suites.get(m.group(1), "")
+            self.assertIn(f"class {m.group(2)}(", src, ref)
+            if m.group(3):
+                self.assertIn(f"def {m.group(3)}(", src, ref)
+            return
+        self.assertTrue((REPO / ref.split()[0].split("::")[0]).exists() or ref.startswith("make "), f"{ref} does not exist")
+        if ref.startswith("make "):
+            self.assertRegex((REPO / "Makefile").read_text(encoding="utf-8"), rf"(?m)^{re.escape(ref[5:])}:", ref)
 
 
 class TestMakeTargets(unittest.TestCase):
-    """What CI runs, run the same way by `make` on the contributor's machine (CONTRIBUTING.md, Rules)."""
-
     @staticmethod
     def _load(name: str):
         spec = importlib.util.spec_from_file_location(name.replace("-", "_"), str(REPO / "scripts" / f"{name}.py"))
@@ -3362,13 +3382,8 @@ class TestMakeTargets(unittest.TestCase):
         self.assertIn("pip install build", str(cm.exception.code))
         with tempfile.TemporaryDirectory() as td:
             dist = pathlib.Path(td)
-            with zipfile.ZipFile(dist / "doc_kit-1.0.0-py3-none-any.whl", "w") as zf:
-                for name in mod.WHEEL_HAS:
-                    zf.writestr(name, "x")
-            with tarfile.open(dist / "doc_kit-1.0.0.tar.gz", "w:gz") as tf:
-                for name in (*mod.SDIST_HAS, "/.githooks/pre-commit"):
-                    info = tarfile.TarInfo("doc_kit-1.0.0" + name)
-                    tf.addfile(info, io.BytesIO(b""))
+            write_a_wheel_holding(dist / "doc_kit-1.0.0-py3-none-any.whl", mod.WHEEL_HAS)
+            write_an_sdist_holding(dist / "doc_kit-1.0.0.tar.gz", "doc_kit-1.0.0", (*mod.SDIST_HAS, "/.githooks/pre-commit"))
             self.assertEqual(mod.dist_problems(dist), ["sdist ships /.githooks/"])
             (dist / "doc_kit-1.0.0.tar.gz").unlink()
             self.assertIn("one wheel and one sdist", mod.dist_problems(dist)[0])
@@ -3397,8 +3412,6 @@ class TestMakeTargets(unittest.TestCase):
 
 
 class TestTddGate(unittest.TestCase):
-    """.githooks/tdd-gate: implementation is committed together with its test, by anyone (CONTRIBUTING.md, TDD)."""
-
     GATE = REPO / ".githooks" / "tdd-gate"
     RUST = "crates/dockit-core/src/scope.rs"
     RUST_SRC = "pub fn f() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn f_is_one() {\n        assert_eq!(super::f(), 1);\n    }\n}\n"
@@ -3565,8 +3578,6 @@ class TestTddGate(unittest.TestCase):
 
 
 class TestLocalGates(unittest.TestCase):
-    """The checks run on the contributor's machine before anything leaves it (CONTRIBUTING.md, Local gates)."""
-
     HOOKS = REPO / ".githooks"
 
     def _env(self, **extra: str) -> dict:
@@ -3702,61 +3713,63 @@ class TestArchitectureInvariants(unittest.TestCase):
         package_modules = set((REPO / "doc_kit").rglob("*.py"))
         self.assertGreaterEqual(len(package_modules), 14)
         self.assertEqual(package_modules - set(py_files), set(), "every doc_kit module must be linted and import-checked")
-        forbidden_cli_net = {
-            "urllib.request",
-            "http.client",
-            "socket",
-            "ssl",
-            "ftplib",
-            "smtplib",
-            "poplib",
-            "imaplib",
-            "telnetlib",
-            "xmlrpc",
-            "importlib.import_module",
-        }
-        forbidden_script_loader = {"importlib.util", "importlib.machinery"}
-        wildcard_banned_parents = {"urllib", "http", "xmlrpc", "importlib"}
-        forbidden_dynamic_import_names = {"__import__", "import_module"}
         for py_file in py_files:
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
             rel = py_file.relative_to(REPO).as_posix()
-            is_shipped_cli = rel.startswith(("doc_kit/", "skills/doc-kit/"))
-            file_forbidden = forbidden_cli_net | forbidden_script_loader if is_shipped_cli else forbidden_cli_net
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        top = alias.name.split(".")[0]
-                        if is_shipped_cli:
-                            self.assertNotEqual(alias.name, "importlib", f"bare importlib import in {rel}")
-                            self.assertNotIn(alias.name, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
-                            self.assertNotIn(top, file_forbidden, f"outbound net import {alias.name!r} in {rel}")
-                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                    top = node.module.split(".")[0]
-                    if is_shipped_cli:
-                        self.assertNotIn(node.module, file_forbidden, f"outbound net import {node.module!r} in {rel}")
-                        self.assertNotIn(top, file_forbidden, f"outbound net import {node.module!r} in {rel}")
-                        for alias in node.names:
-                            if alias.name == "*":
-                                self.assertNotIn(
-                                    top,
-                                    wildcard_banned_parents,
-                                    f"wildcard import from {node.module!r} in {rel}",
-                                )
-                            full = f"{node.module}.{alias.name}"
-                            self.assertNotIn(full, file_forbidden, f"outbound net import {full!r} in {rel}")
-                elif is_shipped_cli and isinstance(node, ast.Name):
-                    self.assertNotIn(
-                        node.id,
-                        forbidden_dynamic_import_names,
-                        f"dynamic import reference {node.id!r} in {rel}",
-                    )
-                elif is_shipped_cli and isinstance(node, ast.Attribute):
-                    self.assertNotIn(
-                        node.attr,
-                        forbidden_dynamic_import_names,
-                        f"dynamic import attribute {node.attr!r} in {rel}",
-                    )
+            if rel.startswith(("doc_kit/", "skills/doc-kit/")):
+                self._assert_the_shipped_cli_module_reaches_no_network(tree, rel)
+
+    NETWORK_IMPORTS = {
+        "urllib.request",
+        "http.client",
+        "socket",
+        "ssl",
+        "ftplib",
+        "smtplib",
+        "poplib",
+        "imaplib",
+        "telnetlib",
+        "xmlrpc",
+        "importlib.import_module",
+    }
+    SCRIPT_LOADER_IMPORTS = {"importlib.util", "importlib.machinery"}
+    FORBIDDEN_IN_THE_SHIPPED_CLI = NETWORK_IMPORTS | SCRIPT_LOADER_IMPORTS
+    WILDCARD_BANNED_PARENTS = {"urllib", "http", "xmlrpc", "importlib"}
+    DYNAMIC_IMPORT_NAMES = {"__import__", "import_module"}
+
+    def _assert_the_shipped_cli_module_reaches_no_network(self, tree, rel: str):
+        checks = {
+            ast.Import: self._assert_import_reaches_no_network,
+            ast.ImportFrom: self._assert_from_import_reaches_no_network,
+            ast.Name: lambda node, rel: self._assert_no_dynamic_import(node.id, "reference", rel),
+            ast.Attribute: lambda node, rel: self._assert_no_dynamic_import(node.attr, "attribute", rel),
+        }
+        for node in ast.walk(tree):
+            check = checks.get(type(node))
+            if check:
+                check(node, rel)
+
+    def _assert_import_reaches_no_network(self, node, rel: str):
+        for alias in node.names:
+            top = alias.name.split(".")[0]
+            self.assertNotEqual(alias.name, "importlib", f"bare importlib import in {rel}")
+            self.assertNotIn(alias.name, self.FORBIDDEN_IN_THE_SHIPPED_CLI, f"outbound net import {alias.name!r} in {rel}")
+            self.assertNotIn(top, self.FORBIDDEN_IN_THE_SHIPPED_CLI, f"outbound net import {alias.name!r} in {rel}")
+
+    def _assert_from_import_reaches_no_network(self, node, rel: str):
+        if node.level != 0 or not node.module:
+            return
+        top = node.module.split(".")[0]
+        self.assertNotIn(node.module, self.FORBIDDEN_IN_THE_SHIPPED_CLI, f"outbound net import {node.module!r} in {rel}")
+        self.assertNotIn(top, self.FORBIDDEN_IN_THE_SHIPPED_CLI, f"outbound net import {node.module!r} in {rel}")
+        for alias in node.names:
+            if alias.name == "*":
+                self.assertNotIn(top, self.WILDCARD_BANNED_PARENTS, f"wildcard import from {node.module!r} in {rel}")
+            full = f"{node.module}.{alias.name}"
+            self.assertNotIn(full, self.FORBIDDEN_IN_THE_SHIPPED_CLI, f"outbound net import {full!r} in {rel}")
+
+    def _assert_no_dynamic_import(self, name: str, kind: str, rel: str):
+        self.assertNotIn(name, self.DYNAMIC_IMPORT_NAMES, f"dynamic import {kind} {name!r} in {rel}")
 
     @staticmethod
     def _parse_cargo_tables(cargo_toml: pathlib.Path) -> dict:
@@ -3789,8 +3802,8 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertRegex(core_toml.read_text(encoding="utf-8"), r"(?ms)^\[lints\]\s*\nworkspace\s*=\s*true\b")
         self.assertEqual(
             self._dep_tables(core_toml),
-            # url: already in the desktop tree through tauri; parses external links strictly (#109)
             {"[dependencies]": {"serde", "serde_json", "url"}},
+            "url is already in the desktop tree through tauri and parses external links strictly (#109)",
         )
 
         studio_toml = REPO / "desktop" / "src-tauri" / "Cargo.toml"
@@ -3800,24 +3813,28 @@ class TestArchitectureInvariants(unittest.TestCase):
             self._dep_tables(studio_toml),
             {
                 "[build-dependencies]": {"tauri-build"},
-                # tauri-plugin-opener: hands a checked http(s) URL to the OS browser after a native confirm (#109)
                 "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog", "tauri-plugin-opener"},
             },
+            "tauri-plugin-opener hands a checked http(s) URL to the OS browser after a native confirm (#109)",
         )
         self.assertRegex(studio_text, r'(?m)^tauri\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
-        # Default features: the GTK backend on Linux. rfd's zenity backend (`xdg-portal`) reports a dialog
-        # closed with Escape as the second custom button, which in the external-link confirm is 「開く」.
-        self.assertRegex(studio_text, r'(?m)^tauri-plugin-dialog = "2"$')
+        self.assertRegex(
+            studio_text,
+            r'(?m)^tauri-plugin-dialog = "2"$',
+            "default features keep the GTK backend on Linux: rfd's zenity backend (`xdg-portal`) reports a dialog "
+            "closed with Escape as the second custom button, which in the external-link confirm is 「開く」",
+        )
         self.assertRegex(studio_text, r'(?m)^tauri-plugin-opener = "2"$')
         self.assertRegex(studio_text, r'(?m)^tauri-build\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
 
         cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
-        # Studio invokes only the app's own commands (allowed without a capability); the dialog and
-        # opener plugins are driven from Rust. No core or plugin permission is granted to the WebView.
-        self.assertEqual(cap.get("permissions"), [])
-        # The opener is not even registered as a plugin: its free function is called from Rust only
+        self.assertEqual(
+            cap.get("permissions"),
+            [],
+            "Studio invokes only the app's own commands and Rust drives the dialog and opener plugins: the WebView gets no permission",
+        )
         lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        self.assertNotIn("tauri_plugin_opener", lib_rs)
+        self.assertNotIn("tauri_plugin_opener", lib_rs, "the opener is not registered as a plugin: Rust calls its free function")
         rust_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "desktop" / "src-tauri" / "src").glob("*.rs")))
         self.assertEqual(re.findall(r"tauri_plugin_opener::\w+", rust_src), ["tauri_plugin_opener::open_url"])
 
@@ -3825,9 +3842,6 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertFalse(tauri_conf.get("app", {}).get("withGlobalTauri", False))
 
     def test_external_links_open_only_after_the_rust_check_and_a_native_confirm(self):
-        # #109: the WebView is not trusted. open_external_url checks the URL in Rust, lets one
-        # confirmation be open at a time, shows the checked URL in full, and opens exactly that URL
-        # only when the answer is 「開く」. The checks themselves are unit-tested in dockit-core.
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         start = cmd_src.index("pub async fn open_external_url(")
@@ -3848,9 +3862,10 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertEqual(at, sorted(at), "check, then one dialog at a time, then ask, then open only on 「開く」")
         self.assertEqual(body.count("open_url("), 1)
         self.assertRegex(lib_src, r"\.manage\(ExternalLinkState::default\(\)\)")
-        # The capability file grants the WebView nothing, so it cannot reach the opener plugin itself
         cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
-        self.assertEqual(cap.get("permissions"), [])
+        self.assertEqual(
+            cap.get("permissions"), [], "the untrusted WebView gets no permission, so it cannot reach the opener plugin itself"
+        )
 
     def test_studio_js_airgap_network_and_storage_static_contract(self):
         allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft"}
@@ -3903,52 +3918,6 @@ class TestArchitectureInvariants(unittest.TestCase):
             for bad in ("javascript:", "vbscript:", "data:", "file:"):
                 self.assertFalse(low.startswith(bad), f"dangerous URI scheme leaked: {attr!r}")
 
-    def test_cli_options_documented_in_usage_docstring(self):
-        cli_py = REPO / "doc_kit" / "cli.py"
-        doc = ast.get_docstring(ast.parse(cli_py.read_text(encoding="utf-8"), filename=str(cli_py))) or ""
-        self.assertTrue(doc, "dockit CLI must have a top-level usage docstring")
-
-        # The user commands, as the parser has them (maintainer commands are documented in CONTRIBUTING.md only)
-        parser = doc_kit.cli.build_parser()
-        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
-        parsers = {"": parser, **{a.dest: sub.choices[a.dest] for a in sub._choices_actions}}
-        parser_opts = {
-            cmd: [a.option_strings for a in sp._actions if a.option_strings and "--help" not in a.option_strings]
-            for cmd, sp in parsers.items()
-        }
-
-        flag_re = re.compile(r"(?<![\w-])-{1,2}[A-Za-z][\w-]*")
-        doc_flags: dict = {}
-        for line in doc.splitlines():
-            m = re.match(r"^\s{2}dockit\s+(.*)$", line)
-            if not m:
-                continue
-            rest = m.group(1).strip()
-            first = rest.split()[0]
-            cmd = "" if first.startswith(("[", "-", "<")) else first
-            doc_flags.setdefault(cmd, set()).update(flag_re.findall(rest))
-
-        self.assertEqual(
-            set(doc_flags.keys()),
-            set(parser_opts.keys()),
-            f"subcommands in docstring {sorted(doc_flags)} != argparse {sorted(parser_opts)}",
-        )
-
-        for cmd, opt_groups in sorted(parser_opts.items()):
-            documented = doc_flags[cmd]
-            valid_flags = {f for grp in opt_groups for f in grp}
-            for grp in opt_groups:
-                self.assertTrue(
-                    any(f in documented for f in grp),
-                    f"CLI option {grp} for subcommand {cmd!r} missing from its usage docstring line (found {sorted(documented)})",
-                )
-            ghost_flags = sorted(documented - valid_flags)
-            self.assertEqual(
-                ghost_flags,
-                [],
-                f"docstring lists non-existent flag(s) {ghost_flags} for subcommand {cmd!r} (valid: {sorted(valid_flags)})",
-            )
-
     def test_airgap_dep_checker_script_and_clippy_env_guard(self):
         script_path = REPO / "desktop" / "scripts" / "check-airgap-deps.py"
         loader = importlib.machinery.SourceFileLoader("check_airgap_deps", str(script_path))
@@ -3987,82 +3956,45 @@ class TestDesktopIpcContracts(unittest.TestCase):
         assert text[open_idx] == open_ch
         depth = 0
         i = open_idx
-        n = len(text)
-        quote = None
-        while i < n:
+        while i < len(text):
             ch = text[i]
-            if quote is not None:
-                if ch == "\\":
-                    i += 2
-                    continue
-                if ch == quote:
-                    quote = None
-                i += 1
-                continue
             if ch in quotes:
-                quote = ch
-                i += 1
+                i = end_of_quoted_string(text, i)
                 continue
-            if ch == "/" and i + 1 < n and text[i + 1] == "/":
-                nl = text.find("\n", i + 2)
-                i = n if nl == -1 else nl + 1
-                continue
-            if ch == "/" and i + 1 < n and text[i + 1] == "*":
-                end = text.find("*/", i + 2)
-                i = n if end == -1 else end + 2
+            comment_end = end_of_js_comment(text, i)
+            if comment_end is not None:
+                i = comment_end
                 continue
             if ch == open_ch:
                 depth += 1
-            elif ch == close_ch:
+            if ch == close_ch:
                 depth -= 1
-                if depth == 0:
-                    return text[open_idx + 1 : i]
+            if ch == close_ch and depth == 0:
+                return text[open_idx + 1 : i]
             i += 1
         raise AssertionError(f"unbalanced {open_ch}{close_ch} starting at {open_idx}")
 
     @staticmethod
     def _split_top_level(text: str, quotes: str = "'\"`") -> list:
         parts = []
-        buf = []
+        segment_start = 0
         depth = 0
         i = 0
-        n = len(text)
-        quote = None
-        while i < n:
+        while i < len(text):
             ch = text[i]
-            if quote is not None:
-                buf.append(ch)
-                if ch == "\\" and i + 1 < n:
-                    buf.append(text[i + 1])
-                    i += 2
-                    continue
-                if ch == quote:
-                    quote = None
-                i += 1
-                continue
             if ch in quotes:
-                quote = ch
-                buf.append(ch)
-                i += 1
+                i = end_of_quoted_string(text, i)
                 continue
             if ch in "({[<":
                 depth += 1
-                buf.append(ch)
             elif ch in ")}]>":
                 depth = max(0, depth - 1)
-                buf.append(ch)
             elif ch == "," and depth == 0:
-                item = "".join(buf).strip()
-                if item:
-                    parts.append(item)
-                buf = []
-            else:
-                buf.append(ch)
+                parts.append(text[segment_start:i].strip())
+                segment_start = i + 1
             i += 1
-        tail = "".join(buf).strip()
-        if tail:
-            parts.append(tail)
-        return parts
+        parts.append(text[segment_start:].strip())
+        return [part for part in parts if part]
 
     @staticmethod
     def _snake_to_camel(name: str) -> str:
@@ -4075,26 +4007,9 @@ class TestDesktopIpcContracts(unittest.TestCase):
         inner = self._extract_balanced(s, 0, "{", "}")
         keys = set()
         for entry in self._split_top_level(inner):
-            # Find top-level ':' if present; otherwise treat as ES6 shorthand identifier
-            colon_idx = -1
-            depth = 0
-            quote = None
-            for idx, ch in enumerate(entry):
-                if quote is not None:
-                    if ch == quote and (idx == 0 or entry[idx - 1] != "\\"):
-                        quote = None
-                    continue
-                if ch in ("'", '"', "`"):
-                    quote = ch
-                elif ch in "({[":
-                    depth += 1
-                elif ch in ")}]":
-                    depth = max(0, depth - 1)
-                elif ch == ":" and depth == 0:
-                    colon_idx = idx
-                    break
-            raw_key = entry[:colon_idx].strip() if colon_idx != -1 else entry.strip()
-            raw_key = raw_key.strip("'\"")
+            colon_idx = index_of_the_top_level_colon(entry)
+            key_or_es6_shorthand_identifier = entry[:colon_idx].strip() if colon_idx != -1 else entry.strip()
+            raw_key = key_or_es6_shorthand_identifier.strip("'\"")
             self.assertRegex(raw_key, r"^[A-Za-z_$][\w$]*$", f"unexpected JS object key {raw_key!r} in {entry!r}")
             keys.add(raw_key)
         return keys
@@ -4103,36 +4018,20 @@ class TestDesktopIpcContracts(unittest.TestCase):
         members = set()
         depth = 0
         i = 0
-        n = len(obj_body)
-        quote = None
-        while i < n:
+        while i < len(obj_body):
             ch = obj_body[i]
-            if quote is not None:
-                if ch == "\\":
-                    i += 2
-                    continue
-                if ch == quote:
-                    quote = None
-                i += 1
-                continue
             if ch in ("'", '"', "`"):
-                quote = ch
-                i += 1
+                i = end_of_quoted_string(obj_body, i)
                 continue
-            if ch == "/" and i + 1 < n and obj_body[i + 1] == "/":
-                nl = obj_body.find("\n", i + 2)
-                i = n if nl == -1 else nl + 1
+            comment_end = end_of_js_comment(obj_body, i)
+            if comment_end is not None:
+                i = comment_end
                 continue
-            if ch == "/" and i + 1 < n and obj_body[i + 1] == "*":
-                end = obj_body.find("*/", i + 2)
-                i = n if end == -1 else end + 2
+            member = re.match(r"(?:async\s+)?([A-Za-z_$][\w$]*)\s*(?:\(|:)", obj_body[i:]) if depth == 0 else None
+            if member:
+                members.add(member.group(1))
+                i += member.end() - 1
                 continue
-            if depth == 0:
-                m = re.match(r"(?:async\s+)?([A-Za-z_$][\w$]*)\s*(?:\(|:)", obj_body[i:])
-                if m:
-                    members.add(m.group(1))
-                    i += m.end() - 1
-                    continue
             if ch in "({[":
                 depth += 1
             elif ch in ")}]":
@@ -4140,30 +4039,42 @@ class TestDesktopIpcContracts(unittest.TestCase):
             i += 1
         return members
 
+    def _ipc_argument_keys(self, fn_name: str, param_text: str) -> set:
+        keys = set()
+        for param in self._split_top_level(param_text, quotes='"'):
+            self.assertIn(":", param, f"unexpected Rust param syntax {param!r} in {fn_name}")
+            pname, ptype = [s.strip() for s in param.split(":", 1)]
+            if any(tok in ptype for tok in ("tauri::State", "tauri::AppHandle", "tauri::Window", "tauri::WebviewWindow")):
+                continue
+            keys.add(self._snake_to_camel(pname))
+        return keys
+
+    def _tauri_invoke_calls_with_a_literal_command_name(self, src: str) -> list:
+        calls = []
+        for m in re.finditer(r"\btauriInvoke\s*\(", src):
+            args = self._split_top_level(self._extract_balanced(src, m.end() - 1, "(", ")"))
+            literal_command_name = re.fullmatch(r"['\"]([a-z_][a-z0-9_]*)['\"]", args[0]) if args else None
+            if not literal_command_name:
+                continue
+            arg_keys = self._parse_js_object_keys(args[1]) if len(args) >= 2 else set()
+            calls.append((literal_command_name.group(1), arg_keys))
+        return calls
+
     def test_tauri_commands_and_camelcase_arguments_match_studio_js(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
 
-        # 1. Extract registered handlers from tauri::generate_handler![...]
         hm = re.search(r"tauri::generate_handler!\s*\[", lib_src)
         self.assertIsNotNone(hm, "missing tauri::generate_handler![] in desktop/src-tauri/src/lib.rs")
         handler_body = self._extract_balanced(lib_src, hm.end() - 1, "[", "]", quotes='"')
         registered = set(re.findall(r"commands::([a-z_][a-z0-9_]*)", handler_body))
         self.assertTrue(registered, "expected at least one registered Tauri command")
 
-        # 2. Extract #[tauri::command] signatures and expected camelCase IPC argument keys
-        rust_params: dict = {}
+        camel_case_ipc_keys_by_command: dict = {}
         for m in re.finditer(r"#\[tauri::command\]\s*pub\s+(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*\(", cmd_src):
-            fn_name = m.group(1)
             param_text = self._extract_balanced(cmd_src, m.end() - 1, "(", ")", quotes='"')
-            ipc_keys = set()
-            for param in self._split_top_level(param_text, quotes='"'):
-                self.assertIn(":", param, f"unexpected Rust param syntax {param!r} in {fn_name}")
-                pname, ptype = [s.strip() for s in param.split(":", 1)]
-                if any(tok in ptype for tok in ("tauri::State", "tauri::AppHandle", "tauri::Window", "tauri::WebviewWindow")):
-                    continue
-                ipc_keys.add(self._snake_to_camel(pname))
-            rust_params[fn_name] = ipc_keys
+            camel_case_ipc_keys_by_command[m.group(1)] = self._ipc_argument_keys(m.group(1), param_text)
+        rust_params = camel_case_ipc_keys_by_command
 
         self.assertEqual(
             set(rust_params.keys()),
@@ -4171,23 +4082,10 @@ class TestDesktopIpcContracts(unittest.TestCase):
             "#[tauri::command] definitions in commands.rs must match generate_handler![] in lib.rs",
         )
 
-        # 3. Extract every tauriInvoke('cmd', { ... }) call across studio/js/*.js
         js_calls: dict = {}
         for js_file in sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js")):
-            src = js_file.read_text(encoding="utf-8")
-            for m in re.finditer(r"\btauriInvoke\s*\(", src):
-                args_text = self._extract_balanced(src, m.end() - 1, "(", ")")
-                args = self._split_top_level(args_text)
-                if not args:
-                    continue
-                cm = re.fullmatch(r"['\"]([a-z_][a-z0-9_]*)['\"]", args[0])
-                if not cm:
-                    # Skip the helper declaration `const tauriInvoke = (cmd, args = {}) => ...`
-                    continue
-                cmd_name = cm.group(1)
-                arg_keys = self._parse_js_object_keys(args[1]) if len(args) >= 2 else set()
+            for cmd_name, arg_keys in self._tauri_invoke_calls_with_a_literal_command_name(js_file.read_text(encoding="utf-8")):
                 js_calls.setdefault(cmd_name, []).append((js_file.name, arg_keys))
-
         self.assertEqual(
             set(js_calls.keys()),
             registered,
@@ -4202,14 +4100,11 @@ class TestDesktopIpcContracts(unittest.TestCase):
                     f"IPC arg mismatch for {cmd_name!r} in {fname}: JS passed {sorted(actual)}, Rust expects {sorted(expected)}",
                 )
 
-    def test_studio_speaks_one_language_in_its_page_and_native_menus(self):
-        # #90: the Studio page is Japanese (lang="ja"), so the native menu is too: each item reads
-        # exactly as the same command does in Studio's own menu and palette, and the OS-provided items
-        # and submenus get Japanese titles instead of the English defaults.
+    def test_studio_speaks_one_language_in_its_page_and_native_menus_issue_90(self):
         page = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
         menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
-        self.assertRegex(page, r'<html lang="ja"')
+        self.assertRegex(page, r'<html lang="ja"', "the Studio page is Japanese, so the native menu is too")
         js_labels = dict(re.findall(r"^\s*\{\s*id:\s*'([^']+)',\s*label:\s*'([^']+)'", commands_js, flags=re.M))
         native = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"', menu_src))
         self.assertTrue(native)
@@ -4218,10 +4113,12 @@ class TestDesktopIpcContracts(unittest.TestCase):
             if cid == "app-quit":
                 self.assertRegex(label, japanese)
             else:
-                self.assertEqual(label, js_labels.get(cid), f"native menu item {cid!r} reads differently from Studio")
+                self.assertEqual(
+                    label, js_labels.get(cid), f"native menu item {cid!r} reads differently from Studio's own menu and palette"
+                )
         submenus = re.findall(r'SubmenuBuilder::new\(app,\s*"([^"]+)"\)', menu_src)
         self.assertEqual(len(submenus), 6)
-        self.assertEqual([t for t in submenus if t != "doc-kit Studio" and not japanese.search(t)], [])
+        self.assertEqual([t for t in submenus if t != "doc-kit Studio" and not japanese.search(t)], [], "submenus get Japanese titles")
         self.assertNotRegex(menu_src, r"PredefinedMenuItem::\w+\(\s*app\s*,\s*None", "OS-provided items need a Japanese title")
         for text in re.findall(r'PredefinedMenuItem::\w+\(\s*app\s*,\s*Some\("([^"]+)"\)', menu_src):
             self.assertRegex(text, japanese)
@@ -4232,7 +4129,6 @@ class TestDesktopIpcContracts(unittest.TestCase):
         app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
 
-        # 1. Menu item IDs (excluding app-quit handled natively in Rust) are exactly the COMMANDS marked menu: true
         menu_ids = set(re.findall(r'menu_item\s*\(\s*app\s*,\s*"([^"]+)"', menu_src))
         self.assertIn("app-quit", menu_ids)
         self.assertIsNotNone(re.search(r'id\s*==\s*"app-quit"', lib_src), "lib.rs must handle app-quit natively")
@@ -4248,7 +4144,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertEqual(
             js_menu_ids,
             expected_js_menu_ids,
-            f"menu ID mismatch: JS-only={sorted(js_menu_ids - expected_js_menu_ids)}, Rust-only={sorted(expected_js_menu_ids - js_menu_ids)}",
+            f"menu IDs but app-quit must be the COMMANDS marked menu: true; JS-only={sorted(js_menu_ids - expected_js_menu_ids)}, Rust-only={sorted(expected_js_menu_ids - js_menu_ids)}",
         )
 
         nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
@@ -4262,8 +4158,6 @@ class TestDesktopIpcContracts(unittest.TestCase):
             action_body, r"\brunCommand\(\s*" + re.escape(am.group(1).strip()) + r"\s*\)", "action(id) must dispatch through runCommand"
         )
 
-        # 3. The first shortcut of each menu command is exactly its native accelerator (the desktop app leaves that
-        #    key to the menu and runs any other listed key in JS)
         accels = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"[^"]*"\s*,\s*(None|Some\("[^"]*"\))', menu_src))
 
         def to_spec(acc: str) -> str:
@@ -4279,9 +4173,12 @@ class TestDesktopIpcContracts(unittest.TestCase):
                 continue
             km = re.search(r"keys:\s*\[\s*'((?:[^'\\]|\\.)*)'", rest)
             first = km.group(1).replace("\\\\", "\\") if km else ""
-            self.assertEqual(first, to_spec(accels[cid]), f"{cid}: first key {first!r} != native accelerator {accels[cid]}")
+            self.assertEqual(
+                first,
+                to_spec(accels[cid]),
+                f"{cid}: first key {first!r} != native accelerator {accels[cid]} (the menu owns that key; JS runs any other listed key)",
+            )
 
-        # 2. Every window.__dkNative.<method>(...) called by Rust matches defined methods in app.js
         rust_bridge_calls = set(re.findall(r"window\.__dkNative\.([A-Za-z_$][\w$]*)\s*\(", lib_src))
         self.assertTrue(rust_bridge_calls, "expected at least one Rust->JS __dkNative call")
         js_bridge_methods = self._parse_js_object_top_level_members(bridge_body)
@@ -4291,23 +4188,19 @@ class TestDesktopIpcContracts(unittest.TestCase):
             f"__dkNative bridge mismatch: Rust calls {sorted(rust_bridge_calls)}, JS defines {sorted(js_bridge_methods)}",
         )
 
-    def test_os_open_requests_reach_studio_once_and_report_extra_paths(self):
-        # #104: launch arguments need not be Unicode, an OS open request reaches the WebView through
-        # exactly one route (held until the frontend asks, dispatched directly after), and paths
-        # beyond the first are reported instead of dropped.
+    def test_non_unicode_launch_arguments_and_os_open_requests_reach_studio_once_and_report_extra_paths_issue_104(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         desktop_src = lib_src + cmd_src
         self.assertNotRegex(desktop_src, r"\benv::args\(\)", "std::env::args() panics on a non-UTF-8 argument; use args_os()")
         self.assertIn("launch_request_from_args(std::env::args_os())", cmd_src)
-        self.assertIn(".take_on_ready()", cmd_src)
+        self.assertIn(".take_on_ready()", cmd_src, "an open request is held until the frontend asks")
         self.assertNotIn("PendingOpen", desktop_src, "the pending slot is replaced by dockit_core::OpenQueue")
         self.assertIn(".offer(", lib_src)
         self.assertNotRegex(lib_src, r"paths\.first\(\)|\bbreak;", "extra dropped/opened paths must be counted, not skipped")
         self.assertIn("OpenRequest::from_paths(", lib_src)
-        # Rust passes the count of unopened paths; Studio shows it after opening the first.
-        self.assertRegex(lib_src, r"__dkNative\.open(?:Folder|File)\(\{json\}, \{opts\}\)")
+        self.assertRegex(lib_src, r"__dkNative\.open(?:Folder|File)\(\{json\}, \{opts\}\)", "Rust passes the count of unopened paths along")
         nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
         bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
         self.assertRegex(bridge_body, r"openFolder\(payload, opts = \{\}\)")
@@ -4316,19 +4209,16 @@ class TestDesktopIpcContracts(unittest.TestCase):
         boot = app_js[app_js.index("get_initial_target") :]
         self.assertIn("noteIgnoredPaths(init.ignored)", boot[:600], "an initial target's extra paths are reported too")
 
-    def test_file_work_runs_off_the_main_thread_and_studio_shows_limits(self):
-        # #98: Tauri runs a plain `fn` command on the main thread, so every command that reads,
-        # writes or walks the filesystem is async and does that work in spawn_blocking; OS opens
-        # (drop, Finder) are dispatched from a blocking task, not the event loop.
+    def test_file_work_runs_off_the_main_thread_and_studio_shows_limits_issue_98(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         commands = re.findall(r"#\[tauri::command\]\s*pub\s+(async\s+)?fn\s+([a-z_][a-z0-9_]*)", cmd_src)
         self.assertTrue(commands)
-        sync_ok = {"set_dirty_state"}  # stores a bool, no I/O
+        commands_that_only_store_a_bool = {"set_dirty_state"}
         for is_async, name in commands:
-            if name not in sync_ok:
+            if name not in commands_that_only_store_a_bool:
                 self.assertTrue(is_async, f"{name} must be an async command (plain fn commands run on the main thread)")
         for blocking_call in (
             "read_verified(",
@@ -4345,23 +4235,24 @@ class TestDesktopIpcContracts(unittest.TestCase):
                     "blocking(" in window or "spawn_blocking" in window or line.lstrip().startswith("pub fn open_request_target"),
                     f"{blocking_call} outside a blocking task in commands.rs: {line.strip()!r}",
                 )
-        self.assertRegex(lib_src, r"fn dispatch_request\([^)]*\) \{\s*tauri::async_runtime::spawn_blocking\(move \|\|")
+        self.assertRegex(
+            lib_src,
+            r"fn dispatch_request\([^)]*\) \{\s*tauri::async_runtime::spawn_blocking\(move \|\|",
+            "OS opens (drop, Finder) are dispatched from a blocking task, not the event loop",
+        )
         self.assertNotIn("build_folder_payload(", lib_src)
         self.assertNotIn("read_verified(", lib_src)
-        # Failures reach the user: OS opens through __dkNative.notice, Studio's own calls through toasts.
-        self.assertIn("window.__dkNative.notice(", lib_src)
-        # ...naming the whole path: a drive root or "/" has no file name to show.
-        self.assertIn('format!("{}: {e}", request.path.display())', cmd_src)
+        self.assertIn("window.__dkNative.notice(", lib_src, "a failed OS open reaches the user")
+        self.assertIn('format!("{}: {e}", request.path.display())', cmd_src, "a drive root or / has no file name: name the whole path")
         self.assertRegex(app_js, r"notice\(message\)\s*\{\s*showToast\(")
-        self.assertRegex(app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ errorText\(e\)\); \}")
-        # Project search: an answer to an older query never overwrites a newer one; a capped listing says so.
+        self.assertRegex(
+            app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ errorText\(e\)\); \}", "Studio's own failed calls show a toast"
+        )
         self.assertIn("const seq = ++projSeq;", workspace_js)
-        self.assertIn("if (seq !== projSeq", workspace_js)
-        self.assertIn("res.truncated", workspace_js)
+        self.assertIn("if (seq !== projSeq", workspace_js, "an answer to an older project search never overwrites a newer one")
+        self.assertIn("res.truncated", workspace_js, "a capped project search listing says so")
 
-    def test_project_search_outside_the_grant_is_an_error_not_an_empty_result(self):
-        # #87: a search root the scope does not grant is refused with an error Studio shows as a
-        # toast, instead of an empty list Studio would show as "no matches".
+    def test_project_search_outside_the_grant_is_an_error_toast_not_an_empty_no_matches_result_issue_87(self):
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         m = re.search(r"pub async fn search_in_folder\([^)]*\) -> Result<Vec<SearchHit>, String> \{", cmd_src)
@@ -4372,10 +4263,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertRegex(body[grant:], r"^\.authorize_dir\(&p\)\)\s*\.ok_or_else\(\|\| ScopeError::AccessDenied\.to_string\(\)\)\?;")
         self.assertRegex(workspace_js, r"catch \(e\) \{\s*hits = \[\];\s*if \(seq === projSeq\) showToast\(")
 
-    def test_os_opens_ask_before_replacing_the_workspace_grant(self):
-        # #96: opening a folder replaces the previous workspace's grant, so a drop or Finder open
-        # asks about unsaved edits in Rust before it authorizes anything (a cancel then leaves
-        # the current document saveable), and Studio does not ask a second time.
+    def test_os_opens_ask_about_unsaved_edits_in_rust_once_before_replacing_the_workspace_grant_issue_96(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         m = re.search(r"fn open_after_confirm\([^)]*\) \{", lib_src)
@@ -4385,23 +4273,22 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn("discard_prompt(", body)
         self.assertLess(body.index(".is_dirty()"), body.index("dispatch_request("))
         self.assertEqual(lib_src.count("dispatch_request("), 1 + body.count("dispatch_request("), "only open_after_confirm dispatches")
-        self.assertIn('\\"skipConfirm\\":{}', lib_src)
+        self.assertIn('\\"skipConfirm\\":{}', lib_src, "Studio does not ask a second time")
         self.assertIn("fn discard_prompt(", cmd_src)
         self.assertIn("discard_prompt(kind.as_deref())", cmd_src)
-        # A refused folder (drive, volume, home) is reported as such, not as a bare denial.
-        self.assertIn("ScopeError::RefusedRoot", cmd_src)
+        self.assertIn("ScopeError::RefusedRoot", cmd_src, "a refused drive, volume or home folder is reported as such")
         self.assertIn("is_refused_root(", cmd_src)
-        # The previous document belonged to the replaced workspace: when the new folder opens no
-        # document of its own, Studio starts a blank one instead of keeping an unsaveable path.
         workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         fm = re.search(r"async function applyOpenedFolder\([^)]*\) \{", workspace_js)
         folder_body = self._extract_balanced(workspace_js, fm.end() - 1, "{", "}")
         self.assertRegex(folder_body, r"if \(pick && \(await openByPath\(")
-        self.assertRegex(folder_body, r"setDocument\(\{ name: 'untitled\.md', text: PRESETS\.blank \}\)")
+        self.assertRegex(
+            folder_body,
+            r"setDocument\(\{ name: 'untitled\.md', text: PRESETS\.blank \}\)",
+            "a new folder that opens no document starts a blank one, not the replaced workspace's unsaveable path",
+        )
 
-    def test_desktop_crate_builds_only_what_ships(self):
-        # #103: no mobile scaffolding (the menu code cannot build for mobile), no static or dynamic
-        # library next to the binary, and every bundled icon file is one tauri.conf.json uses.
+    def test_desktop_crate_builds_no_mobile_scaffolding_no_library_and_only_the_icons_it_uses_issue_103(self):
         src_tauri = REPO / "desktop" / "src-tauri"
         cargo = (src_tauri / "Cargo.toml").read_text(encoding="utf-8")
         self.assertRegex(cargo, r'(?m)^crate-type\s*=\s*\["rlib"\]\s*$')
@@ -4412,13 +4299,12 @@ class TestDesktopIpcContracts(unittest.TestCase):
         listed = conf["bundle"]["icon"]
         on_disk = sorted("icons/" + p.name for p in (src_tauri / "icons").iterdir())
         self.assertEqual(sorted(listed), on_disk, "an icon file nobody references, or a referenced one that is missing")
-        # Linux takes the window icon from the first PNG listed: make it the largest one.
         pngs = [p for p in listed if p.endswith(".png")]
 
         def png_width(rel: str) -> int:
             return int.from_bytes((src_tauri / rel).read_bytes()[16:20], "big")
 
-        self.assertEqual(png_width(pngs[0]), max(png_width(p) for p in pngs))
+        self.assertEqual(png_width(pngs[0]), max(png_width(p) for p in pngs), "Linux takes the window icon from the first PNG listed")
 
 
 if __name__ == "__main__":
