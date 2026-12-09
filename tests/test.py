@@ -2252,6 +2252,11 @@ class TestFriendlyCli(unittest.TestCase):
         self.assertIn("usage", meaning["2"])
         self.assertIn("studio or preview", meaning["0"], "Ctrl+C is how studio and preview stop: they exit 0, not 130")
 
+    def test_the_skill_and_the_syntax_guides_name_every_directive_the_compiler_knows(self):
+        for doc in ("skills/doc-kit/SKILL.md", "docs/syntax.en.md", "docs/syntax.md"):
+            named = set(re.findall(r":::([a-z]+)", (REPO / doc).read_text(encoding="utf-8")))
+            self.assertEqual(sorted(doc_kit.markdown.KNOWN_DIRECTIVES - named), [], f"{doc} does not show these directives")
+
     def test_docs_name_every_user_command_and_no_removed_one(self):
         for doc in ("README.md", "README.ja.md", "skills/doc-kit/SKILL.md"):
             text = (REPO / doc).read_text(encoding="utf-8")
