@@ -1,7 +1,7 @@
 {
   "name": "doc-kit",
   "version": "0.9.0",
-  "description": "Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform with auto SVG flows, persistent checklists, readability doctor, browser Playground, WCAG AA (>= 4.5:1) contrast audit, optical alignment, and 150ms ease-out micro-interactions.",
+  "description": "Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform with auto SVG flows, persistent checklists, readability check, browser Playground, WCAG AA (>= 4.5:1) contrast audit, optical alignment, and 150ms ease-out micro-interactions.",
   "author": {
     "name": "chaudepark",
     "url": "https://github.com/chaudepark"

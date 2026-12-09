@@ -11,7 +11,7 @@ English | [日本語](syntax.md)
 :::tldr Key takeaways
 - **Plain Markdown works out of the box** --- headings, lists, tables, and code blocks automatically get a sticky TOC, proportional table columns, reading-time estimates, text scaling, and Web Speech read-aloud.
 - **Zero hand-written HTML/CSS** --- add `:::tldr`, `:::analogy`, `:::cards`, `:::deep`, or `:::glossary` directly inside Markdown.
-- **One command, ~5 ms of work** (~50 ms with Python start-up) --- `dockit build guide.md -o guide.html` outputs a single offline HTML file with built-in dark + light WCAG AA (≥ 4.5:1) verification (the desktop **doc-kit Studio** also offers real-time preview editing).
+- **One command, ~5 ms of work** (~50 ms with Python start-up) --- `dockit guide.md` writes a single offline HTML file next to it with built-in dark + light WCAG AA (≥ 4.5:1) verification (the desktop **doc-kit Studio** also offers real-time preview editing).
 :::
 
 ## 1. Frontmatter & 3-Point Summary (`:::tldr`)
@@ -22,7 +22,7 @@ Start your file with an optional `---` frontmatter block for the eyebrow `badge`
 ---
 badge: doc-kit
 lead: State the main takeaway in one or two crisp sentences right under the title.
-toc: auto       # auto (default when >= 2 H2s) | true | false
+toc: auto       # auto (default: shown with >= 2 H2s) | true (always) | false (no table of contents)
 depth: full     # full (default) | simple (start with :::deep blocks folded)
 title: Tab title # default: the first # heading (browser tab and multi-page index)
 ---
@@ -131,7 +131,7 @@ Use `:::steps` for numbered visual sequences. Wrapping specs or advanced interna
 ```markdown
 :::steps
 1. **Write Markdown** --- mix plain prose with `:::directives`.
-2. **Build in ~5 ms** --- run `dockit build` with zero dependencies (~50 ms for the whole command, Python start-up included).
+2. **Build in ~5 ms** --- run `dockit html` with zero dependencies (~50 ms for the whole command, Python start-up included).
 3. **Share anywhere** --- single offline HTML file, mobile & print ready.
 :::
 
@@ -161,10 +161,11 @@ Write the folded content here. Lists and code blocks work too.
 Write plain Markdown such as `![caption](images/chart.png)` or `![diagram](figures/arch.svg)`. At build time PNG/JPEG/WebP files become `data:` URIs and SVG files become inline SVG, so the result is **a single HTML file with no external files**. Only image files (PNG, JPEG, GIF, WebP, AVIF or SVG, checked by their content too) of up to 5 MB inside the Markdown file's own folder tree are read: an absolute path, a `..` that leaves the folder, a symlink pointing outside it or a file that is not an image is never read; its alt text stays and a warning is printed.
 
 ### Multi-chapter book mode
-Pass several `.md` files to `dockit build` and the `.md` links between pages are rewritten to `.html`, with "Previous chapter / Contents / Next chapter" navigation added above and below each page.
+Pass a folder (its `.md` files, README / index first) or several `.md` files to `dockit html` and the `.md` links between pages are rewritten to `.html`, with "Previous chapter / Contents / Next chapter" navigation added above and below each page.
 
 ```sh
-dockit build README.md 01-intro.md 02-guide.md -o dist/
+dockit html guide-book/ -o dist/
+dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```
 
 ### Auto SVG flow diagrams (`:::flow`) & persistent checklists (`- [ ]`)
@@ -172,21 +173,21 @@ Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light
 
 ```markdown
 :::flow From draft to publication
-Write -> Diagnose with dockit doctor -> Export to HTML / PDF / Confluence
+Write -> Diagnose with dockit check -> Export to HTML / PDF / Confluence
 :::
 
 - [x] Write the 3-point summary at the top with `:::tldr`
-- [ ] Confirm a score of 90 or higher with `dockit doctor`
+- [ ] Confirm a score of 90 or higher with `dockit check`
 ```
 
 ### Readability coach, PDF, Confluence round-trip & Playground
 From the CLI, convert a single Markdown file straight to PDF or Atlassian Confluence, or import it back. The zero-install [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions entirely in the browser.
 
 ```sh
-dockit doctor guide.md                             # cognitive load & readability score
-dockit pdf guide.md -o guide.pdf                   # clean print-ready PDF for handouts
-dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format
-dockit import exported-confluence.html -o guide.md # import Confluence HTML / XML
+dockit check guide.md                       # cognitive load & readability score
+dockit pdf guide.md                         # clean print-ready PDF for handouts (guide.pdf)
+dockit confluence guide.md                  # Confluence Storage Format (guide.confluence.xml)
+dockit confluence exported-confluence.html  # import Confluence HTML / XML as Markdown (never overwrites)
 ```
 
 :::deep Switch screens within one file (:::home / :::view)

@@ -17,15 +17,17 @@ English | [日本語](README.ja.md)
 ## Why doc-kit?
 
 - **~5 ms builds in-process (~50 ms per CLI run), zero bloat**: Pure Python 3.9+ standard library (`node_modules` / Tailwind / bundler free) — outputs a single offline HTML file with inline CSS, SVGs, and images.
-- **Timing, measured** (Apple M3, Python 3.15, `dockit bench src/sample.md`): compile + assemble + WCAG check of the 92 KB sample page ~5 ms inside one process; a whole `dockit build` from the shell ~50 ms, of which Python start-up is ~11 ms and imports most of the rest. `dockit bench` prints both.
+- **Timing, measured** (Apple M3, Python 3.15, the maintainer benchmark in [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)): compile + assemble + WCAG check of the 92 KB sample page ~5 ms inside one process; a whole `dockit html` from the shell ~50 ms, of which Python start-up is ~11 ms and imports most of the rest.
 - **Native desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows, and Linux built with pure-Rust **Tauri v2** (zero Electron); its interface is in Japanese. Includes OS native menus, Finder/Explorer/Dock folder drag-and-drop, `/` slash block menu, `⌘K` command palette, 200-step Undo/Redo, Find/Replace (`⌘F`), Project Search (`⇧⌘F`), and draggable sidebar/split resizers.
-- **One source → HTML, PDF & Confluence**: Export print-ready PDFs (`dockit pdf`) and convert bidirectionally with Atlassian Confluence (`dockit export --to confluence` / `dockit import`) 100% locally.
+- **One source → HTML, PDF & Confluence**: Export print-ready PDFs (`dockit pdf`) and convert both ways with Atlassian Confluence (`dockit confluence`) 100% locally.
 - **Air-gapped enterprise security**: Zero outbound network traffic, strict WebView CSP, pure-Rust least-privilege `AuthorizedScope` filesystem sandbox, zero API tokens/credentials, and zero plaintext draft storage on desktop. See [SECURITY.md](SECURITY.md).
 - **Auto SVG flows & persistent checklists**: Write `A -> B -> C` inside `:::flow` for theme-reactive SVG diagrams, and `- [ ]` / `- [x]` for progress-bar runbook checklists.
-- **Zero-LLM cognitive-load coach (`dockit doctor`)**: Scores readability (0–100) and flags walls of text, skipped headings, or undefined jargon in ~1 ms of analysis.
+- **Zero-LLM cognitive-load coach (`dockit check`)**: Scores readability (0–100) and flags walls of text, skipped headings, or undefined jargon in ~1 ms of analysis.
 - **Mathematically verified WCAG AA (≥ 4.5:1)**: Neutral dark-gray + low-glare light design system (follows the OS setting until the reader picks one, even without JavaScript) checked on every build, with auto `?` jargon balloons + Glossary Drawer (`g`), `/` instant search, `Simple | Full` toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` scaling, and offline Web Speech read-aloud.
 
 ## Desktop App & Quick Start
+
+Most people never open a terminal: they write in **doc-kit Studio**, the desktop app, or in the zero-install browser Studio.
 
 ### 1. Native Desktop App (`doc-kit Studio` — macOS / Windows / Linux)
 - Download installers (`.dmg` ~1.5 MB / `.exe` ~1.2 MB / `.deb` & `.rpm` ~1.7 MB) from [GitHub Releases](https://github.com/chaudepark/doc-kit/releases), or build locally in one command (`make app` on macOS, `make studio` on all OSes).
@@ -34,7 +36,7 @@ English | [日本語](README.ja.md)
 ### 2. Browser Studio (Zero Install)
 - Try immediately in your browser at **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
 
-### 3. CLI Install (Python 3.9+)
+### 3. Command Line (Python 3.9+)
 
 > **Pre-release (`0.9.0`)**: Before `v1.0.0` is published on PyPI as `doc-kit`, install directly from Git (once tagged, pin `@v1.0.0` or use `uv tool install doc-kit` — note that PyPI's `dockit` package is an unrelated third-party project).
 
@@ -43,19 +45,22 @@ uv tool install git+https://github.com/chaudepark/doc-kit
 # or: pipx install git+https://github.com/chaudepark/doc-kit
 ```
 
-Create, edit, diagnose, preview, and export:
+Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, convert to or from Confluence, start a new document, check a document) and which file. Nothing to memorize.
 
-```sh
-dockit studio .                                    # open local folder in Studio editor
-dockit init guide.md                               # generate starter Markdown
-dockit doctor guide.md                             # readability score
-dockit dev guide.md                                # live-reload preview (< 10ms)
-dockit build guide.md -o guide.html                # single offline HTML + WCAG AA check
-dockit pdf guide.md -o guide.pdf                   # print-ready executive PDF
-dockit export guide.md --to confluence -o out.xml  # Atlassian Confluence Storage Format
-dockit import confluence-export.html -o guide.md   # import Confluence HTML/XML -> Markdown (--force to overwrite)
-dockit wrap fragment.html -o page.html             # wrap a hand-written HTML fragment in kit.css + checks
-```
+If you prefer commands, there are seven, and `-o OUT` is the only option. Output goes next to the input:
+
+| Command | What it does |
+| --- | --- |
+| `dockit guide.md` | Same as `dockit html guide.md` |
+| `dockit new` | Start `doc.md` from a template (never overwrites: `doc-2.md`) |
+| `dockit html guide.md` | `guide.html`: one offline page, checked for WCAG AA; a folder becomes a linked book, a hand-written HTML fragment a full page |
+| `dockit pdf guide.md` | `guide.pdf` (uses your local Chrome or Edge) |
+| `dockit confluence guide.md` | Confluence Storage Format; give it Confluence `.html` / `.xml` and you get Markdown back |
+| `dockit check guide.md` | Readability score (0–100) for `.md`; page check for `.html` |
+| `dockit studio .` | Studio in your browser, saving to your files |
+| `dockit preview guide.md` | Live preview that reloads when you save |
+
+In scripts, CI and AI agents (no terminal, or `CI` set), `dockit` never asks and never opens a browser. Exit codes: 0 ok, 1 check failed, 2 usage error, 130 interrupted.
 
 Or install directly as a **Claude Code plugin** (currently pre-release `0.9.0`; if upgrading from an older pre-v1 install does not auto-refresh, reinstall with `claude plugin uninstall doc-kit@doc-kit` first):
 

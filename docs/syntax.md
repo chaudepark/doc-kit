@@ -11,7 +11,7 @@ toc: true
 :::tldr このガイドの要点（3行まとめ）
 - **普通の Markdown がそのまま使える** --- 見出し・箇条書き・表・コードブロックだけで、目次や自動列幅調整、音声読み上げまで自動で付きます。
 - **専用 UI は `:::名前` で囲むだけ** --- HTML や CSS を手書きせずに、3 行まとめ・たとえ話・カード・かんたん/くわしく切替などを差し込めます。
-- **ビルドは 1 コマンド・処理は約 5 ms**（Python の起動を含めて約 50 ms） --- `dockit build あなたの文書.md -o out.html` でオフライン完結の 1 ファイル HTML が完成します（デスクトップ版 **doc-kit Studio** ならリアルタイムプレビュー編集も可能）。
+- **ビルドは 1 コマンド・処理は約 5 ms**（Python の起動を含めて約 50 ms） --- `dockit あなたの文書.md` で、隣にオフライン完結の 1 ファイル HTML が完成します（デスクトップ版 **doc-kit Studio** ならリアルタイムプレビュー編集も可能）。
 :::
 
 ## 1. ページの表紙（フロントマター）と 3 行まとめ
@@ -22,7 +22,7 @@ toc: true
 ---
 badge: doc-kit
 lead: タイトル直下に置かれる要約文。読む人が「自分に関係あるか」を 3 秒で判断できます。
-toc: auto       # auto（既定: h2 が 2 つ以上で表示）| true | false
+toc: auto       # auto（既定: h2 が 2 つ以上で表示）| true（常に表示）| false（目次を出さない）
 depth: full     # full（既定）| simple（最初はかんたん表示で開く）
 title: タブの題 # 省略時は最初の # 見出し（ブラウザのタブと複数ページの目次に出る）
 ---
@@ -131,7 +131,7 @@ title: タブの題 # 省略時は最初の # 見出し（ブラウザのタブ�
 ```markdown
 :::steps
 1. **Markdown を書く** --- 普段どおりの記法に `:::steps` などを混ぜるだけです。
-2. **ビルドする** --- `dockit build` で 1 枚の HTML が完成します（処理は約 5 ms、Python の起動を含めたコマンド全体で約 50 ms）。
+2. **ビルドする** --- `dockit html` で 1 枚の HTML が完成します（処理は約 5 ms、Python の起動を含めたコマンド全体で約 50 ms）。
 3. **共有する** --- オフラインでもスマホでもそのまま開けます。
 :::
 
@@ -161,10 +161,11 @@ title: タブの題 # 省略時は最初の # 見出し（ブラウザのタブ�
 通常の Markdown 記法 `![キャプション](images/chart.png)` または `![図解](figures/arch.svg)` で書くだけで、ビルド時に PNG/JPEG/WebP は `data:` URI に、SVG はインライン SVG に自動変換され、**外部ファイル不要の 1 枚 HTML** になります。読み込むのは Markdown と同じフォルダ以下にある 5 MB までの画像ファイル（PNG / JPEG / GIF / WebP / AVIF / SVG、中身でも確認）だけです。絶対パス、`..` でフォルダの外へ出るパス、フォルダの外を指すシンボリックリンク、画像以外のファイルは読まず、代替テキストだけを残して警告を出します。
 
 ### 複数ページを章立ての本にする
-`dockit build` に複数の `.md` ファイルを並べて渡すと、ページ間の `.md` リンクが自動で `.html` に張り替えられ、上下に「前の章 / 目次 / 次の章」ナビゲーションが付きます。
+`dockit html` にフォルダ（中の `.md` を README / index から順に）か、複数の `.md` ファイルを並べて渡すと、ページ間の `.md` リンクが自動で `.html` に張り替えられ、上下に「前の章 / 目次 / 次の章」ナビゲーションが付きます。
 
 ```sh
-dockit build README.md 01-intro.md 02-guide.md -o dist/
+dockit html guide-book/ -o dist/
+dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```
 
 ### 自動 SVG フロー図（`:::flow`）と永続チェックリスト（`- [ ]`）
@@ -172,21 +173,21 @@ Mermaid 等の重い外部ライブラリなしで、`A -> B -> C` と書くだ�
 
 ```markdown
 :::flow 公開までの流れ
-執筆 -> dockit doctor で診断 -> HTML / PDF / Confluence へ出力
+執筆 -> dockit check で診断 -> HTML / PDF / Confluence へ出力
 :::
 
 - [x] `:::tldr` で冒頭の 3 行まとめを書く
-- [ ] `dockit doctor` でスコア 90 点以上を確認する
+- [ ] `dockit check` でスコア 90 点以上を確認する
 ```
 
 ### 可読性診断・PDF 出力・Confluence 相互変換・Playground
 CLI から 1 つの Markdown を PDF や Atlassian Confluence へそのまま変換・取り込みできます。インストール不要の [オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) でも同じ変換がブラウザだけで完結します。
 
 ```sh
-dockit doctor guide.md                             # 認知負荷・可読性を診断
-dockit pdf guide.md -o guide.pdf                   # 印刷・配布用の綺麗な PDF を出力
-dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ変換
-dockit import exported-confluence.html -o guide.md # Confluence HTML / XML から取込
+dockit check guide.md                       # 認知負荷・可読性を診断
+dockit pdf guide.md                         # 印刷・配布用の PDF（guide.pdf）を出力
+dockit confluence guide.md                  # Confluence Storage Format（guide.confluence.xml）へ変換
+dockit confluence exported-confluence.html  # Confluence HTML / XML から Markdown へ取込（上書きしません）
 ```
 
 :::deep 1 ファイルで画面を切り替える（:::home / :::view）

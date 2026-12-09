@@ -38,7 +38,7 @@ gh attestation verify <downloaded-installer> --owner chaudepark
 
 - `crates/dockit-core/`: Pure-Rust domain crate (workspace scanning, project-wide Markdown search, `AuthorizedScope` filesystem sandbox, serialization) with zero Tauri/WebView dependencies (`cargo test -p dockit-core` runs in < 0.1s).
 - `desktop/src-tauri/`: Thin Tauri v2 OS adapter (`menu.rs`, `commands.rs`, `lib.rs`, strict offline CSP in `tauri.conf.json`, and `Info.plist` with `public.folder` UTI for macOS Dock folder drops).
-- `doc_kit/studio/`: Modular Studio frontend (`index.html`, `styles/studio.css`, `js/*.js` loaded in `js/manifest.json` order), bundled into a single standalone HTML in ~2.5ms by `dockit playground`. Buttons, native menu items, shortcuts and the ⌘K palette all come from the one command table in `js/commands.js`; `dockit studio` re-bundles on every page load, so a browser reload picks up edits.
+- `doc_kit/studio/`: Modular Studio frontend (`index.html`, `styles/studio.css`, `js/*.js` loaded in `js/manifest.json` order), bundled into a single standalone HTML in ~2.5ms by `make build` (see [Maintainer commands](../CONTRIBUTING.md#maintainer-commands)). Buttons, native menu items, shortcuts and the ⌘K palette all come from the one command table in `js/commands.js`; `dockit studio` re-bundles on every page load, so a browser reload picks up edits.
 
 > **Note on testing macOS Dock icon drops**: macOS Launch Services reads `Info.plist` (`public.folder`) from a bundled `.app` — test Dock drops on the `.app` built by `make app` (or the `.dmg`) rather than raw `cargo run`.
 
@@ -59,7 +59,7 @@ make lint && make test
 
 # Build official cross-platform installers (.dmg / .exe NSIS / .deb / .rpm) via Tauri CLI
 cargo install tauri-cli --version 2.13.0 --locked
-python3 skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+make build   # bundles the Studio frontend into desktop/dist/index.html
 cd desktop/src-tauri && cargo tauri build
 ```
 

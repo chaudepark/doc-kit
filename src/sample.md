@@ -14,7 +14,7 @@ toc: true
 
 :::picker やりたいことから探す（インタラクティブ案内）
 ### はじめて使いたい
-`dockit init guide.md --ja` で雛形を作り、`dockit dev guide.md` で保存即リロードのプレビューを試せます。[クイックスタートへ進む](#クイックスタート)
+ターミナルで `dockit` と打つと、番号を選ぶだけのメニューが開きます。`dockit new guide.md` で雛形を作り、`dockit preview guide.md` で保存即リロードのプレビューも試せます。[クイックスタートへ進む](#クイックスタート)
 
 ### 専門用語が多い文書をわかりやすくしたい
 末尾に `:::glossary` で `- 用語 | 別名: 説明` と書くだけで、各セクション初出に `?` バルーンが自動付与され、ページ内検索（[[/]]）にも登録されます。[用語集を見る](#用語集)
@@ -28,13 +28,13 @@ toc: true
 ## クイックスタート
 
 :::simple かんたん版：やることは 3 つだけ
-メモ帳のように Markdown で文章を書いて `dockit build` を 1 回実行するだけで、スマホでもオフラインでも綺麗に読める 1 枚の HTML ページが完成します（細かいコマンドや表はいったん隠しています）。
+メモ帳のように Markdown で文章を書いて `dockit guide.md` を 1 回実行するだけで、スマホでもオフラインでも綺麗に読める 1 枚の HTML ページが完成します（細かいコマンドや表はいったん隠しています）。
 :::
 
 :::steps
 1. **Markdown で書く** --- 冗長な HTML や CSS は不要です。本文の末尾に `:::glossary` を書くだけで、本文中の専門用語に `?` バルーンが自動付与されます。
-2. **数ミリ秒でビルドする** --- `dockit build` は Python 標準ライブラリだけで動作し、HTML 生成と WCAG AA 検証の処理は約 5 ms です（Python の起動を含むコマンド 1 回では約 50 ms）。
-3. **HTML・PDF・Confluence へそのまま展開する** --- 1 枚の自己完結 HTML に加え、`dockit pdf` で印刷用 PDF、`dockit export --to confluence` / `dockit import` で Confluence とも双方向変換できます。
+2. **数ミリ秒でビルドする** --- `dockit html` は Python 標準ライブラリだけで動作し、HTML 生成と WCAG AA 検証の処理は約 5 ms です（Python の起動を含むコマンド 1 回では約 50 ms）。
+3. **HTML・PDF・Confluence へそのまま展開する** --- 1 枚の自己完結 HTML に加え、`dockit pdf` で印刷用 PDF、`dockit confluence` で Confluence とも双方向変換できます。
 :::
 
 :::flow ひとつの文章から、すべての届け先へ（自動 SVG フロー図）
@@ -47,20 +47,23 @@ Markdown / Confluence -> doc-kit (数ms・完全オフライン) -> HTML / PDF /
 
 - [x] 右上の `かんたん / くわしく` や `明 / 暗`、`A+ / A++` を押してみる
 - [ ] [[/]] キーでページ内検索、[[g]] キーで用語集ドロワーを開いてみる
-- [ ] `dockit doctor` で自分の文書の可読性スコアを診断してみる
+- [ ] `dockit check` で自分の文書の可読性スコアを診断してみる
 
 :::deep コマンド例（CLI 実行手順）
 ```sh
-# ビルド（WCAG AA 検証・用語バルーン自動付与込み）
-dockit build guide.md -o guide.html
+# 番号を選ぶだけのメニュー（ファイルも一覧から選べます）
+dockit
+
+# ビルド（WCAG AA 検証・用語バルーン自動付与込み）: guide.html を隣に出力
+dockit html guide.md
 
 # 可読性・認知負荷を自動診断
-dockit doctor guide.md
+dockit check guide.md
 
-# 印刷・配布用の PDF を出力 / Confluence と相互変換
-dockit pdf guide.md -o guide.pdf
-dockit export guide.md --to confluence -o guide.confluence.xml
-dockit import exported-confluence.html -o imported.md
+# 印刷・配布用の PDF を出力 / Confluence と相互変換（向きは入力で決まります）
+dockit pdf guide.md
+dockit confluence guide.md
+dockit confluence exported-confluence.html
 ```
 :::
 

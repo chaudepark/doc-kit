@@ -46,8 +46,8 @@ URL の特殊文字（[検索リンク](https://example.com/search?a=1&b=2)）�
 
 | 形式 | コマンド | 用途 | ステータス |
 | --- | --- | --- | --- |
-| HTML | `dockit build` | 単一オフライン HTML 配布（社内共有やブラウザ閲覧向け） | 完了 |
-| Confluence | `dockit export --to confluence` | Atlassian Confluence Storage Format 貼り付け | 完了 |
+| HTML | `dockit html` | 単一オフライン HTML 配布（社内共有やブラウザ閲覧向け） | 完了 |
+| Confluence | `dockit confluence` | Atlassian Confluence Storage Format 貼り付け | 完了 |
 | PDF | `dockit pdf` | 印刷・顧客配布用 PDF レポート生成 | 完了 |
 
 ## 詳細コード・比較・用語集

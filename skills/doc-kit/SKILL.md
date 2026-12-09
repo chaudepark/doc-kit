@@ -1,6 +1,6 @@
 ---
 name: doc-kit
-description: Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform for clean, universally readable, low-cognitive-load documents. Compiles Markdown + :::directives into offline HTML, executive PDF, or Atlassian Confluence Storage Format in milliseconds with auto SVG flow diagrams, persistent checklists, zero-LLM readability doctor, auto-ballooned jargon glossary + drawer, furigana ruby, reader scaling & dark/light WCAG AA (>= 4.5:1) audit.
+description: Ultra-fast, zero-dependency Markdown, PDF & Confluence documentation platform for clean, universally readable, low-cognitive-load documents. Compiles Markdown + :::directives into offline HTML, executive PDF, or Atlassian Confluence Storage Format in milliseconds with auto SVG flow diagrams, persistent checklists, zero-LLM readability check, auto-ballooned jargon glossary + drawer, furigana ruby, reader scaling & dark/light WCAG AA (>= 4.5:1) audit.
 ---
 
 # doc-kit
@@ -10,7 +10,7 @@ Write clean Markdown for any reader (regardless of expertise or age). Build a si
 ## Core Rules
 
 1. **Markdown first — zero hand-written HTML/CSS.**
-   Write plain Markdown + lightweight `:::directives` below, then run `dockit build`.
+   Write plain Markdown + lightweight `:::directives` below, then run `dockit html`.
 2. **Never rely on the reader's memory.**
    Define domain jargon once in a `:::glossary` block — `dockit` automatically attaches accessible `?` speech-balloon buttons to the first occurrence of every term in each section (works on hover, keyboard `Tab`, and mobile tap). Use `{漢字|ふりがな}` for difficult kanji.
 3. **Conclusion first, clear emphasis.**
@@ -20,35 +20,50 @@ Write clean Markdown for any reader (regardless of expertise or age). Build a si
 
 ## Commands
 
-Run via `${CLAUDE_SKILL_DIR}/scripts/dockit` from any working directory (or simply `dockit` if the CLI is installed on `PATH`):
+Run `python3 "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`): `dockit html`, `dockit check`, `dockit pdf`, `dockit confluence`, `dockit new`, `dockit studio`, `dockit preview`.
+
+- **It never prompts** here and opens no browser: always pass the file.
+- **Exit codes**: `0` ok, `1` page check failed (see stderr), `2` usage error, `130` interrupted.
+- **`-o/--out` is the only option**; default output is next to the input, and each path is printed.
 
 ```sh
-# Open a folder or file in the local Studio editor
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
+# Markdown -> one self-contained HTML page (dark+light WCAG AA, self-contained and anchor checks always run;
+# ~5 ms of work, ~50 ms with Python start-up).
+# guide.md -> guide.html next to it (README.md -> index.html); `dockit <doc.md>` alone does the same.
+# The page is written even when the check fails (exit 1). The TOC is set only by frontmatter `toc:`.
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html <doc.md> -o <out.html>
 
-# Build a single Markdown file (dark+light WCAG AA + integrity checks; ~5 ms of work, ~50 ms with Python start-up);
-# built into another directory, links to sibling .md files point at their .html pages
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build <doc.md> -o <out.html>
+# A multi-chapter book (prev/next/contents navigation, .md links -> .html): pass a folder
+# (all its .md files, README/index first) or several files; files from different folders need -o DIR.
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html <folder> -o dist/
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html README.md 01-intro.md 02-guide.md -o dist/
 
-# Build a multi-chapter book (auto prev/next/TOC + .md -> .html links)
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" build README.md 01-intro.md 02-guide.md -o dist/
+# Wrap an HTML fragment (a .html file without <html>) into a full page: frag.html -> frag.page.html
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html <frag.html>
 
-# Live preview while editing (< 10ms rebuild on save)
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" dev <doc.md>
-
-# Zero-LLM cognitive-load readability diagnosis
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" doctor <doc.md>
-
-# Export executive-ready PDF (uses local Chromium/Chrome, zero PDF libraries)
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md> -o <out.pdf>
-
-# Bidirectional Atlassian Confluence conversion
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" export <doc.md> --to confluence -o <out.xml>
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" import <confluence.html|xml> [-o <out.md>] [-f]
-
-# Standalone check / benchmark
+# Check: .md -> readability score 0-100 + findings (zero LLM, always exit 0);
+#        .html -> WCAG AA + self-contained page check (exit 1 on problems)
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" check <doc.md>
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" bench <doc.md>
+
+# PDF through a local Chrome / Edge / Brave / Chromium (or the DOCKIT_BROWSER env var); no PDF libraries
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md|page.html> -o <out.pdf>
+
+# Confluence, direction chosen by the input:
+#   .md -> Confluence Storage Format XML (default guide.confluence.xml)
+#   Confluence .html / .htm / .xml -> Markdown (never overwrites: guide-2.md; the path is printed)
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" confluence <doc.md> -o <out.xml>
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" confluence <confluence.html|xml> -o <out.md>
+
+# Starter document (never overwrites: doc.md, then doc-2.md ...; the path is printed).
+# Japanese template when the locale starts with ja (e.g. LANG=ja_JP.UTF-8), else English.
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" new <name.md>
+
+# Long-running local servers (only when the user asks): they print a URL to hand over and
+# keep running until stopped.
+# Studio uses port 4174, preview 4173, or the next free port.
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
+python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" preview <doc.md>
 ```
 
 ## Authoring Syntax
@@ -58,7 +73,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" bench <doc.md>
 ---
 badge: Guide
 lead: One-sentence executive summary displayed right under H1.
-toc: auto      # auto (>= 2 H2s) | true | false
+toc: auto      # auto (shown with >= 2 H2s) | true | false (no table of contents)
 depth: full    # full (default) | simple (collapses :::deep blocks by default)
 ---
 ```

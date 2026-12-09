@@ -2201,6 +2201,31 @@ class TestFriendlyCli(unittest.TestCase):
         for name in self.MAINTAINER_COMMANDS:
             self.assertNotIn(name, usage)
 
+    def test_docs_name_every_user_command_and_no_removed_one(self):
+        for doc in ("README.md", "README.ja.md", "skills/doc-kit/SKILL.md"):
+            text = (REPO / doc).read_text(encoding="utf-8")
+            for name in sorted(self.USER_COMMANDS):
+                self.assertIn(f"dockit {name}", text, f"{doc} must show `dockit {name}`")
+        removed_cmd = re.compile(r"\bdockit (?:init|build|wrap|export|import|doctor|dev)\b")
+        removed_flag = re.compile(
+            r"\bdockit\b[^\n|;&#]*?\s(--force|-f|--no-check|--no-toc|--quiet|-q|--ja|--to|--port|--no-open|--template|--iterations|-n)(?![\w-])"
+        )
+        listed = subprocess.run(["git", "ls-files"], cwd=str(REPO), capture_output=True, text=True)
+        if listed.returncode != 0:
+            self.skipTest("not a git checkout")
+        found = []
+        for rel in listed.stdout.splitlines():
+            if rel == "CHANGELOG.md" or rel.startswith("tests/"):
+                continue  # the changelog keeps history; tests name old spellings to prove they are gone
+            try:
+                text = (REPO / rel).read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            for n, line in enumerate(text.splitlines(), 1):
+                if removed_cmd.search(line) or removed_flag.search(line):
+                    found.append(f"{rel}:{n}: {line.strip()}")
+        self.assertEqual(found, [], "a removed command or flag is still named")
+
     def test_without_a_terminal_dockit_never_prompts(self):
         with tempfile.TemporaryDirectory() as td:
             r = self._run(cwd=td)

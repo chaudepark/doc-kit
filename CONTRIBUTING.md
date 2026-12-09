@@ -19,10 +19,10 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Desktop `localStorage` holds no drafts or paths | `test_formats.py::TestAllDocumentFormats.test_desktop_localstorage_never_stores_drafts_or_paths` |
 | Both compilers neutralize `javascript:`, `vbscript:`, `data:` (except `data:image/`) and `file:` links and image sources | `test.py::TestArchitectureInvariants.test_python_links_and_images_neutralize_all_dangerous_uri_schemes`, `test_formats.py::TestAllDocumentFormats.test_studio_js_blocks_all_dangerous_uri_schemes` |
 | Raw HTML that could run script is shown as text by both compilers; the page's JSON data island holds no `<`; `dockit check` refuses event-handler attributes and script URLs | `test.py::TestCompilerAndGates.test_generated_html_has_no_markup_injection_paths`, `test.py::TestCompilerAndGates.test_security_and_consistency_gates_refuse_bad_pages`, `test_formats.py::TestAllDocumentFormats.test_python_and_studio_js_shared_sanitization_parity` |
-| `dockit build` reads only image files inside the Markdown file's folder tree (no absolute path, `..` or symlink escape; image extension and content; 5 MB cap); a refused image keeps its alt text and warns on stderr | `test.py::TestCompilerAndGates.test_local_images_are_confined_to_the_source_tree`, `tests/spec/27-image-local-confinement.md` |
+| `dockit html` reads only image files inside the Markdown file's folder tree (no absolute path, `..` or symlink escape; image extension and content; 5 MB cap); a refused image keeps its alt text and warns on stderr | `test.py::TestCompilerAndGates.test_local_images_are_confined_to_the_source_tree`, `tests/spec/27-image-local-confinement.md` |
 | Every relative link on the Pages site (`_site/`) resolves | `scripts/check-site-links.py` (in `make site`), `test.py::TestCompilerAndGates.test_site_link_check_finds_relative_links_with_no_target` |
 | Built pages are self-contained: no external assets, no inline `style=` | `test.py::TestCompilerAndGates.test_security_and_consistency_gates_refuse_bad_pages` |
-| `dockit studio` / `dockit dev` serve loopback only, with token, Host and Origin checks | `test.py::TestStudioServerSecurity` |
+| `dockit studio` / `dockit preview` serve loopback only, with token, Host and Origin checks | `test.py::TestStudioServerSecurity` |
 | Desktop file access goes through `AuthorizedScope` | `crates/dockit-core/src/scope.rs` |
 | [SECURITY.md](SECURITY.md) names the private reporting channel and claims only what checks hold: the crates and targets `check-airgap-deps.py` covers, and how every desktop command meets `AuthorizedScope` | `test.py::TestRepositoryContracts.test_security_md_names_the_report_channel_and_claims_only_what_checks_hold` |
 | The Python CLI and Studio JS give the same output (the spec corpus must match; on the repository's own documents the remaining gap may only shrink) | `test_formats.py::TestAllDocumentFormats.test_shared_compiler_spec_corpus`, `test_formats.py::TestAllDocumentFormats.test_python_and_studio_js_shared_sanitization_parity`, `test_formats.py::TestAllDocumentFormats.test_studio_js_divergence_from_python_only_shrinks` |
@@ -43,7 +43,8 @@ This table is the one list of the project's rules. A rule with a check is held b
 | A release never overwrites assets; PyPI publishing is opt-in and verified | `test.py::TestReleaseAutomation.test_release_workflow_gates_pypi_and_skill_dir` |
 | Pinned tool versions (Ruff, tauri-cli) agree across files | `test.py::TestRepositoryContracts.test_pinned_tool_versions_agree_everywhere` |
 | The desktop app opens `.md` files only and is ad-hoc signed | `test.py::TestDesktopBundleMetadata.test_info_plist_matches_tauri_file_associations_and_retains_folder`, `test.py::TestDesktopBundleMetadata.test_tauri_bundle_targets_and_adhoc_signing` |
-| Documents lead with the conclusion and stay short (`dockit doctor` helps) | judgment |
+| Documents lead with the conclusion and stay short (`dockit check` on the `.md` helps) | judgment |
+| No new user-facing flags: prefer a safe default or an interactive question | `test.py::TestFriendlyCli.test_user_cli_has_only_these_commands_and_no_flag_but_out` |
 
 ## Developer Setup (Hooks, Linters, Formatters)
 
@@ -105,6 +106,16 @@ make ci      # Run the full local CI suite (hooks + lint + test + Python 3.9 tes
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)
 make release V=1.0.0  # Bump manifests + Cargo.lock + CHANGELOG, run make ci, and create annotated tag v1.0.0
+```
+
+### Maintainer commands
+
+`dockit` has three more commands for building this repository. They are left out of `dockit --help` and the user docs; `make build` runs the first two, and `make site` builds the playground.
+
+```sh
+python3 skills/doc-kit/scripts/dockit playground [-o OUT]       # bundle Studio into one HTML file (default in a checkout: docs/playground.html)
+python3 skills/doc-kit/scripts/dockit minify [src.css] [-o OUT]  # WCAG-audit and minify src/kit.css into doc_kit/assets/kit.css
+python3 skills/doc-kit/scripts/dockit bench [file.md]           # 100 in-process build + check runs, then 5 whole `dockit html` runs (default: src/sample.md)
 ```
 
 ### Test-first (TDD)

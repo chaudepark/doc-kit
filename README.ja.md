@@ -16,15 +16,17 @@
 
 ## 特徴
 
-- **約 5 ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。約 5 ms は 1 つのプロセス内でのコンパイル・組み立て・WCAG 検証の時間で、シェルから `dockit build` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms かかります（Apple M3・Python 3.15 で実測、`dockit bench` が両方を表示）。
+- **約 5 ms ビルド・依存ゼロ**: Python 3.9+ 標準ライブラリのみ（`node_modules` 不要）。CSS・SVG・画像をすべて内包する 1 枚のオフライン HTML を生成します。約 5 ms は 1 つのプロセス内でのコンパイル・組み立て・WCAG 検証の時間で、シェルから `dockit html` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms かかります（Apple M3・Python 3.15 で実測。計測方法は [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
 - **超軽量デスクトップアプリ（約 1.5 MB）**: Electron 不使用・純 Rust **Tauri v2 製「doc-kit Studio」**（macOS / Windows / Linux）。OS ネイティブメニューバー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` スラッシュ挿入、`⌘K` コマンドパレット、200 ステップ Undo/Redo、ファイル内検索/置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ドラッグ幅調整を備えています。
-- **HTML・PDF・Confluence をローカル完結で相互変換**: 1 つの Markdown から印刷用 PDF（`dockit pdf`）や Atlassian Confluence Storage Format（`dockit export --to confluence` / `dockit import`）へ変換できます。
+- **HTML・PDF・Confluence をローカル完結で相互変換**: 1 つの Markdown から印刷用 PDF（`dockit pdf`）を作り、Atlassian Confluence とも双方向に変換できます（`dockit confluence`）。
 - **社外秘・貸与端末でも安心の完全オフライン設計**: 外部通信ゼロ（厳格な CSP）、Rust 側最小権限ファイルサンドボックス（`AuthorizedScope`）、認証情報不要、デスクトップ版での `localStorage` 平文下書き非保存を徹底しています。詳細は [SECURITY.md](SECURITY.md) をご覧ください。
 - **自動 SVG フロー図 ＆ 永続チェックリスト**: `:::flow` に `A -> B -> C` と書くだけでテーマ連動 SVG を描画。`- [ ]` で進捗バー付きチェックリストを生成します。
-- **ゼロ LLM 可読性コーチ（`dockit doctor`）**: 約 1 ms の解析で長文の壁・未定義の頻出略語・見出し飛び・要約不足を診断し、100 点満点で改善案を提示します。
+- **ゼロ LLM 可読性コーチ（`dockit check`）**: 約 1 ms の解析で長文の壁・未定義の頻出略語・見出し飛び・要約不足を診断し、100 点満点で改善案を提示します。
 - **WCAG AA（4.5:1 以上）を数理保証**: 無彩色ダークグレー基調と低眩光ライト（読み手が選ぶまでは OS の設定に従い、JS なしでも有効）をビルド時に自動検証。`:::glossary` の `?` バルーン＆用語集ドロワー（`g`）、`/` 即時検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` 拡大、Web Speech 音声読み上げを標準装備。
 
 ## デスクトップアプリ ＆ クイックスタート
+
+ほとんどの人はターミナルを使いません。デスクトップアプリの **doc-kit Studio** か、インストール不要のブラウザ版 Studio で書けます。
 
 ### 1. デスクトップアプリ（`doc-kit Studio` — macOS / Windows / Linux）
 - [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) からインストーラ（`.dmg` 約 1.5 MB / `.exe` 約 1.2 MB / `.deb`・`.rpm` 約 1.7 MB）を入手するか、手元でワンコマンドビルド（macOS: `make app` / 各 OS 開発起動: `make studio`）できます。
@@ -33,7 +35,7 @@
 ### 2. ブラウザ版 Studio（インストール不要）
 - **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)** でそのまま試せます。
 
-### 3. CLI 導入（Python 3.9+）
+### 3. コマンドライン（Python 3.9+）
 
 > **準備版（`0.9.0`）**: `v1.0.0` を PyPI（パッケージ名 `doc-kit`）へ公開するまでは Git から直接導入します（公開後は `uv tool install doc-kit` または `@v1.0.0` 固定を利用してください。PyPI の `dockit` は無関係の別パッケージです）。
 
@@ -42,19 +44,22 @@ uv tool install git+https://github.com/chaudepark/doc-kit
 # または: pipx install git+https://github.com/chaudepark/doc-kit
 ```
 
-数秒でドキュメント編集・診断・HTML / PDF / Confluence 出力ができます：
+あとは `dockit` と打つだけです。番号つきのメニューが、やりたいこと（Studio を開く・HTML や PDF にする・Confluence と変換する・新しい文書を作る・文章をチェックする）と対象のファイルを聞いてくれます。覚えることはありません。
 
-```sh
-dockit studio .                                    # ローカルフォルダを Studio エディタで開く
-dockit init guide.md --ja                          # 雛形 Markdown を生成
-dockit doctor guide.md                             # 可読性スコアを診断
-dockit dev guide.md                                # 保存で即時リロード（< 10ms）
-dockit build guide.md -o guide.html                # 単一 HTML ビルド ＋ WCAG AA 検証
-dockit pdf guide.md -o guide.pdf                   # 印刷・配布用 PDF を出力
-dockit export guide.md --to confluence -o out.xml  # Confluence Storage Format へ出力
-dockit import confluence-export.html -o guide.md   # Confluence HTML / XML から取込（既存上書きは --force）
-dockit wrap fragment.html -o page.html             # 手書きの HTML 断片を kit.css で包んで検証
-```
+コマンドで使う場合も 7 つだけで、オプションは `-o OUT`（出力先）ひとつです。指定しなければ元のファイルの隣に出力します。
+
+| コマンド | すること |
+| --- | --- |
+| `dockit guide.md` | `dockit html guide.md` と同じ |
+| `dockit new` | 雛形から `doc.md` を作る（上書きせず `doc-2.md` に） |
+| `dockit html guide.md` | `guide.html`（WCAG AA を検証した 1 枚のオフライン HTML）。フォルダを渡すと章立ての本に、手書きの HTML 断片は 1 枚のページに |
+| `dockit pdf guide.md` | `guide.pdf`（手元の Chrome / Edge を使用） |
+| `dockit confluence guide.md` | Confluence Storage Format へ。Confluence の `.html` / `.xml` を渡すと Markdown に戻す |
+| `dockit check guide.md` | `.md` は可読性スコア（100 点満点）、`.html` はページ検査 |
+| `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
+| `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
+
+スクリプト・CI・AI エージェントから実行したとき（端末がない、または `CI` が設定されている）は、質問もブラウザ起動もしません。終了コード: 0 成功、1 検査失敗、2 使い方の誤り、130 中断。
 
 **Claude Code プラグイン**としてもそのまま使えます（現在は準備版 `0.9.0` が入ります。旧版からの更新が反映されない場合は一度 `claude plugin uninstall doc-kit@doc-kit` してから入れ直してください）：
 
