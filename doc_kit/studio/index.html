@@ -9,7 +9,6 @@
 </head>
 <body>
 <div class="st">
-  <!-- Calm 3-Zone Header -->
   <header class="st-bar">
     <div class="st-left">
       <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-side" data-cmd="view-sidebar" title="サイドバー切替 (⌘\)">
@@ -68,7 +67,6 @@
     </div>
   </header>
 
-  <!-- Main Workspace -->
   <div class="st-body no-side" id="st-body">
     <aside class="st-side" aria-label="ファイル一覧">
       <div class="st-side-head">
@@ -90,11 +88,9 @@
       </div>
     </aside>
 
-    <!-- Draggable Workspace Sidebar Resizer -->
     <div class="st-resizer" id="side-handle" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" aria-controls="st-body" tabindex="0" title="ドラッグか ← → キーでサイドバー幅を調整（ダブルクリックでリセット）"></div>
 
     <div class="st-split" id="st-split" data-mode="split">
-      <!-- Left: Editor Pane -->
       <section class="st-pane st-pane-ed">
         <div class="st-ribbon" aria-label="書式とブロック挿入">
           <div class="st-tools">
@@ -154,17 +150,14 @@
         </div>
       </section>
 
-      <!-- Draggable Split Resizer -->
       <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" aria-label="エディタとプレビューの幅" aria-controls="st-split" tabindex="0" title="ドラッグか ← → キーで分割幅を調整（ダブルクリックでリセット）"></div>
 
-      <!-- Right: Live Preview Pane -->
       <section class="st-pane st-pane-pv">
         <iframe id="pv" class="st-preview" title="Live preview" sandbox="allow-scripts allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
       </section>
     </div>
   </div>
 
-  <!-- Bottom Status Bar -->
   <footer class="st-foot">
     <div class="st-foot-l">
       <span id="stat-sec" class="st-sec" hidden title="外部通信ゼロ・認証情報不要・ローカル下書き非保存">🔒 完全オフライン</span>
@@ -180,13 +173,11 @@
   </footer>
 </div>
 
-<!-- Doctor Popover -->
 <div class="st-pop" id="doc-pop" role="dialog" aria-label="可読性診断">
   <h3 id="doc-pop-title">doc-kit Doctor</h3>
   <div id="doc-pop-body"></div>
 </div>
 
-<!-- Command Palette -->
 <div class="st-cmd-bg" id="cmd-palette">
   <div class="st-cmd" role="dialog" aria-modal="true" aria-label="コマンドパレット">
     <input type="search" class="st-cmd-in" id="cmd-in" aria-label="コマンドを検索" placeholder="コマンド・ブロック挿入・ワークスペース内ファイルを検索…">
@@ -198,7 +189,6 @@
   </div>
 </div>
 
-<!-- Confluence Import Modal -->
 <div class="st-modal-bg" id="cf-modal">
   <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="cf-title">
     <h2 id="cf-title">Confluence HTML / Storage Format を取り込む</h2>
@@ -211,7 +201,6 @@
   </div>
 </div>
 
-<!-- Copy by hand: shown when the WebView refuses the clipboard (WebKit, when the native menu has no user gesture) -->
 <div class="st-modal-bg" id="copy-modal">
   <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="copy-title">
     <h2 id="copy-title">Confluence 形式をコピー</h2>
@@ -223,7 +212,6 @@
   </div>
 </div>
 
-<!-- External link from the preview (browser host; the desktop app asks natively): the whole URL, then a new tab -->
 <div class="st-modal-bg" id="link-modal">
   <div class="st-modal" role="alertdialog" aria-modal="true" aria-labelledby="link-title" aria-describedby="link-msg link-url">
     <h2 id="link-title">外部リンクを開きますか？</h2>
@@ -245,15 +233,11 @@
 
 <script id="kit-css" type="text/plain">__KIT_CSS__</script>
 <script id="kit-js" type="text/plain">__KIT_JS__</script>
-<!-- Runs inside the preview, which is a sandbox with an opaque origin: it cannot touch this window,
-     its storage or the desktop bridge, so it talks to Studio by postMessage only (preview.js).
-     Kept as an element here so the desktop build hashes it into the window's CSP like the kit JS. -->
 <script id="pv-bridge" type="text/plain">(() => {
 const me = document.currentScript;
 const S = (me && me.dataset.session) || '';
 const up = window.parent;
 const send = (type, data) => { try { up.postMessage(Object.assign({ dk: 'pv', s: S, type }, data), '*'); } catch (_) {} };
-// The page script's settings and checklist ticks live in Studio's memory, never in browser storage
 let seed = {};
 try { seed = JSON.parse((me && me.dataset.store) || '{}') || {}; } catch (_) {}
 const mem = new Map(Object.entries(seed).filter(([, v]) => typeof v === 'string'));
@@ -266,7 +250,6 @@ const store = {
   clear: () => { [...mem.keys()].forEach(k => store.removeItem(k)); },
 };
 try { Object.defineProperty(window, 'localStorage', { value: store, configurable: true }); } catch (_) {}
-// Links never navigate the preview: #fragments scroll in place, the rest goes to Studio
 const onLink = ev => {
   if (ev.type === 'auxclick' && ev.button !== 1) return;
   const a = ev.target && ev.target.closest && ev.target.closest('a[href]');
@@ -275,8 +258,6 @@ const onLink = ev => {
   ev.preventDefault();
   if (href === '#') return;
   if (href.startsWith('#')) {
-    // A heading glides into view (unless the reader asked for less motion); views shown by :target
-    // still need the real hash change
     let el = null;
     try { el = document.getElementById(decodeURIComponent(href.slice(1))); } catch (_) {}
     if (el && !el.matches('.dk-view')) {
@@ -288,7 +269,6 @@ const onLink = ev => {
     location.hash = href;
     return;
   }
-  // One character past Studio's 2048 limit, so an over-long link is refused, never cut to another URL
   send('link', { href: href.slice(0, 2049) });
 };
 document.addEventListener('click', onLink, true);
@@ -297,8 +277,6 @@ let tick = 0;
 addEventListener('scroll', () => {
   if (!tick) tick = setTimeout(() => { tick = 0; send('scroll', { y: Math.round(scrollY) }); }, 100);
 }, { passive: true });
-// Studio patches the parts a typing edit changes (anything else reloads the page), so what the page
-// script bound to the old <main> is bound again here: checklist ticks and counts, and the TOC highlight
 const JA = document.documentElement.lang === 'ja';
 const wireChecklists = root => {
   const key = 'dk-chk:' + location.pathname + ':' + document.title;
