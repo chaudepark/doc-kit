@@ -1,5 +1,10 @@
 # Contributing to doc-kit
 
+```sh
+make setup   # once: enable the Git hooks
+make ci      # everything CI checks, run here
+```
+
 Contributions are warmly welcome — whether it is a typography refinement, an accessibility improvement, a directive enhancement, a Rust desktop feature, or a new showcase example.
 
 ## Rules

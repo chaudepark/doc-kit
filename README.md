@@ -92,4 +92,9 @@ docs/ & showcase/        # Bilingual illustrated syntax guides & multi-genre exa
 
 ## Contributing & License
 
+```sh
+make setup   # once: enable the Git hooks
+make ci      # everything CI checks, run here
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
