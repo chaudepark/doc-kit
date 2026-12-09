@@ -1,16 +1,11 @@
-# Python: bytecode, virtualenv, Ruff cache, `python -m build` / `pip install .`
 __pycache__/
 .venv/
 .ruff_cache/
 build/
 *.egg-info/
-# `python -m build` and `make build` (desktop/dist/)
 dist/
-# Cargo and the Tauri build script
 target/
 desktop/src-tauri/gen/
-# make site
 _site/
-# Maintainer's local drafts for the showcase
 showcase/local/
 node_modules/
