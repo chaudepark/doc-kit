@@ -278,25 +278,25 @@ class MarkdownCompiler:
         safe_alt = html.escape(alt, quote=True)
         if "\x00" in target:
             img = f'<img src="#" alt="{safe_alt}">'
-            return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
+            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
         if target.startswith(("data:", "http://", "https://")):
             img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
-            return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
+            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
         path = (self.base_dir / target).resolve()
         if not path.exists():
             img = f'<img src="{html.escape(target, quote=True)}" alt="{safe_alt}">'
-            return f'<figure class="dk-fig">{img}<figcaption>{alt}</figcaption></figure>' if block else img
+            return f'<figure class="dk-fig">{img}<figcaption>{html.escape(alt, quote=False)}</figcaption></figure>' if block else img
         if path.suffix.lower() == ".svg":
             svg = re.sub(r"<\?xml[^>]*\?>", "", path.read_text(encoding="utf-8")).replace("\x00", "").strip()
             if block:
-                cap = f"<figcaption>{alt}</figcaption>" if alt else ""
+                cap = f"<figcaption>{html.escape(alt, quote=False)}</figcaption>" if alt else ""
                 return f'<figure class="dk-fig" role="img" aria-label="{safe_alt}">{svg}{cap}</figure>'
             return svg
         mime = mimetypes.guess_type(str(path))[0] or "image/png"
         b64 = base64.b64encode(path.read_bytes()).decode("ascii")
         img = f'<img src="data:{mime};base64,{b64}" alt="{safe_alt}">'
         if block:
-            cap = f"<figcaption>{alt}</figcaption>" if alt else ""
+            cap = f"<figcaption>{html.escape(alt, quote=False)}</figcaption>" if alt else ""
             return f'<figure class="dk-fig">{img}{cap}</figure>'
         return img
 

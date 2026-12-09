@@ -71,10 +71,11 @@ const _escText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 const _NAMED_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', colon: ':', tab: '\t', newline: '\n' };
 // Python's html.unescape for the entities a document realistically holds
 function _unescapeHtml(s) {
-  return String(s).replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (m, e) => {
-    if (e[0] === '#') {
+  return String(s).replace(/&(?:(#[xX][0-9a-fA-F]+|#\d+);?|([a-zA-Z]+);)/g, (m, num, name) => {
+    const e = num || name;
+    if (num) {
       const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '�';
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '\ufffd';
     }
     const v = _NAMED_ENT[e.toLowerCase()];
     return v === undefined ? m : v;
@@ -90,6 +91,31 @@ function _makeSlugger() {
     counts.set(base, c);
     return c === 1 ? base : `${base}-${c}`;
   };
+}
+// The CLI's link rewrite: script-capable schemes (even split by control chars or spaces) become '#'
+function _rewriteLink(u) {
+  if (u.includes('\x00')) return '#';
+  return /^(?:javascript|vbscript|data|file):/i.test(u.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : u;
+}
+// The CLI inlines a local image file; Studio has no file access, so it links the path like the CLI does
+// for an external or missing image. Image sources that could run script become '#'.
+function _imageHtml(alt, target, block) {
+  const safeAlt = _escAttr(alt);
+  const src = /^(?:javascript|vbscript|file):|^data:(?!image\/)/i.test(target.replace(/[\u0000-\u001f\s]+/g, '')) || target.includes('\x00') ? '#' : target;
+  const img = `<img src="${_escAttr(src)}" alt="${safeAlt}">`;
+  return block ? `<figure class="dk-fig">${img}<figcaption>${_escText(alt)}</figcaption></figure>` : img;
+}
+// Raw HTML the CLI passes through verbatim. The preview iframe runs scripts on Studio's origin, so Studio
+// passes raw HTML through only when it holds nothing that can run script; otherwise it stays visible as text.
+function _rawHtmlSafe(h) {
+  const flat = _unescapeHtml(h).replace(/[\u0000- \u007f-\u009f]+/g, '');
+  return !(
+    /[\s"'/]on[a-z]+\s*=/i.test(h) ||
+    /<\s*\/?\s*(?:script|iframe|frame|frameset|object|embed|applet|base|meta|link|form|portal|noscript|template|math)\b/i.test(h) ||
+    /(?:javascript|vbscript|livescript):/i.test(flat) ||
+    /data:(?!image\/(?:png|jpe?g|gif|webp|avif)[;,])/i.test(flat) ||
+    /srcdoc|formaction|@import/i.test(flat)
+  );
 }
 const _HEADING_RE = /^(#{1,4})\s+(.+?)\s*#*$/;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
@@ -210,42 +236,56 @@ function compileMd(raw) {
     terms[gid] = { title: names[0], desc, href: '#' + gid };
     names.forEach(w => byWord.set(w, item));
   }
-  const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
+  // ASCII terms match whole words only (API, not APIary), like the CLI
+  const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => {
+    const e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return /^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_])${e}(?![A-Za-z0-9_])` : e;
+  }).join('|'), 'g') : null;
   const seenSec = new Set(), headings = [], search = [], slug = _makeSlugger();
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0, pendingSearch = null;
   gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 100), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
+
+  const balloon = (label, desc, key = null, href = '', plainLabel = null) => {
+    if (key === null) key = 'tip-' + (++tipSeq);
+    const clean = plainLabel !== null ? plainLabel : label;
+    if (!(key in terms)) terms[key] = { title: clean, desc, href };
+    const aria = ja ? `${_escAttr(clean)}の説明を見る` : `Explain ${_escAttr(clean)}`;
+    return `<button type="button" class="dk-term" data-term="${_escAttr(key)}" aria-label="${aria}" aria-expanded="false">${label}<span class="dk-help" aria-hidden="true">?</span></button>`;
+  };
+  const href = u => _escAttr(_rewriteLink(u.trim()));
 
   const inline = (txt, allowG = true) => {
     txt = txt.replace(/\x00/g, '');
     const ph = [];
     const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
-    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
-    txt = esc(txt);
+    txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
+    // Inline svg / kbd / span / ruby / br pass through, unless they could run script in the preview
+    txt = txt.replace(/<(svg\b[\s\S]*?<\/svg>|kbd\b[^>]*>.*?<\/kbd>|span\b[^>]*>.*?<\/span>|ruby\b[^>]*>.*?<\/ruby>|br\s*\/?>)/g, m => (_rawHtmlSafe(m) ? hold(m) : m));
+    txt = _escText(txt);
     txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
     txt = txt.replace(/\[\[([^\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
-    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:&quot;([^&]+)&quot;|&#39;([^&]+)&#39;|"([^"]+)")\}/g, (_, l, a, b, c) => {
-      const k = 'tip-' + (++tipSeq);
-      terms[k] = { title: _plainPhText(l, ph, 'I'), desc: _plainPhText(a || b || c || '', ph, 'I'), href: '' };
-      return hold(`<button type="button" class="dk-term" data-term="${k}" aria-expanded="false">${l}<span class="dk-help" aria-hidden="true">?</span></button>`);
-    });
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${_safeUrl(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(balloon(l, _plainPhText(a || b, ph, 'I'), null, '', _plainPhText(l, ph, 'I'))));
+    txt = txt.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), u.trim(), false)));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)\{\.(btn-primary|btn)\}/g, (_, l, u, c) => hold(`<a class="${c === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn'}" href="${href(u)}">${l}</a>`));
     txt = txt.replace(/\[([^\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${_safeUrl(u)}">${l}</a>`));
+    txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, l, u) => hold(`<a href="${href(u)}">${l}</a>`));
     if (allowG && glossRe) {
       txt = txt.split(/(\x00I\d+\x00)/g).map((seg, idx) => (
         idx % 2 === 1 ? seg : seg.replace(glossRe, m => {
           const it = byWord.get(m);
           if (!it || seenSec.has(it.id)) return m;
           seenSec.add(it.id);
-          return hold(`<button type="button" class="dk-term" data-term="${it.id}" aria-expanded="false">${m}<span class="dk-help" aria-hidden="true">?</span></button>`);
+          return hold(balloon(m, it.desc, it.id, '#' + it.id));
         })
       )).join('');
     }
-    txt = txt.replace(/(?:^|\s)---(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
+    txt = txt.replace(/(?:^|\s)(?:---|—)(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
     txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
+    txt = txt.replace(/\s--\s/g, ' – ');
     txt = txt.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>');
     txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+    txt = txt.replace(/~~(.+?)~~/g, '<del>$1</del>');
     return _restorePh(txt, ph, 'I');
   };
 
@@ -368,6 +408,8 @@ function compileMd(raw) {
         out.push(`<div class="dk-code"><div class="dk-code-bar"><span class="dk-code-lang">${esc(lang)}</span><button type="button" class="dk-btn dk-btn-xs" data-copy>${ja ? 'コピー' : 'Copy'}</button></div><pre><code>${esc(cl.join('\n'))}</code></pre></div>`);
         continue;
       }
+      const im = st.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (im) { out.push(_imageHtml(im[1], im[2].trim(), true)); i++; continue; }
       const hm = st.match(_HEADING_RE);
       if (hm) {
         const lv = hm[1].length;
@@ -445,7 +487,8 @@ function compileMd(raw) {
         i < ls.length &&
         ls[i].trim() &&
         !_DIR_OPEN_RE.test(ls[i].trim()) &&
-        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim())
+        !/^(#{1,4}\s|```|[-*+]\s|\d+[.)]\s)/.test(ls[i].trim()) &&
+        !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(ls[i].trim())
       );
       const paraRaw = pl.join(' ');
       if (pendingSearch) {
