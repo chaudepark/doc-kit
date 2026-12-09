@@ -163,8 +163,6 @@ jobs:
               exit 1
             fi
           done
-      - name: Run benchmark
-        run: python3 skills/doc-kit/scripts/dockit bench src/sample.md -n 50
 
   rust-lint:
     needs: changes

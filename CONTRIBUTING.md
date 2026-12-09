@@ -26,6 +26,7 @@ This table is the one list of the project's rules. A rule with a check is held b
 | Spacing tokens are multiples of 4px (`0.25rem`) | `test.py::TestDesignSystem.test_spacing_tokens_are_multiples_of_4px_in_rem` |
 | Surfaces stay neutral; accent color only marks what can be acted on | judgment |
 | `doc_kit/assets/kit.css` is built from `src/kit.css` | `test.py::TestDesignSystem.test_built_css_matches_src`, `make check-drift` |
+| CI never cancels a run on `main`, skips the Rust jobs when no Rust, Studio or build file changed, and runs no step that asserts nothing | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |
 | Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
 | Every commit message is a [Conventional Commit](#commit-message-convention) | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
 | Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
@@ -83,6 +84,7 @@ make lint    # Run rustfmt --check, cargo clippy -D warnings, ruff check + forma
 make build   # Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 make site    # Build and verify static Pages site into _site/
 make test    # Run Rust dockit-core unit tests + Python WCAG/compiler/security/dev test suites
+make test-formats  # Run only the multi-format suite (HTML/Confluence/PDF/Studio runtime, tests/test_formats.py)
 make ci      # Run the full local CI suite (hooks + lint + test + Python 3.9 tests + check-drift + site); pre-push runs it
 make studio  # Build Studio frontend and launch native Tauri v2 desktop app in dev mode
 make app     # Build and ad-hoc sign local macOS release bundle (target/release/bundle/macos/doc-kit Studio.app)

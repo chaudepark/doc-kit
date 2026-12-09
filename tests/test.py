@@ -2114,6 +2114,20 @@ class TestRepositoryContracts(unittest.TestCase):
         split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
 
+    def test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes(self):
+        wf = (REPO / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            wf,
+            r"(?m)^concurrency:\n  group: [^\n]+\n  cancel-in-progress: \$\{\{ github\.ref != 'refs/heads/main' \}\}$",
+            "a newer push may cancel a PR run, never a main run: every main commit gets a verdict",
+        )
+        rust = wf[wf.index("\n  rust-lint:") :]
+        self.assertIn("if: ${{ needs.changes.outputs.rust == 'true' }}", rust[: rust.index("steps:")], "Rust jobs skip docs-only changes")
+        self.assertFalse(
+            "- name: Run benchmark\n" in wf,
+            "a benchmark nobody asserts on only spends runner time (test_performance_under_50ms has the threshold)",
+        )
+
     def test_security_md_names_the_report_channel_and_claims_only_what_checks_hold(self):
         sec = (REPO / "SECURITY.md").read_text(encoding="utf-8")
         reporting = sec[sec.index("\n## Reporting a vulnerability\n") :]
