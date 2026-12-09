@@ -1,6 +1,6 @@
 ---
 badge: Writing Guide
-lead: Write plain Markdown with lightweight directives to build ultra-fast, low-cognitive-load standalone HTML pages — readable by anyone regardless of background, age, or device.
+lead: Write plain Markdown with lightweight directives to build standalone HTML pages that anyone can read, on any device.
 toc: true
 ---
 
@@ -16,7 +16,7 @@ English | [日本語](syntax.md)
 
 ## 1. Frontmatter & 3-Point Summary (`:::tldr`)
 
-Start your file with an optional `---` frontmatter block for the eyebrow `badge` and executive `lead`. The top reader bar (`Simple | Full`, `A / A+ / A++`, `Listen`, `Light / Dark`) is generated automatically.
+Start your file with an optional `---` frontmatter block for the eyebrow `badge` and executive `lead`. The top reader bar (`A / A+ / A++`, `Listen`, `Light / Dark`, and `Simple | Full` when the page has `:::deep` or `:::simple`) is generated automatically.
 
 ```markdown
 ---
@@ -169,7 +169,7 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```
 
 ### Auto SVG flow diagrams (`:::flow`) & persistent checklists (`- [ ]`)
-Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes automatically --- no heavy external library such as Mermaid. Top-level `- [ ]` / `- [x]` task items become an interactive checklist saved automatically to `localStorage`, and a list made only of tasks also gets a progress bar (top-level tasks in lists mixed with ordinary items, and in ordered lists, are saved too; nested task items can be checked on screen but are not persisted).
+Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes automatically. Top-level `- [ ]` / `- [x]` task items become an interactive checklist saved automatically to `localStorage`, and a list made only of tasks also gets a progress bar (top-level tasks in lists mixed with ordinary items, and in ordered lists, are saved too; nested task items can be checked on screen but are not persisted).
 
 ```markdown
 :::flow From draft to publication
@@ -243,7 +243,7 @@ Aliases are read too: `:::note` / `:::tip` (= `info`), `:::warning` (= `warn`), 
 doc-kit reads a subset of Markdown plus its own syntax. These are the places where it reads text differently from other Markdown tools:
 
 - **Supported:** link titles (`[text](url "title")`), one pair of parentheses inside a URL (`https://en.wikipedia.org/wiki/Foo_(bar)`), `***bold italic***`, and `\|` for a literal pipe inside a table cell.
-- **Not supported:** autolinks (`<https://example.com>` and bare URLs stay text), backslash escapes outside tables (`\*` stays as typed), hard line breaks (use `<br>`), column alignment (`:---:` is accepted and ignored), and padding of table rows that have fewer cells.
+- **Not supported:** autolinks (`<https://example.com>` and bare URLs stay text), backslash escapes outside tables (the backslash stays and `\*x\*` is still emphasis: put such text in backticks), hard line breaks (use `<br>`), column alignment (`:---:` is accepted and ignored), and padding of table rows that have fewer cells.
 - **doc-kit syntax that can catch plain text:** `2 * 3 * 4` becomes emphasis, `a == b or c == d` becomes a highlight, `{a|b}` becomes ruby and `array[[0]]` becomes a key cap. Put such text in backticks.
 - **Raw HTML:** a `<div>` block ends at its first closing `</div>` line, so nested raw blocks are not supported. Markup that could run script is shown as text.
-- **Page language:** a page counts as Japanese when Japanese characters are more than about a tenth of its prose letters. Code blocks and inline code are not counted. Chinese text also counts as Japanese. `lang:` in the frontmatter sets the page's `lang` attribute, but the interface labels still follow this detection.
+- **Page language:** a page counts as Japanese when Japanese characters are more than about a tenth of its prose letters. Code blocks and inline code are not counted. Chinese text also counts as Japanese. `lang:` in the frontmatter overrides it for the `lang` attribute and the reader bar, contents and reading-time labels; callout default titles (Note, Warning) still follow the detection.
