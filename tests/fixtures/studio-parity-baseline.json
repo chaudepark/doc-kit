@@ -1,11 +1,11 @@
 {
   "README.md": 45,
-  "docs/syntax.en.md": 58,
-  "docs/syntax.md": 45,
-  "showcase/dashi-miso-soup.md": 7,
-  "showcase/git-rebase.md": 50,
-  "showcase/index.md": 26,
-  "showcase/ipod-classic.md": 47,
-  "src/sample.md": 121,
-  "tests/fixtures/kitchen_sink.md": 38
+  "docs/syntax.en.md": 57,
+  "docs/syntax.md": 44,
+  "showcase/dashi-miso-soup.md": 4,
+  "showcase/git-rebase.md": 46,
+  "showcase/index.md": 25,
+  "showcase/ipod-classic.md": 43,
+  "src/sample.md": 101,
+  "tests/fixtures/kitchen_sink.md": 19
 }

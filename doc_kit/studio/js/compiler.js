@@ -92,6 +92,9 @@ function _makeSlugger() {
   };
 }
 const _HEADING_RE = /^(#{1,4})\s+(.+?)\s*#*$/;
+const _HR_RE = /^(?:[-*_]\s*){3,}$/;
+// The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
+const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
 function diagnoseMd(raw) {
   const { meta, body } = _splitFrontmatter(raw);
   const ja = _isJa(body);
@@ -197,11 +200,11 @@ function compileMd(raw) {
   const ja = _isJa(body);
   const lines = body.split('\n');
 
-  const gloss = [], byWord = new Map(), terms = {};
+  const gloss = [], byWord = new Map(), terms = {}, glossSlug = _makeSlugger();
   for (const { head, desc } of _glossaryEntries(lines)) {
     const names = head.split('|').map(x => x.trim()).filter(Boolean);
     if (!names.length || !desc) continue;
-    const gid = 'glossary-' + names[0].toLowerCase().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g, '-');
+    const gid = 'glossary-' + glossSlug(names[0]);
     const item = { id: gid, term: names[0], aliases: names.slice(1), desc };
     gloss.push(item);
     terms[gid] = { title: names[0], desc, href: '#' + gid };
@@ -210,7 +213,7 @@ function compileMd(raw) {
   const glossRe = byWord.size ? new RegExp([...byWord.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
   const seenSec = new Set(), headings = [], search = [], slug = _makeSlugger();
   let h1 = '', hasDeep = false, secNum = 0, chkSeq = 0, tipSeq = 0, pendingSearch = null;
-  gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 90), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
+  gloss.forEach(g => search.push({ title: g.term, sub: g.desc.slice(0, 100), href: '#' + g.id, q: [g.term, ...g.aliases, g.desc].join(' ').toLowerCase() }));
 
   const inline = (txt, allowG = true) => {
     txt = txt.replace(/\x00/g, '');
@@ -266,23 +269,24 @@ function compileMd(raw) {
       if (nodes.length) rows.push([nodes, edges]);
     }
     if (!rows.length) return '';
-    const els = [];
-    let y = 16, maxW = 0, bh = 54;
+    const f1 = v => v.toFixed(1), els = [];
+    let y = 16, maxW = 0;
+    const bh = 54;
     for (const [nodes, edges] of rows) {
       let x = 16;
       nodes.forEach(([t, sub, hi], ni) => {
-        const bw = Math.max(116, Math.ceil(Math.max(visW(t) * 8 + 32, sub ? visW(sub) * 6.5 + 28 : 0)));
+        const bw = Math.max(116, Math.floor(Math.max(_visW(t) * 8 + 32, sub ? _visW(sub) * 6.5 + 28 : 0)));
         els.push(`<rect class="${hi ? 'dk-flow-box-hi' : 'dk-flow-box'}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8"/>`);
-        const cx = x + bw / 2;
+        const cx = f1(x + bw / 2);
         if (sub) {
-          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 23}" text-anchor="middle">${esc(t)}</text><text class="dk-flow-sub" x="${cx}" y="${y + 41}" text-anchor="middle">${esc(sub)}</text>`);
+          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 23}" text-anchor="middle">${_escAttr(t)}</text><text class="dk-flow-sub" x="${cx}" y="${y + 41}" text-anchor="middle">${_escAttr(sub)}</text>`);
         } else {
-          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 32}" text-anchor="middle">${esc(t)}</text>`);
+          els.push(`<text class="dk-flow-label" x="${cx}" y="${y + 32}" text-anchor="middle">${_escAttr(t)}</text>`);
         }
         if (ni < nodes.length - 1) {
-          const el = edges[ni] || '', eg = el ? Math.max(48, visW(el) * 7 + 26) : 48, x1 = x + bw, x2 = x + bw + eg, cy = y + bh / 2;
-          els.push(`<line class="dk-flow-edge" x1="${x1}" y1="${cy}" x2="${x2 - 8}" y2="${cy}"/><polygon class="dk-flow-arrow" points="${x2 - 8},${cy - 4.5} ${x2},${cy} ${x2 - 8},${cy + 4.5}"/>`);
-          if (el) els.push(`<text class="dk-flow-edge-lbl" x="${(x1 + x2 - 4) / 2}" y="${cy - 8}" text-anchor="middle">${esc(el)}</text>`);
+          const el = edges[ni] || '', eg = el ? Math.max(48, _visW(el) * 7 + 26) : 48, x1 = x + bw, x2 = x + bw + eg, cy = y + bh / 2;
+          els.push(`<line class="dk-flow-edge" x1="${x1}" y1="${f1(cy)}" x2="${x2 - 8}" y2="${f1(cy)}"/><polygon class="dk-flow-arrow" points="${x2 - 8},${f1(cy - 4.5)} ${x2},${f1(cy)} ${x2 - 8},${f1(cy + 4.5)}"/>`);
+          if (el) els.push(`<text class="dk-flow-edge-lbl" x="${f1((x1 + x2 - 4) / 2)}" y="${f1(cy - 8)}" text-anchor="middle">${_escAttr(el)}</text>`);
           x = x2;
         } else x += bw;
       });
@@ -290,7 +294,8 @@ function compileMd(raw) {
       y += bh + 24;
     }
     const th = y - 8;
-    return `<figure class="dk-flow"><svg viewBox="0 0 ${maxW} ${th}" width="${maxW}" height="${th}">${els.join('')}</svg>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`;
+    const aria = _escAttr(cap || (ja ? 'フロー図' : 'Flow diagram'));
+    return `<figure class="dk-flow" role="img" aria-label="${aria}"><svg viewBox="0 0 ${maxW} ${th}" width="${maxW}" height="${th}">${els.join('')}</svg>${cap ? `<figcaption>${inline(cap, false)}</figcaption>` : ''}</figure>`;
   };
 
   const blocks = (ls, top = false) => {
@@ -303,34 +308,54 @@ function compileMd(raw) {
         const kind = dm[2].toLowerCase(), arg = (dm[3] || '').trim();
         const { inner, next } = _directiveBody(ls, i + 1);
         i = next;
+        const title = t => inline(t, false);
         if (['info', 'note', 'warn', 'warning', 'danger', 'ok', 'tip'].includes(kind)) {
           const v = { note: 'info', tip: 'info', warning: 'warn' }[kind] || kind;
-          out.push(`<div class="dk-callout dk-callout-${v}"><p class="dk-callout-title">${esc(arg || v.toUpperCase())}</p>${blocks(inner)}</div>`);
+          const dflt = { info: ja ? '補足' : 'Note', warn: ja ? '注意' : 'Warning', danger: ja ? '警告' : 'Danger', ok: ja ? 'ポイント' : 'Good to know' }[v];
+          out.push(`<div class="dk-callout dk-callout-${v}" role="note"><p class="dk-callout-title">${title(arg || dflt)}</p>${blocks(inner)}</div>`);
         } else if (kind === 'tldr' || kind === 'summary') {
-          out.push(`<section class="dk-tldr"><p class="dk-tldr-title">${esc(arg || (ja ? 'このページでわかること' : 'Key takeaways'))}</p>${blocks(inner)}</section>`);
+          const t = arg || (ja ? 'このページでわかること' : 'Key takeaways');
+          out.push(`<section class="dk-tldr" aria-label="${_escAttr(t)}"><p class="dk-tldr-title">${title(t)}</p>${blocks(inner)}</section>`);
         } else if (kind === 'analogy') {
-          out.push(`<aside class="dk-analogy"><p class="dk-analogy-title">${esc(arg || (ja ? 'たとえ話' : 'Everyday analogy'))}</p>${blocks(inner)}</aside>`);
+          const t = arg || (ja ? 'たとえ話' : 'Everyday analogy');
+          out.push(`<aside class="dk-analogy" aria-label="${_escAttr(t)}"><p class="dk-analogy-title">${title(t)}</p>${blocks(inner)}</aside>`);
         } else if (kind === 'simple') {
           hasDeep = true;
-          out.push(`<div class="dk-simple"><p class="dk-simple-title">${esc(arg || (ja ? 'かんたん説明' : 'In plain words'))}</p>${blocks(inner)}</div>`);
+          out.push(`<div class="dk-simple"><p class="dk-simple-title">${title(arg || (ja ? 'かんたん説明' : 'In plain words'))}</p>${blocks(inner)}</div>`);
         } else if (kind === 'deep') {
           hasDeep = true;
-          out.push(`<div class="dk-deep" data-deep><div class="dk-deep-bar"><span class="dk-deep-label">${esc(arg || (ja ? 'くわしい解説' : 'Technical detail'))}</span><button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">${ja ? '開く' : 'Show'}</button></div><div class="dk-deep-body">${blocks(inner)}</div></div>`);
+          out.push(`<div class="dk-deep" data-deep><div class="dk-deep-bar"><span class="dk-deep-label">${title(arg || (ja ? 'くわしい技術解説' : 'Technical detail'))}</span><button type="button" class="dk-deep-toggle" data-deep-peek aria-expanded="false">${ja ? '開く' : 'Show'}</button></div><div class="dk-deep-body">${blocks(inner)}</div></div>`);
         } else if (kind === 'details') {
-          out.push(`<details><summary>${esc(arg || (ja ? '詳細' : 'Details'))}</summary><div class="dk-details-body">${blocks(inner)}</div></details>`);
+          out.push(`<details><summary>${title(arg || (ja ? '詳細を見る' : 'Details'))}</summary><div class="dk-details-body">${blocks(inner)}</div></details>`);
         } else if (kind === 'flow') {
           out.push(renderFlow(arg, inner));
         } else if (kind === 'steps') {
-          const its = inner.map(l => l.match(/^\s*(?:\d+[.)]|[-*+])\s+(.+)$/)).filter(Boolean).map(m => `<li>${inline(m[1])}</li>`).join('');
+          const its = inner.map(l => l.match(/^\s*(?:\d+[.)]|[-*+])\s+(.+)$/)).filter(Boolean).map(m => `<li>${inline(m[1].trim())}</li>`).join('');
           out.push(`<ol class="dk-steps">${its}</ol>`);
         } else if (kind === 'glossary') {
-          const rows = gloss.map(g => `<div class="dk-glossary-item" id="${g.id}"><dt>${esc(g.term)}</dt><dd>${inline(g.desc, false)}</dd></div>`).join('');
-          out.push(`<dl class="dk-glossary">${rows}</dl>`);
+          const rows = [];
+          for (const l of inner) {
+            const entry = l.trim().replace(/^\s*[-*+]\s+/, '');
+            const sp = entry.includes(':') ? ':' : (entry.includes('：') ? '：' : null);
+            if (!entry || !sp) continue;
+            const k = entry.indexOf(sp);
+            const names = entry.slice(0, k).split('|').map(x => x.trim()).filter(Boolean), desc = entry.slice(k + 1).trim();
+            if (!names.length || !desc) continue;
+            const it = byWord.get(names[0]);
+            const gid = it ? it.id : 'glossary-' + slug(names[0]);
+            const alias = names.length > 1 ? ` <span class="dk-note">(${_escAttr(names.slice(1).join(' / '))})</span>` : '';
+            rows.push(`<div class="dk-glossary-item" id="${_escAttr(gid)}"><dt>${_escAttr(names[0])}${alias}</dt><dd>${inline(desc, false)}</dd></div>`);
+          }
+          out.push(`<dl class="dk-glossary">${rows.join('')}</dl>`);
         } else if (kind === 'ba') {
-          const lbls = arg.includes('|') ? arg.split('|').map(x => x.trim()) : (ja ? ['いま', 'こうなる'] : ['Before', 'After']);
-          const cut = inner.findIndex(l => /^---+$/.test(l.trim()));
-          const L = cut >= 0 ? inner.slice(0, cut) : inner, R = cut >= 0 ? inner.slice(cut + 1) : [];
-          out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${esc(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to">→</span><div class="dk-ba-side"><span class="dk-ba-label">${esc(lbls[1] || '')}</span>${blocks(R)}</div></div>`);
+          const lbls = arg.includes('|') ? (k => [arg.slice(0, k).trim(), arg.slice(k + 1).trim()])(arg.indexOf('|')) : (ja ? ['いま', 'こうなる'] : ['Before', 'After']);
+          const L = [], R = [];
+          let side = 0;
+          for (const l of inner) {
+            if (side === 0 && _HR_RE.test(l.trim())) { side = 1; continue; }
+            (side === 0 ? L : R).push(l);
+          }
+          out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to" aria-hidden="true">→</span><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[1])}</span>${blocks(R)}</div></div>`);
         } else out.push(blocks(inner));
         continue;
       }
