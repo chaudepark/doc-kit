@@ -1,35 +1,20 @@
-//! External links from the Studio preview (#109): the strict check a URL must pass before the
-//! desktop app may even ask the user whether to hand it to the OS default browser.
-//!
-//! Everything here is pure: the `WebView` is not trusted, so the desktop shell runs
-//! [`check_external_url`] on whatever string it receives, shows [`ExternalUrl::as_str`] (and only
-//! that) in a native confirmation, and opens exactly that string after an explicit 「開く」.
-
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// Longest URL (in bytes, before and after normalization) that is shown or opened.
 pub const MAX_EXTERNAL_URL_LEN: usize = 2048;
 
-/// Title of the native confirmation.
 pub const EXTERNAL_LINK_TITLE: &str = "外部リンクを開きますか？";
-/// The confirmation's button that opens the link. Only this exact answer opens anything.
 pub const EXTERNAL_LINK_OPEN: &str = "開く";
-/// The confirmation's button that does nothing. It is the dialog's default (first) button.
 pub const EXTERNAL_LINK_CANCEL: &str = "キャンセル";
 
-/// Why a URL is not offered for opening. The `Display` text is shown in Studio's toast.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExternalUrlError {
     Empty,
     TooLong,
-    /// A control, whitespace, invisible formatting or bidirectional-override character, or `\`.
     HiddenCharacter,
-    /// Anything but `http://` / `https://`.
     Scheme,
     Unparseable,
-    /// `user:pass@host`: the part before `@` reads like a host and hides the real one.
     UserInfo,
     EmptyHost,
 }
@@ -50,9 +35,6 @@ impl fmt::Display for ExternalUrlError {
 
 impl std::error::Error for ExternalUrlError {}
 
-/// A URL that passed [`check_external_url`], in its normalized ASCII form: the host is lowercase
-/// and punycode (`xn--…`), and every non-ASCII or unsafe character elsewhere is percent-encoded,
-/// so what the user reads is exactly what the browser receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalUrl(String);
 
@@ -62,15 +44,13 @@ impl ExternalUrl {
         &self.0
     }
 
-    /// The confirmation's message: the full URL, never shortened.
     #[must_use]
     pub fn prompt_message(&self) -> String {
         format!("次の URL を既定のブラウザで開きます:\n\n{}", self.0)
     }
 }
 
-/// Characters that are invisible or reorder text, so they could make a URL read as another one.
-fn is_hidden(c: char) -> bool {
+fn could_hide_or_reorder_url_text(c: char) -> bool {
     c.is_control()
         || c.is_whitespace()
         || c == '\\'
@@ -96,33 +76,32 @@ fn is_hidden(c: char) -> bool {
         )
 }
 
-/// Accept only an absolute `http://` / `https://` URL with a host and no user info, free of
-/// control, whitespace, invisible and bidi characters, at most [`MAX_EXTERNAL_URL_LEN`] bytes.
-pub fn check_external_url(raw: &str) -> Result<ExternalUrl, ExternalUrlError> {
+fn check_text_as_typed(raw: &str) -> Result<(), ExternalUrlError> {
     if raw.is_empty() {
         return Err(ExternalUrlError::Empty);
     }
     if raw.len() > MAX_EXTERNAL_URL_LEN {
         return Err(ExternalUrlError::TooLong);
     }
-    if raw.chars().any(is_hidden) {
+    if raw.chars().any(could_hide_or_reorder_url_text) {
         return Err(ExternalUrlError::HiddenCharacter);
     }
-    // The scheme is read from the raw text, so lenient forms (`https:host`, `https:/host`) that a
-    // parser would repair are refused rather than guessed at.
+    Ok(())
+}
+
+fn text_after_http_or_https_scheme_as_typed_without_lenient_repair(raw: &str) -> Option<&str> {
     let lower = raw.get(..8).unwrap_or(raw).to_ascii_lowercase();
-    let after = if lower.starts_with("http://") {
-        &raw[7..]
-    } else if lower.starts_with("https://") {
-        &raw[8..]
-    } else {
-        return Err(ExternalUrlError::Scheme);
-    };
-    // `http:///host` would be repaired into `http://host/`; the host must follow `//` directly
-    if after.is_empty() || after.starts_with('/') {
-        return Err(ExternalUrlError::EmptyHost);
+    if lower.starts_with("http://") {
+        return Some(&raw[7..]);
     }
-    let url = url::Url::parse(raw).map_err(|_| ExternalUrlError::Unparseable)?;
+    lower.starts_with("https://").then(|| &raw[8..])
+}
+
+fn host_follows_the_double_slash_directly(after_scheme: &str) -> bool {
+    !after_scheme.is_empty() && !after_scheme.starts_with('/')
+}
+
+fn check_parsed_url(url: &url::Url) -> Result<(), ExternalUrlError> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(ExternalUrlError::Scheme);
     }
@@ -132,22 +111,35 @@ pub fn check_external_url(raw: &str) -> Result<ExternalUrl, ExternalUrlError> {
     if url.host_str().is_none_or(str::is_empty) {
         return Err(ExternalUrlError::EmptyHost);
     }
-    let normalized = url.as_str();
+    Ok(())
+}
+
+fn check_normalized_text_shown_and_opened(normalized: &str) -> Result<(), ExternalUrlError> {
     if normalized.len() > MAX_EXTERNAL_URL_LEN {
         return Err(ExternalUrlError::TooLong);
     }
-    if !normalized.is_ascii() || normalized.chars().any(is_hidden) {
+    if !normalized.is_ascii() || normalized.chars().any(could_hide_or_reorder_url_text) {
         return Err(ExternalUrlError::HiddenCharacter);
     }
-    Ok(ExternalUrl(normalized.to_owned()))
+    Ok(())
 }
 
-/// Single flight for the confirmation: while one is open every further request is refused, so a
-/// page cannot stack dialogs. The [`PromptTicket`] frees the gate when dropped.
+pub fn check_external_url(raw: &str) -> Result<ExternalUrl, ExternalUrlError> {
+    check_text_as_typed(raw)?;
+    let after_scheme = text_after_http_or_https_scheme_as_typed_without_lenient_repair(raw)
+        .ok_or(ExternalUrlError::Scheme)?;
+    if !host_follows_the_double_slash_directly(after_scheme) {
+        return Err(ExternalUrlError::EmptyHost);
+    }
+    let url = url::Url::parse(raw).map_err(|_| ExternalUrlError::Unparseable)?;
+    check_parsed_url(&url)?;
+    check_normalized_text_shown_and_opened(url.as_str())?;
+    Ok(ExternalUrl(url.as_str().to_owned()))
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct PromptGate(Arc<AtomicBool>);
 
-/// Proof that this request holds the [`PromptGate`]; dropping it lets the next one in.
 #[derive(Debug)]
 pub struct PromptTicket(Arc<AtomicBool>);
 
@@ -199,31 +191,46 @@ mod tests {
         );
         assert_eq!(ok("https://[::1]/"), "https://[::1]/");
         assert_eq!(ok("http://127.0.0.1:4174/"), "http://127.0.0.1:4174/");
-        // Non-ASCII path, query and fragment are shown percent-encoded, as the browser gets them
+    }
+
+    #[test]
+    fn shows_a_non_ascii_path_query_and_fragment_percent_encoded_as_the_browser_gets_them() {
         assert_eq!(
             ok("https://example.com/資料?q=日本#見出し"),
             "https://example.com/%E8%B3%87%E6%96%99?q=%E6%97%A5%E6%9C%AC#%E8%A6%8B%E5%87%BA%E3%81%97"
         );
-        // Quotes and angle brackets never reach the OS opener raw
+    }
+
+    #[test]
+    fn quotes_and_angle_brackets_never_reach_the_os_opener_raw() {
         let quoted = ok("https://example.com/a\"b<c>d`e");
         assert!(!quoted.contains(['"', '<', '>', '`', ' ']), "{quoted}");
     }
 
     #[test]
-    fn shows_lookalike_hosts_in_punycode() {
-        // Cyrillic "а" in place of Latin "a": the confirmation must not read "apple.com"
+    fn shows_a_cyrillic_lookalike_host_in_punycode_so_it_does_not_read_as_the_latin_one() {
         assert_eq!(ok("https://\u{0430}pple.com/"), "https://xn--pple-43d.com/");
+    }
+
+    #[test]
+    fn shows_lookalike_hosts_in_punycode() {
         assert_eq!(
             ok("https://例え.テスト/"),
             "https://xn--r8jz45g.xn--zckzah/"
         );
-        // Full-width letters fold to the ASCII host they really are
-        assert_eq!(ok("https://ｅｘａｍｐｌｅ.com/"), "https://example.com/");
-        // Percent-encoded host bytes are decoded into the real host
-        assert_eq!(ok("https://ex%61mple.com/"), "https://example.com/");
         for raw in ["https://\u{0430}pple.com/", "https://例え.テスト/x?y=ü"] {
             assert!(ok(raw).is_ascii(), "{raw}");
         }
+    }
+
+    #[test]
+    fn folds_full_width_host_letters_to_the_ascii_host_they_really_are() {
+        assert_eq!(ok("https://ｅｘａｍｐｌｅ.com/"), "https://example.com/");
+    }
+
+    #[test]
+    fn decodes_percent_encoded_host_bytes_into_the_real_host() {
+        assert_eq!(ok("https://ex%61mple.com/"), "https://example.com/");
     }
 
     #[test]
@@ -247,11 +254,22 @@ mod tests {
             "example.com",
             "/etc/passwd",
             "../README.md",
-            // Lenient forms a parser would repair into http(s) are refused, not guessed at
-            "https:example.com",
-            "https:/example.com",
         ] {
             assert_eq!(refused(raw), ExternalUrlError::Scheme, "{raw}");
+        }
+    }
+
+    #[test]
+    fn refuses_lenient_scheme_forms_a_parser_would_repair_instead_of_guessing() {
+        for raw in ["https:example.com", "https:/example.com"] {
+            assert_eq!(refused(raw), ExternalUrlError::Scheme, "{raw}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_slash_where_the_host_should_follow_the_double_slash() {
+        for raw in ["http:///example.com", "https:////example.com/", "https://"] {
+            assert_eq!(refused(raw), ExternalUrlError::EmptyHost, "{raw}");
         }
     }
 
@@ -268,6 +286,9 @@ mod tests {
         }
     }
 
+    const RIGHT_TO_LEFT_OVERRIDE_SHOWING_GPJ_EXE_AS_EXE_JPG: &str =
+        "https://example.com/\u{202E}gpj.exe";
+
     #[test]
     fn refuses_control_whitespace_bidi_and_invisible_characters() {
         for raw in [
@@ -283,8 +304,7 @@ mod tests {
             "https://example.com/\u{00A0}",
             "https://example.com/\u{3000}",
             "https://example.com/\u{2028}",
-            // Right-to-left override: ".../<U+202E>gpj.exe" is displayed as ".../exe.jpg"
-            "https://example.com/\u{202E}gpj.exe",
+            RIGHT_TO_LEFT_OVERRIDE_SHOWING_GPJ_EXE_AS_EXE_JPG,
             "https://\u{202E}moc.elpmaxe/",
             "https://example.com/\u{2066}x\u{2069}",
             "https://example.com/\u{200F}",
@@ -334,8 +354,11 @@ mod tests {
             refused(&format!("{base}{}", "a".repeat(100_000))),
             ExternalUrlError::TooLong
         );
-        // Short enough as typed, too long once percent-encoded: refused, never cut short
-        let grows = format!("{base}{}", "資".repeat(600));
+    }
+
+    #[test]
+    fn refuses_a_url_short_enough_as_typed_but_too_long_once_percent_encoded_never_cut_short() {
+        let grows = format!("https://example.com/{}", "資".repeat(600));
         assert!(grows.len() <= MAX_EXTERNAL_URL_LEN);
         assert_eq!(refused(&grows), ExternalUrlError::TooLong);
     }
@@ -353,7 +376,10 @@ mod tests {
             (EXTERNAL_LINK_OPEN, EXTERNAL_LINK_CANCEL),
             ("開く", "キャンセル")
         );
-        // Every refusal has a Japanese reason for Studio's toast
+    }
+
+    #[test]
+    fn every_refusal_has_a_japanese_reason_for_studios_toast() {
         for e in [
             ExternalUrlError::Empty,
             ExternalUrlError::TooLong,
