@@ -8,7 +8,7 @@ import time
 from typing import List, Tuple
 
 from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
-from .interactive import need_file
+from .interactive import need_file, tell_written
 from .markdown import (
     _DIRECTIVE_OPEN,
     _FENCE_RE,
@@ -516,7 +516,8 @@ def cmd_confluence(args) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(converted, encoding="utf-8")
         ms = (time.perf_counter() - t0) * 1000.0
-        print(f"wrote Confluence Storage Format {out} ({len(converted.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+        size = len(converted.encode("utf-8"))
+        tell_written(f"wrote Confluence Storage Format {out} ({size / 1024:.1f} KB) in {ms:.2f}ms", out, size)
         return 0
     if ext in _CONFLUENCE_EXTS:
         stem = src.stem[: -len(".confluence")] if src.stem.lower().endswith(".confluence") else src.stem
@@ -527,7 +528,8 @@ def cmd_confluence(args) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(md, encoding="utf-8")
         ms = (time.perf_counter() - t0) * 1000.0
-        print(f"wrote Markdown {out} ({len(md.encode('utf-8')) / 1024:.1f} KB) in {ms:.2f}ms")
+        size = len(md.encode("utf-8"))
+        tell_written(f"wrote Markdown {out} ({size / 1024:.1f} KB) in {ms:.2f}ms", out, size)
         return 0
     print(
         f"dockit confluence: give a .md file (to Confluence) or a Confluence .html / .xml file (to Markdown): {src.name}", file=sys.stderr

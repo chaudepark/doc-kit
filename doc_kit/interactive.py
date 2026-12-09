@@ -37,6 +37,7 @@ _TEXT = {
         "name": "ファイル名（Enter で doc.md）: ",
         "failed": "うまくいきませんでした（上のメッセージを見てください）。",
         "studio_stop": "Studio を止めるときは Ctrl+C を押します。",
+        "done": "できました: {name}（{kb:.1f} KB）",
     },
     "en": {
         "title": "doc-kit — what would you like to do? (folder: {folder})",
@@ -63,6 +64,7 @@ _TEXT = {
         "name": "File name (Enter for doc.md): ",
         "failed": "That did not work (see the message above).",
         "studio_stop": "Press Ctrl+C to stop Studio.",
+        "done": "Done: {name} ({kb:.1f} KB)",
     },
 }
 
@@ -200,6 +202,14 @@ def ask_yes(term: _Terminal, question: str) -> bool:
         if answer in ("n", "no", "いいえ"):
             return False
         term.say(term.t["yes_no"])
+
+
+def tell_written(plain: str, path: pathlib.Path, size: int) -> None:
+    """One line per written file: in the person's language at a terminal, the stable `plain` line for scripts."""
+    if is_interactive():
+        print(_TEXT[ui_lang()]["done"].format(name=path.name, kb=size / 1024), flush=True)
+    else:
+        print(plain, flush=True)
 
 
 def need_file(cmd: str, exts: Sequence[str], example: str) -> str:

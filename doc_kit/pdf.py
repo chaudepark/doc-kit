@@ -11,7 +11,7 @@ from typing import Optional
 
 from .css import load_kit_css
 from .files import _guard_output_not_input, _resolve_output_path
-from .interactive import need_file
+from .interactive import need_file, tell_written
 from .page import build_markdown_file
 
 # ---------------------------------------------------------------------------
@@ -85,5 +85,6 @@ def cmd_pdf(args) -> int:
             sys.exit(f"dockit pdf: browser failed ({r.returncode}), no PDF written: {detail}")
         shutil.move(str(printed), str(out))
     ms = (time.perf_counter() - t0) * 1000.0
-    print(f"exported {out} ({out.stat().st_size / 1024:.1f} KB) in {ms:.0f}ms")
+    size = out.stat().st_size
+    tell_written(f"exported {out} ({size / 1024:.1f} KB) in {ms:.0f}ms", out, size)
     return 0

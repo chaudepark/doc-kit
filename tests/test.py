@@ -2441,6 +2441,34 @@ class TestInteractiveMenu(unittest.TestCase):
             rc, _, printed, _ = self._menu(p, "4\n1\n0\n")  # newest is now the XML: back to Markdown, never over doc.md
             self.assertTrue((p / "doc-2.md").is_file())
 
+    def test_results_speak_the_menu_language_at_a_terminal_and_stay_plain_for_scripts(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td).resolve()
+            (p / "guide.md").write_text("# Guide\n\nHello.\n", encoding="utf-8")
+            r = TestFriendlyCli._run("html", "guide.md", cwd=p)
+            self.assertRegex(r.stdout, r"^built \S*guide\.html \([0-9.]+ KB\) in [0-9.]+ms\n$", "scripts may parse this line")
+            r = TestFriendlyCli._run("confluence", "guide.md", cwd=p)
+            self.assertTrue(r.stdout.startswith("wrote Confluence Storage Format "), r.stdout)
+            for lang, done in (("ja_JP.UTF-8", "できました: "), ("en_US.UTF-8", "Done: ")):
+                for argv, name in (
+                    (["html", str(p / "guide.md")], "guide.html"),
+                    (["confluence", str(p / "guide.md")], "guide.confluence.xml"),
+                    (["new", str(p / "n.md")], "n"),
+                ):
+                    with self.subTest(lang=lang, cmd=argv[0]):
+                        out = io.StringIO()
+                        with (
+                            unittest.mock.patch.dict(os.environ, {"LC_ALL": lang}),
+                            unittest.mock.patch.object(doc_kit.interactive, "is_interactive", return_value=True),
+                            contextlib.redirect_stdout(out),
+                        ):
+                            self.assertEqual(doc_kit.cli.dispatch(argv), 0)
+                        self.assertTrue(out.getvalue().startswith(done + name), out.getvalue())
+                        self.assertNotIn(str(p), out.getvalue(), "a person sees the file name, not the full path")
+
     def test_locale_picks_the_language(self):
         lang = doc_kit.interactive.ui_lang
         self.assertEqual(lang({"LANG": "ja_JP.UTF-8"}), "ja")
@@ -2487,6 +2515,7 @@ class TestInteractiveMenu(unittest.TestCase):
                 os.write(master, b"2\n")
                 expect(master, seen, "1) guide.md")
                 os.write(master, b"1\n")
+                expect(master, seen, "できました: guide.html（")
                 expect(master, seen, "[Y/n]")
                 os.write(master, b"n\n")
                 del seen[:]

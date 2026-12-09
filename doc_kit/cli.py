@@ -37,7 +37,7 @@ from .css import audit_wcag_css, load_kit_css, minify_css
 from .dev import cmd_preview
 from .doctor import report_markdown
 from .files import _guard_output_not_input, _norm_filename_key, _refuse_markdown_output, _resolve_output_path, free_path
-from .interactive import is_interactive, need_file, run_menu, ui_lang
+from .interactive import is_interactive, need_file, run_menu, tell_written, ui_lang
 from .markdown import MarkdownCompiler
 from .page import _out_name, assemble_document, build_markdown_file
 from .pdf import cmd_pdf
@@ -152,7 +152,7 @@ def cmd_new(args) -> int:
             break
         except FileExistsError:
             continue
-    print(f"created {out} — preview it while you edit: dockit preview {out}")
+    tell_written(f"created {out} — preview it while you edit: dockit preview {out}", out, len(template.encode("utf-8")))
     return 0
 
 
@@ -281,7 +281,8 @@ def cmd_html(args) -> int:
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     for out_path, page in outputs:
-        print(f"built {out_path} ({len(page.encode('utf-8')) / 1024:.1f} KB) in {elapsed_ms:.2f}ms")
+        size = len(page.encode("utf-8"))
+        tell_written(f"built {out_path} ({size / 1024:.1f} KB) in {elapsed_ms:.2f}ms", out_path, size)
     return rc
 
 
