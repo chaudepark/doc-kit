@@ -420,7 +420,7 @@ function compileMd(raw) {
 
   // :::cards [2] [filter] — each ### heading is a card; a trailing [Tag] groups it, a [link](url) heading makes it a link
   const renderCards = (arg, inner) => {
-    const tokens = arg.toLowerCase().split(/\s+/), cls = tokens.includes('2') ? 'dk-cards dk-cards-2' : 'dk-cards', cards = [];
+    const tokens = arg.toLowerCase().split(/\s+/), cls = tokens.includes('2') ? 'dk-cards dk-cards-2' : 'dk-cards', cards = [], intro = [];
     let cur = null;
     for (const l of inner) {
       const m = l.trim().match(/^###\s+(.+)$/);
@@ -430,6 +430,7 @@ function compileMd(raw) {
         cur = tagged ? [rawH.slice(0, tm.index).trim(), tm[1].trim(), []] : [rawH, '', []];
         cards.push(cur);
       } else if (cur) cur[2].push(l);
+      else intro.push(l);
     }
     const groups = [];
     cards.forEach(([, tag]) => { if (tag && !groups.includes(tag)) groups.push(tag); });
@@ -446,9 +447,9 @@ function compileMd(raw) {
     if (groups.length >= 2) {
       const btns = [`<button type="button" class="dk-filter-btn" data-filter="all" aria-pressed="true">${ja ? 'すべて' : 'All'}</button>`,
         ...groups.map(g => `<button type="button" class="dk-filter-btn" data-filter="${_escAttr(g)}" aria-pressed="false">${_escAttr(g)}</button>`)];
-      return `<div data-filter-scope><div class="dk-filters" role="group" aria-label="${ja ? '絞り込み' : 'Filter'}">${btns.join('')}</div><div class="${cls}">${html}</div></div>`;
+      return `${blocks(intro)}<div data-filter-scope><div class="dk-filters" role="group" aria-label="${ja ? '絞り込み' : 'Filter'}">${btns.join('')}</div><div class="${cls}">${html}</div></div>`;
     }
-    return `<div class="${cls}">${html}</div>`;
+    return `${blocks(intro)}<div class="${cls}">${html}</div>`;
   };
 
   // Lists nest by indentation; continuation lines indented past the marker join their item, blocks indented
@@ -541,8 +542,20 @@ function compileMd(raw) {
         } else if (kind === 'flow') {
           out.push(renderFlow(arg, inner));
         } else if (kind === 'steps') {
-          const its = inner.map(l => l.match(/^\s*(?:\d+[.)]|[-*+])\s+(.+)$/)).filter(Boolean).map(m => `<li>${inline(m[1].trim())}</li>`).join('');
-          out.push(`<ol class="dk-steps">${its}</ol>`);
+          // Each list is a full list (continuation lines, code, sub-points); text around it stays as blocks
+          const parts = [];
+          let pending = [];
+          for (let k = 0; k < inner.length;) {
+            if (_UL_RE.test(inner[k]) || _OL_RE.test(inner[k])) {
+              parts.push(blocks(pending));
+              pending = [];
+              const [lh, next] = parseList(inner, k);
+              parts.push(lh.replace(/^<(?:ol|ul)\b([^>]*)>([\s\S]*)<\/(?:ol|ul)>$/, '<ol class="dk-steps"$1>$2</ol>'));
+              k = next;
+            } else pending.push(inner[k++]);
+          }
+          parts.push(blocks(pending));
+          out.push(parts.join(''));
         } else if (kind === 'glossary') {
           const rows = [];
           for (const l of inner) {
@@ -566,15 +579,15 @@ function compileMd(raw) {
           }
           out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to" aria-hidden="true">→</span><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[1])}</span>${blocks(R)}</div></div>`);
         } else if (kind === 'picker') {
-          const t = arg || (ja ? 'やりたいことから選ぶ' : 'Quick picker'), opts = [];
+          const t = arg || (ja ? 'やりたいことから選ぶ' : 'Quick picker'), opts = [], intro = [];
           let cur = null;
           for (const l of inner) {
             const m = l.trim().match(/^###\s+(.+)$/);
-            if (m) { cur = [m[1].trim(), []]; opts.push(cur); } else if (cur) cur[1].push(l);
+            if (m) { cur = [m[1].trim(), []]; opts.push(cur); } else if (cur) cur[1].push(l); else intro.push(l);
           }
           const btns = opts.map(([label], idx) => `<button type="button" class="dk-picker-btn" role="tab" data-pick="${idx}" aria-selected="${idx === 0}">${title(label)}</button>`);
           const panels = opts.map(([, body], idx) => `<div class="dk-picker-panel" role="tabpanel" data-panel="${idx}"${idx === 0 ? '' : ' hidden'}>${blocks(body)}</div>`);
-          out.push(`<section class="dk-picker" data-picker aria-label="${_escAttr(t)}"><p class="dk-picker-title">${title(t)}</p><div class="dk-picker-tabs" role="tablist">${btns.join('')}</div>${panels.join('')}</section>`);
+          out.push(`<section class="dk-picker" data-picker aria-label="${_escAttr(t)}"><p class="dk-picker-title">${title(t)}</p>${blocks(intro)}<div class="dk-picker-tabs" role="tablist">${btns.join('')}</div>${panels.join('')}</section>`);
         } else if (kind === 'cards') {
           out.push(renderCards(arg, inner));
         } else if (kind === 'lead' || kind === 'abstract' || kind === 'how') {

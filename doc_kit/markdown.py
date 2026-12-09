@@ -858,12 +858,21 @@ class MarkdownCompiler:
 
         # Numbered Visual Steps (:::steps)
         if kind == "steps":
-            items = []
-            for l in inner:
-                m = re.match(r"^\s*(?:\d+[.)]|[-*+])\s+(.+)$", l)
-                if m:
-                    items.append(f"<li>{self._inline(m.group(1).strip())}</li>")
-            return f'<ol class="dk-steps">{"".join(items)}</ol>'
+            # Each list is a full list (continuation lines, code, sub-points); text around it stays as blocks
+            parts: List[str] = []
+            pending: List[str] = []
+            i = 0
+            while i < len(inner):
+                if _UL_RE.match(inner[i]) or _OL_RE.match(inner[i]):
+                    parts.append(self._render_blocks(pending))
+                    pending = []
+                    list_html, i = self._parse_list(inner, i)
+                    parts.append(re.sub(r"^<(?:ol|ul)\b([^>]*)>([\s\S]*)</(?:ol|ul)>$", r'<ol class="dk-steps"\1>\2</ol>', list_html))
+                else:
+                    pending.append(inner[i])
+                    i += 1
+            parts.append(self._render_blocks(pending))
+            return "".join(parts)
 
         # Glossary Definition List (:::glossary — supports aliases: Term | Alias: Desc)
         if kind == "glossary":
@@ -890,6 +899,7 @@ class MarkdownCompiler:
         if kind == "picker":
             title = arg or ("やりたいことから選ぶ" if self.ja else "Quick picker")
             opts: List[Tuple[str, List[str]]] = []
+            intro: List[str] = []
             cur_opt: Optional[str] = None
             cur_body: List[str] = []
             for l in inner:
@@ -901,6 +911,8 @@ class MarkdownCompiler:
                     cur_body = []
                 elif cur_opt is not None:
                     cur_body.append(l)
+                else:
+                    intro.append(l)
             if cur_opt is not None:
                 opts.append((cur_opt, cur_body))
             btns, panels = [], []
@@ -917,6 +929,7 @@ class MarkdownCompiler:
             return (
                 f'<section class="dk-picker" data-picker aria-label="{html.escape(title, quote=True)}">'
                 f'<p class="dk-picker-title">{self._inline(title, allow_glossary=False)}</p>'
+                f"{self._render_blocks(intro)}"
                 f'<div class="dk-picker-tabs" role="tablist">{"".join(btns)}</div>'
                 f"{''.join(panels)}</section>"
             )
@@ -966,6 +979,7 @@ class MarkdownCompiler:
             cls = "dk-cards dk-cards-2" if "2" in tokens else "dk-cards"
             want_filter = "filter" in tokens
             cards: List[Tuple[str, str, List[str]]] = []
+            intro = []
             cur_head: Optional[str] = None
             cur_tag = ""
             cur_body: List[str] = []
@@ -985,6 +999,8 @@ class MarkdownCompiler:
                     cur_body = []
                 elif cur_head is not None:
                     cur_body.append(l)
+                else:
+                    intro.append(l)
             if cur_head is not None:
                 cards.append((cur_head, cur_tag, cur_body))
             groups = []
@@ -1025,9 +1041,10 @@ class MarkdownCompiler:
                 filter_html = (
                     f'<div class="dk-filters" role="group" aria-label="{"絞り込み" if self.ja else "Filter"}">{"".join(f_btns)}</div>'
                 )
+            intro_html = self._render_blocks(intro)
             if filter_html:
-                return f'<div data-filter-scope>{filter_html}<div class="{cls}">{"".join(card_html)}</div></div>'
-            return f'<div class="{cls}">{"".join(card_html)}</div>'
+                return f'{intro_html}<div data-filter-scope>{filter_html}<div class="{cls}">{"".join(card_html)}</div></div>'
+            return f'{intro_html}<div class="{cls}">{"".join(card_html)}</div>'
 
         # Value Gallery
         if kind == "vals":
