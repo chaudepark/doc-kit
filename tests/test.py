@@ -3159,6 +3159,31 @@ class TestDesktopIpcContracts(unittest.TestCase):
             f"__dkNative bridge mismatch: Rust calls {sorted(rust_bridge_calls)}, JS defines {sorted(js_bridge_methods)}",
         )
 
+    def test_os_open_requests_reach_studio_once_and_report_extra_paths(self):
+        # #104: launch arguments need not be Unicode, an OS open request reaches the WebView through
+        # exactly one route (held until the frontend asks, dispatched directly after), and paths
+        # beyond the first are reported instead of dropped.
+        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        desktop_src = lib_src + cmd_src
+        self.assertNotRegex(desktop_src, r"\benv::args\(\)", "std::env::args() panics on a non-UTF-8 argument; use args_os()")
+        self.assertIn("launch_request_from_args(std::env::args_os())", cmd_src)
+        self.assertIn(".take_on_ready()", cmd_src)
+        self.assertNotIn("PendingOpen", desktop_src, "the pending slot is replaced by dockit_core::OpenQueue")
+        self.assertIn(".offer(", lib_src)
+        self.assertNotRegex(lib_src, r"paths\.first\(\)|\bbreak;", "extra dropped/opened paths must be counted, not skipped")
+        self.assertIn("OpenRequest::from_paths(", lib_src)
+        # Rust passes the count of unopened paths; Studio shows it after opening the first.
+        self.assertRegex(lib_src, r"__dkNative\.open(?:Folder|File)\(\{json\}, \{opts\}\)")
+        nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
+        bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
+        self.assertRegex(bridge_body, r"openFolder\(payload, opts = \{\}\)")
+        self.assertIn("noteIgnoredPaths(opts.ignored)", bridge_body)
+        self.assertRegex(app_js, r"function noteIgnoredPaths\(n\)\s*\{[^}]*showToast\(")
+        boot = app_js[app_js.index("get_initial_target") :]
+        self.assertIn("noteIgnoredPaths(init.ignored)", boot[:600], "an initial target's extra paths are reported too")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

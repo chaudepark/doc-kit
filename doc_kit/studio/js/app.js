@@ -56,14 +56,21 @@ document.getElementById('cf-cancel').addEventListener('click', () => cfMod.class
 document.getElementById('cf-apply').addEventListener('click', () => { cfMod.classList.remove('open'); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
 document.getElementById('file-in').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; await loadIncomingText(f.name, await f.text()); e.target.value = ''; });
 
+// The OS can hand over several paths at once (drop, Finder "Open With"); Studio opens the first
+function noteIgnoredPaths(n) {
+  if (n > 0) showToast(`ほかの ${n} 件は開いていません（一度に開けるのは 1 つです）`);
+}
+
 // Native OS Bridge (Tauri DragDrop + OS Menu Bar)
 window.__dkNative = {
   drag(on) { dropEl.classList.toggle('open', Boolean(on)); },
-  openFolder(payload) { applyOpenedFolder(payload); },
+  async openFolder(payload, opts = {}) {
+    if (await applyOpenedFolder(payload, opts)) noteIgnoredPaths(opts.ignored);
+  },
   async openFile(payload, opts = {}) {
     if (!payload) return;
     if (/\.(html|htm|xml)$/i.test(payload.name) || (payload.content || '').includes('<ac:structured-macro')) {
-      await loadIncomingText(payload.name, payload.content, null, opts);
+      if (!(await loadIncomingText(payload.name, payload.content, null, opts))) return;
     } else {
       if (!opts.skipConfirm && !(await confirmDiscardUnsaved('discard'))) return;
       setDocument({
@@ -75,6 +82,7 @@ window.__dkNative = {
         toast: payload.name + ' を開きました',
       });
     }
+    noteIgnoredPaths(opts.ignored);
   },
   action(id) {
     // Native menu ids are command ids (see COMMANDS in commands.js)
@@ -131,8 +139,8 @@ refreshCommandUi();
     try { localStorage.removeItem('dk-studio-draft'); localStorage.removeItem('dk-last-folder'); } catch (_) {}
     try {
       const init = await tauriInvoke('get_initial_target');
-      if (init && init.kind === 'folder') { await applyOpenedFolder(init); return; }
-      if (init && init.kind === 'file') { window.__dkNative.openFile(init); return; }
+      if (init && init.kind === 'folder') { if (await applyOpenedFolder(init)) noteIgnoredPaths(init.ignored); return; }
+      if (init && init.kind === 'file') { await window.__dkNative.openFile(init, { ignored: init.ignored }); return; }
     } catch (_) {}
     setDocument({ name: 'untitled.md', path: null, handle: null, text: PRESETS.ja, dirty: false });
     return;

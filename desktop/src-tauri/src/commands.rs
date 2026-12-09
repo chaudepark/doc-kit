@@ -1,16 +1,12 @@
 use dockit_core::{
-    build_folder_payload, file_name_of, initial_target_from_path, read_verified, search_folder,
-    write_explicit_atomic, write_verified, AuthorizedScope, DirtyGuard, FilePayload, FolderPayload,
-    InitialTarget, SavedFile, SearchHit,
+    build_folder_payload, file_name_of, initial_target_from_path, launch_request_from_args,
+    read_verified, search_folder, write_explicit_atomic, write_verified, AuthorizedScope,
+    DirtyGuard, FilePayload, FolderPayload, InitialOpen, InitialTarget, OpenQueue, SavedFile,
+    SearchHit,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-
-/// Holds a folder or file path received via macOS Dock drop (`RunEvent::Opened`)
-/// before the `WebView` frontend has finished booting.
-#[derive(Default)]
-pub struct PendingOpen(pub Mutex<Option<PathBuf>>);
 
 /// Tracks whether the active `WebView` document has unsaved edits for native close/quit guards.
 #[derive(Default)]
@@ -33,20 +29,22 @@ fn target_from_path(p: &Path, scope: &ScopeState) -> Option<InitialTarget> {
     initial_target_from_path(p, &mut guard)
 }
 
+/// The frontend asks once it has booted: a path the OS sent before then (macOS Dock /
+/// Finder "Open With"), else the launch argument. From here on [`OpenQueue`] hands later
+/// requests straight to the `WebView`, so none is handled twice.
 #[tauri::command]
 pub fn get_initial_target(
-    pending: tauri::State<'_, PendingOpen>,
+    queue: tauri::State<'_, OpenQueue>,
     scope: tauri::State<'_, ScopeState>,
-) -> Option<InitialTarget> {
-    if let Ok(mut slot) = pending.0.lock() {
-        if let Some(p) = slot.take() {
-            if let Some(target) = target_from_path(&p, &scope) {
-                return Some(target);
-            }
-        }
-    }
-    let arg = std::env::args().nth(1)?;
-    target_from_path(&PathBuf::from(arg), &scope)
+) -> Option<InitialOpen> {
+    let pending = queue.take_on_ready();
+    let launch = launch_request_from_args(std::env::args_os());
+    pending.into_iter().chain(launch).find_map(|request| {
+        target_from_path(&request.path, &scope).map(|target| InitialOpen {
+            target,
+            ignored: request.ignored,
+        })
+    })
 }
 
 #[tauri::command]

@@ -1,16 +1,19 @@
 mod commands;
 mod menu;
 
-use commands::{DirtyState, PendingOpen, ScopeState};
+use commands::{DirtyState, ScopeState};
 use dockit_core::{
     build_folder_payload, file_name_of, is_allowed_webview_navigation, js_json, read_verified,
-    CloseDecision, FilePayload,
+    CloseDecision, FilePayload, OpenQueue, OpenRequest,
 };
-use std::path::Path;
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
+/// Open `request.path` in the running frontend. `opts.ignored` tells Studio how many other
+/// paths came with it unopened.
+fn dispatch_request(window: &tauri::WebviewWindow, request: &OpenRequest) {
+    let path = request.path.as_path();
+    let opts = format!("{{\"ignored\":{}}}", request.ignored);
     let Some(scope) = window.app_handle().try_state::<ScopeState>() else {
         return;
     };
@@ -23,7 +26,7 @@ fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
         let payload = build_folder_payload(&canon);
         if let Some(json) = js_json(&payload) {
             let _ = window.eval(format!(
-                "window.__dkNative && window.__dkNative.openFolder({json});"
+                "window.__dkNative && window.__dkNative.openFolder({json}, {opts});"
             ));
         }
     } else if canon.is_file() {
@@ -36,7 +39,7 @@ fn dispatch_path(window: &tauri::WebviewWindow, path: &Path) {
             };
             if let Some(json) = js_json(&payload) {
                 let _ = window.eval(format!(
-                    "window.__dkNative && window.__dkNative.openFile({json});"
+                    "window.__dkNative && window.__dkNative.openFile({json}, {opts});"
                 ));
             }
         }
@@ -120,7 +123,7 @@ fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(PendingOpen::default())
+        .manage(OpenQueue::default())
         .manage(ScopeState::default())
         .manage(DirtyState::default())
         .plugin(tauri_plugin_dialog::init())
@@ -160,8 +163,8 @@ pub fn run() {
                     }
                     tauri::DragDropEvent::Drop { paths, .. } => {
                         let _ = webview.eval("window.__dkNative && window.__dkNative.drag(false);");
-                        if let Some(first) = paths.first() {
-                            dispatch_path(&webview, first);
+                        if let Some(request) = OpenRequest::from_paths(paths.iter().cloned()) {
+                            dispatch_request(&webview, &request);
                         }
                     }
                     _ => {}
@@ -183,26 +186,30 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building doc-kit Studio")
-        .run(|app_handle, event| {
-            let _ = (&app_handle, &event);
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
-            if let tauri::RunEvent::Opened { urls } = event {
-                for url in urls {
-                    if let Ok(path) = url.to_file_path() {
-                        if let Some(scope) = app_handle.try_state::<ScopeState>() {
-                            scope.authorize_path(&path);
-                        }
-                        if let Some(pending) = app_handle.try_state::<PendingOpen>() {
-                            if let Ok(mut slot) = pending.0.lock() {
-                                *slot = Some(path.clone());
-                            }
-                        }
-                        if let Some(window) = app_handle.get_webview_window("main") {
-                            dispatch_path(&window, &path);
-                        }
-                        break;
-                    }
-                }
-            }
-        });
+        .run(handle_run_event);
 }
+
+/// macOS hands documents opened from Finder or the Dock to the running app as `Opened`.
+/// Before the frontend has asked for its initial target the request waits in [`OpenQueue`];
+/// afterwards it is dispatched at once. Never both.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    let tauri::RunEvent::Opened { urls } = event else {
+        return;
+    };
+    let paths = urls.iter().filter_map(|url| url.to_file_path().ok());
+    let Some(request) = OpenRequest::from_paths(paths) else {
+        return;
+    };
+    let Some(queue) = app.try_state::<OpenQueue>() else {
+        return;
+    };
+    if let Some(request) = queue.offer(request) {
+        if let Some(window) = app.get_webview_window("main") {
+            dispatch_request(&window, &request);
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn handle_run_event(_app: &tauri::AppHandle, _event: tauri::RunEvent) {}
