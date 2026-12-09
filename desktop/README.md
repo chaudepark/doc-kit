@@ -1,6 +1,6 @@
 # doc-kit Studio (Desktop App — macOS / Windows / Linux)
 
-A Markdown / PDF / Confluence editor built with **Tauri v2** and the **doc-kit** engine. The installers are about 1.2–1.8 MB, and the app makes no network connection.
+A Markdown / PDF / Confluence editor built with **Tauri v2** and the **doc-kit** engine. The installers are about 1.2–1.9 MB, and the app makes no network connection.
 
 ## Features
 - **Uses the OS WebView** (WKWebView / WebView2 / WebKitGTK) with a Rust backend, so there is no bundled browser.
