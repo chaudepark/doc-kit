@@ -26,6 +26,14 @@ Enable the zero-dependency Git hooks once after cloning (`make ci` refuses to ru
 make setup
 ```
 
+Every commit on `main` and `stable` must be signed: GitHub refuses unsigned commits there (a repository ruleset), and the `pre-push` hook stops them first. An SSH key is enough:
+
+```sh
+git config commit.gpgsign true
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/id_ed25519.pub   # also add it on GitHub as a *signing* key
+```
+
 ### Local gates
 
 Checks run on your machine before anything leaves it; CI repeats them as a safety net, not as the first line.
@@ -35,7 +43,7 @@ Checks run on your machine before anything leaves it; CI repeats them as a safet
 | `pre-commit` | the [test-first gate](#test-first-tdd), then the lints and tests the staged files touch | implementation without its test; a failing lint or test |
 | `commit-msg` | `.githooks/commit-msg` | a message that is not a [Conventional Commit](#commit-message-convention) |
 | `post-commit` | `.githooks/tdd-gate post` | — (clears the refactor mark) |
-| `pre-push` | every message the remote does not have yet, then `make ci` | a bad message anywhere in the push; a failing `make ci` |
+| `pre-push` | every commit the remote does not have yet, then `make ci` | an unsigned commit or a bad message anywhere in the push; a failing `make ci` |
 
 `git commit --no-verify` / `git push --no-verify` skip them, as with any Git hook; CI still runs the lints and tests.
 

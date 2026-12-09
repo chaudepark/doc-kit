@@ -2213,7 +2213,11 @@ class TestLocalGates(unittest.TestCase):
         repo = root / "work"
         repo.mkdir()
         (repo / "Makefile").write_text(f"ci:\n\t@echo ran >> ci.log\n\t@exit {ci_exit}\n", encoding="utf-8")
-        steps = "git init -q -b main && git add -A && git commit -q -m 'chore: start' && git remote add origin ../remote.git"
+        self.assertEqual(self._sh(root, "ssh-keygen -q -t ed25519 -N '' -C t -f signing").returncode, 0)
+        steps = (
+            "git init -q -b main && git config gpg.format ssh && git config user.signingkey ../signing.pub"
+            " && git config commit.gpgsign true && git add -A && git commit -q -m 'chore: start' && git remote add origin ../remote.git"
+        )
         self.assertEqual(self._sh(repo, steps).returncode, 0)
         hook = repo / ".git" / "hooks" / "pre-push"
         hook.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.HOOKS / "pre-push"}" "$@"\n', encoding="utf-8")
@@ -2257,6 +2261,21 @@ class TestLocalGates(unittest.TestCase):
             self._commit(repo, "feat: second")
             self.assertEqual(self._sh(repo, "git push -q origin main").returncode, 0)
             self.assertEqual((repo / "ci.log").read_text(encoding="utf-8"), "ran\nran\n", "only commits the remote lacks are judged")
+
+    def test_pre_push_refuses_unsigned_commits(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._pushing_repo(td)
+            r = self._sh(repo, "echo x >> f.txt && git add f.txt && git commit -q --no-verify --no-gpg-sign -m 'feat: unsigned'")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self._commit(repo, "fix: signed on top")
+            r = self._sh(repo, "git push -q origin main")
+            self.assertNotEqual(r.returncode, 0, "an unsigned commit below a signed tip still stops the push")
+            self.assertIn("not signed", r.stderr)
+            self.assertIn("feat: unsigned", r.stderr)
+            self.assertFalse((repo / "ci.log").exists())
+            self.assertEqual(self._sh(repo, "git rebase -q --exec 'git commit -q --amend --no-edit --no-verify' HEAD~2").returncode, 0)
+            r = self._sh(repo, "git push -q origin main")
+            self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_pre_push_refuses_when_make_ci_fails_and_deleting_a_ref_runs_nothing(self):
         with tempfile.TemporaryDirectory() as td:

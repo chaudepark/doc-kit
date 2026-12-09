@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Pre-push gate: nothing leaves this machine unchecked (CONTRIBUTING.md, Local gates).
 
-1. Every commit the remote does not have yet carries a Conventional Commits message
-   (.githooks/commit-msg), not only the tip.
-2. `make ci` passes on the work tree. It runs once per push, after the messages pass.
+1. Every commit the remote does not have yet is signed (GPG or SSH; GitHub verifies the
+   signature itself and refuses unsigned commits on main and stable) and carries a
+   Conventional Commits message (.githooks/commit-msg), not only the tip.
+2. `make ci` passes on the work tree. It runs once per push, after the commits pass.
 
 Deleting a remote ref carries no code and runs nothing. `git push --no-verify` skips the
 gate, as with every Git hook. Python 3.9+ standard library only.
@@ -43,6 +44,7 @@ def main(argv: List[str]) -> int:
     commit_msg = load_commit_msg()
     pushes_code = False
     errors: List[str] = []
+    unsigned: List[str] = []
     for line in sys.stdin.read().splitlines():
         parts = line.split()
         if len(parts) != 4:
@@ -57,8 +59,22 @@ def main(argv: List[str]) -> int:
                 > 2
             ):
                 continue  # a merge commit
+            raw = subprocess.run(["git", "cat-file", "commit", sha], capture_output=True, text=True, check=True).stdout
+            header, _, body = raw.partition("\n\n")
+            if not any(h.startswith(("gpgsig ", "gpgsig-sha256 ")) for h in header.splitlines()):
+                unsigned.append(f"{sha[:12]} {body.splitlines()[0] if body else ''}")
             body = subprocess.run(["git", "log", "-1", "--format=%B", sha], capture_output=True, text=True, check=True).stdout
             errors += [f"{remote_ref} {sha[:12]}: {e}" for e in commit_msg.validate(body)]
+    if unsigned:
+        print("pre-push: these commits are not signed:", file=sys.stderr)
+        for u in unsigned:
+            print(f"  - {u}", file=sys.stderr)
+        print(
+            "Set up signing once (git config commit.gpgsign true, plus gpg.format ssh and user.signingkey for an SSH key"
+            " registered on GitHub as a signing key), then re-sign: git rebase --exec 'git commit --amend --no-edit' <base>.",
+            file=sys.stderr,
+        )
+        return 1
     if errors:
         print("pre-push: commit messages are not Conventional Commits:", file=sys.stderr)
         for e in errors:
