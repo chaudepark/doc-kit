@@ -2114,6 +2114,35 @@ class TestRepositoryContracts(unittest.TestCase):
         split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
 
+    def test_security_md_names_the_report_channel_and_claims_only_what_checks_hold(self):
+        sec = (REPO / "SECURITY.md").read_text(encoding="utf-8")
+        reporting = sec[sec.index("\n## Reporting a vulnerability\n") :]
+        reporting = reporting[: reporting.index("\n## ", 5)]
+        self.assertIn("https://github.com/chaudepark/doc-kit/security/advisories/new", reporting, "private vulnerability reporting")
+
+        loader = importlib.machinery.SourceFileLoader("check_airgap_deps", str(REPO / "desktop" / "scripts" / "check-airgap-deps.py"))
+        airgap = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_airgap_deps", loader))
+        loader.exec_module(airgap)
+        claim = re.search(r"(?m)^- \*\*No network crates in the shipped desktop builds\*\*:([^\n]*)$", sec)
+        self.assertIsNotNone(claim, "SECURITY.md states which crates the desktop build lacks")
+        # the package, its targets and tokio's `net` feature (checked apart from BANNED_CRATES) are not crate claims
+        named = set(re.findall(r"`([a-z0-9_-]+)`", claim.group(1))) - set(airgap.SHIPPING_TARGETS) - {"doc-kit-studio", "tokio", "net"}
+        self.assertTrue(named, claim.group(0))
+        self.assertEqual(
+            named - airgap.BANNED_CRATES, set(), "SECURITY.md claims a crate is absent that check-airgap-deps.py does not check"
+        )
+        for target in airgap.SHIPPING_TARGETS:
+            self.assertIn(f"`{target}`", sec, "SECURITY.md lists the targets the air-gap check covers")
+        self.assertIn("python3 desktop/scripts/check-airgap-deps.py", sec, "the self-audit runs the check that holds the claim")
+        self.assertNotIn("--depth 1", sec, "a depth-1 tree shows direct dependencies only; transitive network crates stay hidden")
+
+        commands_rs = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        commands = re.findall(r"#\[tauri::command\]\s*pub (?:async )?fn (\w+)", commands_rs)
+        self.assertGreater(len(commands), 5)
+        scope = sec[sec.index("### 3. ") : sec.index("### 4. ")]
+        missing = [c for c in commands if f"`{c}`" not in scope]
+        self.assertEqual(missing, [], "SECURITY.md section 3 says how each desktop command relates to AuthorizedScope")
+
     def test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         on = wf[wf.index("\non:\n") : wf.index("\npermissions:")]

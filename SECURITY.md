@@ -2,10 +2,16 @@
 
 `doc-kit` and the **doc-kit Studio** desktop app are designed for **high-security, client-owned, and air-gapped enterprise environments** (including confidential internal documentation and Confluence exports).
 
+## Reporting a vulnerability
+
+Please report security issues privately through GitHub: **[Report a vulnerability](https://github.com/chaudepark/doc-kit/security/advisories/new)** (Security tab → *Report a vulnerability*). Do not open a public issue or pull request for an unfixed vulnerability. Include the affected version or commit, the component (CLI, `dockit studio`, Studio JS, desktop app), steps to reproduce, and the impact you see. The report stays private between you and the maintainer until a fix is released and the advisory is published.
+
 ## Core Security Guarantees
 
 ### 1. Zero Outbound Network Traffic (100% Air-Gapped)
-- **Zero HTTP / Telemetry / Updater crates**: The Rust workspace (`Cargo.toml`, `crates/dockit-core`, `desktop/src-tauri`) contains **no** `reqwest`, `tauri-plugin-http`, `tauri-plugin-updater`, `tauri-plugin-shell`, analytics, crash reporters, or auto-update checks.
+- **No network crates in the shipped desktop builds**: for the four shipped desktop targets (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), the normal and build dependency trees of `doc-kit-studio` contain no HTTP client, TLS stack or socket crate (`reqwest`, `hyper`, `ureq`, `curl`, `h2`, `rustls`, `native-tls`, `openssl`, `socket2`, `mio`), no `tokio` `net` feature, and no `tauri-plugin-http`, `tauri-plugin-updater` or `tauri-plugin-shell`; there are no analytics, crash reporters or auto-update checks. `desktop/scripts/check-airgap-deps.py` holds this on every `make lint-rust` (and so every `make ci`).
+  - `Cargo.lock` does list `reqwest`: `tauri` pulls it in for its Android and iOS targets only, which doc-kit does not build or ship (`cargo tree -i reqwest -p doc-kit-studio -e normal --target <triple>` is empty for the four desktop targets above).
+  - `tauri-plugin-fs` is compiled as a dependency of `tauri-plugin-dialog` but never registered as a plugin, so the WebView has no `fs` commands; file access goes only through the commands in section 3.
 - **Strict WebView Content-Security-Policy** ([tauri.conf.json](desktop/src-tauri/tauri.conf.json)):
   ```text
   default-src 'none';
@@ -31,8 +37,9 @@
 - Both `dockit export --to confluence` and `dockit import` (as well as Studio's Confluence Copy / Import) perform **100% local in-memory XHTML/Markdown conversion** only.
 
 ### 3. Least-Privilege Filesystem Sandbox (`AuthorizedScope`)
-- Implemented and unit-tested in pure Rust ([crates/dockit-core/src/scope.rs](crates/dockit-core/src/scope.rs)) and enforced on every file command in [desktop/src-tauri/src/commands.rs](desktop/src-tauri/src/commands.rs):
-  - `read_text_file`, `write_text_file`, and `search_in_folder` authorize into a canonicalized `AuthorizedPath` token and perform I/O exclusively on that canonical path via `read_verified` / `write_verified`, **rejecting any file or directory outside paths explicitly granted by the user** via OS-native dialogs, OS drag-and-drop, macOS Dock drops, or CLI arguments.
+- Implemented and unit-tested in pure Rust ([crates/dockit-core/src/scope.rs](crates/dockit-core/src/scope.rs)) and enforced on every command that takes a path from the WebView in [desktop/src-tauri/src/commands.rs](desktop/src-tauri/src/commands.rs):
+  - The WebView never supplies a path that is used unchecked. Commands that do **not** go through an existing grant are the ones that create it, from a path the user gave the OS rather than the WebView: `pick_open_file`, `pick_open_folder` and `pick_save_file` take the path from the native dialog and grant it; `get_initial_target` grants the file or folder from the launch argument or an OS open event (Dock / file association). `pick_save_html` writes the exported HTML only to the path the user picks in the native save dialog, atomically and without granting it. `set_dirty_state` and `confirm_discard_unsaved` touch no files.
+  - `read_text_file`, `write_text_file`, and `search_in_folder` take a path from the WebView and authorize into a canonicalized `AuthorizedPath` token and perform I/O exclusively on that canonical path via `read_verified` / `write_verified`, **rejecting any file or directory outside paths explicitly granted by the user** via OS-native dialogs, OS drag-and-drop, macOS Dock drops, or CLI arguments.
   - **Symlink defense & atomic saves**: Write targets reject final-component symlinks (including dangling symlinks) via `symlink_metadata`, write atomically to a sibling temporary file + `sync_all` + identity/parent re-verification + `rename` (or `hard_link` for new files), verify `(dev, ino)` on Unix plus post-open parent canonicalization on reads and in-place fallbacks, and skip all symlinked files/directories during workspace scanning/search (`collect_md` / `search_folder`).
   - **Hidden dotfiles and dot-directories** (`.env`, `.ssh`, `.aws`, `.git`, `.npmrc`, etc.) are unconditionally denied even inside an opened workspace folder.
   - Arbitrary paths such as `~/.ssh/id_rsa`, `~/.aws/credentials`, or browser profiles cannot be read or written from the WebView.
@@ -73,6 +80,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 # 2. Verify Python compiler, XSS link sanitization, CSP, and offline HTML gates
 python3 tests/test.py
 
-# 3. Inspect Rust dependency graph for network / telemetry crates
-cargo tree -p doc-kit-studio -e normal --depth 1
+# 3. Check the full (transitive) desktop dependency trees of all four shipped targets
+#    for network / TLS / socket crates (also run by `make lint-rust`)
+python3 desktop/scripts/check-airgap-deps.py
 ```
