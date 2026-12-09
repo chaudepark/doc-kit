@@ -370,6 +370,39 @@ function compileMd(raw) {
     return `<figure class="dk-flow" role="img" aria-label="${aria}"><svg viewBox="0 0 ${maxW} ${th}" width="${maxW}" height="${th}">${els.join('')}</svg>${cap ? `<figcaption>${inline(cap, false)}</figcaption>` : ''}</figure>`;
   };
 
+  // :::cards [2] [filter] — each ### heading is a card; a trailing [Tag] groups it, a [link](url) heading makes it a link
+  const renderCards = (arg, inner) => {
+    const tokens = arg.toLowerCase().split(/\s+/), cls = tokens.includes('2') ? 'dk-cards dk-cards-2' : 'dk-cards', cards = [];
+    let cur = null;
+    for (const l of inner) {
+      const m = l.trim().match(/^###\s+(.+)$/);
+      if (m) {
+        const rawH = m[1].trim(), tm = rawH.match(/\s+\[([^\]]+)\]$/);
+        const tagged = tm && (!rawH.startsWith('[') || (rawH.includes('](') && tm.index > rawH.indexOf(')')));
+        cur = tagged ? [rawH.slice(0, tm.index).trim(), tm[1].trim(), []] : [rawH, '', []];
+        cards.push(cur);
+      } else if (cur) cur[2].push(l);
+    }
+    const groups = [];
+    cards.forEach(([, tag]) => { if (tag && !groups.includes(tag)) groups.push(tag); });
+    const html = cards.map(([head, tag, body]) => {
+      const lm = head.match(/^\[([^\]]+)\]\(([^)]+)\)$/), bodyHtml = blocks(body);
+      const grp = tag ? ` data-group="${_escAttr(tag)}"` : '', pill = tag ? `<span class="dk-badge">${_escAttr(tag)}</span>` : '';
+      if (lm) {
+        return `<a class="dk-card"${grp} href="${_escAttr(_rewriteLink(lm[2].trim()))}"><h3 class="dk-card-title"><span>${inline(lm[1], false)}</span><span class="dk-card-arrow" aria-hidden="true">→</span></h3>${pill}${bodyHtml}</a>`;
+      }
+      const sm = head.match(/^(\d+)\.\s+(.+)$/);
+      const headHtml = sm ? `<span class="dk-badge dk-badge-step">${sm[1]}</span><span>${inline(sm[2], false)}</span>` : inline(head, false);
+      return `<div class="dk-card"${grp}><h3 class="dk-card-title">${headHtml}</h3>${pill}${bodyHtml}</div>`;
+    }).join('');
+    if (groups.length >= 2) {
+      const btns = [`<button type="button" class="dk-filter-btn" data-filter="all" aria-pressed="true">${ja ? 'すべて' : 'All'}</button>`,
+        ...groups.map(g => `<button type="button" class="dk-filter-btn" data-filter="${_escAttr(g)}" aria-pressed="false">${_escAttr(g)}</button>`)];
+      return `<div data-filter-scope><div class="dk-filters" role="group" aria-label="${ja ? '絞り込み' : 'Filter'}">${btns.join('')}</div><div class="${cls}">${html}</div></div>`;
+    }
+    return `<div class="${cls}">${html}</div>`;
+  };
+
   // Lists nest by indentation; continuation lines indented past the marker join their item
   const parseList = (ls, start) => {
     const isOl = _OL_RE.test(ls[start]), tag = isOl ? 'ol' : 'ul', pat = isOl ? _OL_RE : _UL_RE;
@@ -469,6 +502,30 @@ function compileMd(raw) {
             (side === 0 ? L : R).push(l);
           }
           out.push(`<div class="dk-ba"><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[0])}</span>${blocks(L)}</div><span class="dk-ba-to" aria-hidden="true">→</span><div class="dk-ba-side"><span class="dk-ba-label">${_escAttr(lbls[1])}</span>${blocks(R)}</div></div>`);
+        } else if (kind === 'picker') {
+          const t = arg || (ja ? 'やりたいことから選ぶ' : 'Quick picker'), opts = [];
+          let cur = null;
+          for (const l of inner) {
+            const m = l.trim().match(/^###\s+(.+)$/);
+            if (m) { cur = [m[1].trim(), []]; opts.push(cur); } else if (cur) cur[1].push(l);
+          }
+          const btns = opts.map(([label], idx) => `<button type="button" class="dk-picker-btn" role="tab" data-pick="${idx}" aria-selected="${idx === 0}">${title(label)}</button>`);
+          const panels = opts.map(([, body], idx) => `<div class="dk-picker-panel" role="tabpanel" data-panel="${idx}"${idx === 0 ? '' : ' hidden'}>${blocks(body)}</div>`);
+          out.push(`<section class="dk-picker" data-picker aria-label="${_escAttr(t)}"><p class="dk-picker-title">${title(t)}</p><div class="dk-picker-tabs" role="tablist">${btns.join('')}</div>${panels.join('')}</section>`);
+        } else if (kind === 'cards') {
+          out.push(renderCards(arg, inner));
+        } else if (kind === 'lead' || kind === 'abstract' || kind === 'how') {
+          out.push(`<p class="${kind === 'how' ? 'dk-how' : 'dk-lead'}">${inline(inner.map(l => l.trim()).filter(Boolean).join(' '))}</p>`);
+        } else if (kind === 'vals') {
+          out.push(`<div class="${/few/i.test(arg) ? 'dk-vals dk-vals-few' : 'dk-vals'}">${blocks(inner)}</div>`);
+        } else if (kind === 'home') {
+          out.push(`<div class="dk-home" id="home">${blocks(inner)}</div>`);
+        } else if (kind === 'view') {
+          const vid = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
+          seenSec.clear();
+          out.push(`<section class="dk-view" id="${_escAttr(vid)}"><a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>${ja ? '戻る' : 'Back'}</span></a>${blocks(inner)}</section>`);
+        } else if (kind === 'section') {
+          out.push(`<section>${blocks(inner)}</section>`);
         } else out.push(blocks(inner));
         continue;
       }
