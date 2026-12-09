@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Build the sdist and wheel, install the wheel into a fresh venv and run its `dockit` outside the checkout.
-
-Usage: smoke-installed.py [--dist-dir DIR]   (make smoke-installed)
-Needs uv, or the build package for `python -m build`. Leaves nothing behind but DIR.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -22,6 +16,7 @@ import time
 import zipfile
 from typing import NoReturn
 
+DESCRIPTION = "Build the sdist and wheel, install the wheel into a fresh venv and run its `dockit` outside the checkout."
 REPO = pathlib.Path(__file__).resolve().parent.parent
 SDIST_HAS = ("/doc_kit/assets/kit.css", "/doc_kit/studio/index.html", "/tests/fixtures/confluence_export.html")
 SDIST_LACKS = ("/.claude/", "/tools/dev/", "/.githooks/")
@@ -77,17 +72,30 @@ def install(wheel: pathlib.Path, venv: pathlib.Path, uv: str | None) -> str:
     return str(python.parent / "dockit")
 
 
+def wait_for_studio_port(studio: subprocess.Popen, log: pathlib.Path) -> int:
+    deadline = time.monotonic() + 10
+    while not re.search(r"http://127\.0\.0\.1:(\d+)", log.read_text(encoding="utf-8")):
+        if studio.poll() is not None or time.monotonic() > deadline:
+            fail("dockit studio did not start:\n" + log.read_text(encoding="utf-8"))
+        time.sleep(0.1)
+    return int(re.search(r"http://127\.0\.0\.1:(\d+)", log.read_text(encoding="utf-8")).group(1))
+
+
+def stop_studio(studio: subprocess.Popen) -> None:
+    studio.terminate()
+    try:
+        studio.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        studio.kill()
+        studio.wait()
+
+
 def studio_serves_its_token_page(dockit: str, work: pathlib.Path, env: dict) -> None:
     log = work / "studio.log"
     with open(log, "w", encoding="utf-8") as out:
         studio = subprocess.Popen([dockit, "studio", "."], cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
     try:
-        deadline = time.monotonic() + 10
-        while not re.search(r"http://127\.0\.0\.1:(\d+)", log.read_text(encoding="utf-8")):
-            if studio.poll() is not None or time.monotonic() > deadline:
-                fail("dockit studio did not start:\n" + log.read_text(encoding="utf-8"))
-            time.sleep(0.1)
-        port = int(re.search(r"http://127\.0\.0\.1:(\d+)", log.read_text(encoding="utf-8")).group(1))
+        port = wait_for_studio_port(studio, log)
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         conn.request("GET", "/")
         page = conn.getresponse().read().decode("utf-8")
@@ -95,12 +103,7 @@ def studio_serves_its_token_page(dockit: str, work: pathlib.Path, env: dict) -> 
         if not re.search(r'<meta name="dk-studio-token" content="[^"]+">', page):
             fail("dockit studio served a page without its token")
     finally:
-        studio.terminate()
-        try:
-            studio.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            studio.kill()
-            studio.wait()
+        stop_studio(studio)
 
 
 def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
@@ -135,8 +138,16 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
             fail(f"dockit {maintainer_only} outside a checkout should fail without a traceback, exited {r.returncode}\n{r.stderr}")
 
 
+def keep_built_packages(dist: pathlib.Path, dist_dir: pathlib.Path | None) -> None:
+    if not dist_dir:
+        return
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    for built in [*dist.glob("*.whl"), *dist.glob("*.tar.gz")]:
+        shutil.copy2(built, dist_dir)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("--dist-dir", type=pathlib.Path, help="also keep the built sdist and wheel here")
     args = parser.parse_args(argv)
     started = time.monotonic()
@@ -150,10 +161,7 @@ def main(argv: list[str] | None = None) -> int:
         if problems:
             fail("\n  ".join(["the built packages are wrong:", *problems]))
         smoke(install(next(dist.glob("*.whl")), pathlib.Path(tmp, "venv"), uv), work, version)
-        if args.dist_dir:
-            args.dist_dir.mkdir(parents=True, exist_ok=True)
-            for built in [*dist.glob("*.whl"), *dist.glob("*.tar.gz")]:
-                shutil.copy2(built, args.dist_dir)
+        keep_built_packages(dist, args.dist_dir)
     print(f"ok: dockit {version} built, installed in a fresh venv and run outside the checkout ({time.monotonic() - started:.0f}s)")
     return 0
 

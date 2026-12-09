@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Zero-dependency release automation helper for doc-kit (`make release V=x.y.z`).
-
-Validates clean git state on `main` synced with `origin/main`, ensures the new version is
-strictly greater than the current workspace version, updates Cargo.toml, pyproject.toml,
-.claude-plugin/plugin.json, and Cargo.lock (offline), prepends a CHANGELOG.md section from
-Conventional Commits, runs `make ci`, and creates a release commit and annotated `vX.Y.Z`
-tag with explicit paths. Rolls back all modified files if any step fails before commit.
-"""
-
 import argparse
 import datetime
 import json
@@ -67,7 +58,6 @@ SECTION_ORDER = (
 
 
 def _sanitized_git_env() -> Dict[str, str]:
-    """Strip git hook env vars (e.g. GIT_INDEX_FILE) so commands strictly target cwd."""
     return {k: v for k, v in os.environ.items() if k not in STRIPPED_GIT_ENV_KEYS}
 
 
@@ -96,10 +86,9 @@ def read_section_version(text: str, section: str) -> str:
         if st.startswith("["):
             in_sec = st == section
             continue
-        if in_sec:
-            m = re.match(r'^version\s*=\s*"([^"]+)"', st)
-            if m:
-                return m.group(1)
+        m = re.match(r'^version\s*=\s*"([^"]+)"', st) if in_sec else None
+        if m:
+            return m.group(1)
     raise ValueError(f"could not find version key under {section}")
 
 
@@ -166,7 +155,6 @@ def collect_commits_since(repo: pathlib.Path, since_rev: Optional[str]) -> List[
 
 
 def refresh_cargo_lock(repo: pathlib.Path) -> None:
-    """Update workspace crate versions in Cargo.lock offline."""
     subprocess.run(
         ["cargo", "update", "--workspace", "--offline"],
         cwd=str(repo),
@@ -176,7 +164,6 @@ def refresh_cargo_lock(repo: pathlib.Path) -> None:
 
 
 def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str, str]], intro: str = "") -> str:
-    """The `## [version]` section: an optional hand-written intro, then the commits by type."""
     grouped: Dict[str, List[str]] = {}
     for sha, subj in commits:
         m = CONV_RE.match(subj)
@@ -206,13 +193,11 @@ def build_changelog_section(version: str, date_str: str, commits: List[Tuple[str
 
 
 def read_release_intro(repo: pathlib.Path, version: str) -> str:
-    """The hand-written intro for VERSION, `docs/release-notes/VERSION.md`, or "" when there is none."""
     path = repo / "docs" / "release-notes" / f"{version}.md"
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
 def changelog_notes(changelog: str, version: str) -> str:
-    """The body of CHANGELOG.md's `## [version]` section: the release notes (Breaking Changes first)."""
     m = re.search(rf"(?m)^## \[{re.escape(version)}\][^\n]*\n", changelog)
     if not m:
         raise ValueError(f"CHANGELOG.md has no section for [{version}]")
@@ -280,7 +265,6 @@ def manifest_versions(repo: pathlib.Path) -> Dict[str, str]:
 
 
 def check_tag(repo: pathlib.Path, version: str, *, skip_fetch: bool = False) -> List[str]:
-    """What is wrong with releasing HEAD as `v{version}`: a manifest that says otherwise, or HEAD not on origin/main."""
     validate_version(version)
     problems = [f"{label} says {found}, the tag says {version}" for label, found in manifest_versions(repo).items() if found != version]
     if not skip_fetch:
@@ -288,6 +272,48 @@ def check_tag(repo: pathlib.Path, version: str, *, skip_fetch: bool = False) -> 
     if _git(repo, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False).returncode != 0:
         problems.append("HEAD is not on origin/main")
     return problems
+
+
+def _print_dry_run(
+    current_version: str, version: str, effective_since: Optional[str], commits: List[Tuple[str, str]], section: str
+) -> None:
+    print(f"[dry-run] Would bump version {current_version} -> {version} (tag v{version})")
+    if effective_since:
+        print(f"[dry-run] Commits since {effective_since}: {len(commits)}")
+    else:
+        print(f"[dry-run] No prior v* tag found; commits collected: {len(commits)}")
+    print("[dry-run] Preview CHANGELOG.md section:\n")
+    print(section)
+
+
+def _snapshot_release_files(repo: pathlib.Path) -> Dict[pathlib.Path, Optional[bytes]]:
+    snapshots: Dict[pathlib.Path, Optional[bytes]] = {}
+    for rel in RELEASE_FILES:
+        p = repo / rel
+        snapshots[p] = p.read_bytes() if p.exists() else None
+    return snapshots
+
+
+def _restore_original_bytes(path: pathlib.Path, original: Optional[bytes]) -> None:
+    if original is not None:
+        path.write_bytes(original)
+        return
+    if path.exists():
+        path.unlink()
+
+
+def _roll_back_release_files(repo: pathlib.Path, original_bytes: Dict[pathlib.Path, Optional[bytes]]) -> None:
+    _git(repo, "reset", "-q", "HEAD", "--", *RELEASE_FILES, check=False)
+    for path, original in original_bytes.items():
+        _restore_original_bytes(path, original)
+
+
+def _report_tag_failure_after_release_commit(version: str) -> None:
+    print(
+        f"error: release commit succeeded but creating tag v{version} failed; "
+        f"working tree left clean at release commit. Fix and run: git tag -a v{version} -m 'Release v{version}'",
+        file=sys.stderr,
+    )
 
 
 def run_release(
@@ -328,21 +354,10 @@ def run_release(
     new_changelog = prepend_changelog(existing_changelog, section, version)
 
     if dry_run:
-        print(f"[dry-run] Would bump version {current_version} -> {version} (tag v{version})")
-        if effective_since:
-            print(f"[dry-run] Commits since {effective_since}: {len(commits)}")
-        else:
-            print(f"[dry-run] No prior v* tag found; commits collected: {len(commits)}")
-        print("[dry-run] Preview CHANGELOG.md section:\n")
-        print(section)
+        _print_dry_run(current_version, version, effective_since, commits, section)
         return section
 
-    # Snapshot all release files so any pre-commit failure restores exact original bytes.
-    snapshots: Dict[pathlib.Path, Optional[bytes]] = {}
-    for rel in RELEASE_FILES:
-        p = repo / rel
-        snapshots[p] = p.read_bytes() if p.exists() else None
-
+    original_bytes_for_rollback = _snapshot_release_files(repo)
     committed = False
     try:
         cargo_path.write_text(new_cargo, encoding="utf-8")
@@ -359,20 +374,10 @@ def run_release(
         committed = True
         _git(repo, "tag", "-a", f"v{version}", "-m", f"Release v{version}")
     except BaseException:
-        if not committed:
-            _git(repo, "reset", "-q", "HEAD", "--", *RELEASE_FILES, check=False)
-            for p, data in snapshots.items():
-                if data is None:
-                    if p.exists():
-                        p.unlink()
-                else:
-                    p.write_bytes(data)
+        if committed:
+            _report_tag_failure_after_release_commit(version)
         else:
-            print(
-                f"error: release commit succeeded but creating tag v{version} failed; "
-                f"working tree left clean at release commit. Fix and run: git tag -a v{version} -m 'Release v{version}'",
-                file=sys.stderr,
-            )
+            _roll_back_release_files(repo, original_bytes_for_rollback)
         raise
 
     print(f"Created release commit and annotated tag v{version}.")

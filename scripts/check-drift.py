@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Run a build and fail when it changes any file in the working tree.
-
-Usage: check-drift.py BUILD-COMMAND [ARG...]   (make check-drift: make build)
-Changes made before the build are left alone, so it runs on a tree with uncommitted work.
-"""
-
 from __future__ import annotations
 
 import hashlib
 import pathlib
 import subprocess
 import sys
+
+USAGE = """Run a build and fail when it changes any file in the working tree.
+
+Usage: check-drift.py BUILD-COMMAND [ARG...]   (make check-drift: make build)
+Changes made before the build are left alone, so it runs on a tree with uncommitted work.
+"""
 
 
 def git(*args: str) -> str:
@@ -33,7 +33,7 @@ def snapshot(root: pathlib.Path) -> dict[str, str]:
 
 def main(build: list[str]) -> int:
     if not build:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     root = pathlib.Path(git("rev-parse", "--show-toplevel").strip())
     before = snapshot(root)

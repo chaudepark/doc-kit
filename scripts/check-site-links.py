@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Fail when a page under a built site links to a relative path that is not there.
-
-`make site` runs it on `_site/` before anything is deployed: a page built on its own
-cannot know which other pages will sit next to it, so the site is checked as a whole.
-Links with a scheme (https:, mailto:, data:, ...) and in-page `#fragments` are not
-checked here; `dockit check` already holds each page's own anchors.
-"""
-
 from __future__ import annotations
 
 import html.parser
@@ -29,21 +21,26 @@ class _Links(html.parser.HTMLParser):
                 self.urls.append(value)
 
 
+def relative_link_problem(root: pathlib.Path, page: pathlib.Path, url: str) -> str | None:
+    if url.startswith(("#", "//")) or SCHEME.match(url):
+        return None
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+    if not path:
+        return None
+    if path.startswith("/"):
+        return f"{page.relative_to(root)}: {url} -> root-relative; the Pages site lives under /doc-kit/"
+    if not (page.parent / path).exists():
+        return f"{page.relative_to(root)}: {url} -> no such file"
+    return None
+
+
 def broken_links(root: pathlib.Path) -> list[str]:
     problems = []
     for page in sorted(root.rglob("*.html")):
         parser = _Links()
         parser.feed(page.read_text(encoding="utf-8"))
-        for url in parser.urls:
-            if url.startswith(("#", "//")) or SCHEME.match(url):
-                continue
-            path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
-            if not path:
-                continue
-            if path.startswith("/"):
-                problems.append(f"{page.relative_to(root)}: {url} -> root-relative; the Pages site lives under /doc-kit/")
-            elif not (page.parent / path).exists():
-                problems.append(f"{page.relative_to(root)}: {url} -> no such file")
+        page_problems = (relative_link_problem(root, page, url) for url in parser.urls)
+        problems.extend(problem for problem in page_problems if problem)
     return problems
 
 
