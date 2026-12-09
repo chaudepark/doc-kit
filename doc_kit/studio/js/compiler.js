@@ -121,6 +121,35 @@ const _HEADING_RE = /^(#{1,4})\s+(.+?)\s*#*$/;
 const _FENCE_RE = /^(`{3,}|~{3,})([^\s`~]*)(.*)$/;
 const _UL_RE = /^(\s*)[-*+]\s+(.*)$/;
 const _OL_RE = /^(\s*)\d+[.)]\s+(.*)$/;
+const _TABLE_SEP_RE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/;
+// Table cells split on unescaped pipes, outer pipes dropped
+function _splitRow(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split(/(?<!\\)\|/).map(c => c.trim());
+}
+// The CLI's content-proportional column classes for tables with a prose column
+function _tableLayout(header, rows) {
+  const n = header.length;
+  if (n < 2 || !rows.length) return ['', ''];
+  const scores = header.map((h, ci) => {
+    const vals = rows.filter(r => ci < r.length).map(r => _visW(r[ci])).sort((a, b) => a - b);
+    const p75 = vals.length ? vals[Math.floor((vals.length - 1) * 0.75)] : 0;
+    return Math.max(p75, Math.min(_visW(h), 18));
+  });
+  const maxS = Math.max(...scores);
+  if (maxS < 44) return ['', ''];
+  const fill = scores.indexOf(maxS), tiers = [['dk-col-xs', 11], ['dk-col-sm', 16], ['dk-col-md', 22], ['dk-col-lg', 34]];
+  const as = scores.map((sc, ci) => (ci === fill ? -1 : sc <= 12 ? 0 : sc <= 22 ? 1 : sc <= 38 ? 2 : 3));
+  while (as.filter(t => t >= 0).reduce((a, t) => a + tiers[t][1], 0) > 62) {
+    let widest = null;
+    as.forEach((t, ci) => { if (t > 0 && (widest === null || t > as[widest])) widest = ci; });
+    if (widest === null) break;
+    as[widest]--;
+  }
+  return ['dk-table-prose', `<colgroup>${as.map(t => `<col class="${t < 0 ? 'dk-col-fill' : tiers[t][0]}">`).join('')}</colgroup>`];
+}
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 // The CLI's visual width: tags and `*~[] stripped, wide (CJK) characters count 2
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '⹿' ? 2 : 1), 0);
@@ -492,12 +521,13 @@ function compileMd(raw) {
         i = next;
         continue;
       }
-      if (st.includes('|') && i + 1 < ls.length && /^\|?\s*:?-{2,}/.test(ls[i + 1].trim())) {
-        const sp = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-        const hdr = sp(st); i += 2;
-        const rows = [];
-        while (i < ls.length && ls[i].trim().includes('|')) { rows.push(sp(ls[i])); i++; }
-        out.push(`<div class="dk-table-wrap"><table><thead><tr>${hdr.map(c => `<th>${inline(c, false)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map((c, ci) => ci === 0 ? `<th>${inline(c, false)}</th>` : `<td>${inline(c, false)}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`);
+      if (st.includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim())) {
+        const hdr = _splitRow(st), rows = [];
+        i += 2;
+        while (i < ls.length && ls[i].trim() && ls[i].includes('|')) { rows.push(_splitRow(ls[i].trim())); i++; }
+        const [cls, colgroup] = _tableLayout(hdr, rows);
+        const body = rows.map(r => '<tr>' + r.map((c, ci) => (ci === 0 && r.length > 1 ? `<th>${inline(c, false)}</th>` : `<td>${inline(c, false)}</td>`)).join('') + '</tr>').join('');
+        out.push(`<div class="dk-table-wrap"><table${cls ? ` class="${cls}"` : ''}>${colgroup}<thead><tr>${hdr.map(c => `<th>${inline(c, false)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`);
         continue;
       }
       const pl = [];
@@ -512,7 +542,8 @@ function compileMd(raw) {
         !_UL_RE.test(ls[i]) && !_OL_RE.test(ls[i]) &&
         !_FENCE_RE.test(ls[i].trim()) &&
         !_HR_RE.test(ls[i].trim()) &&
-        !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(ls[i].trim())
+        !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(ls[i].trim()) &&
+        !(ls[i].includes('|') && i + 1 < ls.length && _TABLE_SEP_RE.test(ls[i + 1].trim()))
       );
       const paraRaw = pl.join(' ');
       if (pendingSearch) {
