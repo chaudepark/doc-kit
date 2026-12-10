@@ -1,5 +1,6 @@
 import re
-from typing import Callable, List, NamedTuple, Optional, Tuple, TypeVar
+from dataclasses import dataclass
+from typing import Callable, Dict, List, NamedTuple, Optional, Tuple, TypeVar, Union
 
 _DIRECTIVE_OPEN = re.compile(r"^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$")
 _DIRECTIVE_CLOSE = re.compile(r":{3,}")
@@ -12,6 +13,7 @@ _TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
 _RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b", re.I)
 _H3_HEADING_LINE = re.compile(r"^###\s+(.+)$")
 _TASK_ITEM = re.compile(r"^\[([ xX])\]\s+(.*)$")
+_QUOTE_MARKER = re.compile(r"^\s*>\s?")
 
 _LINK_URL_WITH_ONE_LEVEL_OF_BALANCED_PARENTHESES = r"((?:[^()\n]|\([^()\n]*\))+?)"
 _OPTIONAL_QUOTED_LINK_TITLE = r"(?:\s+\"([^\"\n]*)\")?"
@@ -86,10 +88,10 @@ def _starts_list(line: str) -> bool:
     return bool(_UL_RE.match(line) or _OL_RE.match(line))
 
 
-_PARAGRAPH_INTERRUPTING_PATTERNS = (_DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE, _HR_RE, _RAW_HTML_OPEN)
+_PARAGRAPH_INTERRUPTING_PATTERNS = (_DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE, _HR_RE)
 
 
-def _interrupts_paragraph(lines: List[str], index: int) -> bool:
+def _interrupts_every_paragraph(lines: List[str], index: int) -> bool:
     line = lines[index]
     stripped = line.strip()
     return bool(
@@ -97,9 +99,13 @@ def _interrupts_paragraph(lines: List[str], index: int) -> bool:
         or any(pattern.match(stripped) for pattern in _PARAGRAPH_INTERRUPTING_PATTERNS)
         or stripped.startswith(">")
         or _starts_list(line)
-        or _STANDALONE_IMAGE.fullmatch(stripped)
         or _starts_table(lines, index)
     )
+
+
+def _interrupts_paragraph(lines: List[str], index: int) -> bool:
+    stripped = lines[index].strip()
+    return _interrupts_every_paragraph(lines, index) or bool(_RAW_HTML_OPEN.match(stripped) or _STANDALONE_IMAGE.fullmatch(stripped))
 
 
 class _ListShape(NamedTuple):
@@ -203,3 +209,244 @@ def split_table_row(line: str) -> List[str]:
     if s.endswith("|"):
         s = s[:-1]
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", s)]
+
+
+@dataclass
+class Heading:
+    level: int
+    text: str
+
+
+@dataclass
+class Paragraph:
+    lines: List[str]
+
+
+@dataclass
+class CodeBlock:
+    language: str
+    lines: List[str]
+
+
+@dataclass
+class Rule:
+    pass
+
+
+@dataclass
+class Quote:
+    blocks: List["Block"]
+
+
+@dataclass
+class Table:
+    header: List[str]
+    rows: List[List[str]]
+
+
+@dataclass
+class ListItem:
+    done: Optional[bool]
+    text: str
+    sublists: List["Block"]
+    blocks: List["Block"]
+
+
+@dataclass
+class ListBlock:
+    ordered: bool
+    indent: int
+    start: int
+    items: List[ListItem]
+
+
+@dataclass
+class ShownAsText:
+    lines: List[str]
+
+
+@dataclass
+class GlossaryEntries:
+    entries: List[Tuple[str, str]]
+
+
+@dataclass
+class FlowLines:
+    lines: List[str]
+
+
+DirectiveBody = Union[List["Block"], GlossaryEntries, FlowLines]
+
+
+@dataclass
+class Directive:
+    kind: str
+    arg: str
+    closed: bool
+    body: DirectiveBody
+
+
+Block = Union[Heading, Paragraph, CodeBlock, Rule, Quote, Table, ListBlock, Directive, ShownAsText]
+DirectiveLayout = Callable[["_BlockParser", List[str]], DirectiveBody]
+ParsedBlock = Optional[Tuple[Block, int]]
+
+
+class BlockSyntax(NamedTuple):
+    directive_layouts: Dict[str, DirectiveLayout]
+
+
+class _BlockParser:
+    def __init__(self, syntax: BlockSyntax) -> None:
+        self.syntax = syntax
+        self.nesting = NestingDepth()
+
+    def parse(self, lines: List[str]) -> List[Block]:
+        blocks: List[Block] = []
+        index = 0
+        while index < len(lines):
+            if not lines[index].strip():
+                index += 1
+                continue
+            block, index = self._next_block(lines, index)
+            blocks.append(block)
+        return blocks
+
+    def _next_block(self, lines: List[str], index: int) -> Tuple[Block, int]:
+        readers_in_priority_order = (
+            self._directive,
+            self._fenced_code,
+            self._heading,
+            self._rule,
+            self._quote,
+            self._table,
+            self._list_if_any,
+        )
+        for read in readers_in_priority_order:
+            block = read(lines, index)
+            if block is not None:
+                return block
+        return self._paragraph(lines, index)
+
+    def _directive(self, lines: List[str], index: int) -> ParsedBlock:
+        opener = _DIRECTIVE_OPEN.match(lines[index].strip())
+        if not opener:
+            return None
+        kind, arg = opener.group(2).lower(), (opener.group(3) or "").strip()
+        inner, after, closed = directive_body(lines, index + 1)
+        if self.nesting.exceeded():
+            return ShownAsText(lines[index:after]), after
+        layout = self.syntax.directive_layouts.get(kind, _blocks)
+        return Directive(kind, arg, closed, self.nesting.inside(layout, self, inner)), after
+
+    def _fenced_code(self, lines: List[str], index: int) -> ParsedBlock:
+        fence = _FENCE_RE.match(lines[index].strip())
+        if not fence:
+            return None
+        closing_fence = re.compile(rf"^\s*{re.escape(fence.group(1)[0])}{{{len(fence.group(1))},}}\s*$")
+        end = _first_index_where(lines, index + 1, closing_fence.match)
+        return CodeBlock(fence.group(2).strip(), lines[index + 1 : end]), min(end + 1, len(lines))
+
+    def _heading(self, lines: List[str], index: int) -> ParsedBlock:
+        heading = _HEADING_RE.match(lines[index].strip())
+        if not heading:
+            return None
+        return Heading(len(heading.group(1)), heading.group(2).strip()), index + 1
+
+    def _rule(self, lines: List[str], index: int) -> ParsedBlock:
+        if not _HR_RE.match(lines[index].strip()):
+            return None
+        return Rule(), index + 1
+
+    def _quote(self, lines: List[str], index: int) -> ParsedBlock:
+        if not lines[index].strip().startswith(">"):
+            return None
+        end = _first_index_where(lines, index, lambda line: not line.strip().startswith(">"))
+        if self.nesting.exceeded():
+            return ShownAsText(lines[index:end]), end
+        quoted_lines = [_QUOTE_MARKER.sub("", line) for line in lines[index:end]]
+        return Quote(self.nesting.inside(self.parse, quoted_lines)), end
+
+    def _table(self, lines: List[str], index: int) -> ParsedBlock:
+        if not _starts_table(lines, index):
+            return None
+        first_row = index + 2
+        end = _first_index_where(lines, first_row, lambda line: not (line.strip() and "|" in line))
+        rows = [split_table_row(line.strip()) for line in lines[first_row:end]]
+        return Table(split_table_row(lines[index].strip()), rows), end
+
+    def _list_if_any(self, lines: List[str], index: int) -> ParsedBlock:
+        if not _starts_list(lines[index]):
+            return None
+        return self.list_at(lines, index)
+
+    def list_at(self, lines: List[str], start: int) -> Tuple[Block, int]:
+        if self.nesting.exceeded():
+            end = end_of_list_shown_as_text(lines, start)
+            return ShownAsText(lines[start:end]), end
+        return self.nesting.inside(self._list_within_the_cap, lines, start)
+
+    def _list_within_the_cap(self, lines: List[str], start: int) -> Tuple[Block, int]:
+        shape = _list_shape_at(lines, start)
+        items: List[ListItem] = []
+        index = start
+        while index < len(lines) and _is_sibling_item(lines[index], shape):
+            item, index = self._list_item(lines, index, shape)
+            items.append(item)
+            index = _skip_blank_lines_before_next_sibling(lines, index, shape)
+        return ListBlock(shape.is_ordered, shape.base_indent, shape.start_number, items), index
+
+    def _list_item(self, lines: List[str], index: int, shape: _ListShape) -> Tuple[ListItem, int]:
+        first_line_text = shape.marker_pattern.match(lines[index]).group(2).strip()
+        text_lines, sublists, index = self._item_text_and_sublists(lines, index + 1, shape)
+        blocks, index = self._item_indented_blocks(lines, index, shape)
+        item_text = " ".join([first_line_text, *text_lines])
+        task = _TASK_ITEM.match(item_text)
+        if task:
+            return ListItem(task.group(1).lower() == "x", task.group(2), sublists, blocks), index
+        return ListItem(None, item_text, sublists, blocks), index
+
+    def _item_text_and_sublists(self, lines: List[str], index: int, shape: _ListShape) -> Tuple[List[str], List[Block], int]:
+        text_lines: List[str] = []
+        sublists: List[Block] = []
+        while index < len(lines) and lines[index].strip():
+            marker = _list_marker(lines[index])
+            if marker and len(marker.group(1)) > shape.base_indent:
+                sublist, index = self.list_at(lines, index)
+                sublists.append(sublist)
+                continue
+            if marker or not _continues_item_text(lines[index], shape):
+                break
+            text_lines.append(lines[index].strip())
+            index += 1
+        return text_lines, sublists, index
+
+    def _item_indented_blocks(self, lines: List[str], index: int, shape: _ListShape) -> Tuple[List[Block], int]:
+        end = next((position for position in range(index, len(lines)) if not _belongs_to_item_body(lines, position, shape)), len(lines))
+        if end == index:
+            return [], index
+        body = lines[index:end]
+        common_indent = min(_indent(line) for line in body if line.strip())
+        return self.parse([line[common_indent:] for line in body]), end
+
+    def _paragraph(self, lines: List[str], index: int) -> Tuple[Block, int]:
+        end = next((position for position in range(index, len(lines)) if _interrupts_every_paragraph(lines, position)), len(lines))
+        return Paragraph([line.strip() for line in lines[index:end]]), end
+
+
+def _blocks(parser: _BlockParser, inner: List[str]) -> List[Block]:
+    return parser.parse(inner)
+
+
+def _glossary_entries(_parser: _BlockParser, inner: List[str]) -> GlossaryEntries:
+    return GlossaryEntries([entry for entry in (split_glossary_entry(line) for line in inner) if entry])
+
+
+def _flow_lines(_parser: _BlockParser, inner: List[str]) -> FlowLines:
+    return FlowLines([line.strip() for line in inner if line.strip()])
+
+
+CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(directive_layouts={"glossary": _glossary_entries, "flow": _flow_lines})
+
+
+def parse_blocks(lines: List[str], syntax: BlockSyntax) -> List[Block]:
+    return _BlockParser(syntax).parse(lines)

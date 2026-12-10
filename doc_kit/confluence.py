@@ -4,23 +4,26 @@ import pathlib
 import re
 import sys
 import time
-from typing import Callable, Iterator, List, NamedTuple, Optional, Pattern, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Tuple, Union
 
 from .blocks import (
-    _DIRECTIVE_OPEN,
-    _FENCE_RE,
-    _HEADING_RE,
-    _HR_RE,
-    _OL_RE,
-    _TABLE_SEP_RE,
-    _UL_RE,
+    CONFLUENCE_BLOCK_SYNTAX,
     LINK_DEST,
     MAX_NESTING_DEPTH,
-    NestingDepth,
-    directive_body,
-    end_of_list_shown_as_text,
-    split_glossary_entry,
-    split_table_row,
+    Block,
+    CodeBlock,
+    Directive,
+    FlowLines,
+    GlossaryEntries,
+    Heading,
+    ListBlock,
+    ListItem,
+    Paragraph,
+    Quote,
+    Rule,
+    ShownAsText,
+    Table,
+    parse_blocks,
     warn_nesting_too_deep,
 )
 from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
@@ -41,7 +44,6 @@ _CHARACTERS_XML_1_0_FORBIDS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 _SCRIPT_CAPABLE_URL_SCHEME = re.compile(r"(?i)^(?:javascript|vbscript|data|file):")
 _HTTP_URL = re.compile(r"(?i)^https?://")
 _ANY_URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
-_TASK_BOX = re.compile(r"^\[([ xX])\]\s+")
 
 _CALLOUT_MACRO_AND_DEFAULT_TITLES = {
     "info": ("info", "補足", "Note"),
@@ -138,260 +140,88 @@ def _macro(name: str, body_html: str, title: str = "") -> str:
     return f'<ac:structured-macro ac:name="{name}">{t_param}<ac:rich-text-body>{body_html}</ac:rich-text-body></ac:structured-macro>'
 
 
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip())
-
-
-def _next_filled(lines: List[str], j: int) -> int:
-    while j < len(lines) and not lines[j].strip():
-        j += 1
-    return j
-
-
-def _next_filled_line_is_indented(lines: List[str], i: int, min_indent: int) -> bool:
-    j = _next_filled(lines, i)
-    return j < len(lines) and _indent(lines[j]) >= min_indent
-
-
-def _end_of_indented_block(lines: List[str], i: int, min_indent: int) -> int:
-    while i < len(lines) and (not lines[i].strip() or _indent(lines[i]) >= min_indent):
-        if not lines[i].strip() and not _next_filled_line_is_indented(lines, i, min_indent):
-            break
-        i += 1
-    return i
-
-
-def _is_list_item_deeper_than(line: str, base: int) -> bool:
-    nu, no = _UL_RE.match(line), _OL_RE.match(line)
-    return bool((nu and len(nu.group(1)) > base) or (no and len(no.group(1)) > base))
-
-
-def _is_list_item(line: str) -> bool:
-    return bool(_UL_RE.match(line) or _OL_RE.match(line))
-
-
-def _is_table_start(lines: List[str], i: int) -> bool:
-    return "|" in lines[i] and i + 1 < len(lines) and bool(_TABLE_SEP_RE.match(lines[i + 1].strip()))
-
-
-def _starts_another_block(lines: List[str], i: int) -> bool:
-    st = lines[i].strip()
-    return bool(
-        _DIRECTIVE_OPEN.match(st)
-        or _FENCE_RE.match(st)
-        or _HEADING_RE.match(st)
-        or _HR_RE.match(st)
-        or st.startswith(">")
-        or _is_list_item(lines[i])
-        or _is_table_start(lines, i)
-    )
-
-
-def _skip_blank_lines_before_sibling_item(lines: List[str], i: int, pat: Pattern[str], base: int) -> int:
-    j = _next_filled(lines, i)
-    nm = pat.match(lines[j]) if j < len(lines) else None
-    if j > i and nm and len(nm.group(1)) == base:
-        return j
-    return i
-
-
-def _with_task_box_symbol(text: str) -> str:
-    return _TASK_BOX.sub(lambda m: "☑ " if m.group(1).lower() == "x" else "☐ ", text)
-
-
-BlockReader = Callable[[List[str], int], Optional[Tuple[str, int]]]
+def _task_box_symbol(done: Optional[bool]) -> str:
+    if done is None:
+        return ""
+    return "☑ " if done else "☐ "
 
 
 class _StorageFormatWriter:
     def __init__(self, ja: bool, warnings: List[str]) -> None:
         self.ja = ja
         self.warnings = warnings
-        self.nesting = NestingDepth()
 
     def _in_page_language(self, japanese: str, english: str) -> str:
         return japanese if self.ja else english
 
-    def render(self, lines: List[str]) -> str:
-        out: List[str] = []
-        i = 0
-        while i < len(lines):
-            if not lines[i].strip():
-                i += 1
-                continue
-            block_html, i = self._read_block(lines, i)
-            out.append(block_html)
-        return "\n".join(out)
+    def render(self, blocks: List[Block]) -> str:
+        return "\n".join(self._block(block) for block in blocks)
 
-    def _read_block(self, lines: List[str], i: int) -> Tuple[str, int]:
-        readers: List[BlockReader] = [
-            self._directive,
-            self._fenced_code,
-            self._heading,
-            self._horizontal_rule,
-            self._blockquote,
-            self._table,
-            self._list_if_any,
-        ]
-        for read in readers:
-            block = read(lines, i)
-            if block is not None:
-                return block
-        return self._paragraph(lines, i)
+    def _block(self, block: Block) -> str:
+        renderers: Dict[type, Callable[[Any], str]] = {
+            Directive: self._directive,
+            CodeBlock: _code_macro,
+            Heading: _heading,
+            Rule: lambda _rule: "<hr />",
+            Quote: lambda quote: f"<blockquote>{self.render(quote.blocks)}</blockquote>",
+            Table: _table,
+            ListBlock: self._list,
+            Paragraph: lambda paragraph: f"<p>{_inline_markdown_to_strict_confluence_xhtml(' '.join(paragraph.lines))}</p>",
+            ShownAsText: self._shown_as_text,
+        }
+        return renderers[type(block)](block)
 
-    def _directive(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        dm = _DIRECTIVE_OPEN.match(lines[i].strip())
-        if not dm:
-            return None
-        kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
-        inner, after, _closed = directive_body(lines, i + 1)
-        if self.nesting.exceeded():
-            warn_nesting_too_deep(self.warnings)
-            return source_lines_as_text(lines[i:after]), after
-        return self.nesting.inside(self._directive_html, kind, arg, inner), after
+    def _shown_as_text(self, block: ShownAsText) -> str:
+        warn_nesting_too_deep(self.warnings)
+        return source_lines_as_text(block.lines)
 
-    def _directive_html(self, kind: str, arg: str, inner: List[str]) -> str:
+    def _directive(self, directive: Directive) -> str:
+        kind, arg = directive.kind, directive.arg
         if kind in _CALLOUT_MACRO_AND_DEFAULT_TITLES:
             macro_name, japanese_title, english_title = _CALLOUT_MACRO_AND_DEFAULT_TITLES[kind]
-            return _macro(macro_name, self.render(inner), arg or self._in_page_language(japanese_title, english_title))
-        if kind == "glossary":
-            return self._glossary_table(inner)
-        if kind == "flow":
-            flow_lines = [html.escape(line.strip()) for line in inner if line.strip()]
+            return _macro(macro_name, self.render(directive.body), arg or self._in_page_language(japanese_title, english_title))
+        if isinstance(directive.body, GlossaryEntries):
+            return self._glossary_table(directive.body)
+        if isinstance(directive.body, FlowLines):
+            flow_lines = [html.escape(line) for line in directive.body.lines]
             return _macro("panel", f"<p><code>{' / '.join(flow_lines)}</code></p>", arg or self._in_page_language("フロー", "Flow"))
-        return self.render(inner)
+        return self.render(directive.body)
 
-    def _glossary_table(self, inner: List[str]) -> str:
-        entries = [entry for entry in (split_glossary_entry(line) for line in inner) if entry]
+    def _glossary_table(self, glossary: GlossaryEntries) -> str:
         rows = [
             f"<tr><th>{html.escape(term.strip())}</th><td>{_inline_markdown_to_strict_confluence_xhtml(description.strip())}</td></tr>"
-            for term, description in entries
+            for term, description in glossary.entries
         ]
         term_heading = self._in_page_language("用語", "Term")
         definition_heading = self._in_page_language("説明", "Definition")
         return f"<table><thead><tr><th>{term_heading}</th><th>{definition_heading}</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
 
-    def _fenced_code(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        fm = _FENCE_RE.match(lines[i].strip())
-        if not fm:
-            return None
-        fc, flen, lang = fm.group(1)[0], len(fm.group(1)), fm.group(2).strip()
-        closing_fence = re.compile(rf"^\s*{re.escape(fc)}{{{flen},}}\s*$")
-        code_l = []
-        i += 1
-        while i < len(lines) and not closing_fence.match(lines[i]):
-            code_l.append(lines[i])
-            i += 1
-        after_closing_fence = i + 1 if i < len(lines) else i
-        lp = f'<ac:parameter ac:name="language">{html.escape(lang)}</ac:parameter>' if lang else ""
-        cdata = "\n".join(code_l).replace("]]>", "]]]]><![CDATA[>")
-        code_macro = (
-            f'<ac:structured-macro ac:name="code">{lp}<ac:plain-text-body><![CDATA[{cdata}]]></ac:plain-text-body></ac:structured-macro>'
-        )
-        return code_macro, after_closing_fence
+    def _list(self, block: ListBlock) -> str:
+        tag = "ol" if block.ordered else "ul"
+        return f"<{tag}>{''.join(self._list_item(item) for item in block.items)}</{tag}>"
 
-    def _heading(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        hm = _HEADING_RE.match(lines[i].strip())
-        if not hm:
-            return None
-        lvl = len(hm.group(1))
-        return f"<h{lvl}>{_inline_markdown_to_strict_confluence_xhtml(hm.group(2).strip())}</h{lvl}>", i + 1
+    def _list_item(self, item: ListItem) -> str:
+        sublists = "".join(self._block(sublist) for sublist in item.sublists)
+        indented_blocks = self.render(item.blocks)
+        item_text = _inline_markdown_to_strict_confluence_xhtml(_task_box_symbol(item.done) + item.text)
+        return f"<li>{item_text}{sublists}{indented_blocks}</li>"
 
-    def _horizontal_rule(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        if not _HR_RE.match(lines[i].strip()):
-            return None
-        return "<hr />", i + 1
 
-    def _blockquote(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        if not lines[i].strip().startswith(">"):
-            return None
-        start = i
-        ql = []
-        while i < len(lines) and lines[i].strip().startswith(">"):
-            ql.append(re.sub(r"^\s*>\s?", "", lines[i]))
-            i += 1
-        if self.nesting.exceeded():
-            warn_nesting_too_deep(self.warnings)
-            return source_lines_as_text(lines[start:i]), i
-        return f"<blockquote>{self.nesting.inside(self.render, ql)}</blockquote>", i
+def _code_macro(code: CodeBlock) -> str:
+    lp = f'<ac:parameter ac:name="language">{html.escape(code.language)}</ac:parameter>' if code.language else ""
+    cdata = "\n".join(code.lines).replace("]]>", "]]]]><![CDATA[>")
+    return f'<ac:structured-macro ac:name="code">{lp}<ac:plain-text-body><![CDATA[{cdata}]]></ac:plain-text-body></ac:structured-macro>'
 
-    def _table(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        if not _is_table_start(lines, i):
-            return None
-        hdr = split_table_row(lines[i].strip())
-        i += 2
-        rows = []
-        while i < len(lines) and lines[i].strip() and "|" in lines[i]:
-            rows.append(split_table_row(lines[i].strip()))
-            i += 1
-        cell = _inline_markdown_to_strict_confluence_xhtml
-        th = "".join(f"<th>{cell(c)}</th>" for c in hdr)
-        tb = "".join("<tr>" + "".join(f"<td>{cell(c)}</td>" for c in r) + "</tr>" for r in rows)
-        return f"<table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table>", i
 
-    def _list_if_any(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
-        if not _is_list_item(lines[i]):
-            return None
-        return self._list(lines, i)
+def _heading(heading: Heading) -> str:
+    return f"<h{heading.level}>{_inline_markdown_to_strict_confluence_xhtml(heading.text)}</h{heading.level}>"
 
-    def _list(self, lines: List[str], start: int) -> Tuple[str, int]:
-        if self.nesting.exceeded():
-            warn_nesting_too_deep(self.warnings)
-            end = end_of_list_shown_as_text(lines, start)
-            return source_lines_as_text(lines[start:end]), end
-        return self.nesting.inside(self._list_within_the_cap, lines, start)
 
-    def _list_within_the_cap(self, lines: List[str], start: int) -> Tuple[str, int]:
-        is_ol = bool(_OL_RE.match(lines[start]))
-        pat = _OL_RE if is_ol else _UL_RE
-        base = len(pat.match(lines[start]).group(1))
-        lis: List[str] = []
-        i = start
-        while i < len(lines):
-            m = pat.match(lines[i])
-            if not m or len(m.group(1)) != base:
-                break
-            item_html, i = self._list_item(lines, i, m.group(2), base)
-            lis.append(item_html)
-            i = _skip_blank_lines_before_sibling_item(lines, i, pat, base)
-        tag = "ol" if is_ol else "ul"
-        return f"<{tag}>{''.join(lis)}</{tag}>", i
-
-    def _list_item(self, lines: List[str], i: int, first_line_text: str, base: int) -> Tuple[str, int]:
-        text, nested_lists, i = self._item_lines_and_nested_lists(lines, i + 1, first_line_text, base)
-        indented_block, i = self._indented_block_under_item(lines, i, base)
-        item_text = _inline_markdown_to_strict_confluence_xhtml(_with_task_box_symbol(" ".join(text)))
-        return f"<li>{item_text}{nested_lists}{indented_block}</li>", i
-
-    def _item_lines_and_nested_lists(self, lines: List[str], i: int, first_line_text: str, base: int) -> Tuple[List[str], str, int]:
-        text, nested_lists = [first_line_text.strip()], ""
-        continuation_prefix = " " * (base + 2)
-        while i < len(lines) and lines[i].strip():
-            if _is_list_item_deeper_than(lines[i], base):
-                nested, i = self._list(lines, i)
-                nested_lists += nested
-                continue
-            if _is_list_item(lines[i]):
-                break
-            if not lines[i].startswith(continuation_prefix) or _FENCE_RE.match(lines[i].strip()):
-                break
-            text.append(lines[i].strip())
-            i += 1
-        return text, nested_lists, i
-
-    def _indented_block_under_item(self, lines: List[str], i: int, base: int) -> Tuple[str, int]:
-        if not _next_filled_line_is_indented(lines, i, base + 2):
-            return "", i
-        end = _end_of_indented_block(lines, i, base + 2)
-        block = lines[i:end]
-        cut = min(_indent(b) for b in block if b.strip())
-        return self.render([b[cut:] for b in block]), end
-
-    def _paragraph(self, lines: List[str], i: int) -> Tuple[str, int]:
-        pl = []
-        while i < len(lines) and lines[i].strip() and not _starts_another_block(lines, i):
-            pl.append(lines[i].strip())
-            i += 1
-        return f"<p>{_inline_markdown_to_strict_confluence_xhtml(' '.join(pl))}</p>", i
+def _table(table: Table) -> str:
+    cell = _inline_markdown_to_strict_confluence_xhtml
+    th = "".join(f"<th>{cell(c)}</th>" for c in table.header)
+    tb = "".join("<tr>" + "".join(f"<td>{cell(c)}</td>" for c in r) + "</tr>" for r in table.rows)
+    return f"<table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table>"
 
 
 def markdown_to_confluence(src: str, warnings: Optional[List[str]] = None) -> str:
@@ -400,7 +230,7 @@ def markdown_to_confluence(src: str, warnings: Optional[List[str]] = None) -> st
     head_parts = []
     if meta.get("lead"):
         head_parts.append(_macro("info", f"<p>{html.escape(meta['lead'])}</p>", meta.get("badge", "")))
-    page = "\n".join(head_parts + [writer.render(body.split("\n"))])
+    page = "\n".join(head_parts + [writer.render(parse_blocks(body.split("\n"), CONFLUENCE_BLOCK_SYNTAX))])
     return _CHARACTERS_XML_1_0_FORBIDS.sub("", page) + "\n"
 
 
