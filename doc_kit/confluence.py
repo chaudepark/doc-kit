@@ -17,12 +17,14 @@ from .markdown import (
     _TABLE_SEP_RE,
     _UL_RE,
     LINK_DEST,
+    LazyPair,
     MarkdownCompiler,
     NestingDepth,
     _restore_placeholders,
     directive_body,
     source_lines_as_text,
     split_glossary_entry,
+    sub_lazy_pairs,
 )
 from .text import _normalize_text_input, is_japanese, parse_frontmatter
 
@@ -425,6 +427,12 @@ def _hold(held: List[str], markdown: str) -> str:
     return f"\x00CK{len(held) - 1}\x00"
 
 
+def _sub_elements(s: str, name: str, repl: Callable[[str], str]) -> str:
+    opener = re.compile(rf"(?i)<({re.escape(name)})\b")
+    closer = re.compile(rf"(?i)</{re.escape(name)}>")
+    return sub_lazy_pairs(s, opener, (LazyPair(closer, True),), lambda _whole, body: repl(body))
+
+
 def _replace_until_stable(pattern: Pattern[str], repl: Callable[["re.Match[str]"], str], s: str) -> str:
     while True:
         nxt = pattern.sub(repl, s)
@@ -448,9 +456,9 @@ def _fragment_to_markdown_holding_code(s: str, held: List[str]) -> str:
     s = _callout_divs_to_directives(s, held)
     s = _headings_pre_and_blockquotes_to_markdown(s, held)
     s = _inline_tags_to_markdown(s, held)
-    s = re.sub(r"(?is)<table\b[^>]*>([\s\S]*?)</table>", _table_to_markdown, s)
+    s = _sub_elements(s, "table", _table_to_markdown)
     s = _replace_until_stable(_INNERMOST_LIST, _list_to_markdown, s)
-    s = re.sub(r"(?is)<li\b[^>]*>([\s\S]*?)</li>", lambda m: "\n- " + _fragment_as_one_line(m.group(1)), s)
+    s = _sub_elements(s, "li", lambda body: "\n- " + _fragment_as_one_line(body))
     s = s.replace(_LINE_WRITTEN_BY_A_CONVERTED_LIST, "")
     s = _remaining_tags_to_text(s)
     s = _decode_once_then_escape_what_would_read_as_markup(s)
@@ -488,12 +496,12 @@ def _code_macros_to_held_fences(s: str, held: List[str]) -> str:
     )
 
 
-def _page_link_to_text(m: "re.Match[str]") -> str:
-    lb = re.search(r"(?is)<ac:(plain-text-)?link-body>([\s\S]*?)</ac:(?:plain-text-)?link-body>", m.group(1))
+def _page_link_to_text(link: str) -> str:
+    lb = re.search(r"(?is)<ac:(plain-text-)?link-body>([\s\S]*?)</ac:(?:plain-text-)?link-body>", link)
     if lb:
         cd = re.fullmatch(r"\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*", lb.group(2))
         return html.escape(cd.group(1), quote=False) if cd else lb.group(2)
-    tm = re.search(r'ri:(?:content-title|filename|value)="([^"]*)"', m.group(1))
+    tm = re.search(r'ri:(?:content-title|filename|value)="([^"]*)"', link)
     return tm.group(1) if tm else ""
 
 
@@ -504,7 +512,7 @@ def _task_to_list_item(m: "re.Match[str]") -> str:
 
 
 def _links_images_and_tasks_to_markdown(s: str) -> str:
-    s = re.sub(r"(?is)<ac:link\b[^>]*>([\s\S]*?)</ac:link>", _page_link_to_text, s)
+    s = _sub_elements(s, "ac:link", _page_link_to_text)
     s = re.sub(
         r"(?is)<ac:image\b([^>]*)>([\s\S]*?)</ac:image>",
         lambda m: _md_image(_attr(m.group(1), "ac:alt"), _attr(m.group(2), "ri:value") or _attr(m.group(2), "ri:filename")),
@@ -594,8 +602,8 @@ def _markdown_table_row(cells: List[str]) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-def _table_to_markdown(m: "re.Match[str]") -> str:
-    trs = re.findall(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>", m.group(1))
+def _table_to_markdown(table: str) -> str:
+    trs = re.findall(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>", table)
     md_rows = [cells for cells in (_table_row_cells(tr) for tr in trs) if cells]
     if not md_rows:
         return ""

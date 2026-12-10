@@ -2,7 +2,7 @@ import base64
 import html
 import pathlib
 import re
-from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple, TypeVar
+from typing import Callable, Dict, List, NamedTuple, Optional, Pattern, Set, Tuple, TypeVar
 
 from .text import PAGE_IDS, Slugger, is_japanese, parse_frontmatter
 
@@ -27,9 +27,7 @@ LINK_DEST = r"\(" + _LINK_URL_WITH_ONE_LEVEL_OF_BALANCED_PARENTHESES + _OPTIONAL
 _STANDALONE_IMAGE = re.compile(r"!\[([^\]]*)\]" + LINK_DEST)
 
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
-_INLINE_HTML_KEPT_WHEN_SAFE = re.compile(
-    r"<(svg\b[\s\S]*?</svg>|kbd\b[^>]*>.*?</kbd>|span\b[^>]*>.*?</span>|ruby\b[^>]*>.*?</ruby>|br\s*/?>)"
-)
+_INLINE_HTML_KEPT_WHEN_SAFE = re.compile(r"<(?:(svg)\b|(kbd)\b|(span)\b|(ruby)\b|br\s*/?>)")
 _RUBY_ANNOTATION = re.compile(r"\{([^|{}\n]+)\|([^|{}\n]+)\}")
 _KEYBOARD_KEY = re.compile(r"\[\[([^\[\]]+)\]\]")
 _TIP_BALLOON = re.compile(r'\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|\'([^\']+)\')\}')
@@ -335,6 +333,73 @@ def _placeholder_plain_text(text: str, placeholders: List[str], tag: str) -> str
     expanded = _restore_placeholders(text, placeholders, tag)
     stripped = re.sub(r"<[^>]+>", "", expanded)
     return html.unescape(stripped).replace("\x00", "")
+
+
+class _FirstMatchFrom:
+    def __init__(self, pattern: Pattern[str], text: str) -> None:
+        self._pattern = pattern
+        self._text = text
+        self._searched_from = len(text) + 1
+        self._found: Optional["re.Match[str]"] = None
+
+    def at_or_after(self, position: int) -> Optional["re.Match[str]"]:
+        if position < self._searched_from or (self._found is not None and self._found.start() < position):
+            self._searched_from, self._found = position, self._pattern.search(self._text, position)
+        return self._found
+
+
+class LazyPair(NamedTuple):
+    closer: Pattern[str]
+    attributes_before_the_body: bool
+    body_ends_at: Optional[Pattern[str]] = None
+
+
+_TAG_END = re.compile(">")
+_LINE_END = re.compile("\n")
+_INLINE_HTML_PAIRS = (
+    LazyPair(re.compile("</svg>"), False),
+    LazyPair(re.compile("</kbd>"), True, _LINE_END),
+    LazyPair(re.compile("</span>"), True, _LINE_END),
+    LazyPair(re.compile("</ruby>"), True, _LINE_END),
+)
+
+
+def _lazy_pair_span(
+    candidate: "re.Match[str]", pair: Optional[LazyPair], scans: Dict[object, _FirstMatchFrom]
+) -> Optional[Tuple[int, int, int]]:
+    body_start = candidate.end()
+    if pair is None:
+        return body_start, body_start, body_start
+    if pair.attributes_before_the_body:
+        tag_end = scans[_TAG_END].at_or_after(body_start)
+        if tag_end is None:
+            return None
+        body_start = tag_end.end()
+    closer = scans[pair.closer].at_or_after(body_start)
+    if closer is None:
+        return None
+    body_end = scans[pair.body_ends_at].at_or_after(body_start) if pair.body_ends_at else None
+    if body_end is not None and body_end.start() < closer.start():
+        return None
+    return body_start, closer.start(), closer.end()
+
+
+def sub_lazy_pairs(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ...], repl: Callable[[str, str], str]) -> str:
+    patterns = {_TAG_END, *(pair.closer for pair in pairs), *(pair.body_ends_at for pair in pairs if pair.body_ends_at)}
+    scans: Dict[object, _FirstMatchFrom] = {pattern: _FirstMatchFrom(pattern, text) for pattern in patterns}
+    out: List[str] = []
+    done = 0
+    for candidate in opener.finditer(text):
+        pair = pairs[candidate.lastindex - 1] if candidate.lastindex else None
+        span = _lazy_pair_span(candidate, pair, scans) if candidate.start() >= done else None
+        if span is None:
+            continue
+        body_start, body_end, end = span
+        out.append(text[done : candidate.start()])
+        out.append(repl(text[candidate.start() : end], text[body_start:body_end]))
+        done = end
+    out.append(text[done:])
+    return "".join(out)
 
 
 class _HeldInlineSnippets:
@@ -709,7 +774,9 @@ class MarkdownCompiler:
         held = _HeldInlineSnippets()
         text = text.replace("\x00", "")
         text = _INLINE_CODE.sub(lambda m: held.hold(f"<code>{html.escape(m.group(1))}</code>"), text)
-        text = _INLINE_HTML_KEPT_WHEN_SAFE.sub(lambda m: held.hold(m.group(0)) if raw_html_safe(m.group(0)) else m.group(0), text)
+        text = sub_lazy_pairs(
+            text, _INLINE_HTML_KEPT_WHEN_SAFE, _INLINE_HTML_PAIRS, lambda whole, _body: held.hold(whole) if raw_html_safe(whole) else whole
+        )
         text = escape_text(text)
         text = _RUBY_ANNOTATION.sub(
             lambda m: held.hold(f"<ruby>{m.group(1)}<rp>(</rp><rt>{m.group(2)}</rt><rp>)</rp></ruby>"),

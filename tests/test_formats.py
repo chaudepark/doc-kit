@@ -2167,6 +2167,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
 
     def test_unclosed_repeats_and_deep_nesting_compile_in_linear_time_in_both_compilers_issues_110_113(self):
         n = 20000
+        long_enough_that_studio_quadratic_time_misses_the_bound = 4 * n
         inputs = {
             "cdata": "<![CDATA[" * n,
             "kbd-two-lines": "[[" * n + "\n" + "[[" * n,
@@ -2182,6 +2183,10 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "nested-details-never-closed": ":::details t\n" * n + "x",
             "nested-blockquote-in-details": ":::details t\n> " * n + "x",
         }
+        for tag in ("span", "kbd", "ruby", "table", "li", "ac:link"):
+            unclosed = f"<{tag}>" * long_enough_that_studio_quadratic_time_misses_the_bound
+            inputs[f"unclosed-{tag}"] = unclosed
+            inputs[f"unclosed-{tag}-around-one-closer"] = unclosed + f"</{tag}>" + unclosed
         bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0
         py_entry = {
             "compile": lambda src: doc_kit.markdown.MarkdownCompiler(REPO).compile(src),

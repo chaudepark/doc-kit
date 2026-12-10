@@ -104,6 +104,57 @@ function _sourceLinesAsText(lines) {
   const text = lines.map(l => l.trim()).filter(Boolean).join('\n');
   return text ? `<p>${_escText(text)}</p>` : '';
 }
+function _firstMatchFrom(re, text) {
+  const scan = new RegExp(re.source, re.flags + 'g');
+  let searchedFrom = text.length + 1, found = null;
+  return position => {
+    if (position < searchedFrom || (found && found.index < position)) {
+      scan.lastIndex = searchedFrom = position;
+      found = scan.exec(text);
+    }
+    return found;
+  };
+}
+const _lazyPair = (closer, attributesBeforeTheBody, bodyEndsAt = null) => ({ closer, attributesBeforeTheBody, bodyEndsAt });
+const _TAG_END = />/;
+const _LINE_END = /[\n\r\u2028\u2029]/;
+const _INLINE_HTML_KEPT_WHEN_SAFE = /<(?:(svg)\b|(kbd)\b|(span)\b|(ruby)\b|br\s*\/?>)/g;
+const _INLINE_HTML_PAIRS = [
+  _lazyPair(/<\/svg>/, false),
+  _lazyPair(/<\/kbd>/, true, _LINE_END),
+  _lazyPair(/<\/span>/, true, _LINE_END),
+  _lazyPair(/<\/ruby>/, true, _LINE_END),
+];
+function _lazyPairBodyStart(candidate, pair, scans) {
+  const afterName = candidate.index + candidate[0].length;
+  if (!pair.attributesBeforeTheBody) return afterName;
+  const tagEnd = scans.get(_TAG_END)(afterName);
+  return tagEnd ? tagEnd.index + 1 : -1;
+}
+function _lazyPairSpan(candidate, pair, scans) {
+  if (!pair) return [0, 0, candidate.index + candidate[0].length];
+  const bodyStart = _lazyPairBodyStart(candidate, pair, scans);
+  const closer = bodyStart < 0 ? null : scans.get(pair.closer)(bodyStart);
+  if (!closer) return null;
+  const bodyEnd = pair.bodyEndsAt ? scans.get(pair.bodyEndsAt)(bodyStart) : null;
+  if (bodyEnd && bodyEnd.index < closer.index) return null;
+  return [bodyStart, closer.index, closer.index + closer[0].length];
+}
+function _subLazyPairs(text, opener, pairs, repl) {
+  const patterns = [_TAG_END, ...pairs.map(p => p.closer), ...pairs.map(p => p.bodyEndsAt).filter(Boolean)];
+  const scans = new Map(patterns.map(re => [re, _firstMatchFrom(re, text)]));
+  const out = [];
+  let done = 0;
+  for (const candidate of text.matchAll(opener)) {
+    const kind = candidate.slice(1).findIndex(group => group !== undefined);
+    const span = candidate.index < done ? null : _lazyPairSpan(candidate, kind < 0 ? null : pairs[kind], scans);
+    if (!span) continue;
+    out.push(text.slice(done, candidate.index), repl(text.slice(candidate.index, span[2]), text.slice(span[0], span[1])));
+    done = span[2];
+  }
+  out.push(text.slice(done));
+  return out.join('');
+}
 function _safeUrl(u) {
   return _rewriteLink(u) === '#' ? '#' : _escAttr(u.trim());
 }
@@ -522,7 +573,7 @@ function _inline(page, txt, linkGlossary = true) {
   const ph = [];
   const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
   txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
-  txt = txt.replace(/<(svg\b[\s\S]*?<\/svg>|kbd\b[^>]*>.*?<\/kbd>|span\b[^>]*>.*?<\/span>|ruby\b[^>]*>.*?<\/ruby>|br\s*\/?>)/g, m => (_rawHtmlSafe(m) ? hold(m) : m));
+  txt = _subLazyPairs(txt, _INLINE_HTML_KEPT_WHEN_SAFE, _INLINE_HTML_PAIRS, m => (_rawHtmlSafe(m) ? hold(m) : m));
   txt = _escDocText(txt);
   txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
   txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
@@ -1335,7 +1386,7 @@ function _cfHeadingsToMd(s) {
 }
 const _cfTableRowCells = row => [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => _flatText(c[1]).replace(/\|/g, '\\|'));
 const _mdTableRow = cells => '| ' + cells.join(' | ') + ' |';
-function _cfTableToMd(_, table) {
+function _cfTableToMd(table) {
   const trs = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => _cfTableRowCells(m[1])).filter(r => r.length);
   if (!trs.length) return '';
   const cols = Math.max(...trs.map(r => r.length));
@@ -1360,6 +1411,9 @@ function _cfListToMd(_, tag, attrs, body) {
   });
   return '\n\n' + out.join('\n') + '\n\n';
 }
+function _subElements(s, name, repl) {
+  return _subLazyPairs(s, new RegExp(`<(${name})\\b`, 'gi'), [_lazyPair(new RegExp(`</${name}>`, 'i'), true)], (_, body) => repl(body));
+}
 function _cfToMd(s, held) {
   const hold = md => { held.push(md); return `\x00CK${held.length - 1}\x00`; };
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
@@ -1369,7 +1423,7 @@ function _cfToMd(s, held) {
   s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
   s = s.replace(/<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, '');
   s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, b => _cfCodeMacroToMd(b, hold));
-  s = s.replace(/<ac:link\b[^>]*>([\s\S]*?)<\/ac:link>/gi, (_, b) => _cfLinkToText(b));
+  s = _subElements(s, 'ac:link', _cfLinkToText);
   s = s.replace(/<ac:image\b([^>]*)>([\s\S]*?)<\/ac:image>/gi, (_, a, b) => _mdImage(_cfAttr(a, 'ac:alt'), _cfAttr(b, 'ri:value') || _cfAttr(b, 'ri:filename')));
   s = s.replace(/<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
   s = s.replace(/<ac:task\b[^>]*>([\s\S]*?)<\/ac:task>/gi, (_, b) => _cfTaskToListItem(b));
@@ -1382,9 +1436,9 @@ function _cfToMd(s, held) {
   s = s.replace(/<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${_withoutTags(t).trim()}](${u})`);
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
   s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(_withoutTags(t))}\``));
-  s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, _cfTableToMd);
+  s = _subElements(s, 'table', _cfTableToMd);
   s = _untilFixed(s, _INNERMOST_LIST, _cfListToMd);
-  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, t) => '\n- ' + _flatText(t)).split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
+  s = _subElements(s, 'li', t => '\n- ' + _flatText(t)).split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
   s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
   s = s.replace(/<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
   s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
