@@ -1697,12 +1697,12 @@ function toConfluence(md, warnings = []) {
 
 function fromConfluence(raw) {
   const held = [];
-  return _restorePh(_cfToMd(_normalizeInput(raw), held), held, 'CK');
+  return _restorePh(_cfToMd(_normalizeInput(raw), held, 0), held, 'CK');
 }
 const _CALLOUT_MACROS = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
 const _INNERMOST_MACRO = /<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)<\/ac:structured-macro>/gi;
 const _INNERMOST_LIST = /<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)<\/\1>/gi;
-const _CALLOUT_DIV = /<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>/i;
+const _CALLOUT_DIV = /<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>/gi;
 const _LINE_WRITTEN_BY_A_CONVERTED_LIST = '\x02';
 const _untilFixed = (s, re, fn) => { for (let prev = null; prev !== s;) { prev = s; s = s.replace(re, fn); } return s; };
 function _divInner(s, pos) {
@@ -1751,24 +1751,29 @@ function _cfMacroContent(inner) {
   const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
   return rm ? rm[1] : inner.replace(/<ac:parameter\b[^>]*>[\s\S]*?<\/ac:parameter>/gi, '');
 }
-function _cfMacroToMd(attrs, inner, held) {
+function _cfMacroToMd(attrs, inner, held, calloutDepth) {
   const name = _cfAttr(attrs, 'ac:name').toLowerCase(), title = _cfMacroTitle(inner);
   if (name === 'status') return title ? `[${title}]{.badge}` : '';
   const content = _cfMacroContent(inner);
-  if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_cfToMd(content, held).trim()}\n:::\n\n`;
-  const body = _cfToMd(content, held).trim();
+  if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_cfToMd(content, held, calloutDepth).trim()}\n:::\n\n`;
+  const body = _cfToMd(content, held, calloutDepth).trim();
   return body ? `\n\n${body}\n\n` : '';
 }
 function _calloutDivKind(classes) {
   if (classes.includes('warning')) return 'warn';
   return classes.includes('tip') ? 'ok' : 'info';
 }
-function _cfCalloutDivsToMd(s, held) {
-  for (let cm; (cm = _CALLOUT_DIV.exec(s));) {
+function _cfCalloutDivsToMd(s, held, calloutDepth) {
+  if (calloutDepth >= MAX_NESTING_DEPTH) return s;
+  const parts = [];
+  let done = 0;
+  for (let cm; (_CALLOUT_DIV.lastIndex = done), (cm = _CALLOUT_DIV.exec(s));) {
     const [inner, after] = _divInner(s, cm.index + cm[0].length);
-    s = s.slice(0, cm.index) + `\n\n:::${_calloutDivKind(cm[1].toLowerCase())}\n${_cfToMd(inner, held).trim()}\n:::\n\n` + s.slice(after);
+    parts.push(s.slice(done, cm.index), `\n\n:::${_calloutDivKind(cm[1].toLowerCase())}\n${_cfToMd(inner, held, calloutDepth + 1).trim()}\n:::\n\n`);
+    done = after;
   }
-  return s;
+  parts.push(s.slice(done));
+  return parts.join('');
 }
 function _cfHeadingsToMd(s) {
   for (let lv = 1; lv <= 6; lv++) {
@@ -1806,7 +1811,7 @@ function _cfListToMd(_, tag, attrs, body) {
 function _subElements(s, name, repl) {
   return _subLazyPairs(s, new RegExp(`<(${name})\\b`, 'gi'), [_lazyPair(new RegExp(`</${name}>`, 'i'), true)], (_, body) => repl(body));
 }
-function _cfToMd(s, held) {
+function _cfToMd(s, held, calloutDepth) {
   const hold = md => { held.push(md); return `\x00CK${held.length - 1}\x00`; };
   const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (bm) s = bm[1];
@@ -1820,11 +1825,11 @@ function _cfToMd(s, held) {
   s = s.replace(/<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
   s = s.replace(/<ac:task\b[^>]*>([\s\S]*?)<\/ac:task>/gi, (_, b) => _cfTaskToListItem(b));
   s = s.replace(/<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
-  s = _untilFixed(s, _INNERMOST_MACRO, (_, a, inner) => _cfMacroToMd(a, inner, held));
-  s = _cfCalloutDivsToMd(s, held);
+  s = _untilFixed(s, _INNERMOST_MACRO, (_, a, inner) => _cfMacroToMd(a, inner, held, calloutDepth));
+  s = _cfCalloutDivsToMd(s, held, calloutDepth);
   s = _cfHeadingsToMd(s);
   s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(_withoutTags(t)).trim()}\n\`\`\``) + '\n\n');
-  s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => '\n\n' + _splitLines(_cfToMd(t, held).trim()).map(l => '> ' + l).join('\n') + '\n\n');
+  s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => '\n\n' + _splitLines(_cfToMd(t, held, calloutDepth).trim()).map(l => '> ' + l).join('\n') + '\n\n');
   s = s.replace(/<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${_withoutTags(t).trim()}](${u})`);
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
   s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(_withoutTags(t))}\``));

@@ -17,6 +17,7 @@ from .markdown import (
     _TABLE_SEP_RE,
     _UL_RE,
     LINK_DEST,
+    MAX_NESTING_DEPTH,
     LazyPair,
     MarkdownCompiler,
     NestingDepth,
@@ -398,6 +399,7 @@ _REF_AMP = re.compile(r"&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z
 _CALLOUT_MACROS = {"info": "info", "note": "info", "warning": "warn", "tip": "ok", "expand": "details", "panel": "info"}
 _INNERMOST_MACRO = re.compile(r"(?is)<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)</ac:structured-macro>")
 _INNERMOST_LIST = re.compile(r"(?is)<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)</\1>")
+_DIV_TAG = re.compile(r"(?i)<(/?)div\b[^>]*>")
 _CALLOUT_DIV = re.compile(r'(?i)<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>')
 _LINE_WRITTEN_BY_A_CONVERTED_LIST = "\x02"
 _TAG_WITHOUT_INNER_LT_SO_UNCLOSED_RUNS_STAY_LINEAR = re.compile(r"<[^<>]+>")
@@ -406,10 +408,10 @@ _ANY_TAG = re.compile(r"<[^>]+>")
 
 def _div_content_and_end(s: str, start_tag_end: int) -> Tuple[str, int]:
     depth = 1
-    for m in re.finditer(r"(?i)<(/?)div\b[^>]*>", s[start_tag_end:]):
+    for m in _DIV_TAG.finditer(s, start_tag_end):
         depth += -1 if m.group(1) else 1
         if depth == 0:
-            return s[start_tag_end : start_tag_end + m.start()], start_tag_end + m.end()
+            return s[start_tag_end : m.start()], m.end()
     return s[start_tag_end:], len(s)
 
 
@@ -450,18 +452,18 @@ def _replace_until_stable(pattern: Pattern[str], repl: Callable[["re.Match[str]"
 
 def confluence_to_markdown(raw: str) -> str:
     held_code: List[str] = []
-    markdown = _fragment_to_markdown_holding_code(_normalize_text_input(raw), held_code)
+    markdown = _fragment_to_markdown_holding_code(_normalize_text_input(raw), held_code, 0)
     return _restore_placeholders(markdown, held_code, "CK")
 
 
-def _fragment_to_markdown_holding_code(s: str, held: List[str]) -> str:
+def _fragment_to_markdown_holding_code(s: str, held: List[str], callout_depth: int) -> str:
     s = _page_content_only(s)
     s = _without_scripts_styles_chrome_and_toc(s)
     s = _code_macros_to_held_fences(s, held)
     s = _links_images_and_tasks_to_markdown(s)
-    s = _replace_until_stable(_INNERMOST_MACRO, lambda m: _macro_to_markdown(m, held), s)
-    s = _callout_divs_to_directives(s, held)
-    s = _headings_pre_and_blockquotes_to_markdown(s, held)
+    s = _replace_until_stable(_INNERMOST_MACRO, lambda m: _macro_to_markdown(m, held, callout_depth), s)
+    s = _callout_divs_to_directives(s, held, callout_depth)
+    s = _headings_pre_and_blockquotes_to_markdown(s, held, callout_depth)
     s = _inline_tags_to_markdown(s, held)
     s = _sub_elements(s, "table", _table_to_markdown)
     s = _replace_until_stable(_INNERMOST_LIST, _list_to_markdown, s)
@@ -537,14 +539,14 @@ def _macro_body(inner: str) -> str:
     return re.sub(r"(?is)<ac:parameter\b[^>]*>[\s\S]*?</ac:parameter>", "", inner)
 
 
-def _macro_to_markdown(m: "re.Match[str]", held: List[str]) -> str:
+def _macro_to_markdown(m: "re.Match[str]", held: List[str], callout_depth: int) -> str:
     name = _attr(m.group(1), "ac:name").lower()
     inner = m.group(2)
     tm = re.search(r'(?is)<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)<', inner)
     title = tm.group(1).strip() if tm else ""
     if name == "status":
         return f"[{title}]{{.badge}}" if title else ""
-    body = _fragment_to_markdown_holding_code(_macro_body(inner), held).strip()
+    body = _fragment_to_markdown_holding_code(_macro_body(inner), held, callout_depth).strip()
     if name in _CALLOUT_MACROS:
         return f"\n\n:::{_CALLOUT_MACROS[name]}{' ' + title if title else ''}\n{body}\n:::\n\n"
     return f"\n\n{body}\n\n" if body else ""
@@ -558,17 +560,23 @@ def _callout_kind(div_class: str) -> str:
     return "info"
 
 
-def _callout_divs_to_directives(s: str, held: List[str]) -> str:
-    while True:
-        cm = _CALLOUT_DIV.search(s)
-        if not cm:
-            return s
+def _callout_divs_to_directives(s: str, held: List[str], callout_depth: int) -> str:
+    if callout_depth >= MAX_NESTING_DEPTH:
+        return s
+    parts: List[str] = []
+    done = 0
+    cm = _CALLOUT_DIV.search(s)
+    while cm:
         inner, after = _div_content_and_end(s, cm.end())
-        kind = _callout_kind(cm.group(1).lower())
-        s = s[: cm.start()] + f"\n\n:::{kind}\n{_fragment_to_markdown_holding_code(inner, held).strip()}\n:::\n\n" + s[after:]
+        directive_body = _fragment_to_markdown_holding_code(inner, held, callout_depth + 1).strip()
+        parts.append(s[done : cm.start()] + f"\n\n:::{_callout_kind(cm.group(1).lower())}\n{directive_body}\n:::\n\n")
+        done = after
+        cm = _CALLOUT_DIV.search(s, done)
+    parts.append(s[done:])
+    return "".join(parts)
 
 
-def _headings_pre_and_blockquotes_to_markdown(s: str, held: List[str]) -> str:
+def _headings_pre_and_blockquotes_to_markdown(s: str, held: List[str], callout_depth: int) -> str:
     for lvl in range(1, 7):
         s = re.sub(
             rf"(?is)<h{lvl}\b[^>]*>([\s\S]*?)</h{lvl}>",
@@ -583,7 +591,9 @@ def _headings_pre_and_blockquotes_to_markdown(s: str, held: List[str]) -> str:
     return re.sub(
         r"(?is)<blockquote\b[^>]*>([\s\S]*?)</blockquote>",
         lambda m: (
-            "\n\n" + "\n".join("> " + line for line in _fragment_to_markdown_holding_code(m.group(1), held).strip().splitlines()) + "\n\n"
+            "\n\n"
+            + "\n".join("> " + line for line in _fragment_to_markdown_holding_code(m.group(1), held, callout_depth).strip().splitlines())
+            + "\n\n"
         ),
         s,
     )

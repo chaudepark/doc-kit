@@ -2583,6 +2583,39 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         )
         self.assertEqual(doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["ordered-list"][0])[1].count("<ol>"), cap)
 
+    def test_repeated_and_nested_callout_divs_import_the_same_in_both_compilers_without_overflowing_the_stack_issue_123(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        cap = doc_kit.markdown.MAX_NESTING_DEPTH
+        n = 3000
+        callout = '<div class="confluence-information-macro confluence-information-macro-warning">'
+        inputs = {
+            "unclosed": callout * n + "<p>x</p>",
+            "nested": callout * n + "<p>x</p>" + "</div>" * n,
+            "nested-at-the-cap": callout * cap + "<p>x</p>" + "</div>" * cap,
+            "siblings": (callout + "<p>x</p></div>") * n,
+        }
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps(inputs)
+            + ";\nconst out = {};\nfor (const [k, s] of Object.entries(INPUTS)) out[k] = fromConfluence(s);\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "callouts.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        studio = json.loads(r.stdout)
+        python = {name: doc_kit.confluence.confluence_to_markdown(s) for name, s in inputs.items()}
+        self.assertEqual(python, studio)
+        for name in ("unclosed", "nested", "nested-at-the-cap"):
+            with self.subTest(name):
+                self.assertEqual(python[name].count(":::warn\n"), cap)
+                self.assertEqual(python[name].count(":::"), 2 * cap)
+                self.assertIn("\nx\n", python[name])
+        self.assertEqual(python["siblings"].count(":::warn\nx\n:::"), n)
+
     def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "deep.md"
