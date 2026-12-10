@@ -122,10 +122,11 @@ function previewParts(c) {
   };
   cut('title', '<title>', '</title>', 0);
   const headerStart = html.indexOf('<header class="dk-header">');
+  cut('readtime', '<span class="dk-readtime" ', '</span>', headerStart);
   const h1Start = headerStart < 0 ? -1 : html.indexOf('<h1', headerStart);
   if (h1Start >= 0) cut('h1', html.slice(h1Start, html.indexOf('>', h1Start) + 1), '</h1>', h1Start);
-  cut('toc', '<ol>', '</ol>', html.indexOf('<aside class="dk-toc">'));
-  cut('main', '<main class="dk-main" id="all">', '</main>', 0);
+  cut('toc', '<ol>', '</ol>', html.indexOf('<aside class="dk-toc"'));
+  cut('main', '<main class="dk-main" id="all">\n', '\n</main>', 0);
   cut('data', '<script id="dk-data" type="application/json">', '</' + 'script>', 0);
   const parts = {};
   let shell = '', at = 0;
@@ -140,7 +141,7 @@ function previewParts(c) {
 
 function render() {
   const t0 = performance.now();
-  const c = compileMd(ed.value);
+  const c = compileMd(ed.value, appState.currentName);
   appState.lastHtml = c.fullHtml;
   const { shell, parts } = previewParts(c);
 

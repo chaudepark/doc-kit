@@ -23,8 +23,9 @@ function _splitFrontmatter(raw) {
   }
   return { meta, body: src.slice(fm[0].length) };
 }
+const _PROSE_STRIP = /<!--(?:(?!<!--)[\s\S])*?-->|<(style|script|pre|code)\b(?:(?!<\1\b)[\s\S])*?<\/\1>|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;/gi;
 function _isJa(body) {
-  const prose = body.replace(/<!--(?:(?!<!--)[\s\S])*?-->|<(style|script|pre|code)\b(?:(?!<\1\b)[\s\S])*?<\/\1>|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;/gi, ' ');
+  const prose = body.replace(_PROSE_STRIP, ' ');
   const jp = (prose.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
   const lat = (prose.match(/[A-Za-z]/g) || []).length;
   return jp * 10 > jp + lat;
@@ -711,17 +712,6 @@ const _PAGE_WORDS = {
     linkTo: heading => `${heading}へのリンク`,
     readAloud: heading => `${heading}を読み上げる`,
     listen: '聴く',
-    simpleView: 'かんたん',
-    fullView: 'くわしく',
-    terms: '用語',
-    lightTheme: '明',
-    searchPage: 'ページ内検索（/）',
-    onThisPage: '目次',
-    glossaryShortcut: '用語一覧（g）',
-    seeInGlossary: '用語集で見る →',
-    glossaryHeading: count => `用語集（${count} 語）`,
-    escToClose: 'Esc で閉じる',
-    filterTerms: '用語を絞り込む…',
   },
   en: {
     explainTerm: term => `Explain ${term}`,
@@ -743,17 +733,6 @@ const _PAGE_WORDS = {
     linkTo: heading => `Link to ${heading}`,
     readAloud: heading => `Read ${heading} aloud`,
     listen: 'Listen',
-    simpleView: 'Simple',
-    fullView: 'Full',
-    terms: 'Terms',
-    lightTheme: 'Light',
-    searchPage: 'Search page (/)',
-    onThisPage: 'On this page',
-    glossaryShortcut: 'Glossary (g)',
-    seeInGlossary: 'See in glossary →',
-    glossaryHeading: count => `Glossary (${count})`,
-    escToClose: 'Esc to close',
-    filterTerms: 'Filter terms…',
   },
 };
 
@@ -781,7 +760,7 @@ function _newPage(raw) {
     meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: body.split('\n'),
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
-    h1: '', hasDeep: false, secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
+    h1: '', hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
     nesting: 0, warnings: [],
   };
   _collectGlossary(page);
@@ -1135,12 +1114,19 @@ function _renderVals(page, arg, inner) {
   return `<div class="${/few/i.test(arg) ? 'dk-vals dk-vals-few' : 'dk-vals'}">${_renderBlocks(page, inner)}</div>`;
 }
 function _renderHome(page, arg, inner) {
+  page.hasHome = true;
   return `<div class="dk-home" id="home">${_renderBlocks(page, inner)}</div>`;
+}
+function _viewTitle(body, vid) {
+  const h2 = body.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/);
+  return h2 ? _unescapeHtml(h2[1].replace(/<[^>]+>/g, '')).replace(/#/g, '').trim() : vid;
 }
 function _renderView(page, arg, inner) {
   const vid = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
   page.seenSec.clear();
-  return `<section class="dk-view" id="${_escAttr(vid)}"><a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>${page.words.back}</span></a>${_renderBlocks(page, inner)}</section>`;
+  const body = _renderBlocks(page, inner);
+  page.views.push([vid, _viewTitle(body, vid)]);
+  return `<section class="dk-view" id="${_escAttr(vid)}"><a class="dk-btn dk-btn-ghost" href="#home"><span class="dk-ico-back" aria-hidden="true">←</span><span>${page.words.back}</span></a>${body}</section>`;
 }
 function _renderSection(page, arg, inner) {
   return `<section>${_renderBlocks(page, inner)}</section>`;
@@ -1331,69 +1317,205 @@ function _renderBlocks(page, ls) {
   return _renderLineSequence(page, ls, _HTML_BLOCK_RENDERERS, _paragraphHtml, false);
 }
 
-function _splitOffFirstH1(bodyHtml, title) {
-  const h1m = bodyHtml.match(/\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/);
-  if (!h1m) return { h1Html: `<h1>${esc(title)}</h1>`, mainHtml: bodyHtml };
-  return { h1Html: h1m[1], mainHtml: bodyHtml.slice(0, h1m.index) + (h1m.index ? '\n' : '') + bodyHtml.slice(h1m.index + h1m[0].length) };
+const _PAGE_CHROME_WORDS = {
+  ja: {
+    readingTime: mins => `約 ${mins} 分で読めます`,
+    readingDepth: '詳しさの切替',
+    simpleView: 'かんたん',
+    fullView: 'くわしく',
+    terms: '用語',
+    openGlossary: count => `用語集を開く（${count}語・gキー）`,
+    listen: '聴く',
+    readPageAloud: 'ページ全体を読み上げる',
+    lightTheme: '明',
+    toggleLightTheme: '明るいテーマに切替',
+    textSize: '文字サイズ',
+    overview: '一覧',
+    allOnOnePage: 'すべて表示',
+    views: '目次',
+    searchPage: 'ページ内検索（/）',
+    searchResults: '検索結果',
+    onThisPage: '目次',
+    glossaryShortcut: '用語一覧（g）',
+    seeInGlossary: '用語集で見る →',
+    glossaryHeading: count => `用語集（${count} 語）`,
+    glossaryUse: '読む前の予習にも、途中の確認にも使えます（Esc で閉じる）',
+    filterTerms: '用語を絞り込む…',
+    close: '閉じる',
+  },
+  en: {
+    readingTime: mins => `~${mins} min read`,
+    readingDepth: 'Reading depth',
+    simpleView: 'Simple',
+    fullView: 'Full',
+    terms: 'Terms',
+    openGlossary: count => `Open glossary (${count} terms, key g)`,
+    listen: 'Listen',
+    readPageAloud: 'Read page aloud',
+    lightTheme: 'Light',
+    toggleLightTheme: 'Toggle light theme',
+    textSize: 'Text size',
+    overview: 'Overview',
+    allOnOnePage: 'All on one page',
+    views: 'Views',
+    searchPage: 'Search page (/)',
+    searchResults: 'Search results',
+    onThisPage: 'On this page',
+    glossaryShortcut: 'Glossary (g)',
+    seeInGlossary: 'See in glossary →',
+    glossaryHeading: count => `Glossary (${count})`,
+    glossaryUse: 'Preview terms before reading or review anytime (Esc to close)',
+    filterTerms: 'Filter terms…',
+    close: 'Close',
+  },
+};
+const _OFFLINE_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+const _DEEP_BLOCK_OPENER = '<div class="dk-deep" data-deep>';
+const _FIRST_H1_WITH_SURROUNDING_SPACE = /\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/;
+const _metaOr = (meta, key, fallback) => (Object.hasOwn(meta, key) ? meta[key] : fallback);
+function _fileStem(fileName) {
+  const base = String(fileName || '').split(/[/\\]/).pop();
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
 }
-function _depthControl(page) {
+function _readingMinutes(markup) {
+  const prose = markup.replace(_PROSE_STRIP, ' ');
+  const japaneseMinutes = (prose.match(/[぀-ヿ一-鿿]/g) || []).length / 500;
+  const latinMinutes = (prose.match(/[A-Za-z0-9]+/g) || []).length / 220;
+  return Math.max(1, Math.ceil(japaneseMinutes + latinMinutes));
+}
+function _endOfDivWhoseContentStartsAt(markup, contentStart) {
+  const tags = /<div(?![\p{L}\p{N}_])|<\/div>/giu;
+  tags.lastIndex = contentStart;
+  let depth = 1;
+  for (let tag = tags.exec(markup); tag; tag = tags.exec(markup)) {
+    depth += tag[0].toLowerCase().startsWith('<div') ? 1 : -1;
+    if (depth === 0) return tags.lastIndex;
+  }
+  return markup.length;
+}
+function _stripDeepBlocks(markup) {
+  const kept = [];
+  let position = 0;
+  while (position < markup.length) {
+    const opener = markup.indexOf(_DEEP_BLOCK_OPENER, position);
+    if (opener < 0) {
+      kept.push(markup.slice(position));
+      break;
+    }
+    kept.push(markup.slice(position, opener));
+    position = _endOfDivWhoseContentStartsAt(markup, opener + _DEEP_BLOCK_OPENER.length);
+  }
+  return kept.join('');
+}
+function _moveFirstH1IntoHeader(bodyHtml, title) {
+  const h1 = bodyHtml.match(_FIRST_H1_WITH_SURROUNDING_SPACE);
+  if (!h1) return { h1Html: title ? `<h1>${_escAttr(title)}</h1>` : '', mainHtml: bodyHtml };
+  return { h1Html: h1[1], mainHtml: bodyHtml.slice(0, h1.index) + (h1.index ? '\n' : '') + bodyHtml.slice(h1.index + h1[0].length) };
+}
+function _eyebrowHtml(view) {
+  const { meta, words, minsFull, minsSimple } = view;
+  const badge = meta.badge ? `<span class="dk-badge">${_escAttr(meta.badge)}</span>` : '';
+  const initialMins = view.defaultSimple ? minsSimple : minsFull;
+  return `<div class="dk-eyebrow">${badge}<span class="dk-readtime" data-mins-full="${minsFull}" data-mins-simple="${minsSimple}">${words.readingTime(initialMins)}</span></div>`;
+}
+function _depthControlHtml(page, view) {
   if (!page.hasDeep) return '';
-  return `<div class="dk-seg"><button type="button" data-set-depth="simple" aria-pressed="false">${page.words.simpleView}</button><button type="button" data-set-depth="full" aria-pressed="true">${page.words.fullView}</button></div>`;
+  const { words, defaultSimple } = view;
+  return `<div class="dk-seg" role="group" aria-label="${words.readingDepth}"><button type="button" data-set-depth="simple" aria-pressed="${defaultSimple}">${words.simpleView}</button><button type="button" data-set-depth="full" aria-pressed="${!defaultSimple}">${words.fullView}</button></div>`;
 }
-function _glossaryControl(page) {
-  if (!page.gloss.length) return '';
-  return `<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false">${page.words.terms}<span class="dk-count">${page.gloss.length}</span></button></div>`;
+function _glossaryControlHtml(page, view) {
+  const count = page.gloss.length;
+  if (!count) return '';
+  return `<div class="dk-seg"><button type="button" data-open-glossary aria-expanded="false" aria-controls="dk-drawer" aria-label="${view.words.openGlossary(count)}" title="g">${view.words.terms}<span class="dk-count">${count}</span></button></div>`;
 }
-function _pageHeader(page, h1Html) {
-  const { meta, words } = page;
-  const badge = meta.badge ? `<span class="dk-badge">${esc(meta.badge)}</span>` : '';
-  const lead = meta.lead ? `<p class="dk-lead">${esc(meta.lead)}</p>` : '';
-  return `<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow">${badge}</div><div class="dk-controls">${_depthControl(page)}${_glossaryControl(page)}<div class="dk-seg"><button type="button" data-set-scale="md" aria-pressed="true">A</button><button type="button" data-set-scale="lg" aria-pressed="false">A+</button><button type="button" data-set-scale="xl" aria-pressed="false">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false">${words.listen}</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false">${words.lightTheme}</button></div></div></div>${h1Html}${lead}</header>`;
+function _controlsHtml(page, view) {
+  const { words } = view;
+  return `<div class="dk-controls">${_depthControlHtml(page, view)}${_glossaryControlHtml(page, view)}`
+    + `<div class="dk-seg" role="group" aria-label="${words.textSize}"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div>`
+    + `<div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="${words.readPageAloud}">${words.listen}</button></div>`
+    + `<div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="${words.toggleLightTheme}">${words.lightTheme}</button></div></div>`;
 }
-function _searchBox(page) {
+function _viewTabsHtml(page, view) {
+  if (!page.views.length) return '';
+  const { words } = view;
+  const home = page.hasHome ? `<a class="dk-tab" href="#home">${words.overview}</a>` : '';
+  const tabs = page.views.map(([id, title]) => `<a class="dk-tab" href="#${_escAttr(id)}">${_escAttr(title)}</a>`).join('');
+  return `<nav class="dk-tabs" aria-label="${words.views}">${home}${tabs}<a class="dk-tab" href="#all">${words.allOnOnePage}</a></nav>`;
+}
+function _headerHtml(page, view, h1Html) {
+  const lead = view.meta.lead ? `<p class="dk-lead">${_escAttr(view.meta.lead)}</p>` : '';
+  return `<header class="dk-header"><div class="dk-topbar">${_eyebrowHtml(view)}${_controlsHtml(page, view)}</div>${h1Html}${lead}${_viewTabsHtml(page, view)}</header>`;
+}
+function _searchHtml(page, words) {
   if (!page.search.length) return '';
-  return `<div class="dk-search-wrap"><svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg><input id="dk-search" class="dk-search" type="search" placeholder="${page.words.searchPage}"><div id="dk-search-res" class="dk-search-results"></div></div>`;
+  return '<div class="dk-search-wrap"><svg class="dk-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg>'
+    + `<input id="dk-search" class="dk-search" type="search" placeholder="${words.searchPage}" autocomplete="off" aria-label="${words.searchPage}">`
+    + `<div id="dk-search-res" class="dk-search-results" role="region" aria-label="${words.searchResults}"></div></div>`;
 }
-function _tocGlossaryButton(page) {
-  if (!page.gloss.length) return '';
-  return `<button type="button" class="dk-toc-gloss" data-open-glossary><span>${page.words.glossaryShortcut}</span><span class="dk-count">${page.gloss.length}</span></button>`;
+function _showsToc(page) {
+  const setting = _metaOr(page.meta, 'toc', 'auto').toLowerCase();
+  const wanted = setting === 'true' || (setting === 'auto' && page.headings.filter(([level]) => level === 2).length >= 2);
+  return wanted && !page.views.length && page.headings.length > 0;
 }
-function _tocAside(page) {
-  const showToc = page.meta.toc !== 'false' && page.headings.filter(h => h[0] === 2).length >= 2;
-  if (!showToc) return '';
-  const items = page.headings.map(([l, s, t]) => `<li><a${l === 3 ? ' class="dk-toc-sub"' : ''} href="#${s}">${esc(t)}</a></li>`).join('');
-  return `<aside class="dk-toc">${_searchBox(page)}<p class="dk-toc-title">${page.words.onThisPage}</p><ol>${items}</ol>${_tocGlossaryButton(page)}</aside>`;
+function _tocHtml(page, words) {
+  if (!_showsToc(page)) return '';
+  const items = page.headings.map(([level, slug, text]) => `<li><a${level === 3 ? ' class="dk-toc-sub"' : ''} href="#${_escAttr(slug)}">${_escAttr(text)}</a></li>`).join('');
+  const count = page.gloss.length;
+  const glossary = count ? `<button type="button" class="dk-toc-gloss" data-open-glossary aria-expanded="false" aria-controls="dk-drawer"><span>${words.glossaryShortcut}</span><span class="dk-count">${count}</span></button>` : '';
+  return `<aside class="dk-toc" aria-label="${words.onThisPage}">${_searchHtml(page, words)}<p class="dk-toc-title">${words.onThisPage}</p><ol>${items}</ol>${glossary}</aside>`;
 }
-function _balloonPopover(page) {
+function _balloonHtml(page, words) {
   if (!Object.keys(page.terms).length) return '';
-  return `<div class="dk-balloon-pop" id="dk-balloon" role="tooltip"><span class="dk-balloon-term" id="dk-balloon-t"></span><div id="dk-balloon-b"></div><a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>${page.words.seeInGlossary}</a></div>`;
+  return `<div class="dk-balloon-pop" id="dk-balloon" role="tooltip"><span class="dk-balloon-term" id="dk-balloon-t"></span><div id="dk-balloon-b"></div><a class="dk-balloon-more" id="dk-balloon-m" href="#" hidden>${words.seeInGlossary}</a></div>`;
 }
-function _glossaryDrawer(page) {
-  if (!page.gloss.length) return '';
-  const { words } = page;
-  return `<div class="dk-drawer-backdrop" id="dk-drawer-bg"></div><aside class="dk-drawer" id="dk-drawer" role="dialog"><div class="dk-drawer-head"><div><h2 class="dk-drawer-title">${words.glossaryHeading(page.gloss.length)}</h2><p class="dk-drawer-sub">${words.escToClose}</p></div><button type="button" class="dk-btn dk-btn-xs" data-close-glossary>✕</button></div><div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="${words.filterTerms}"></div><dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>`;
+function _glossaryDrawerHtml(page, words) {
+  const count = page.gloss.length;
+  if (!count) return '';
+  return '<div class="dk-drawer-backdrop" id="dk-drawer-bg" aria-hidden="true"></div>\n'
+    + '<aside class="dk-drawer" id="dk-drawer" role="dialog" aria-modal="true" aria-labelledby="dk-drawer-h">'
+    + `<div class="dk-drawer-head"><div><h2 class="dk-drawer-title" id="dk-drawer-h">${words.glossaryHeading(count)}</h2><p class="dk-drawer-sub">${words.glossaryUse}</p></div>`
+    + `<button type="button" class="dk-btn dk-btn-xs" data-close-glossary aria-label="${words.close}">✕</button></div>`
+    + `<div class="dk-drawer-filter"><input id="dk-drawer-in" type="search" placeholder="${words.filterTerms}" autocomplete="off" aria-label="${words.filterTerms}"></div>`
+    + '<dl class="dk-drawer-list" id="dk-drawer-list"></dl></aside>';
 }
-function _pageDataTag(page) {
+function _dataIslandHtml(page) {
+  if (!Object.keys(page.terms).length && !page.search.length && !page.gloss.length) return '';
   const data = JSON.stringify({ terms: page.terms, search: page.search, glossary: page.gloss }).replace(/</g, '\\u003c');
-  return `<script id="dk-data" type="application/json">${data}</` + `script>`;
+  return `<script id="dk-data" type="application/json">${data}</` + 'script>\n';
 }
 function _pageSignature(page, lang, tocHtml) {
   return `${lang}:${page.hasDeep ? 1 : 0}:${tocHtml ? 1 : 0}:${Object.keys(page.terms).length}:${page.gloss.length}`;
 }
-function _assemblePage(page, bodyHtml) {
-  const title = page.meta.title || page.h1 || 'doc-kit';
-  const { h1Html, mainHtml } = _splitOffFirstH1(bodyHtml, title);
-  const lang = _languageOf(page.ja);
-  const header = _pageHeader(page, h1Html);
-  const tocHtml = _tocAside(page);
-  const shellClass = tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell';
-  const fullHtml = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style data-doc-kit>${KIT_CSS}</style></head><body><div class="dk-progress"></div><div class="${shellClass}">${header}${tocHtml}<main class="dk-main" id="all">${mainHtml}</main></div>${_balloonPopover(page)}${_glossaryDrawer(page)}${_pageDataTag(page)}<script>${KIT_JS}</` + `script></body></html>`;
+function _pageView(page, bodyHtml, lang) {
+  const minsFull = _readingMinutes(bodyHtml);
+  return {
+    meta: page.meta,
+    words: _PAGE_CHROME_WORDS[lang === 'ja' ? 'ja' : 'en'],
+    minsFull,
+    minsSimple: page.hasDeep ? _readingMinutes(_stripDeepBlocks(bodyHtml)) : minsFull,
+    defaultSimple: page.hasDeep && _metaOr(page.meta, 'depth', 'full').toLowerCase() === 'simple',
+  };
+}
+function _assemblePage(page, bodyHtml, fileName) {
+  const title = page.meta.title || page.h1 || _fileStem(fileName) || 'doc-kit';
+  const lang = page.meta.lang || _languageOf(page.ja);
+  const view = _pageView(page, bodyHtml, lang);
+  const { h1Html, mainHtml } = _moveFirstH1IntoHeader(bodyHtml, title);
+  const header = _headerHtml(page, view, h1Html);
+  const tocHtml = _tocHtml(page, view.words);
+  const depthAttr = view.defaultSimple ? ' data-depth="simple"' : '';
+  const fullHtml = `<!doctype html>\n<html lang="${_escAttr(lang)}"${depthAttr}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n`
+    + `<meta http-equiv="Content-Security-Policy" content="${_OFFLINE_PAGE_CSP}">\n<title>${_escAttr(title)}</title>\n<style data-doc-kit>${KIT_CSS}</style>\n</head>\n<body>\n`
+    + `<div class="dk-progress" aria-hidden="true"></div>\n<div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n\n${header}\n${tocHtml}\n`
+    + `<main class="dk-main" id="all">\n${mainHtml}\n</main>\n\n</div>\n${_balloonHtml(page, view.words)}\n${_glossaryDrawerHtml(page, view.words)}\n`
+    + `${_dataIslandHtml(page)}<script>${KIT_JS}</` + 'script>\n</body>\n</html>\n';
   return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, sig: _pageSignature(page, lang, tocHtml), warnings: page.warnings };
 }
-function compileMd(raw) {
+function compileMd(raw, fileName = '') {
   const page = _newPage(raw);
   const bodyHtml = _renderLineSequence(page, page.lines, _HTML_BLOCK_RENDERERS, _paragraphHtml, true);
-  return _assemblePage(page, bodyHtml);
+  return _assemblePage(page, bodyHtml, fileName);
 }
 
 const _CONFLUENCE_WORDS = {

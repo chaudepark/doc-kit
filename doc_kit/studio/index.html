@@ -320,6 +320,13 @@ const patch = m => {
   if (!main) return;
   const text = html => { const t = document.createElement('textarea'); t.innerHTML = html; return t.value; };
   if (typeof m.title === 'string') document.title = text(m.title);
+  const readTime = document.querySelector('.dk-readtime');
+  const mins = typeof m.readtime === 'string' && m.readtime.match(/^data-mins-full="(\d+)" data-mins-simple="(\d+)"/);
+  if (readTime && mins) {
+    readTime.dataset.minsFull = mins[1];
+    readTime.dataset.minsSimple = mins[2];
+    readTime.textContent = readTime.textContent.replace(/\d+/, document.documentElement.getAttribute('data-depth') === 'simple' ? mins[2] : mins[1]);
+  }
   const h1 = document.querySelector('header.dk-header h1');
   if (h1 && typeof m.h1 === 'string') h1.innerHTML = m.h1;
   const ol = document.querySelector('aside.dk-toc ol');

@@ -1875,6 +1875,14 @@ render();
 assert.strictEqual(pv.srcdoc, doc1, 'no reload for a body edit');
 assert.strictEqual(posted[1][0].type, 'patch');
 assert.ok(posted[1][0].main.includes('Body changed'));
+assert.ok(doc1.includes('<title>Title</title>') && doc1.includes('data-mins-full="1"'), 'the preview is the page the CLI writes');
+
+// A longer body changes the reading time in the header: still a patch, which carries the new minutes
+ed.value = '# Title\n\n## Features\n\n' + 'word '.repeat(700);
+render();
+assert.strictEqual(pv.srcdoc, doc1, 'no reload when only the reading time changes');
+assert.strictEqual(posted[2][0].type, 'patch');
+assert.strictEqual(posted[2][0].readtime, 'data-mins-full="4" data-mins-simple="4">~4 min read');
 
 // Links are reported, never followed. An http(s) link goes to the desktop bridge as written (Rust
 // checks it and asks); every other scheme stays refused here and never reaches the bridge (#109)
@@ -1956,6 +1964,49 @@ process.stdout.write('PREVIEW_MESSAGES_OK');
             r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "PREVIEW_MESSAGES_OK")
+
+    def test_the_preview_bridge_patches_the_reading_time_for_the_depth_shown_issue_52(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        page_src = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
+        bridge = re.search(r'<script id="pv-bridge" type="text/plain">([\s\S]*?)</script>', page_src).group(1)
+        harness = (
+            "const assert = require('assert');\nconst vm = require('vm');\n"
+            + f"const BRIDGE = {json.dumps(bridge)};\n"
+            + r"""
+const shown = depth => {
+  const listeners = {};
+  const parent = {};
+  const readTime = { dataset: { minsFull: '9', minsSimple: '3' }, textContent: '約 9 分で読めます' };
+  const main = { innerHTML: '', querySelectorAll: () => [] };
+  const found = { 'main.dk-main': main, '.dk-readtime': readTime };
+  const sandbox = {
+    parent,
+    location: { pathname: 'srcdoc' },
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    document: {
+      currentScript: { dataset: { session: 'S', store: '{}' } },
+      documentElement: { lang: 'ja', getAttribute: name => (name === 'data-depth' ? depth : null) },
+      querySelector: selector => found[selector] || null,
+      querySelectorAll: () => [],
+      getElementById: () => null,
+      addEventListener() {},
+    },
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(BRIDGE, sandbox);
+  listeners.message({ source: parent, data: { dk: 'studio', s: 'S', type: 'patch', main: '<p>x</p>', readtime: 'data-mins-full="4" data-mins-simple="2">約 4 分で読めます' } });
+  return readTime;
+};
+assert.deepStrictEqual(JSON.parse(JSON.stringify(shown(null))), { dataset: { minsFull: '4', minsSimple: '2' }, textContent: '約 4 分で読めます' });
+assert.deepStrictEqual(JSON.parse(JSON.stringify(shown('simple'))), { dataset: { minsFull: '4', minsSimple: '2' }, textContent: '約 2 分で読めます' });
+process.stdout.write('READTIME_PATCH_OK');
+"""
+        )
+        r = run_node_script(node_bin, harness, "bridge_readtime.js")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "READTIME_PATCH_OK")
 
     def test_studio_js_compiler_terminates_and_matches_cli_on_stray_colons(self):
         node_bin = shutil.which("node")
@@ -2246,6 +2297,62 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         self.assertEqual(r.returncode, 0, r.stderr)
         island = re.search(r'<script id="dk-data" type="application/json">([\s\S]*?)</script>', r.stdout).group(1)
         self.assertEqual(json.loads(island)["search"], compiler.search_items)
+
+    def test_studio_writes_the_page_the_cli_writes_around_the_body_issue_52(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required for Studio JS parity")
+        ja_prose = "この文書は日本語で書かれています。読みやすさを確かめるための段落です。"
+        documents = {
+            "no-heading.md": "no heading at all, so the file name is the title\n",
+            "a.b.md": "Only the last suffix leaves the file name.\n",
+            "quoted.md": "---\ntitle: \"It's <b> & 'q'\"\nlead: 'one' & \"two\" <i>\nbadge: B&<\n---\n\n## One\n\na\n\n## Two\n\nb\n",
+            "toc-forced.md": "---\ntoc: TRUE\n---\n# Head\n\n## Only one section\n\nx\n",
+            "toc-off.md": "---\ntoc: no\n---\n## a\n\nx\n\n## b\n\ny\n",
+            "toc-empty.md": "---\ntoc:\n---\n## a\n\nx\n\n## b\n\ny\n",
+            "lang-and-depth.md": "---\nlang: ja\ndepth: Simple\n---\n\n# Deep\n\n## One\n\nx\n\n:::deep\n"
+            + "word " * 700
+            + "\n:::\n\n## Two\n\ny\n",
+            "depth-without-deep.md": "---\ndepth: simple\n---\n\n## One\n\nx\n\n## Two\n\ny\n",
+            "lang-fr.md": "---\nlang: fr\n---\n\n# Bonjour\n\n## Un\n\nx\n\n## Deux\n\ny\n",
+            "views.md": ":::home\nwelcome\n:::\n\n:::view Getting Started\n## Start here &amp; <go>\n\nx\n:::\n\n:::view b\ntext\n:::\n\n## Other\n\n## Other2\n",
+            "glossary-ja.md": "# 用語\n\n:::glossary\n- API: 部品同士をつなぐ約束ごと\n- 差分|diff: 変更の前後の違い\n:::\n\n## 使い方\n\nAPI と差分の説明。"
+            + ja_prose * 40
+            + '\n\n## 注意\n\n[言葉]{tip="説明 & <b>"}\n',
+            "tip-only.md": '# Tip\n\nA [word]{tip="its meaning"} here.\n',
+            "references.md": '# T &amp; &eacute;\n\n## Caf&eacute; it\'s "q" <x>\n\nOpen ?w=1&deg=90&copy=2 and &copy 2026.\n\n## B\n\n### Sub &lt;3\n\ntext\n',
+            "code-and-comments.md": "# Code\n\n<!-- a comment with many words that are not read -->\n\n```python\n"
+            + "x = 1\n" * 400
+            + "```\n\nInline `code words here` and prose.\n",
+        }
+        python_pages = {}
+        with tempfile.TemporaryDirectory() as td, contextlib.redirect_stderr(io.StringIO()):
+            for name, md in documents.items():
+                src = pathlib.Path(td) / name
+                src.write_text(md, encoding="utf-8")
+                python_pages[name] = doc_kit.page.build_markdown_file(src, kit_css="/* kit */")
+        harness = (
+            STUDIO_JS_PREAMBLE.replace("const KIT_CSS = '';", "const KIT_CSS = '/* kit */';").replace(
+                "const KIT_JS = '';", f"const KIT_JS = {json.dumps(doc_kit.page._ENHANCE_JS)};"
+            )
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + f"\nconst DOCS = {json.dumps(documents)};\n"
+            + "process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(DOCS).map(([n, md]) => [n, compileMd(md, n).fullHtml]))));\n"
+        )
+        r = run_node_script(node_bin, harness, "pages.js")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        studio_pages = json.loads(r.stdout)
+        import difflib
+
+        for name, python_page in python_pages.items():
+            with self.subTest(name):
+                cli_lines = python_page.replace(doc_kit.page._ENHANCE_JS, "/* enhance.js */").splitlines(keepends=True)
+                studio_lines = studio_pages[name].replace(doc_kit.page._ENHANCE_JS, "/* enhance.js */").splitlines(keepends=True)
+                self.assertEqual(
+                    studio_pages[name],
+                    python_page,
+                    "".join(difflib.unified_diff(cli_lines, studio_lines, "dockit html", "Studio", n=0))[:4000],
+                )
 
     def test_studio_js_divergence_from_python_only_shrinks(self):
         node_bin = shutil.which("node")
