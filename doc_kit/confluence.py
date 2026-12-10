@@ -6,30 +6,33 @@ import sys
 import time
 from typing import Callable, Iterator, List, NamedTuple, Optional, Pattern, Tuple, Union
 
-from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
-from .interactive import need_file, tell_written
-from .markdown import (
+from .blocks import (
     _DIRECTIVE_OPEN,
     _FENCE_RE,
     _HEADING_RE,
     _HR_RE,
     _OL_RE,
     _TABLE_SEP_RE,
-    _TAG_END,
     _UL_RE,
     LINK_DEST,
     MAX_NESTING_DEPTH,
-    LazyPair,
-    LazyPairMatch,
-    MarkdownCompiler,
     NestingDepth,
-    _FirstMatchFrom,
-    _restore_placeholders,
     directive_body,
     end_of_list_shown_as_text,
+    split_glossary_entry,
+    split_table_row,
+    warn_nesting_too_deep,
+)
+from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
+from .interactive import need_file, tell_written
+from .markdown import (
+    _TAG_END,
+    LazyPair,
+    LazyPairMatch,
+    _FirstMatchFrom,
+    _restore_placeholders,
     lazy_pair_matches,
     source_lines_as_text,
-    split_glossary_entry,
     sub_lazy_pair_matches,
 )
 from .text import _normalize_text_input, is_japanese, parse_frontmatter
@@ -202,7 +205,8 @@ BlockReader = Callable[[List[str], int], Optional[Tuple[str, int]]]
 class _StorageFormatWriter:
     def __init__(self, ja: bool, warnings: List[str]) -> None:
         self.ja = ja
-        self.nesting = NestingDepth(warnings)
+        self.warnings = warnings
+        self.nesting = NestingDepth()
 
     def _in_page_language(self, japanese: str, english: str) -> str:
         return japanese if self.ja else english
@@ -241,6 +245,7 @@ class _StorageFormatWriter:
         kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
         inner, after, _closed = directive_body(lines, i + 1)
         if self.nesting.exceeded():
+            warn_nesting_too_deep(self.warnings)
             return source_lines_as_text(lines[i:after]), after
         return self.nesting.inside(self._directive_html, kind, arg, inner), after
 
@@ -305,17 +310,18 @@ class _StorageFormatWriter:
             ql.append(re.sub(r"^\s*>\s?", "", lines[i]))
             i += 1
         if self.nesting.exceeded():
+            warn_nesting_too_deep(self.warnings)
             return source_lines_as_text(lines[start:i]), i
         return f"<blockquote>{self.nesting.inside(self.render, ql)}</blockquote>", i
 
     def _table(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
         if not _is_table_start(lines, i):
             return None
-        hdr = MarkdownCompiler._split_table_row(lines[i].strip())
+        hdr = split_table_row(lines[i].strip())
         i += 2
         rows = []
         while i < len(lines) and lines[i].strip() and "|" in lines[i]:
-            rows.append(MarkdownCompiler._split_table_row(lines[i].strip()))
+            rows.append(split_table_row(lines[i].strip()))
             i += 1
         cell = _inline_markdown_to_strict_confluence_xhtml
         th = "".join(f"<th>{cell(c)}</th>" for c in hdr)
@@ -329,6 +335,7 @@ class _StorageFormatWriter:
 
     def _list(self, lines: List[str], start: int) -> Tuple[str, int]:
         if self.nesting.exceeded():
+            warn_nesting_too_deep(self.warnings)
             end = end_of_list_shown_as_text(lines, start)
             return source_lines_as_text(lines[start:end]), end
         return self.nesting.inside(self._list_within_the_cap, lines, start)

@@ -4,7 +4,8 @@ import sys
 import time
 from typing import Dict, List, Mapping, Tuple
 
-from .markdown import _DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE, _extract_glossary
+from .blocks import _DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE
+from .markdown import _extract_glossary
 from .text import is_japanese, parse_frontmatter
 
 Finding = Tuple[str, str]

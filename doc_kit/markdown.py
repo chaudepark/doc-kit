@@ -2,29 +2,44 @@ import base64
 import html
 import pathlib
 import re
-from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple, TypeVar
+from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple
 
+from .blocks import (
+    _DIRECTIVE_CLOSE,
+    _DIRECTIVE_OPEN,
+    _FENCE_RE,
+    _HEADING_RE,
+    _HR_RE,
+    _RAW_HTML_OPEN,
+    _STANDALONE_IMAGE,
+    _TASK_ITEM,
+    LINK_DEST,
+    NestingDepth,
+    _belongs_to_item_body,
+    _continues_item_text,
+    _first_index_where,
+    _indent,
+    _interrupts_paragraph,
+    _is_sibling_item,
+    _list_marker,
+    _list_shape_at,
+    _ListShape,
+    _skip_blank_lines_before_next_sibling,
+    _split_at_h3_headings,
+    _split_before_and_after,
+    _starts_list,
+    _starts_table,
+    directive_body,
+    end_of_list_shown_as_text,
+    split_glossary_entry,
+    split_table_row,
+    warn_nesting_too_deep,
+)
+from .blocks import MAX_NESTING_DEPTH as MAX_NESTING_DEPTH
+from .blocks import NESTING_TOO_DEEP_WARNING as NESTING_TOO_DEEP_WARNING
 from .text import PAGE_IDS, Slugger, is_japanese, parse_frontmatter
 
-_DIRECTIVE_OPEN = re.compile(r"^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$")
-_DIRECTIVE_CLOSE = re.compile(r":{3,}")
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
-_FENCE_RE = re.compile(r"^(`{3,}|~{3,})([^\s`~]*)(.*)$")
-_HR_RE = re.compile(r"^(?:[-*_]\s*){3,}$")
-_UL_RE = re.compile(r"^(\s*)[-*+]\s+(.*)$")
-_OL_RE = re.compile(r"^(\s*)\d+[.)]\s+(.*)$")
-_TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
-_RAW_HTML_OPEN = re.compile(r"^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b", re.I)
-_H3_HEADING_LINE = re.compile(r"^###\s+(.+)$")
-_TASK_ITEM = re.compile(r"^\[([ xX])\]\s+(.*)$")
-
 _AMPERSAND_NOT_STARTING_A_CHARACTER_REFERENCE = re.compile(r"&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
-
-_LINK_URL_WITH_ONE_LEVEL_OF_BALANCED_PARENTHESES = r"((?:[^()\n]|\([^()\n]*\))+?)"
-_OPTIONAL_QUOTED_LINK_TITLE = r"(?:\s+\"([^\"\n]*)\")?"
-LINK_DEST = r"\(" + _LINK_URL_WITH_ONE_LEVEL_OF_BALANCED_PARENTHESES + _OPTIONAL_QUOTED_LINK_TITLE + r"\)"
-
-_STANDALONE_IMAGE = re.compile(r"!\[([^\]]*)\]" + LINK_DEST)
 
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _INLINE_HTML_KEPT_WHEN_SAFE = re.compile(r"<(?:(svg)\b|(kbd)\b|(span)\b|(ruby)\b|br\s*/?>)")
@@ -52,10 +67,6 @@ _NOT_AFTER_WORD_CHARACTER_OR_CHARACTER_REFERENCE_START = r"(?<![A-Za-z0-9_&#])"
 _NOT_BEFORE_WORD_CHARACTER = r"(?![A-Za-z0-9_])"
 
 _FRONTMATTER_ALLOWED_VALUES = (("toc", ("auto", "true", "false")), ("depth", ("simple", "full")))
-
-MAX_NESTING_DEPTH = 50
-NESTING_TOO_DEEP_WARNING = f"lists, blockquotes and ::: blocks nest more than {MAX_NESTING_DEPTH} deep: the deeper ones are shown as text"
-_Rendered = TypeVar("_Rendered")
 
 _RAW_SCRIPT_TAG = re.compile(
     r"<\s*/?\s*(?:script|iframe|frame|frameset|object|embed|applet|base|meta|link|form|portal|noscript|template|math)\b", re.I
@@ -211,12 +222,6 @@ def _data_uri_image(data: bytes, mime: str, alt: str, block: bool) -> str:
     return f'<figure class="dk-fig">{image}{_optional_figcaption(alt)}</figure>'
 
 
-def split_glossary_entry(line: str) -> Optional[Tuple[str, str]]:
-    entry = re.sub(r"^\s*[-*+]\s+", "", line.strip())
-    m = re.search(r"[:：]", entry)
-    return (entry[: m.start()], entry[m.end() :].strip()) if m else None
-
-
 def _glossary_names_and_description(line: str) -> Optional[Tuple[List[str], str]]:
     split = split_glossary_entry(line)
     if not split:
@@ -267,53 +272,9 @@ def _glossary_word_pattern(word: str) -> str:
     return escaped
 
 
-def _fence_closer_pattern(fence_marker: str) -> str:
-    return rf"{re.escape(fence_marker[0])}{{{len(fence_marker)},}}"
-
-
-def directive_body(lines: List[str], start: int) -> Tuple[List[str], int, bool]:
-    depth, inner = 1, []
-    open_fence_closer: Optional[str] = None
-    for index in range(start, len(lines)):
-        stripped = lines[index].strip()
-        fence = _FENCE_RE.match(stripped)
-        if open_fence_closer:
-            open_fence_closer = None if re.fullmatch(open_fence_closer, stripped) else open_fence_closer
-        elif fence:
-            open_fence_closer = _fence_closer_pattern(fence.group(1))
-        elif _DIRECTIVE_OPEN.match(stripped):
-            depth += 1
-        elif _DIRECTIVE_CLOSE.fullmatch(stripped):
-            depth -= 1
-        if depth == 0:
-            return inner, index + 1, True
-        inner.append(lines[index])
-    return inner, len(lines), False
-
-
 def source_lines_as_text(lines: List[str]) -> str:
     text = "\n".join(line.strip() for line in lines if line.strip())
     return f"<p>{html.escape(text, quote=False)}</p>" if text else ""
-
-
-class NestingDepth:
-    def __init__(self, warnings: List[str]) -> None:
-        self.level = 0
-        self.warnings = warnings
-
-    def exceeded(self) -> bool:
-        if self.level < MAX_NESTING_DEPTH:
-            return False
-        if NESTING_TOO_DEEP_WARNING not in self.warnings:
-            self.warnings.append(NESTING_TOO_DEEP_WARNING)
-        return True
-
-    def inside(self, render: Callable[..., _Rendered], *args: object, **kwargs: object) -> _Rendered:
-        self.level += 1
-        try:
-            return render(*args, **kwargs)
-        finally:
-            self.level -= 1
 
 
 def _restore_placeholders(text: str, placeholders: List[str], tag: str) -> str:
@@ -476,34 +437,6 @@ def _visual_width(cell: str) -> int:
     return sum(2 if ch > "⹿" else 1 for ch in plain.strip())
 
 
-def _first_index_where(lines: List[str], start: int, line_matches: Callable[[str], object]) -> int:
-    return next((index for index in range(start, len(lines)) if line_matches(lines[index])), len(lines))
-
-
-def _starts_table(lines: List[str], index: int) -> bool:
-    return bool("|" in lines[index].strip() and index + 1 < len(lines) and _TABLE_SEP_RE.match(lines[index + 1].strip()))
-
-
-def _starts_list(line: str) -> bool:
-    return bool(_UL_RE.match(line) or _OL_RE.match(line))
-
-
-_PARAGRAPH_INTERRUPTING_PATTERNS = (_DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE, _HR_RE, _RAW_HTML_OPEN)
-
-
-def _interrupts_paragraph(lines: List[str], index: int) -> bool:
-    line = lines[index]
-    stripped = line.strip()
-    return bool(
-        not stripped
-        or any(pattern.match(stripped) for pattern in _PARAGRAPH_INTERRUPTING_PATTERNS)
-        or stripped.startswith(">")
-        or _starts_list(line)
-        or _STANDALONE_IMAGE.fullmatch(stripped)
-        or _starts_table(lines, index)
-    )
-
-
 def _column_width_scores(header: List[str], rows: List[List[str]]) -> List[int]:
     scores: List[int] = []
     for column in range(len(header)):
@@ -538,80 +471,6 @@ def _column_class(tier: int) -> str:
     return "dk-col-fill" if tier < 0 else _COLUMN_TIER_CLASS_AND_PERCENT[tier][0]
 
 
-class _ListShape(NamedTuple):
-    is_ordered: bool
-    marker_pattern: "re.Pattern[str]"
-    base_indent: int
-    start_number: int
-
-    @property
-    def tag(self) -> str:
-        return "ol" if self.is_ordered else "ul"
-
-    @property
-    def item_body_indent(self) -> int:
-        return self.base_indent + 2
-
-
-def _list_shape_at(lines: List[str], start: int) -> _ListShape:
-    is_ordered = bool(_OL_RE.match(lines[start]))
-    marker_pattern = _OL_RE if is_ordered else _UL_RE
-    base_indent = len(marker_pattern.match(lines[start]).group(1))
-    start_number = int(re.match(r"\s*(\d+)", lines[start]).group(1)) if is_ordered else 1
-    return _ListShape(is_ordered, marker_pattern, base_indent, start_number)
-
-
-def _is_sibling_item(line: str, shape: _ListShape) -> bool:
-    marker = shape.marker_pattern.match(line)
-    return bool(marker) and len(marker.group(1)) == shape.base_indent
-
-
-def _list_marker(line: str) -> Optional[re.Match]:
-    return _UL_RE.match(line) or _OL_RE.match(line)
-
-
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip())
-
-
-def _next_filled_index(lines: List[str], start: int) -> int:
-    return _first_index_where(lines, start, str.strip)
-
-
-def _continues_item_text(line: str, shape: _ListShape) -> bool:
-    return line.startswith(" " * shape.item_body_indent) and not _FENCE_RE.match(line.strip())
-
-
-def _belongs_to_item_body(lines: List[str], index: int, shape: _ListShape) -> bool:
-    if lines[index].strip():
-        return _indent(lines[index]) >= shape.item_body_indent
-    following = _next_filled_index(lines, index)
-    return following < len(lines) and _indent(lines[following]) >= shape.item_body_indent
-
-
-def _skip_blank_lines_before_next_sibling(lines: List[str], index: int, shape: _ListShape) -> int:
-    following = _next_filled_index(lines, index)
-    if following < len(lines) and _is_sibling_item(lines[following], shape):
-        return following
-    return index
-
-
-def _stays_in_list_shown_as_text(line: str, base_indent: int) -> bool:
-    marker = _list_marker(line)
-    return _indent(line) >= base_indent + 2 or bool(marker and len(marker.group(1)) >= base_indent)
-
-
-def end_of_list_shown_as_text(lines: List[str], start: int) -> int:
-    base_indent = len(_list_marker(lines[start]).group(1))
-    index = start + 1
-    while index < len(lines):
-        following = _next_filled_index(lines, index)
-        if following == len(lines) or not _stays_in_list_shown_as_text(lines[following], base_indent):
-            return index
-        index = following + 1
-    return index
-
-
 ListEntry = Tuple[Optional[bool], str, str]
 
 
@@ -629,19 +488,6 @@ def _task_list_item_html(done: bool, content: str, sub_html: str, checkbox_key_a
     )
 
 
-def _split_at_h3_headings(inner: List[str]) -> Tuple[List[str], List[Tuple[str, List[str]]]]:
-    intro: List[str] = []
-    sections: List[Tuple[str, List[str]]] = []
-    for line in inner:
-        heading = _H3_HEADING_LINE.match(line.strip())
-        if heading:
-            sections.append((heading.group(1).strip(), []))
-            continue
-        lines_of_current_part = sections[-1][1] if sections else intro
-        lines_of_current_part.append(line)
-    return intro, sections
-
-
 def _split_card_heading_and_tag(heading: str) -> Tuple[str, str]:
     trailing_tag = re.search(r"\s+\[([^\]]+)\]$", heading)
     if not trailing_tag:
@@ -651,13 +497,6 @@ def _split_card_heading_and_tag(heading: str) -> Tuple[str, str]:
     if not (heading_is_not_only_a_link or tag_follows_the_link):
         return heading, ""
     return heading[: trailing_tag.start()].strip(), trailing_tag.group(1).strip()
-
-
-def _split_before_and_after(inner: List[str]) -> Tuple[List[str], List[str]]:
-    divider = next((index for index, line in enumerate(inner) if _HR_RE.match(line.strip())), None)
-    if divider is None:
-        return inner, []
-    return inner[:divider], inner[divider + 1 :]
 
 
 FlowNode = Tuple[str, str, bool]
@@ -769,7 +608,7 @@ class MarkdownCompiler:
         self._check_seq = 0
         self._pending_search_idx: Optional[int] = None
         self.warnings: List[str] = []
-        self._nesting = NestingDepth(self.warnings)
+        self._nesting = NestingDepth()
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
         meta, body = parse_frontmatter(src)
@@ -971,6 +810,7 @@ class MarkdownCompiler:
         kind, arg = opener.group(2).lower(), (opener.group(3) or "").strip()
         inner, next_index, closed = directive_body(source.lines, index + 1)
         if self._nesting.exceeded():
+            warn_nesting_too_deep(self.warnings)
             return source_lines_as_text(source.lines[index:next_index]), next_index
         if not closed:
             self.warnings.append(f":::{kind} is never closed: it runs to the end of the document")
@@ -1068,6 +908,7 @@ class MarkdownCompiler:
             return None
         end = _first_index_where(source.lines, index, lambda line: not line.strip().startswith(">"))
         if self._nesting.exceeded():
+            warn_nesting_too_deep(self.warnings)
             return source_lines_as_text(source.lines[index:end]), end
         quoted_lines = [re.sub(r"^\s*>\s?", "", line) for line in source.lines[index:end]]
         body = self._nesting.inside(self._render_blocks, quoted_lines, allow_glossary=source.allow_glossary)
@@ -1076,10 +917,10 @@ class MarkdownCompiler:
     def _table_block(self, source: _BlockSource, index: int) -> RenderedBlock:
         if not _starts_table(source.lines, index):
             return None
-        header_cells = self._split_table_row(source.lines[index].strip())
+        header_cells = split_table_row(source.lines[index].strip())
         first_row = index + 2
         end = _first_index_where(source.lines, first_row, lambda line: not (line.strip() and "|" in line))
-        rows = [self._split_table_row(line.strip()) for line in source.lines[first_row:end]]
+        rows = [split_table_row(line.strip()) for line in source.lines[first_row:end]]
         table_class, colgroup = self._table_layout(header_cells, rows)
         header_html = "".join(f"<th>{self._inline(cell, allow_glossary=False)}</th>" for cell in header_cells)
         body_html = "".join(self._table_row_html(row) for row in rows)
@@ -1123,15 +964,6 @@ class MarkdownCompiler:
         item["q"] = f"{item['q']} {snippet.lower()}"
         self._pending_search_idx = None
 
-    @staticmethod
-    def _split_table_row(line: str) -> List[str]:
-        s = line.strip()
-        if s.startswith("|"):
-            s = s[1:]
-        if s.endswith("|"):
-            s = s[:-1]
-        return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", s)]
-
     @classmethod
     def _table_layout(cls, header: List[str], rows: List[List[str]]) -> Tuple[str, str]:
         if len(header) < 2 or not rows:
@@ -1148,6 +980,7 @@ class MarkdownCompiler:
 
     def _parse_list(self, lines: List[str], start: int, allow_glossary: bool = True) -> Tuple[str, int]:
         if self._nesting.exceeded():
+            warn_nesting_too_deep(self.warnings)
             end = end_of_list_shown_as_text(lines, start)
             return source_lines_as_text(lines[start:end]), end
         return self._nesting.inside(self._parse_list_within_the_cap, lines, start, allow_glossary)
