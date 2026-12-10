@@ -252,11 +252,34 @@ def _runs_of_filled_lines(text: str) -> List[List[str]]:
     return [run for run in runs if run]
 
 
+def _accessible_name(name: str) -> str:
+    return " ".join(html.unescape(name).split())
+
+
+def _svg_name(svg: LazyPairMatch) -> str:
+    label = _accessible_name(_attr(svg.attributes, "aria-label"))
+    if label:
+        return label
+    title = _first(svg.body, _SVG_TITLE)
+    return _accessible_name(_without_tags(title.body)) if title else ""
+
+
 def _raw_html_content(raw: RawHtml) -> str:
     if not raw_html_safe(raw.markup):
         return f"<p>{html.escape(raw.markup, quote=False)}</p>"
-    content = _without_tags(_sub(raw.markup, _STYLE, lambda _m: ""))
-    return "\n".join(_paragraph(run) for run in _runs_of_filled_lines(content))
+    names: List[str] = []
+
+    def name_in_place(name: str) -> str:
+        if not name:
+            return ""
+        names.append(name)
+        return f"\x01{len(names) - 1}\x01"
+
+    content = _sub(raw.markup.replace("\x01", ""), _STYLE, lambda _m: "")
+    content = _sub(content, _SVG, lambda m: name_in_place(_svg_name(m)))
+    content = _sub_complete_tags(_IMG_TAG, lambda m: name_in_place(_accessible_name(_attr(m.group(1), "alt"))), content)
+    paragraphs = "\n".join(_paragraph(run) for run in _runs_of_filled_lines(_without_tags(content)))
+    return _GRAPHIC_NAME_IN_PLACE.sub(lambda m: html.escape(names[int(m.group(1))]), paragraphs)
 
 
 def _code_macro(code: CodeBlock) -> str:
@@ -336,6 +359,9 @@ _MAIN_CONTENT_START_TAG = _Element(
 )
 _SCRIPTS_STYLES_AND_CHROME = _element("script", "style", "nav", "footer", attributes_before_the_body=False)
 _STYLE = _element("style", attributes_before_the_body=False)
+_SVG = _element("svg")
+_SVG_TITLE = _element("title")
+_GRAPHIC_NAME_IN_PLACE = re.compile("\x01([0-9]+)\x01")
 _TOC_MACRO = _macro_named("toc")
 _CODE_MACRO = _macro_named("code")
 _PAGE_LINK = _element("ac:link")

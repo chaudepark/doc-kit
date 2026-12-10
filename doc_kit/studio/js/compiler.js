@@ -1718,10 +1718,26 @@ function _runsOfFilledLines(text) {
   }
   return runs.filter(run => run.length);
 }
+const _accessibleName = name => _splitAsPython(_unescapeHtml(name)).join(' ');
+function _svgName(svg) {
+  const label = _accessibleName(_cfAttr(svg.attributes, 'aria-label'));
+  if (label) return label;
+  const title = _cfFirst(svg.body, _CF_SVG_TITLE);
+  return title ? _accessibleName(_withoutTags(title.body)) : '';
+}
 function _cfRawHtmlContent(markup) {
   if (!_rawHtmlSafe(markup)) return `<p>${_escText(markup)}</p>`;
-  const content = _withoutTags(_cfSub(markup, _CF_STYLE, () => ''));
-  return _runsOfFilledLines(content).map(_cfParagraphOf).join('\n');
+  const names = [];
+  const nameInPlace = name => {
+    if (!name) return '';
+    names.push(name);
+    return `\x01${names.length - 1}\x01`;
+  };
+  let content = _cfSub(markup.replace(/\x01/g, ''), _CF_STYLE, () => '');
+  content = _cfSub(content, _CF_SVG, m => nameInPlace(_svgName(m)));
+  content = _subCompleteTags(content, /<img(?![\p{L}\p{N}_])([^>]*)>/giu, (_, a) => nameInPlace(_accessibleName(_cfAttr(a, 'alt'))));
+  const paragraphs = _runsOfFilledLines(_withoutTags(content)).map(_cfParagraphOf).join('\n');
+  return paragraphs.replace(/\x01([0-9]+)\x01/g, (_, k) => _escAttr(names[Number(k)]));
 }
 function _cfRawHtml(cf, ls, i, st) {
   const raw = _rawHtmlBlock(ls, i, st);
@@ -1807,6 +1823,8 @@ const _CF_BODY = _cfElement(['body']);
 const _CF_MAIN_CONTENT_START_TAG = { opener: /<(div)(?![\p{L}\p{N}_])/giu, pairs: [_lazyPair(/(?:)/, true, null, /(?<![\p{L}\p{N}_])id="main-content"/iu)] };
 const _CF_SCRIPTS_STYLES_AND_CHROME = _cfElement(['script', 'style', 'nav', 'footer'], false);
 const _CF_STYLE = _cfElement(['style'], false);
+const _CF_SVG = _cfElement(['svg']);
+const _CF_SVG_TITLE = _cfElement(['title']);
 const _CF_TOC_MACRO = _cfMacroNamed('toc');
 const _CF_CODE_MACRO = _cfMacroNamed('code');
 const _CF_PAGE_LINK = _cfElement(['ac:link']);

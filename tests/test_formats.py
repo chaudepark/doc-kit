@@ -2965,6 +2965,35 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 '<details><summary>More</summary>\n\n<p>Inside.</p>\n</details>\n\n<div class="note">One line div.</div>\n',
                 "<p>Before.</p>\n<p>Kept <em>content</em></p>\n<p>Caption with markup.</p>\n<p>More</p>\n<p>Inside.</p>\n<p>One line div.</p>\n",
             ),
+            "an svg gives its aria-label, not the letters drawn in it": (
+                '<svg viewBox="0 0 240 90" role="img" aria-label="merge graph:  branches joined at M &amp; *kept*">\n'
+                '  <circle cx="34" cy="28" r="6"/>\n  <text x="194" y="16">M</text>\n</svg>\n\nSafe.\n',
+                "<p>merge graph: branches joined at M &amp; *kept*</p>\n<p>Safe.</p>\n",
+            ),
+            "an svg without an aria-label gives its title": (
+                '<svg viewBox="0 0 4 2" aria-label=" "><title>Wheel &lt;diagram&gt;</title><text>MENU</text></svg>\n',
+                "<p>Wheel &lt;diagram&gt;</p>\n",
+            ),
+            "an unnamed svg gives nothing and a figure keeps its figcaption": (
+                '<figure class="dk-fig" role="img" aria-label="Click wheel">\n<svg viewBox="0 0 420 220">\n'
+                '  <text x="210" y="54">Now Playing</text>\n  <text x="210" y="114">MENU</text>\n</svg>\n'
+                "<figcaption>The *front* layout.</figcaption>\n</figure>\n",
+                "<p>The <em>front</em> layout.</p>\n",
+            ),
+            "a one-line svg of shapes gives its aria-label on its side of ba": (
+                ":::ba Old | New\n"
+                '<svg viewBox="0 0 220 76" role="img" aria-label="Old: purple accents"><rect width="220" height="76"/></svg>\n\n'
+                "Crowded.\n---\n"
+                '<svg viewBox="0 0 220 76" role="img" aria-label="New: grey blocks"><rect width="220" height="76"/></svg>\n\n'
+                "Calm.\n:::\n",
+                "<p><strong>Old</strong></p>\n<p>Old: purple accents</p>\n<p>Crowded.</p>\n"
+                "<p><strong>New</strong></p>\n<p>New: grey blocks</p>\n<p>Calm.</p>\n",
+            ),
+            "an img gives its alt, in the line it stands in": (
+                '<table><tr><td><img src="data:image/png;base64,iVBORw0KGgo=" alt="dot"></td></tr></table>\n\n'
+                '<div>See <img src="chart.png" alt="the *chart*"> here<img src="x.png">.</div>\n',
+                "<p>dot</p>\n<p>See the *chart* here.</p>\n",
+            ),
             "a style block shows nothing, as in HTML": ("A\n\n<style>.x { color: red; }</style>\n\nB\n", "<p>A</p>\n\n<p>B</p>\n"),
             "raw HTML that could run script is shown as text, as in HTML": (
                 '<section>\n<div onclick="alert(1)">Click</div>\n</section>\n',
