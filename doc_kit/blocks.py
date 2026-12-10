@@ -88,15 +88,16 @@ def _starts_list(line: str) -> bool:
     return bool(_UL_RE.match(line) or _OL_RE.match(line))
 
 
-_PARAGRAPH_INTERRUPTING_PATTERNS = (_DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE, _HR_RE)
+_PARAGRAPH_INTERRUPTING_PATTERNS = (_DIRECTIVE_OPEN, _FENCE_RE, _HEADING_RE, _HR_RE, _RAW_HTML_OPEN)
 
 
-def _interrupts_every_paragraph(lines: List[str], index: int) -> bool:
+def _interrupts_paragraph(lines: List[str], index: int) -> bool:
     line = lines[index]
     stripped = line.strip()
     return bool(
         not stripped
         or any(pattern.match(stripped) for pattern in _PARAGRAPH_INTERRUPTING_PATTERNS)
+        or _STANDALONE_IMAGE.fullmatch(stripped)
         or stripped.startswith(">")
         or _starts_list(line)
         or _starts_table(lines, index)
@@ -335,8 +336,6 @@ ParsedBlock = Optional[Tuple[Block, int]]
 
 
 class BlockSyntax(NamedTuple):
-    raw_html: bool
-    block_images: bool
     directive_layouts: Dict[str, DirectiveLayout]
 
 
@@ -395,7 +394,7 @@ class _BlockParser:
 
     def _raw_html(self, lines: List[str], index: int) -> ParsedBlock:
         stripped = lines[index].strip()
-        raw_open = _RAW_HTML_OPEN.match(stripped) if self.syntax.raw_html else None
+        raw_open = _RAW_HTML_OPEN.match(stripped)
         if not raw_open:
             return None
         closing_tag = f"</{raw_open.group(1).lower()}>"
@@ -404,7 +403,7 @@ class _BlockParser:
         return RawHtml("\n".join(lines[index : last + 1])), min(last + 1, len(lines))
 
     def _block_image(self, lines: List[str], index: int) -> ParsedBlock:
-        image = _STANDALONE_IMAGE.fullmatch(lines[index].strip()) if self.syntax.block_images else None
+        image = _STANDALONE_IMAGE.fullmatch(lines[index].strip())
         if not image:
             return None
         return BlockImage(image.group(1), image.group(2).strip()), index + 1
@@ -491,16 +490,8 @@ class _BlockParser:
         common_indent = min(_indent(line) for line in body if line.strip())
         return self.parse([line[common_indent:] for line in body]), end
 
-    def _interrupts_paragraph(self, lines: List[str], index: int) -> bool:
-        stripped = lines[index].strip()
-        return bool(
-            _interrupts_every_paragraph(lines, index)
-            or (self.syntax.raw_html and _RAW_HTML_OPEN.match(stripped))
-            or (self.syntax.block_images and _STANDALONE_IMAGE.fullmatch(stripped))
-        )
-
     def _paragraph(self, lines: List[str], index: int) -> Tuple[Block, int]:
-        end = next((position for position in range(index, len(lines)) if self._interrupts_paragraph(lines, position)), len(lines))
+        end = next((position for position in range(index, len(lines)) if _interrupts_paragraph(lines, position)), len(lines))
         return Paragraph([line.strip() for line in lines[index:end]]), end
 
 
@@ -548,23 +539,24 @@ def _joined_text(_parser: _BlockParser, inner: List[str]) -> JoinedText:
     return JoinedText(" ".join(line.strip() for line in inner if line.strip()))
 
 
-_LINE_LAYOUTS: Dict[str, DirectiveLayout] = {"glossary": _glossary_entries, "flow": _flow_lines}
+_LAYOUTS_BOTH_FORMATS_READ: Dict[str, DirectiveLayout] = {
+    "glossary": _glossary_entries,
+    "flow": _flow_lines,
+    "ba": _before_and_after,
+    "lead": _joined_text,
+    "abstract": _joined_text,
+    "how": _joined_text,
+}
 
 HTML_BLOCK_SYNTAX = BlockSyntax(
-    raw_html=True,
-    block_images=True,
     directive_layouts={
-        **_LINE_LAYOUTS,
+        **_LAYOUTS_BOTH_FORMATS_READ,
         "steps": _steps,
         "picker": _sections_at_h3_headings,
         "cards": _sections_at_h3_headings,
-        "ba": _before_and_after,
-        "lead": _joined_text,
-        "abstract": _joined_text,
-        "how": _joined_text,
     },
 )
-CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(raw_html=False, block_images=False, directive_layouts=_LINE_LAYOUTS)
+CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(directive_layouts=_LAYOUTS_BOTH_FORMATS_READ)
 
 
 def parse_blocks(lines: List[str], syntax: BlockSyntax) -> List[Block]:

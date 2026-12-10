@@ -10,16 +10,21 @@ from .blocks import (
     CONFLUENCE_BLOCK_SYNTAX,
     LINK_DEST,
     MAX_NESTING_DEPTH,
+    BeforeAfter,
     Block,
+    BlockImage,
     CodeBlock,
     Directive,
+    DirectiveBody,
     FlowLines,
     GlossaryEntries,
     Heading,
+    JoinedText,
     ListBlock,
     ListItem,
     Paragraph,
     Quote,
+    RawHtml,
     Rule,
     ShownAsText,
     Table,
@@ -35,6 +40,7 @@ from .markdown import (
     _FirstMatchFrom,
     _restore_placeholders,
     lazy_pair_matches,
+    raw_html_safe,
     source_lines_as_text,
     sub_lazy_pair_matches,
 )
@@ -161,12 +167,14 @@ class _StorageFormatWriter:
         renderers: Dict[type, Callable[[Any], str]] = {
             Directive: self._directive,
             CodeBlock: _code_macro,
+            RawHtml: _raw_html_content,
+            BlockImage: lambda image: f"<p>{_image_by_url_attachment_or_alt_text(image.alt, image.target)}</p>",
             Heading: _heading,
             Rule: lambda _rule: "<hr />",
             Quote: lambda quote: f"<blockquote>{self.render(quote.blocks)}</blockquote>",
             Table: _table,
             ListBlock: self._list,
-            Paragraph: lambda paragraph: f"<p>{_inline_markdown_to_strict_confluence_xhtml(' '.join(paragraph.lines))}</p>",
+            Paragraph: lambda paragraph: _paragraph(paragraph.lines),
             ShownAsText: self._shown_as_text,
         }
         return renderers[type(block)](block)
@@ -180,14 +188,32 @@ class _StorageFormatWriter:
         if kind in _CALLOUT_MACRO_AND_DEFAULT_TITLES:
             macro_name, japanese_title, english_title = _CALLOUT_MACRO_AND_DEFAULT_TITLES[kind]
             return _macro(macro_name, self.render(directive.body), arg or self._in_page_language(japanese_title, english_title))
-        if isinstance(directive.body, GlossaryEntries):
-            return self._glossary_table(directive.body)
-        if isinstance(directive.body, FlowLines):
-            flow_lines = [html.escape(line) for line in directive.body.lines]
-            return _macro("panel", f"<p><code>{' / '.join(flow_lines)}</code></p>", arg or self._in_page_language("フロー", "Flow"))
-        return self.render(directive.body)
+        layouts: Dict[type, Callable[[str, Any], str]] = {
+            GlossaryEntries: self._glossary_table,
+            FlowLines: self._flow_panel,
+            JoinedText: lambda _arg, joined: _paragraph([joined.text]),
+            BeforeAfter: self._before_and_after,
+        }
+        layout = layouts.get(type(directive.body), self._blocks_of)
+        return layout(arg, directive.body)
 
-    def _glossary_table(self, glossary: GlossaryEntries) -> str:
+    def _blocks_of(self, _arg: str, body: DirectiveBody) -> str:
+        return self.render(body)
+
+    def _flow_panel(self, arg: str, flow: FlowLines) -> str:
+        flow_lines = [html.escape(line) for line in flow.lines]
+        return _macro("panel", f"<p><code>{' / '.join(flow_lines)}</code></p>", arg or self._in_page_language("フロー", "Flow"))
+
+    def _before_and_after(self, arg: str, sides: BeforeAfter) -> str:
+        labels = (
+            [label.strip() for label in arg.split("|", 1)]
+            if "|" in arg
+            else [self._in_page_language("いま", "Before"), self._in_page_language("こうなる", "After")]
+        )
+        parts = [_bold_label(labels[0]), self.render(sides.before), _bold_label(labels[1]), self.render(sides.after)]
+        return "\n".join(part for part in parts if part)
+
+    def _glossary_table(self, _arg: str, glossary: GlossaryEntries) -> str:
         rows = [
             f"<tr><th>{html.escape(term.strip())}</th><td>{_inline_markdown_to_strict_confluence_xhtml(description.strip())}</td></tr>"
             for term, description in glossary.entries
@@ -205,6 +231,32 @@ class _StorageFormatWriter:
         indented_blocks = self.render(item.blocks)
         item_text = _inline_markdown_to_strict_confluence_xhtml(_task_box_symbol(item.done) + item.text)
         return f"<li>{item_text}{sublists}{indented_blocks}</li>"
+
+
+def _paragraph(lines: List[str]) -> str:
+    return f"<p>{_inline_markdown_to_strict_confluence_xhtml(' '.join(lines))}</p>"
+
+
+def _bold_label(label: str) -> str:
+    return f"<p><strong>{html.escape(label)}</strong></p>"
+
+
+def _runs_of_filled_lines(text: str) -> List[List[str]]:
+    runs: List[List[str]] = [[]]
+    for line in text.split("\n"):
+        if line.strip():
+            runs[-1].append(line.strip())
+            continue
+        if runs[-1]:
+            runs.append([])
+    return [run for run in runs if run]
+
+
+def _raw_html_content(raw: RawHtml) -> str:
+    if not raw_html_safe(raw.markup):
+        return f"<p>{html.escape(raw.markup, quote=False)}</p>"
+    content = _without_tags(_sub(raw.markup, _STYLE, lambda _m: ""))
+    return "\n".join(_paragraph(run) for run in _runs_of_filled_lines(content))
 
 
 def _code_macro(code: CodeBlock) -> str:
@@ -283,6 +335,7 @@ _MAIN_CONTENT_START_TAG = _Element(
     re.compile(r"(?i)<(div)\b"), (LazyPair(_NOTHING, True, attributes_contain=re.compile(r'(?i)\bid="main-content"')),)
 )
 _SCRIPTS_STYLES_AND_CHROME = _element("script", "style", "nav", "footer", attributes_before_the_body=False)
+_STYLE = _element("style", attributes_before_the_body=False)
 _TOC_MACRO = _macro_named("toc")
 _CODE_MACRO = _macro_named("code")
 _PAGE_LINK = _element("ac:link")

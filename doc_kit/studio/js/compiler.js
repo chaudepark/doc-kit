@@ -1281,13 +1281,17 @@ function _endOfRawHtml(ls, start, close) {
   for (let k = start; k < ls.length; k++) if (ls[k].toLowerCase().includes(close)) return k + 1;
   return ls.length;
 }
-function _rawHtml(page, ls, i, st) {
+function _rawHtmlBlock(ls, i, st) {
   const opener = st.match(_RAW_HTML_OPEN);
   if (!opener) return null;
   const close = `</${opener[1].toLowerCase()}>`;
   const next = st.toLowerCase().includes(close) ? i + 1 : _endOfRawHtml(ls, i + 1, close);
-  const h = ls.slice(i, next).join('\n');
-  return { html: _rawHtmlSafe(h) ? h : `<p>${_escText(h)}</p>`, next };
+  return { markup: ls.slice(i, next).join('\n'), next };
+}
+function _rawHtml(page, ls, i, st) {
+  const raw = _rawHtmlBlock(ls, i, st);
+  if (!raw) return null;
+  return { html: _rawHtmlSafe(raw.markup) ? raw.markup : `<p>${_escText(raw.markup)}</p>`, next: raw.next };
 }
 function _blockImageHtml(page, ls, i, st) {
   const image = st.match(_BLOCK_IMAGE_RE);
@@ -1584,11 +1588,11 @@ function compileMd(raw, fileName = '') {
 
 const _CONFLUENCE_WORDS = {
   ja: {
-    note: '補足', warning: '注意', tip: 'ポイント', details: '詳細を見る', term: '用語', definition: '説明', flow: 'フロー',
+    note: '補足', warning: '注意', tip: 'ポイント', details: '詳細を見る', term: '用語', definition: '説明', flow: 'フロー', beforeAfter: ['いま', 'こうなる'],
     panelTitles: { tldr: 'このページでわかること', summary: 'このページでわかること', analogy: 'たとえ話', simple: 'かんたん説明' },
   },
   en: {
-    note: 'Note', warning: 'Warning', tip: 'Tip', details: 'Details', term: 'Term', definition: 'Definition', flow: 'Flow',
+    note: 'Note', warning: 'Warning', tip: 'Tip', details: 'Details', term: 'Term', definition: 'Definition', flow: 'Flow', beforeAfter: ['Before', 'After'],
     panelTitles: { tldr: 'Key takeaways', summary: 'Key takeaways', analogy: 'Everyday analogy', simple: 'In plain words' },
   },
 };
@@ -1665,6 +1669,15 @@ function _cfFlowPanel(cf, arg, inner) {
   const steps = inner.map(l => l.trim()).filter(Boolean).map(_escAttr);
   return _cfMacro('panel', `<p><code>${steps.join(' / ')}</code></p>`, arg || cf.words.flow);
 }
+function _cfLeadParagraph(cf, arg, inner) {
+  return _cfParagraphOf(inner.map(l => l.trim()).filter(Boolean));
+}
+const _cfBoldLabel = label => `<p><strong>${_escAttr(label)}</strong></p>`;
+function _cfBeforeAfter(cf, arg, inner) {
+  const [before, after] = _beforeAfterLabels(cf, arg);
+  const [beforeLines, afterLines] = _splitAtFirstRule(inner);
+  return [_cfBoldLabel(before), _renderCf(cf, beforeLines), _cfBoldLabel(after), _renderCf(cf, afterLines)].filter(Boolean).join('\n');
+}
 function _cfUnknownDirective(cf, arg, inner) {
   return _renderCf(cf, inner);
 }
@@ -1676,6 +1689,8 @@ const _CF_DIRECTIVE_RENDERERS = {
   details: _cfExpand, deep: _cfExpand,
   glossary: _cfGlossaryTable,
   flow: _cfFlowPanel,
+  ba: _cfBeforeAfter,
+  lead: _cfLeadParagraph, abstract: _cfLeadParagraph, how: _cfLeadParagraph,
 };
 function _cfDirective(cf, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
@@ -1691,6 +1706,30 @@ function _cfCode(cf, ls, i, st) {
   const lp = lang ? `<ac:parameter ac:name="language">${_escAttr(lang)}</ac:parameter>` : '';
   const cdata = code.replace(/]]>/g, ']]]]><![CDATA[>');
   return { html: `<ac:structured-macro ac:name="code">${lp}<ac:plain-text-body><![CDATA[${cdata}]]></ac:plain-text-body></ac:structured-macro>`, next };
+}
+function _runsOfFilledLines(text) {
+  const runs = [[]];
+  for (const line of text.split('\n')) {
+    if (line.trim()) {
+      runs[runs.length - 1].push(line.trim());
+      continue;
+    }
+    if (runs[runs.length - 1].length) runs.push([]);
+  }
+  return runs.filter(run => run.length);
+}
+function _cfRawHtmlContent(markup) {
+  if (!_rawHtmlSafe(markup)) return `<p>${_escText(markup)}</p>`;
+  const content = _withoutTags(_cfSub(markup, _CF_STYLE, () => ''));
+  return _runsOfFilledLines(content).map(_cfParagraphOf).join('\n');
+}
+function _cfRawHtml(cf, ls, i, st) {
+  const raw = _rawHtmlBlock(ls, i, st);
+  return raw && { html: _cfRawHtmlContent(raw.markup), next: raw.next };
+}
+function _cfBlockImage(cf, ls, i, st) {
+  const image = st.match(_BLOCK_IMAGE_RE);
+  return image && { html: `<p>${_imageCf(image[1], image[2].trim())}</p>`, next: i + 1 };
 }
 function _cfHeading(cf, ls, i, st) {
   const heading = st.match(_HEADING_RE);
@@ -1717,16 +1756,17 @@ function _cfListBlock(cf, ls, i) {
   const [html, next] = _cfList(cf, ls, i);
   return { html, next };
 }
-const _CF_PARAGRAPH_BREAKERS = [_DIR_OPEN_RE, _FENCE_RE, _HEADING_RE, _HR_RE];
+const _CF_PARAGRAPH_BREAKERS = [_DIR_OPEN_RE, _FENCE_RE, _HEADING_RE, _HR_RE, _RAW_HTML_OPEN, _BLOCK_IMAGE_RE];
 function _endsCfParagraph(ls, i) {
   const st = ls[i].trim();
   return !st || _CF_PARAGRAPH_BREAKERS.some(re => re.test(st)) || st.startsWith('>') || _isListItem(ls[i]) || _startsTable(ls, i);
 }
+const _cfParagraphOf = lines => `<p>${_inlineCf(lines.join(' '))}</p>`;
 function _cfParagraph(cf, ls, i) {
   const { text, next } = _paragraphLines(ls, i, _endsCfParagraph);
   return { html: `<p>${_inlineCf(text)}</p>`, next };
 }
-const _CF_BLOCK_RENDERERS = [_cfDirective, _cfCode, _cfHeading, _cfRule, _cfQuote, _cfTable, _cfListBlock];
+const _CF_BLOCK_RENDERERS = [_cfDirective, _cfCode, _cfRawHtml, _cfBlockImage, _cfHeading, _cfRule, _cfQuote, _cfTable, _cfListBlock];
 function _renderCf(cf, ls) {
   return _renderLineSequence(cf, ls, _CF_BLOCK_RENDERERS, _cfParagraph, false);
 }
@@ -1766,6 +1806,7 @@ const _cfMacroNamed = name => ({ opener: /<(ac:structured-macro)/giu, pairs: [_l
 const _CF_BODY = _cfElement(['body']);
 const _CF_MAIN_CONTENT_START_TAG = { opener: /<(div)(?![\p{L}\p{N}_])/giu, pairs: [_lazyPair(/(?:)/, true, null, /(?<![\p{L}\p{N}_])id="main-content"/iu)] };
 const _CF_SCRIPTS_STYLES_AND_CHROME = _cfElement(['script', 'style', 'nav', 'footer'], false);
+const _CF_STYLE = _cfElement(['style'], false);
 const _CF_TOC_MACRO = _cfMacroNamed('toc');
 const _CF_CODE_MACRO = _cfMacroNamed('code');
 const _CF_PAGE_LINK = _cfElement(['ac:link']);

@@ -2926,20 +2926,96 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         self.assertEqual((tree[4].ordered, tree[4].start), (True, 3))
         self.assertEqual(tree[9].body, blocks.GlossaryEntries([("API", "interface")]))
         self.assertEqual(tree[12], blocks.Directive("details", "", True, []))
-        read_only_by_the_html_compiler = {
+        read_the_same_since_issue_127 = {
             "a raw HTML block": "<div>\nx\n\n- y\n</div>",
             "an image on its own line": "a\n![i](https://e.x/i.png)\nb",
-            **{
-                f":::{kind}": f":::{kind} A|B\n### h\n- x\n---\ny\n:::"
-                for kind in ("steps", "picker", "cards", "ba", "lead", "abstract", "how")
-            },
+            **{f":::{kind}": f":::{kind} A|B\n### h\n- x\n---\ny\n:::" for kind in ("ba", "lead", "abstract", "how")},
         }
-        for name, source in read_only_by_the_html_compiler.items():
+        for name, source in read_the_same_since_issue_127.items():
             with self.subTest(name):
                 lines = source.split("\n")
+                self.assertEqual(
+                    blocks.parse_blocks(lines, blocks.HTML_BLOCK_SYNTAX), blocks.parse_blocks(lines, blocks.CONFLUENCE_BLOCK_SYNTAX)
+                )
+        for kind in ("steps", "picker", "cards"):
+            with self.subTest(f":::{kind}"):
+                lines = f":::{kind} A|B\n### h\n- x\n---\ny\n:::".split("\n")
                 self.assertNotEqual(
                     blocks.parse_blocks(lines, blocks.HTML_BLOCK_SYNTAX), blocks.parse_blocks(lines, blocks.CONFLUENCE_BLOCK_SYNTAX)
                 )
+        self.assertEqual(
+            set(blocks.HTML_BLOCK_SYNTAX.directive_layouts) - set(blocks.CONFLUENCE_BLOCK_SYNTAX.directive_layouts),
+            {"steps", "picker", "cards"},
+        )
+
+    def test_confluence_gives_lead_raw_html_before_after_and_lone_images_what_they_mean_in_html_issue_127(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        image = '<ac:image ac:alt="Diagram"><ri:url ri:value="https://example.com/d.png" /></ac:image>'
+        expected = {
+            "lead, how and abstract are one paragraph": (
+                ":::lead\n# Not a heading\n- not a list\n:::\n\n:::how\nStep *one*\nthen two\n:::\n\n:::abstract\nShort.\n:::\n",
+                "<p># Not a heading - not a list</p>\n<p>Step <em>one</em> then two</p>\n<p>Short.</p>\n",
+            ),
+            "an empty lead is an empty paragraph, as in HTML": (":::lead\n:::\n", "<p></p>\n"),
+            "raw HTML shows its content without the tags": (
+                'Before.\n<div class="note">\nKept *content*\n</div>\n\n'
+                '<figure role="img">\n  <svg viewBox="0 0 1 1"><rect/></svg>\n  <figcaption>Caption with <b>markup</b>.</figcaption>\n</figure>\n\n'
+                '<details><summary>More</summary>\n\n<p>Inside.</p>\n</details>\n\n<div class="note">One line div.</div>\n',
+                "<p>Before.</p>\n<p>Kept <em>content</em></p>\n<p>Caption with markup.</p>\n<p>More</p>\n<p>Inside.</p>\n<p>One line div.</p>\n",
+            ),
+            "a style block shows nothing, as in HTML": ("A\n\n<style>.x { color: red; }</style>\n\nB\n", "<p>A</p>\n\n<p>B</p>\n"),
+            "raw HTML that could run script is shown as text, as in HTML": (
+                '<section>\n<div onclick="alert(1)">Click</div>\n</section>\n',
+                '<p>&lt;section&gt;\n&lt;div onclick="alert(1)"&gt;Click&lt;/div&gt;\n&lt;/section&gt;</p>\n',
+            ),
+            "ba labels its sides with the HTML words": (
+                ":::ba\nOld *way*\n---\nNew way\n:::\n",
+                "<p><strong>Before</strong></p>\n<p>Old <em>way</em></p>\n<p><strong>After</strong></p>\n<p>New way</p>\n",
+            ),
+            "ba takes its labels from its argument": (
+                ":::ba Was & then | Is\nA\n---\n- B\n:::\n",
+                "<p><strong>Was &amp; then</strong></p>\n<p>A</p>\n<p><strong>Is</strong></p>\n<ul><li>B</li></ul>\n",
+            ),
+            "ba without a rule has an empty after side, as in HTML": (
+                ":::ba\nOnly before\n:::\n",
+                "<p><strong>Before</strong></p>\n<p>Only before</p>\n<p><strong>After</strong></p>\n",
+            ),
+            "ba in a Japanese page uses the Japanese labels": (
+                ":::ba\n手作業で毎日確認する\n---\n自動で通知される\n:::\n",
+                "<p><strong>いま</strong></p>\n<p>手作業で毎日確認する</p>\n<p><strong>こうなる</strong></p>\n<p>自動で通知される</p>\n",
+            ),
+            "an image on its own line ends the paragraph": (
+                "Text before\n![Diagram](https://example.com/d.png)\ntext after\n",
+                f"<p>Text before</p>\n<p>{image}</p>\n<p>text after</p>\n",
+            ),
+            "a lone attachment image and an unsafe one keep their own form": (
+                "a\n![Local](img/shot.png)\n![Alt](javascript:x)\nb\n",
+                '<p>a</p>\n<p><ac:image ac:alt="Local"><ri:attachment ri:filename="shot.png" /></ac:image></p>\n<p>Alt</p>\n<p>b</p>\n',
+            ),
+            "an image inside the text stays inline": (
+                "See ![Diagram](https://example.com/d.png) here\n",
+                f"<p>See {image} here</p>\n",
+            ),
+        }
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps({name: md for name, (md, _) in expected.items()})
+            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) out[k] = toConfluence(md);\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "confluence-meaning.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        studio = json.loads(r.stdout)
+        for name, (md, confluence) in expected.items():
+            with self.subTest(name):
+                cf = doc_kit.confluence.markdown_to_confluence(md)
+                assert_strict_confluence_xhtml(cf)
+                self.assertEqual(cf, confluence, "Python")
+                self.assertEqual(studio[name], confluence, "Studio")
 
     def test_warnings_come_in_the_order_of_the_document_though_the_tree_is_built_first_issue_52(self):
         too_deep = "> " * (doc_kit.markdown.MAX_NESTING_DEPTH + 1) + "deep"
