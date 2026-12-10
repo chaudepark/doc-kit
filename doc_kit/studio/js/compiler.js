@@ -1810,11 +1810,29 @@ const _mdImage = (alt, url) => {
 };
 const _withoutTags = t => _subCompleteTags(t, /<[^>]+>/g, '');
 const _flatText = f => _withoutTags(_subCompleteTags(f, /<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ')).split(/\s+/).filter(Boolean).join(' ');
+function _cfCodeMacroLanguage(macro) {
+  let tagEnd = -1;
+  for (const parameter of macro.matchAll(/ac:name="language"/g)) {
+    const parameterEnd = parameter.index + parameter[0].length;
+    if (parameterEnd <= tagEnd) continue;
+    tagEnd = macro.indexOf('>', parameterEnd);
+    if (tagEnd < 0) return '';
+    const textEnd = macro.indexOf('<', tagEnd + 1);
+    if (textEnd < 0) return '';
+    if (textEnd > tagEnd + 1) return macro.slice(tagEnd + 1, textEnd).trim();
+  }
+  return '';
+}
+const _CDATA_START = '<![CDATA[', _CDATA_END = ']]>';
+function _cfFirstCdataContent(macro) {
+  const start = macro.indexOf(_CDATA_START);
+  const end = start < 0 ? -1 : macro.indexOf(_CDATA_END, start + _CDATA_START.length);
+  return end < 0 ? null : macro.slice(start + _CDATA_START.length, end);
+}
 function _cfCodeMacroToMd(macro, hold) {
-  const lm = macro.match(/ac:name="language"[^>]*>([^<]+)</);
-  const cm = macro.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
-  const code = cm ? cm[1] : _withoutTags(macro);
-  return '\n\n' + hold(`\`\`\`${lm ? lm[1].trim() : ''}\n${code.trim()}\n\`\`\``) + '\n\n';
+  const cdata = _cfFirstCdataContent(macro);
+  const code = cdata === null ? _withoutTags(macro) : cdata;
+  return '\n\n' + hold(`\`\`\`${_cfCodeMacroLanguage(macro)}\n${code.trim()}\n\`\`\``) + '\n\n';
 }
 function _cfLinkBodyText(linkBody) {
   const cd = linkBody.match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);

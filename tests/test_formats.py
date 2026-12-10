@@ -2516,6 +2516,8 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "link-body-in-a-page-link": ("<ac:link>", "<ac:link-body>", "</ac:link>"),
             "task-body-in-a-task": ("<ac:task>", "<ac:task-body>", "</ac:task>"),
             "tag-starts-in-a-heading": ("<h1>", "<x ", "</h1>"),
+            "language-parameters-in-a-code-macro": ('<ac:structured-macro ac:name="code">', 'ac:name="language"', "</ac:structured-macro>"),
+            "cdata-starts-in-a-code-macro": ('<ac:structured-macro ac:name="code">', "<![CDATA[", "</ac:structured-macro>"),
         }.items():
             inputs[f"import-{name}"] = start + repeated * long_enough_that_studio_quadratic_time_misses_the_bound + end
         bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0

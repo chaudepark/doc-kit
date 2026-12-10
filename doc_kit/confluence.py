@@ -252,6 +252,9 @@ _DIV_START = re.compile(r"(?i)<div\b")
 _CLASS_ATTRIBUTE_START = re.compile(r'(?i)\bclass="')
 _CALLOUT_CLASSES = re.compile(r'(?i)(?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?')
 _NOTHING = re.compile("")
+_LANGUAGE_PARAMETER = re.compile('ac:name="language"')
+_CDATA_START = "<![CDATA["
+_CDATA_END = "]]>"
 
 
 class _Element(NamedTuple):
@@ -456,11 +459,32 @@ def _without_scripts_styles_chrome_and_toc(s: str) -> str:
     return _sub(s, _TOC_MACRO, lambda _m: "")
 
 
+def _code_macro_language(macro: str) -> str:
+    tag_end = -1
+    for parameter in _LANGUAGE_PARAMETER.finditer(macro):
+        if parameter.end() <= tag_end:
+            continue
+        tag_end = macro.find(">", parameter.end())
+        if tag_end < 0:
+            return ""
+        text_end = macro.find("<", tag_end + 1)
+        if text_end < 0:
+            return ""
+        if text_end > tag_end + 1:
+            return macro[tag_end + 1 : text_end].strip()
+    return ""
+
+
+def _first_cdata_content(macro: str) -> Optional[str]:
+    start = macro.find(_CDATA_START)
+    end = macro.find(_CDATA_END, start + len(_CDATA_START)) if start >= 0 else -1
+    return macro[start + len(_CDATA_START) : end] if end >= 0 else None
+
+
 def _code_macro_to_held_fence(macro: str, held: List[str]) -> str:
-    lm = re.search(r'ac:name="language"[^>]*>([^<]+)<', macro)
-    lang = lm.group(1).strip() if lm else ""
-    cm = re.search(r"<!\[CDATA\[([\s\S]*?)\]\]>", macro)
-    code = cm.group(1) if cm else _without_tags(macro)
+    lang = _code_macro_language(macro)
+    cdata = _first_cdata_content(macro)
+    code = _without_tags(macro) if cdata is None else cdata
     return "\n\n" + _hold(held, f"```{lang}\n{code.strip()}\n```") + "\n\n"
 
 
