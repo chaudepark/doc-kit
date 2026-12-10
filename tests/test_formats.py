@@ -3057,15 +3057,22 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         self.assertEqual(sorted(baseline["why"]), [held_group], "every held group says why it differs")
         measured = {group: len(found) for group, found in differing.items()}
         allowed = baseline["differing inputs"]
-        grew = {group: (allowed.get(group, 0), count) for group, count in measured.items() if count > allowed.get(group, 0)}
+        grew = {
+            counted: (allowed_count, count)
+            for counted, allowed_count, count in (
+                ("all groups", sum(allowed.values()), sum(measured.values())),
+                ("unexplained", allowed["unexplained"], measured["unexplained"]),
+            )
+            if count > allowed_count
+        }
         self.assertEqual(
             grew, {}, f"the importers differ on more inputs (baseline, now); first unexplained: {differing['unexplained'][:3]!r}"
         )
-        shrank = {group: (allowed[group], measured.get(group, 0)) for group in allowed if measured.get(group, 0) < allowed[group]}
         self.assertEqual(
-            shrank,
-            {},
-            f"the importers differ on fewer inputs: lower {IMPORTER_PARITY_BASELINE.name} to the new numbers in the same change",
+            measured,
+            allowed,
+            f"the importers differ on fewer inputs, or a held group took inputs from unexplained: "
+            f"write the new numbers into {IMPORTER_PARITY_BASELINE.name} in the same change",
         )
 
     def test_an_empty_blockquote_imports_as_nothing_in_both_importers_issue_126(self):
@@ -3079,6 +3086,32 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "<blockquote><blockquote></blockquote></blockquote>x": "x\n",
             "<blockquote><p>q</p></blockquote>": "> q\n",
         }
+        self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
+        self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
+
+    def test_a_tag_name_ends_and_ignores_case_as_pythons_re_reads_it_in_both_importers_issue_126(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        a_letter_digit_or_underscore_continues_the_name = {
+            "<bré</em>": "&lt;bré\n",
+            "a<bré>b": "ab\n",
+            "<preé>x</pre>": "x\n",
+            "<h1é>T</h1>": "T\n",
+            "<ulé><li>a</li></ul>": "- a\n",
+            '<imgé src="i.png">': "\n",
+            '<a_ href="u">x</a>': "x\n",
+            "<td\u0663>x</td>": "x\n",
+            '<img éalt="a" src="i.png">': "![](i.png)\n",
+            '<ul class="inline-task-list"><li class="checkedé">x</li></ul>': "- [ ] x\n",
+            '<div éclass="confluence-information-macro">x</div>': "x\n",
+        }
+        long_s_and_kelvin_sign_read_as_s_and_k = {
+            "<\u017ftrong>x</\u017ftrong>": "**x**\n",
+            "<\u017fcript>x</\u017fcript>y": "y\n",
+            "<ac:tas\u212a-list><ac:task><ac:task-body>t</ac:task-body></ac:task></ac:tas\u212a-list>": "- [ ] t\n",
+        }
+        expected = {**a_letter_digit_or_underscore_continues_the_name, **long_s_and_kelvin_sign_read_as_s_and_k}
         self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
         self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
 

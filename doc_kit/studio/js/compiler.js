@@ -1743,43 +1743,43 @@ function fromConfluence(raw) {
 }
 const _CALLOUT_MACROS = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
 const _LINE_WRITTEN_BY_A_CONVERTED_LIST = '\x02';
-const _CALLOUT_CLASSES = /^(?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?$/i;
+const _CALLOUT_CLASSES = /^(?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?$/iu;
 const _cfElement = (names, attributesBeforeTheBody = true) => ({
-  opener: new RegExp(`<(?:${names.map(name => `(${name})`).join('|')})\\b`, 'gi'),
-  pairs: names.map(name => _lazyPair(new RegExp(`</${name}>`, 'i'), attributesBeforeTheBody)),
+  opener: new RegExp(`<(?:${names.map(name => `(${name})`).join('|')})(?![\\p{L}\\p{N}_])`, 'giu'),
+  pairs: names.map(name => _lazyPair(new RegExp(`</${name}>`, 'iu'), attributesBeforeTheBody)),
 });
-const _cfElementWithoutAttributes = name => ({ opener: new RegExp(`<(${name})>`, 'gi'), pairs: [_lazyPair(new RegExp(`</${name}>`, 'i'), false)] });
-const _cfMacroNamed = name => ({ opener: /<(ac:structured-macro)/gi, pairs: [_lazyPair(/<\/ac:structured-macro>/i, true, null, new RegExp(`ac:name="${name}"`, 'i'))] });
+const _cfElementWithoutAttributes = name => ({ opener: new RegExp(`<(${name})>`, 'giu'), pairs: [_lazyPair(new RegExp(`</${name}>`, 'iu'), false)] });
+const _cfMacroNamed = name => ({ opener: /<(ac:structured-macro)/giu, pairs: [_lazyPair(/<\/ac:structured-macro>/iu, true, null, new RegExp(`ac:name="${name}"`, 'iu'))] });
 const _CF_BODY = _cfElement(['body']);
-const _CF_MAIN_CONTENT_START_TAG = { opener: /<(div)\b/gi, pairs: [_lazyPair(/(?:)/, true, null, /\bid="main-content"/i)] };
+const _CF_MAIN_CONTENT_START_TAG = { opener: /<(div)(?![\p{L}\p{N}_])/giu, pairs: [_lazyPair(/(?:)/, true, null, /(?<![\p{L}\p{N}_])id="main-content"/iu)] };
 const _CF_SCRIPTS_STYLES_AND_CHROME = _cfElement(['script', 'style', 'nav', 'footer'], false);
 const _CF_TOC_MACRO = _cfMacroNamed('toc');
 const _CF_CODE_MACRO = _cfMacroNamed('code');
 const _CF_PAGE_LINK = _cfElement(['ac:link']);
-const _CF_LINK_BODY = { opener: /<(ac:(?:plain-text-)?link-body)>/gi, pairs: [_lazyPair(/<\/ac:(?:plain-text-)?link-body>/i, false)] };
+const _CF_LINK_BODY = { opener: /<(ac:(?:plain-text-)?link-body)>/giu, pairs: [_lazyPair(/<\/ac:(?:plain-text-)?link-body>/iu, false)] };
 const _CF_IMAGE = _cfElement(['ac:image']);
 const _CF_TASK = _cfElement(['ac:task']);
 const _CF_TASK_BODY = _cfElementWithoutAttributes('ac:task-body');
-const _INNERMOST_MACRO = { opener: /<(ac:structured-macro)\b/gi, pairs: [_lazyPair(/<\/ac:structured-macro>/i, true, /<ac:structured-macro\b/i)] };
+const _INNERMOST_MACRO = { opener: /<(ac:structured-macro)(?![\p{L}\p{N}_])/giu, pairs: [_lazyPair(/<\/ac:structured-macro>/iu, true, /<ac:structured-macro(?![\p{L}\p{N}_])/iu)] };
 const _CF_RICH_TEXT_BODY = _cfElementWithoutAttributes('ac:rich-text-body');
 const _CF_PARAMETER = _cfElement(['ac:parameter']);
-const _CF_TITLE_PARAMETER = { opener: /<(ac:parameter)/gi, pairs: [_lazyPair(/</, true, null, /ac:name="title"/i)] };
+const _CF_TITLE_PARAMETER = { opener: /<(ac:parameter)/giu, pairs: [_lazyPair(/</, true, null, /ac:name="title"/iu)] };
 const _CF_HEADINGS = [1, 2, 3, 4, 5, 6].map(level => [level, _cfElement([`h${level}`])]);
 const _CF_PRE = _cfElement(['pre']);
 const _CF_BLOCKQUOTE = _cfElement(['blockquote']);
-const _CF_LINK = { opener: /<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>/gi, pairs: [_lazyPair(/<\/a>/i, false)] };
+const _CF_LINK = { opener: /<a(?![\p{L}\p{N}_])[^<>]*href=["']([^"'<>]+)["'][^<>]*>/giu, pairs: [_lazyPair(/<\/a>/iu, false)] };
 const _CF_BOLD = _cfElement(['strong', 'b']);
 const _CF_ITALIC = _cfElement(['em', 'i']);
 const _CF_CODE = _cfElement(['code']);
 const _CF_TABLE = _cfElement(['table']);
 const _CF_TABLE_ROW = _cfElement(['tr']);
-const _CF_TABLE_CELL = { opener: /<(t[hd])\b/gi, pairs: [_lazyPair(/<\/t[hd]>/i, true)] };
-const _LIST_START = /<(?:ul|ol)\b/i;
-const _INNERMOST_LIST = { opener: /<(?:(ul)|(ol))\b/gi, pairs: [_lazyPair(/<\/ul>/i, true, _LIST_START), _lazyPair(/<\/ol>/i, true, _LIST_START)] };
+const _CF_TABLE_CELL = { opener: /<(t[hd])(?![\p{L}\p{N}_])/giu, pairs: [_lazyPair(/<\/t[hd]>/iu, true)] };
+const _LIST_START = /<(?:ul|ol)(?![\p{L}\p{N}_])/iu;
+const _INNERMOST_LIST = { opener: /<(?:(ul)|(ol))(?![\p{L}\p{N}_])/giu, pairs: [_lazyPair(/<\/ul>/iu, true, _LIST_START), _lazyPair(/<\/ol>/iu, true, _LIST_START)] };
 const _CF_LIST_ITEM = _cfElement(['li']);
-const _NESTED_MACRO_TAGS = /<(?<opens>ac:structured-macro)\b[^<>]*>|<\/(?<closes>ac:structured-macro)>/gi;
-const _NESTED_LIST_TAGS = /<(?<opens>ul|ol)\b[^<>]*>|<\/(?<closes>ul|ol)>/gi;
-const _LINE_BREAKING_TAG_BEYOND_THE_CAP = /<\/?(?:p|div|br|li|ul|ol|h[1-6]|ac:structured-macro|ac:parameter|ac:rich-text-body)\b[^>]*>/gi;
+const _NESTED_MACRO_TAGS = /<(?<opens>ac:structured-macro)(?![\p{L}\p{N}_])[^<>]*>|<\/(?<closes>ac:structured-macro)>/giu;
+const _NESTED_LIST_TAGS = /<(?<opens>ul|ol)(?![\p{L}\p{N}_])[^<>]*>|<\/(?<closes>ul|ol)>/giu;
+const _LINE_BREAKING_TAG_BEYOND_THE_CAP = /<\/?(?:p|div|br|li|ul|ol|h[1-6]|ac:structured-macro|ac:parameter|ac:rich-text-body)(?![\p{L}\p{N}_])[^>]*>/giu;
 const _cfMatches = (s, element) => _lazyPairMatches(s, element.opener, element.pairs);
 const _cfFirst = (s, element) => _cfMatches(s, element).next().value || null;
 const _cfSub = (s, element, repl) => _subLazyPairMatches(s, element.opener, element.pairs, repl);
@@ -1789,7 +1789,7 @@ function _subCompleteTags(s, re, repl) {
 }
 const _untilFixed = (s, step) => { for (let prev = null; prev !== s;) { prev = s; s = step(s); } return s; };
 function _divInner(s, pos, tagsEnd) {
-  const re = /<(\/?)div\b[^>]*>/gi, tags = s.slice(0, tagsEnd);
+  const re = /<(\/?)div(?![\p{L}\p{N}_])[^>]*>/giu, tags = s.slice(0, tagsEnd);
   re.lastIndex = pos;
   let depth = 1, m;
   while ((m = re.exec(tags))) {
@@ -1799,7 +1799,7 @@ function _divInner(s, pos, tagsEnd) {
   return [s.slice(pos), s.length];
 }
 function _calloutDivs(s) {
-  const divStarts = s.matchAll(/<div\b/gi), classStarts = s.matchAll(/\bclass="/gi);
+  const divStarts = s.matchAll(/<div(?![\p{L}\p{N}_])/giu), classStarts = s.matchAll(/(?<![\p{L}\p{N}_])class="/giu);
   const divTagEnds = _firstMatchFrom(_TAG_END, s), tagEndsAfterClasses = _firstMatchFrom(_TAG_END, s);
   let nextClassStart = classStarts.next().value, lastCalloutClass = null;
   const rememberIfCallout = classStart => {
@@ -1822,14 +1822,14 @@ function _calloutDivs(s) {
     return null;
   };
 }
-const _cfAttr = (tag, name) => { const m = tag.match(new RegExp(`(?<![\\w:-])${name}="([^"]*)"`)); return m ? m[1] : ''; };
+const _cfAttr = (tag, name) => { const m = tag.match(new RegExp(`(?<![\\p{L}\\p{N}_:-])${name}="([^"]*)"`, 'u')); return m ? m[1] : ''; };
 const _mdImage = (alt, url) => {
   alt = alt.replace(/[[\]\n]/g, '').trim();
   url = url.trim().replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
   return url ? `![${alt}](${url})` : alt;
 };
 const _withoutTags = t => _subCompleteTags(t, /<[^>]+>/g, '');
-const _LINE_BREAKING_TAG = /<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi;
+const _LINE_BREAKING_TAG = /<\/?(?:p|div|br|li|ul|ol|h[1-6])(?![\p{L}\p{N}_])[^>]*>/giu;
 const _flatText = f => _withoutTags(_subCompleteTags(f, _LINE_BREAKING_TAG, ' ')).split(/\s+/).filter(Boolean).join(' ');
 function _cfCodeMacroLanguage(macro) {
   let tagEnd = -1;
@@ -1866,7 +1866,7 @@ function _cfLinkToText(link) {
   return tm ? tm[1] : '';
 }
 function _cfTaskToListItem(task) {
-  const st = task.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/i), tb = _cfFirst(task, _CF_TASK_BODY);
+  const st = task.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/iu), tb = _cfFirst(task, _CF_TASK_BODY);
   return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb.body : ''}</li>`;
 }
 function _cfMacroTitle(inner) {
@@ -1895,7 +1895,7 @@ const _nestingTag = m => {
 };
 const _nestingTags = (s, tags) => [...s.matchAll(tags)].map(_nestingTag);
 function _calloutDivNestingTags(s) {
-  const divTags = [...s.slice(0, s.lastIndexOf('>') + 1).matchAll(/<(\/?)div\b[^>]*>/gi)];
+  const divTags = [...s.slice(0, s.lastIndexOf('>') + 1).matchAll(/<(\/?)div(?![\p{L}\p{N}_])[^>]*>/giu)];
   if (!divTags.length) return [];
   const firstCalloutAtOrAfter = _calloutDivs(s);
   let callout = firstCalloutAtOrAfter(0);
@@ -1973,7 +1973,7 @@ function _cfListItemLines(li, marker, box) {
 }
 const _cfTaskBox = (tasks, li) => {
   if (!tasks) return '';
-  return /class="[^"]*\bchecked\b/.test(li.attributes) ? '[x] ' : '[ ] ';
+  return /class="[^"]*(?<![\p{L}\p{N}_])checked(?![\p{L}\p{N}_])/u.test(li.attributes) ? '[x] ' : '[ ] ';
 };
 function _cfListToMd(list) {
   const ordered = Boolean(list.opener[2]), tasks = list.attributes.includes('inline-task-list'), out = [];
@@ -1996,9 +1996,9 @@ function _cfElementsToMd(s, held, calloutDepth) {
   s = _cfSub(s, _CF_CODE_MACRO, m => _cfCodeMacroToMd(m.whole, hold));
   s = _cfSub(s, _CF_PAGE_LINK, m => _cfLinkToText(m.body));
   s = _cfSub(s, _CF_IMAGE, m => _mdImage(_cfAttr(m.attributes, 'ac:alt'), _cfAttr(m.body, 'ri:value') || _cfAttr(m.body, 'ri:filename')));
-  s = _subCompleteTags(s, /<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
+  s = _subCompleteTags(s, /<img(?![\p{L}\p{N}_])([^>]*)>/giu, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
   s = _cfSub(s, _CF_TASK, m => _cfTaskToListItem(m.body));
-  s = _subCompleteTags(s, /<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
+  s = _subCompleteTags(s, /<(\/?)ac:task-list(?![\p{L}\p{N}_])[^>]*>/giu, '<$1ul>');
   s = _deeperThanTheCapAsText(s, MAX_NESTING_DEPTH, _nestingTags(s, _NESTED_MACRO_TAGS), false);
   s = _untilFixed(s, text => _cfSub(text, _INNERMOST_MACRO, m => _cfMacroToMd(m.attributes, m.body, held, calloutDepth)));
   s = _cfCalloutDivsToMd(s, held, calloutDepth);
@@ -2017,9 +2017,9 @@ function _cfElementsToMd(s, held, calloutDepth) {
 function _cfToMd(s, held, calloutDepth) {
   if (s.includes('<')) s = _cfElementsToMd(s, held, calloutDepth);
   s = s.split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
-  s = _subCompleteTags(s, /<hr\b[^>]*\/?>/gi, '\n\n---\n\n');
-  s = _subCompleteTags(s, /<br\b[^>]*\/?>/gi, ' ');
-  s = _subCompleteTags(s, /<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
+  s = _subCompleteTags(s, /<hr(?![\p{L}\p{N}_])[^>]*\/?>/giu, '\n\n---\n\n');
+  s = _subCompleteTags(s, /<br(?![\p{L}\p{N}_])[^>]*\/?>/giu, ' ');
+  s = _subCompleteTags(s, /<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/giu, '\n');
   s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
   return _splitLines(s).map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }

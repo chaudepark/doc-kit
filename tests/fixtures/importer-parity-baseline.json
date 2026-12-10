@@ -5,8 +5,8 @@
     "nested inputs": 300
   },
   "differing inputs": {
-    "unexplained": 641,
-    "Python alone reads dotted and dotless i as i": 52
+    "unexplained": 509,
+    "Python alone reads dotted and dotless i as i": 81
   },
   "why": {
     "Python alone reads dotted and dotless i as i": "Python's re, ignoring case, also matches İ (U+0130) and ı (U+0131) for i, so <lİ> and <ımg> are a list item and an image to the Python importer and text to Studio, whose case-insensitive patterns have no such mapping. No HTML or Confluence tag name holds either letter."
