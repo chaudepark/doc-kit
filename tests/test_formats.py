@@ -3115,6 +3115,34 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
         self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
 
+    def test_both_importers_strip_and_split_the_whitespace_pythons_str_methods_do_issue_126(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        separators_and_next_line_are_whitespace_and_the_byte_order_mark_is_not = {
+            "\x1f": "\n",
+            "x\ufeff": "x\ufeff\n",
+            "<p>\ufeffx\x1f</p>": "\ufeffx\n",
+            "<h1>\x85T\x1f</h1>": "# T\n",
+            "<table><tr><td>a\x1fb</td><td>\ufeffc</td></tr></table>": "| a b | \ufeffc |\n| --- | --- |\n",
+            "<ul><li>a\x1fb</li></ul>": "- a b\n",
+            "<ac:task-list><ac:task><ac:task-status>complete\x1f</ac:task-status><ac:task-body>t</ac:task-body></ac:task></ac:task-list>": "- [x] t\n",
+            '<div class="x\x1fconfluence-information-macro">y</div>': ":::info\ny\n:::\n",
+            '<div class="x\ufeffconfluence-information-macro">y</div>': "y\n",
+            "<ac:link><ac:plain-text-link-body>\x1f<![CDATA[a<b]]></ac:plain-text-link-body></ac:link>": "a&lt;b\n",
+            '<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">\x1fT\ufeff</ac:parameter>'
+            "<ac:rich-text-body>b</ac:rich-text-body></ac:structured-macro>": ":::info T\ufeff\nb\n:::\n",
+            '<a href="u">\x1fx</a>': "[x](u)\n",
+            '<img src="\x1fi.png" alt="\ufeffa">': "![\ufeffa](i.png)\n",
+            "<pre>\x1fcode\x1f</pre>": "```\ncode\n```\n",
+            '<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">\x1fpy</ac:parameter>'
+            "<ac:plain-text-body><![CDATA[\x1fx]]></ac:plain-text-body></ac:structured-macro>": "```py\nx\n```\n",
+            "<blockquote>\x1fq\ufeff</blockquote>": "> q\ufeff\n",
+        }
+        expected = separators_and_next_line_are_whitespace_and_the_byte_order_mark_is_not
+        self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
+        self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
+
     def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "deep.md"

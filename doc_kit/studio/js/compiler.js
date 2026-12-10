@@ -1743,7 +1743,20 @@ function fromConfluence(raw) {
 }
 const _CALLOUT_MACROS = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
 const _LINE_WRITTEN_BY_A_CONVERTED_LIST = '\x02';
-const _CALLOUT_CLASSES = /^(?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?$/iu;
+const _PYTHON_WHITESPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const _PYTHON_WHITESPACE_RUN = new RegExp(`${_PYTHON_WHITESPACE.source}+`);
+function _stripEndAsPython(s) {
+  let end = s.length;
+  while (end > 0 && _PYTHON_WHITESPACE.test(s[end - 1])) end -= 1;
+  return s.slice(0, end);
+}
+function _stripAsPython(s) {
+  let start = 0;
+  while (start < s.length && _PYTHON_WHITESPACE.test(s[start])) start += 1;
+  return _stripEndAsPython(s.slice(start));
+}
+const _splitAsPython = s => s.split(_PYTHON_WHITESPACE_RUN).filter(Boolean);
+const _CALLOUT_CLASSES = new RegExp(`^(?:[^"]*${_PYTHON_WHITESPACE.source})?confluence-information-macro(?:${_PYTHON_WHITESPACE.source}[^"]*)?$`, 'iu');
 const _cfElement = (names, attributesBeforeTheBody = true) => ({
   opener: new RegExp(`<(?:${names.map(name => `(${name})`).join('|')})(?![\\p{L}\\p{N}_])`, 'giu'),
   pairs: names.map(name => _lazyPair(new RegExp(`</${name}>`, 'iu'), attributesBeforeTheBody)),
@@ -1824,13 +1837,13 @@ function _calloutDivs(s) {
 }
 const _cfAttr = (tag, name) => { const m = tag.match(new RegExp(`(?<![\\p{L}\\p{N}_:-])${name}="([^"]*)"`, 'u')); return m ? m[1] : ''; };
 const _mdImage = (alt, url) => {
-  alt = alt.replace(/[[\]\n]/g, '').trim();
-  url = url.trim().replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+  alt = _stripAsPython(alt.replace(/[[\]\n]/g, ''));
+  url = _stripAsPython(url).replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
   return url ? `![${alt}](${url})` : alt;
 };
 const _withoutTags = t => _subCompleteTags(t, /<[^>]+>/g, '');
 const _LINE_BREAKING_TAG = /<\/?(?:p|div|br|li|ul|ol|h[1-6])(?![\p{L}\p{N}_])[^>]*>/giu;
-const _flatText = f => _withoutTags(_subCompleteTags(f, _LINE_BREAKING_TAG, ' ')).split(/\s+/).filter(Boolean).join(' ');
+const _flatText = f => _splitAsPython(_withoutTags(_subCompleteTags(f, _LINE_BREAKING_TAG, ' '))).join(' ');
 function _cfCodeMacroLanguage(macro) {
   let tagEnd = -1;
   for (const parameter of macro.matchAll(/ac:name="language"/g)) {
@@ -1840,7 +1853,7 @@ function _cfCodeMacroLanguage(macro) {
     if (tagEnd < 0) return '';
     const textEnd = macro.indexOf('<', tagEnd + 1);
     if (textEnd < 0) return '';
-    if (textEnd > tagEnd + 1) return macro.slice(tagEnd + 1, textEnd).trim();
+    if (textEnd > tagEnd + 1) return _stripAsPython(macro.slice(tagEnd + 1, textEnd));
   }
   return '';
 }
@@ -1853,10 +1866,11 @@ function _cfFirstCdataContent(macro) {
 function _cfCodeMacroToMd(macro, hold) {
   const cdata = _cfFirstCdataContent(macro);
   const code = cdata === null ? _withoutTags(macro) : cdata;
-  return '\n\n' + hold(`\`\`\`${_cfCodeMacroLanguage(macro)}\n${code.trim()}\n\`\`\``) + '\n\n';
+  return '\n\n' + hold(`\`\`\`${_cfCodeMacroLanguage(macro)}\n${_stripAsPython(code)}\n\`\`\``) + '\n\n';
 }
+const _CF_CDATA_LINK_BODY = new RegExp(`^${_PYTHON_WHITESPACE.source}*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>${_PYTHON_WHITESPACE.source}*$`);
 function _cfLinkBodyText(linkBody) {
-  const cd = linkBody.match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
+  const cd = linkBody.match(_CF_CDATA_LINK_BODY);
   return cd ? cd[1].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : linkBody;
 }
 function _cfLinkToText(link) {
@@ -1865,13 +1879,14 @@ function _cfLinkToText(link) {
   const tm = link.match(/ri:(?:content-title|filename|value)="([^"]*)"/);
   return tm ? tm[1] : '';
 }
+const _CF_TASK_STATUS = new RegExp(`<ac:task-status>${_PYTHON_WHITESPACE.source}*([^<]*?)${_PYTHON_WHITESPACE.source}*<\\/ac:task-status>`, 'iu');
 function _cfTaskToListItem(task) {
-  const st = task.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/iu), tb = _cfFirst(task, _CF_TASK_BODY);
+  const st = task.match(_CF_TASK_STATUS), tb = _cfFirst(task, _CF_TASK_BODY);
   return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb.body : ''}</li>`;
 }
 function _cfMacroTitle(inner) {
   const title = _cfFirst(inner, _CF_TITLE_PARAMETER);
-  return title ? title.body.trim() : '';
+  return title ? _stripAsPython(title.body) : '';
 }
 function _cfMacroContent(inner) {
   const rich = _cfFirst(inner, _CF_RICH_TEXT_BODY);
@@ -1881,8 +1896,8 @@ function _cfMacroToMd(attrs, inner, held, calloutDepth) {
   const name = _cfAttr(attrs, 'ac:name').toLowerCase(), title = _cfMacroTitle(inner);
   if (name === 'status') return title ? `[${title}]{.badge}` : '';
   const content = _cfMacroContent(inner);
-  if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_cfToMd(content, held, calloutDepth).trim()}\n:::\n\n`;
-  const body = _cfToMd(content, held, calloutDepth).trim();
+  if (Object.hasOwn(_CALLOUT_MACROS, name)) return `\n\n:::${_CALLOUT_MACROS[name]}${title ? ' ' + title : ''}\n${_stripAsPython(_cfToMd(content, held, calloutDepth))}\n:::\n\n`;
+  const body = _stripAsPython(_cfToMd(content, held, calloutDepth));
   return body ? `\n\n${body}\n\n` : '';
 }
 function _calloutDivKind(classes) {
@@ -1945,14 +1960,14 @@ function _cfCalloutDivsToMd(s, held, calloutDepth) {
   let done = 0;
   for (let callout = firstCalloutAtOrAfter(done); callout; callout = firstCalloutAtOrAfter(done)) {
     const [inner, after] = _divInner(s, callout.tagEnd, tagsEnd);
-    parts.push(s.slice(done, callout.start), `\n\n:::${_calloutDivKind(callout.classes.toLowerCase())}\n${_cfToMd(inner, held, calloutDepth + 1).trim()}\n:::\n\n`);
+    parts.push(s.slice(done, callout.start), `\n\n:::${_calloutDivKind(callout.classes.toLowerCase())}\n${_stripAsPython(_cfToMd(inner, held, calloutDepth + 1))}\n:::\n\n`);
     done = after;
   }
   parts.push(s.slice(done));
   return parts.join('');
 }
 function _cfHeadingsToMd(s) {
-  for (const [level, heading] of _CF_HEADINGS) s = _cfSub(s, heading, m => `\n\n${'#'.repeat(level)} ${_withoutTags(m.body).trim()}\n\n`);
+  for (const [level, heading] of _CF_HEADINGS) s = _cfSub(s, heading, m => `\n\n${'#'.repeat(level)} ${_stripAsPython(_withoutTags(m.body))}\n\n`);
   return s;
 }
 const _cfTableRowCells = row => [..._cfMatches(row, _CF_TABLE_CELL)].map(c => _flatText(c.body).replace(/\|/g, '\\|'));
@@ -2003,9 +2018,9 @@ function _cfElementsToMd(s, held, calloutDepth) {
   s = _untilFixed(s, text => _cfSub(text, _INNERMOST_MACRO, m => _cfMacroToMd(m.attributes, m.body, held, calloutDepth)));
   s = _cfCalloutDivsToMd(s, held, calloutDepth);
   s = _cfHeadingsToMd(s);
-  s = _cfSub(s, _CF_PRE, m => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(_withoutTags(m.body)).trim()}\n\`\`\``) + '\n\n');
-  s = _cfSub(s, _CF_BLOCKQUOTE, m => '\n\n' + _splitLines(_cfToMd(m.body, held, calloutDepth).trim()).map(l => '> ' + l).join('\n') + '\n\n');
-  s = _cfSub(s, _CF_LINK, m => `[${_withoutTags(m.body).trim()}](${m.opener[1]})`);
+  s = _cfSub(s, _CF_PRE, m => '\n\n' + hold(`\`\`\`\n${_stripAsPython(_unescapeHtml(_withoutTags(m.body)))}\n\`\`\``) + '\n\n');
+  s = _cfSub(s, _CF_BLOCKQUOTE, m => '\n\n' + _splitLines(_stripAsPython(_cfToMd(m.body, held, calloutDepth))).map(l => '> ' + l).join('\n') + '\n\n');
+  s = _cfSub(s, _CF_LINK, m => `[${_stripAsPython(_withoutTags(m.body))}](${m.opener[1]})`);
   s = _cfSub(s, _CF_BOLD, m => `**${m.body}**`);
   s = _cfSub(s, _CF_ITALIC, m => `*${m.body}*`);
   s = _cfSub(s, _CF_CODE, m => hold(`\`${_unescapeHtml(_withoutTags(m.body))}\``));
@@ -2021,5 +2036,5 @@ function _cfToMd(s, held, calloutDepth) {
   s = _subCompleteTags(s, /<br(?![\p{L}\p{N}_])[^>]*\/?>/giu, ' ');
   s = _subCompleteTags(s, /<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/giu, '\n');
   s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
-  return _splitLines(s).map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return _stripAsPython(_splitLines(s).map(_stripEndAsPython).join('\n').replace(/\n{3,}/g, '\n\n')) + '\n';
 }
