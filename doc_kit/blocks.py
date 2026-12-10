@@ -173,11 +173,28 @@ def end_of_list_shown_as_text(lines: List[str], start: int) -> int:
     return index
 
 
+def _fence_closer_after(stripped: str, open_fence_closer: Optional[str]) -> Optional[str]:
+    if open_fence_closer:
+        return None if re.fullmatch(open_fence_closer, stripped) else open_fence_closer
+    fence = _FENCE_RE.match(stripped)
+    return _fence_closer_pattern(fence.group(1)) if fence else None
+
+
+def _lines_of_code_fences(inner: List[str]) -> List[bool]:
+    in_fence: List[bool] = []
+    open_fence_closer: Optional[str] = None
+    for line in inner:
+        stripped = line.strip()
+        in_fence.append(bool(open_fence_closer or _FENCE_RE.match(stripped)))
+        open_fence_closer = _fence_closer_after(stripped, open_fence_closer)
+    return in_fence
+
+
 def _split_at_h3_headings(inner: List[str]) -> Tuple[List[str], List[Tuple[str, List[str]]]]:
     intro: List[str] = []
     sections: List[Tuple[str, List[str]]] = []
-    for line in inner:
-        heading = _H3_HEADING_LINE.match(line.strip())
+    for line, in_fence in zip(inner, _lines_of_code_fences(inner)):
+        heading = None if in_fence else _H3_HEADING_LINE.match(line.strip())
         if heading:
             sections.append((heading.group(1).strip(), []))
             continue
@@ -187,7 +204,8 @@ def _split_at_h3_headings(inner: List[str]) -> Tuple[List[str], List[Tuple[str, 
 
 
 def _split_before_and_after(inner: List[str]) -> Tuple[List[str], List[str]]:
-    divider = next((index for index, line in enumerate(inner) if _HR_RE.match(line.strip())), None)
+    in_fence = _lines_of_code_fences(inner)
+    divider = next((index for index, line in enumerate(inner) if not in_fence[index] and _HR_RE.match(line.strip())), None)
     if divider is None:
         return inner, []
     return inner[:divider], inner[divider + 1 :]
@@ -500,10 +518,11 @@ def _flow_lines(_parser: _BlockParser, inner: List[str]) -> FlowLines:
 
 def _steps(parser: _BlockParser, inner: List[str]) -> Steps:
     steps = Steps([], [])
+    in_fence = _lines_of_code_fences(inner)
     lines_between_lists: List[str] = []
     index = 0
     while index < len(inner):
-        if not _starts_list(inner[index]):
+        if in_fence[index] or not _starts_list(inner[index]):
             lines_between_lists.append(inner[index])
             index += 1
             continue

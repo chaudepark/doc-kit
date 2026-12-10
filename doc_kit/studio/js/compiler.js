@@ -899,10 +899,22 @@ function _renderFlow(page, cap, inner) {
   return `<figure class="dk-flow" role="img" aria-label="${aria}">${_flowSvg(rows)}${cap ? `<figcaption>${_inlineTitle(page, cap)}</figcaption>` : ''}</figure>`;
 }
 
+function _fenceAfter(fence, st) {
+  if (fence) return _closesFence(fence, st) ? null : fence;
+  return _FENCE_RE.test(st) ? _fenceOpenedBy(st) : null;
+}
+function _linesOfCodeFences(inner) {
+  let fence = null;
+  return inner.map(line => {
+    const st = line.trim(), inFence = Boolean(fence) || _FENCE_RE.test(st);
+    fence = _fenceAfter(fence, st);
+    return inFence;
+  });
+}
 function _sectionsBySubheading(inner) {
-  const intro = [], sections = [];
-  for (const line of inner) {
-    const heading = line.trim().match(/^###\s+(.+)$/);
+  const intro = [], sections = [], inFence = _linesOfCodeFences(inner);
+  for (const [k, line] of inner.entries()) {
+    const heading = !inFence[k] && line.trim().match(/^###\s+(.+)$/);
     if (heading) sections.push({ heading: heading[1].trim(), lines: [] });
     else if (sections.length) sections[sections.length - 1].lines.push(line);
     else intro.push(line);
@@ -1101,10 +1113,10 @@ function _renderDetails(page, arg, inner) {
   return `<details><summary>${_inlineTitle(page, arg || page.words.detailsTitle)}</summary><div class="dk-details-body">${_renderBlocks(page, inner)}</div></details>`;
 }
 function _renderSteps(page, arg, inner) {
-  const parts = [];
+  const parts = [], inFence = _linesOfCodeFences(inner);
   let pending = [];
   for (let k = 0; k < inner.length;) {
-    if (!_isListItem(inner[k])) {
+    if (inFence[k] || !_isListItem(inner[k])) {
       pending.push(inner[k++]);
       continue;
     }
@@ -1139,7 +1151,8 @@ function _beforeAfterLabels(page, arg) {
   return [arg.slice(0, bar).trim(), arg.slice(bar + 1).trim()];
 }
 function _splitAtFirstRule(inner) {
-  const rule = inner.findIndex(l => _HR_RE.test(l.trim()));
+  const inFence = _linesOfCodeFences(inner);
+  const rule = inner.findIndex((l, k) => !inFence[k] && _HR_RE.test(l.trim()));
   return rule < 0 ? [inner, []] : [inner.slice(0, rule), inner.slice(rule + 1)];
 }
 function _renderBeforeAfter(page, arg, inner) {
