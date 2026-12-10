@@ -106,6 +106,10 @@ def escape_text(text: str) -> str:
     return _AMPERSAND_NOT_STARTING_A_CHARACTER_REFERENCE.sub("&amp;", text).replace("<", "&lt;").replace(">", "&gt;")
 
 
+def unescape_references_the_text_keeps(text: str) -> str:
+    return html.unescape(escape_text(text))
+
+
 def _link_title_attribute(escaped_title: Optional[str]) -> str:
     return f' title="{escaped_title}"' if escaped_title else ""
 
@@ -957,7 +961,8 @@ class MarkdownCompiler:
         image = _STANDALONE_IMAGE.fullmatch(source.lines[index].strip())
         if not image:
             return None
-        return self._embed_image(html.unescape(image.group(1)), html.unescape(image.group(2).strip()), block=True), index + 1
+        alt, target = unescape_references_the_text_keeps(image.group(1)), unescape_references_the_text_keeps(image.group(2).strip())
+        return self._embed_image(alt, target, block=True), index + 1
 
     def _heading_block(self, source: _BlockSource, index: int) -> RenderedBlock:
         heading = _HEADING_RE.match(source.lines[index].strip())
@@ -1061,7 +1066,7 @@ class MarkdownCompiler:
     def _describe_pending_search_item_with(self, paragraph_source: str) -> None:
         if self._pending_search_idx is None:
             return
-        snippet = html.unescape(re.sub(r"[`*~\[\]{}|]+", "", paragraph_source)).strip()
+        snippet = unescape_references_the_text_keeps(re.sub(r"[`*~\[\]{}|]+", "", paragraph_source)).strip()
         item = self.search_items[self._pending_search_idx]
         item["sub"] = snippet[:96]
         item["q"] = f"{item['q']} {snippet.lower()}"

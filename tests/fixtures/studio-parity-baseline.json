@@ -194,5 +194,9 @@
   "tests/spec/39-named-character-references.md": {
     "body": 0,
     "page": 33
+  },
+  "tests/spec/40-block-image-keeps-unterminated-references.md": {
+    "body": 0,
+    "page": 30
   }
 }

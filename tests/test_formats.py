@@ -2227,6 +2227,26 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             dict(list(differing.items())[:20]), {}, f"{len(differing)} of {len(samples)} references decode differently (python, studio)"
         )
 
+    def test_a_search_snippet_decodes_only_the_references_the_page_text_keeps_in_both_compilers_issue_52(self):
+        md = "## Query\n\nOpen ?w=1&deg=90&copy=2 and Caf&eacute; &copy 2026 &amp; co.\n\n## Next\n\nx\n"
+        shown_as = "Open ?w=1&deg=90&copy=2 and Café &copy 2026 & co."
+        compiler = doc_kit.markdown.MarkdownCompiler(REPO)
+        compiler.compile(md)
+        self.assertEqual(compiler.search_items[0]["sub"], shown_as)
+        self.assertEqual(compiler.search_items[0]["q"], "query " + shown_as.lower())
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required for Studio JS parity")
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + f"\nprocess.stdout.write(compileMd({json.dumps(md)}).fullHtml);\n"
+        )
+        r = run_node_script(node_bin, harness, "snippet.js")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        island = re.search(r'<script id="dk-data" type="application/json">([\s\S]*?)</script>', r.stdout).group(1)
+        self.assertEqual(json.loads(island)["search"], compiler.search_items)
+
     def test_studio_js_divergence_from_python_only_shrinks(self):
         node_bin = shutil.which("node")
         if not node_bin:

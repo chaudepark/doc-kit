@@ -421,6 +421,7 @@ function _unescapeHtml(s) {
   if (!s.includes('&')) return s;
   return s.replace(/&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)/gu, (_, reference) => (reference[0] === '#' ? _decodeNumericReference(reference) : _decodeNamedReference(reference)));
 }
+const _unescapeReferencesTheTextKeeps = s => _unescapeHtml(_escDocText(s));
 const _PAGE_IDS = ['all', 'home', 'dk-search', 'dk-search-res', 'dk-balloon', 'dk-balloon-t', 'dk-balloon-b', 'dk-balloon-m',
   'dk-drawer', 'dk-drawer-bg', 'dk-drawer-h', 'dk-drawer-in', 'dk-drawer-list', 'dk-data'];
 function _makeSlugger(reserved = []) {
@@ -1241,7 +1242,7 @@ function _rawHtml(page, ls, i, st) {
 function _blockImageHtml(page, ls, i, st) {
   const image = st.match(_BLOCK_IMAGE_RE);
   if (!image) return null;
-  return { html: _imageHtml(_unescapeHtml(image[1]), _unescapeHtml(image[2].trim()), true), next: i + 1 };
+  return { html: _imageHtml(_unescapeReferencesTheTextKeeps(image[1]), _unescapeReferencesTheTextKeeps(image[2].trim()), true), next: i + 1 };
 }
 function _listHeading(page, level, sl, plain) {
   const entry = { title: plain, sub: '', href: '#' + sl, q: plain.toLowerCase() };
@@ -1315,7 +1316,7 @@ function _paragraphLines(ls, i, endsParagraph) {
 function _completePendingSearch(page, paraRaw) {
   const entry = page.pendingSearch;
   if (!entry) return;
-  const snip = _unescapeHtml(paraRaw.replace(/[`*~\[\]{}|]+/g, '')).trim();
+  const snip = _unescapeReferencesTheTextKeeps(paraRaw.replace(/[`*~\[\]{}|]+/g, '')).trim();
   entry.sub = snip.slice(0, 96);
   entry.q = `${entry.q} ${snip.toLowerCase()}`;
   page.pendingSearch = null;
