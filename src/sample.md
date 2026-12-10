@@ -128,7 +128,7 @@ dockit confluence exported-confluence.html
 無彩色で情報階層を組み、アクション要素のみアクセント表示。Optical Alignment と 同心角丸、150ms ease-out で手触りを統一。
 :::
 
-:::cards 2 filter
+:::cards 2
 ### [クイックスタートへ戻る](#クイックスタート) [基本]
 
 クリック可能なカードはホバー・フォーカス時に枠線がアクセント色へ変わり、右端の矢印が `3px` だけ滑らかに動きます。

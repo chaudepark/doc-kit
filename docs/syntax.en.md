@@ -229,7 +229,7 @@ Use the same words for the card heading and the `##` heading of the screen it op
 | `:::deep Title` | Folded technical detail | Auto-enables `Simple \| Full` toggle |
 | `:::glossary` | Glossary + auto `?` balloons | `- Term \| Alias: Definition` format with jump links |
 | `:::picker Title` | Interactive decision helper | `### Choice` tabs swap answer panels instantly |
-| `:::cards 2 filter` | Filterable card grid | Trailing `[Tag]` auto-generates filter chips |
+| `### Title [Tag]` in `:::cards` | Filterable card grid | Two or more different `[Tag]`s add filter chips; no argument needed |
 | `:::info` / `warn` / `danger` / `ok` | Semantic callouts | High-contrast neutral body + status bar |
 | `:::cards` / `:::cards 2` | Responsive card grid | `### [Title](#id)` makes clickable cards |
 | `:::ba Left \| Right` | Before → After grid | Split sides with `---` |

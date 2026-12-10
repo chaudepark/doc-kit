@@ -2258,6 +2258,18 @@ class TestFriendlyCli(unittest.TestCase):
             named = set(re.findall(r":::([a-z]+)", (REPO / doc).read_text(encoding="utf-8")))
             self.assertEqual(sorted(doc_kit.markdown.KNOWN_DIRECTIVES - named), [], f"{doc} does not show these directives")
 
+    def test_no_document_gives_cards_an_argument_the_compilers_do_not_read_issue_122(self):
+        documents = ["README.md", "README.ja.md", "skills/doc-kit/SKILL.md", "src/sample.md", "docs/syntax.en.md", "docs/syntax.md"]
+        documents += [p.relative_to(REPO).as_posix() for p in sorted(REPO.glob("showcase/*.md"))]
+        arguments_the_cards_read = {"2"}
+        unread = [
+            f"{doc}: :::cards {args}"
+            for doc in documents
+            for args in re.findall(r":::cards[ \t]+([^`|\n]*)", (REPO / doc).read_text(encoding="utf-8"))
+            if set(args.strip("[]").split()) - arguments_the_cards_read
+        ]
+        self.assertEqual(unread, [], "filter chips come from two or more different [Tag]s, not from an argument")
+
     def _markdown_examples_of_the_syntax_guides(self):
         for doc in ("docs/syntax.en.md", "docs/syntax.md"):
             text = (REPO / doc).read_text(encoding="utf-8")
