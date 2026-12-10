@@ -87,7 +87,7 @@ function _directiveBody(ls, start) {
   return { inner, next: i };
 }
 const MAX_NESTING_DEPTH = 50;
-const _NESTING_TOO_DEEP_WARNING = `blockquotes and ::: blocks nest more than ${MAX_NESTING_DEPTH} deep: the deeper ones are shown as text`;
+const _NESTING_TOO_DEEP_WARNING = `lists, blockquotes and ::: blocks nest more than ${MAX_NESTING_DEPTH} deep: the deeper ones are shown as text`;
 function _nestingExceeded(ctx) {
   if (ctx.nesting < MAX_NESTING_DEPTH) return false;
   if (!ctx.warnings.includes(_NESTING_TOO_DEEP_WARNING)) ctx.warnings.push(_NESTING_TOO_DEEP_WARNING);
@@ -1017,7 +1017,29 @@ function _plainListHtml(page, firstLine, shape, entries) {
   const its = _taskAwareItems(entries, persist, cid);
   return `<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum !== 1 ? ` start="${startNum}"` : ''}>${its.join('')}</${tag}>`;
 }
+const _staysInListShownAsText = (line, base) => {
+  const marker = line.match(_UL_RE) || line.match(_OL_RE);
+  return _indentOf(line) >= base + 2 || Boolean(marker && marker[1].length >= base);
+};
+function _endOfListShownAsText(ls, start) {
+  const base = _listShape(ls[start]).base;
+  let i = start + 1;
+  while (i < ls.length) {
+    const following = _nextFilledLine(ls, i);
+    if (following === ls.length || !_staysInListShownAsText(ls[following], base)) return i;
+    i = following + 1;
+  }
+  return i;
+}
+function _listShownAsText(ls, start) {
+  const end = _endOfListShownAsText(ls, start);
+  return [_sourceLinesAsText(ls.slice(start, end)), end];
+}
 function _parseList(page, ls, start) {
+  if (_nestingExceeded(page)) return _listShownAsText(ls, start);
+  return _insideNesting(page, () => _parseListWithinTheCap(page, ls, start));
+}
+function _parseListWithinTheCap(page, ls, start) {
   const shape = _listShape(ls[start]);
   const render = {
     nested: (lines, i) => _parseList(page, lines, i),
@@ -1564,6 +1586,10 @@ function _cfMacro(name, innerHtml, title) {
 }
 const _taskBoxCf = text => text.replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
 function _cfList(cf, ls, start) {
+  if (_nestingExceeded(cf)) return _listShownAsText(ls, start);
+  return _insideNesting(cf, () => _cfListWithinTheCap(cf, ls, start));
+}
+function _cfListWithinTheCap(cf, ls, start) {
   const shape = _listShape(ls[start]);
   const render = {
     nested: (lines, i) => _cfList(cf, lines, i),

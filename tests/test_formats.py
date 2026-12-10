@@ -2459,6 +2459,8 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "nested-details": ":::details t\n" * n + "x\n" + ":::\n" * n,
             "nested-details-never-closed": ":::details t\n" * n + "x",
             "nested-blockquote-in-details": ":::details t\n> " * n + "x",
+            "nested-list-one-level-per-line": "\n".join(" " * depth + "- x" for depth in range(n // 20)),
+            "nested-list-through-blank-lines": "\n\n".join("  " * depth + "1. x" for depth in range(n // 20)),
         }
         for tag in ("span", "kbd", "ruby", "table", "li", "ac:link"):
             unclosed = f"<{tag}>" * long_enough_that_studio_quadratic_time_misses_the_bound
@@ -2507,13 +2509,18 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             slow, {}, f"seconds per input over the {bound_s_generous_for_slow_machines_yet_far_below_quadratic_time}s bound (n={n})"
         )
 
-    def test_deep_nesting_is_capped_with_a_warning_and_both_compilers_give_the_same_output_issue_113(self):
+    def test_deep_nesting_is_capped_with_a_warning_and_both_compilers_give_the_same_output_issues_113_123(self):
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
         cap = doc_kit.markdown.MAX_NESTING_DEPTH
         too_deep = [doc_kit.markdown.NESTING_TOO_DEEP_WARNING]
         n = 3000
+        list_levels = 1000
+
+        def nested_list(marker: str, indent_step: int, levels: int, between: str = "\n") -> str:
+            return between.join(" " * (indent_step * k) + f"{marker} item {k}" for k in range(levels))
+
         inputs = {
             "blockquote": ("> " * n + "x <b>&", too_deep),
             "blockquote-at-the-cap": ("> " * cap + "x", []),
@@ -2526,6 +2533,17 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 ),
                 too_deep,
             ),
+            "bullet-list": (nested_list("-", 1, list_levels) + "\n\nafter the list", too_deep),
+            "bullet-list-at-the-cap": (nested_list("-", 2, cap), []),
+            "ordered-list": (nested_list("1.", 3, list_levels), too_deep),
+            "list-nested-through-blank-lines": (nested_list("-", 2, list_levels, "\n\n"), too_deep),
+            "list-with-continuation-lines": (
+                "\n".join(" " * (2 * k) + f"- item {k}\n" + " " * (2 * k + 2) + f"more {k}" for k in range(list_levels)),
+                too_deep,
+            ),
+            "list-in-blockquotes": ("> " * (cap - 1) + "- x\n" + "> " * (cap - 1) + "  - y\n" + "> " * (cap - 1) + "    - z", too_deep),
+            "list-in-blockquotes-at-the-cap": ("> " * (cap - 1) + "- x", []),
+            "list-in-steps": (":::steps\n" + nested_list("1.", 3, cap + 5) + "\n:::", too_deep),
         }
         harness = (
             STUDIO_JS_PREAMBLE
@@ -2556,6 +2574,14 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         details_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["details"][0])[1]
         self.assertEqual(details_body.count("<details"), cap)
         self.assertIn("<p>:::details t\n:::details t\n", details_body)
+        for name in ("bullet-list", "list-nested-through-blank-lines", "list-with-continuation-lines"):
+            list_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs[name][0])[1]
+            self.assertEqual(list_body.count("<ul>"), cap, name)
+            self.assertIn(f"<p>- item {cap}\n", list_body, name)
+        self.assertTrue(
+            doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["bullet-list"][0])[1].endswith("</ul>\n<p>after the list</p>")
+        )
+        self.assertEqual(doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["ordered-list"][0])[1].count("<ol>"), cap)
 
     def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
         with tempfile.TemporaryDirectory() as td:

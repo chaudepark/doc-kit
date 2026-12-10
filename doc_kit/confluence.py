@@ -22,6 +22,7 @@ from .markdown import (
     NestingDepth,
     _restore_placeholders,
     directive_body,
+    end_of_list_shown_as_text,
     source_lines_as_text,
     split_glossary_entry,
     sub_lazy_pairs,
@@ -322,6 +323,12 @@ class _StorageFormatWriter:
         return self._list(lines, i)
 
     def _list(self, lines: List[str], start: int) -> Tuple[str, int]:
+        if self.nesting.exceeded():
+            end = end_of_list_shown_as_text(lines, start)
+            return source_lines_as_text(lines[start:end]), end
+        return self.nesting.inside(self._list_within_the_cap, lines, start)
+
+    def _list_within_the_cap(self, lines: List[str], start: int) -> Tuple[str, int]:
         is_ol = bool(_OL_RE.match(lines[start]))
         pat = _OL_RE if is_ol else _UL_RE
         base = len(pat.match(lines[start]).group(1))

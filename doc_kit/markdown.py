@@ -54,7 +54,7 @@ _NOT_BEFORE_WORD_CHARACTER = r"(?![A-Za-z0-9_])"
 _FRONTMATTER_ALLOWED_VALUES = (("toc", ("auto", "true", "false")), ("depth", ("simple", "full")))
 
 MAX_NESTING_DEPTH = 50
-NESTING_TOO_DEEP_WARNING = f"blockquotes and ::: blocks nest more than {MAX_NESTING_DEPTH} deep: the deeper ones are shown as text"
+NESTING_TOO_DEEP_WARNING = f"lists, blockquotes and ::: blocks nest more than {MAX_NESTING_DEPTH} deep: the deeper ones are shown as text"
 _Rendered = TypeVar("_Rendered")
 
 _RAW_SCRIPT_TAG = re.compile(
@@ -558,6 +558,22 @@ def _skip_blank_lines_before_next_sibling(lines: List[str], index: int, shape: _
     following = _next_filled_index(lines, index)
     if following < len(lines) and _is_sibling_item(lines[following], shape):
         return following
+    return index
+
+
+def _stays_in_list_shown_as_text(line: str, base_indent: int) -> bool:
+    marker = _list_marker(line)
+    return _indent(line) >= base_indent + 2 or bool(marker and len(marker.group(1)) >= base_indent)
+
+
+def end_of_list_shown_as_text(lines: List[str], start: int) -> int:
+    base_indent = len(_list_marker(lines[start]).group(1))
+    index = start + 1
+    while index < len(lines):
+        following = _next_filled_index(lines, index)
+        if following == len(lines) or not _stays_in_list_shown_as_text(lines[following], base_indent):
+            return index
+        index = following + 1
     return index
 
 
@@ -1096,6 +1112,12 @@ class MarkdownCompiler:
         return "dk-table-prose", f"<colgroup>{cols_html}</colgroup>"
 
     def _parse_list(self, lines: List[str], start: int, allow_glossary: bool = True) -> Tuple[str, int]:
+        if self._nesting.exceeded():
+            end = end_of_list_shown_as_text(lines, start)
+            return source_lines_as_text(lines[start:end]), end
+        return self._nesting.inside(self._parse_list_within_the_cap, lines, start, allow_glossary)
+
+    def _parse_list_within_the_cap(self, lines: List[str], start: int, allow_glossary: bool) -> Tuple[str, int]:
         shape = _list_shape_at(lines, start)
         entries: List[ListEntry] = []
         index = start
