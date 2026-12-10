@@ -3068,6 +3068,20 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             f"the importers differ on fewer inputs: lower {IMPORTER_PARITY_BASELINE.name} to the new numbers in the same change",
         )
 
+    def test_an_empty_blockquote_imports_as_nothing_in_both_importers_issue_126(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        expected = {
+            "<blockquote></blockquote>": "\n",
+            "<blockquote><p> </p></blockquote><p>after</p>": "after\n",
+            "<p>before</p><blockquote><ul></ul></blockquote>": "before\n",
+            "<blockquote><blockquote></blockquote></blockquote>x": "x\n",
+            "<blockquote><p>q</p></blockquote>": "> q\n",
+        }
+        self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
+        self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
+
     def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
         with tempfile.TemporaryDirectory() as td:
             src = pathlib.Path(td) / "deep.md"

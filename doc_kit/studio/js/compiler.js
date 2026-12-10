@@ -418,7 +418,11 @@ const _HTML5_NAMED_REFERENCES = {
 };
 const _NAMED_REFERENCES_VALID_WITHOUT_SEMICOLON = new Set('Aacute aacute Acirc acirc acute AElig aelig Agrave agrave AMP amp Aring aring Atilde atilde Auml auml brvbar Ccedil ccedil cedil cent COPY copy curren deg divide Eacute eacute Ecirc ecirc Egrave egrave ETH eth Euml euml frac12 frac14 frac34 GT gt Iacute iacute Icirc icirc iexcl Igrave igrave iquest Iuml iuml laquo LT lt macr micro middot nbsp not Ntilde ntilde Oacute oacute Ocirc ocirc Ograve ograve ordf ordm Oslash oslash Otilde otilde Ouml ouml para plusmn pound QUOT quot raquo REG reg sect shy sup1 sup2 sup3 szlig THORN thorn times Uacute uacute Ucirc ucirc Ugrave ugrave uml Uuml uuml Yacute yacute yen yuml'.split(' '));
 const _NUMERIC_REFERENCES_REMAPPED = new Map([[0x0, '�'], [0xd, '\u000d'], [0x80, '€'], [0x81, '\u0081'], [0x82, '‚'], [0x83, 'ƒ'], [0x84, '„'], [0x85, '…'], [0x86, '†'], [0x87, '‡'], [0x88, 'ˆ'], [0x89, '‰'], [0x8a, 'Š'], [0x8b, '‹'], [0x8c, 'Œ'], [0x8d, '\u008d'], [0x8e, 'Ž'], [0x8f, '\u008f'], [0x90, '\u0090'], [0x91, '‘'], [0x92, '’'], [0x93, '“'], [0x94, '”'], [0x95, '•'], [0x96, '–'], [0x97, '—'], [0x98, '˜'], [0x99, '™'], [0x9a, 'š'], [0x9b, '›'], [0x9c, 'œ'], [0x9d, '\u009d'], [0x9e, 'ž'], [0x9f, 'Ÿ']]);
-const _splitLines = s => s.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/);
+function _splitLines(s) {
+  const lines = s.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
 const _DROPPED_CODE_POINT_RANGES = [[0x1, 0x8], [0xb, 0xb], [0xe, 0x1f], [0x7f, 0x9f], [0xfdd0, 0xfdef]];
 const _isDroppedCodePoint = cp => (cp & 0xfffe) === 0xfffe || _DROPPED_CODE_POINT_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
 function _decodeNumericReference(reference) {
