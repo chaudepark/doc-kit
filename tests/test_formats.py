@@ -2466,6 +2466,57 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             unclosed = f"<{tag}>" * long_enough_that_studio_quadratic_time_misses_the_bound
             inputs[f"unclosed-{tag}"] = unclosed
             inputs[f"unclosed-{tag}-around-one-closer"] = unclosed + f"</{tag}>" + unclosed
+        callout_div = '<div class="confluence-information-macro"'
+        repeated_in_imports = {
+            "ac:image": "<ac:image>",
+            "blockquote": "<blockquote>",
+            "a-href": '<a href="u">',
+            "strong": "<strong>",
+            "b": "<b>",
+            "em": "<em>",
+            "i": "<i>",
+            "code": "<code>",
+            "script": "<script>",
+            "style": "<style>",
+            "nav": "<nav>",
+            "footer": "<footer>",
+            "ac:task-list": "<ac:task-list>",
+            "ac:task": "<ac:task>",
+            "ac:structured-macro": "<ac:structured-macro>",
+            "body": "<body>",
+            "h1": "<h1>",
+            "h6": "<h6>",
+            "pre": "<pre>",
+            "sibling-callout-divs": callout_div + ">x</div>",
+            "ac:structured-macro-without-a-tag-end": "<ac:structured-macro ",
+            "toc-macro-without-a-tag-end": '<ac:structured-macro ac:name="toc" ',
+            "code-macro-without-a-tag-end": '<ac:structured-macro ac:name="code" ',
+            "img-without-a-tag-end": "<img ",
+            "task-list-without-a-tag-end": "<ac:task-list ",
+            "div-without-a-tag-end": "<div ",
+            "callout-div-without-a-tag-end": callout_div + " ",
+            "p-without-a-tag-end": "<p ",
+            "a-without-a-tag-end": '<a href="u" ',
+        }
+        for name, repeated in repeated_in_imports.items():
+            inputs[f"import-{name}"] = repeated * long_enough_that_studio_quadratic_time_misses_the_bound
+        for name in ("blockquote", "strong", "script", "ac:task", "ac:structured-macro"):
+            closer = "</" + repeated_in_imports[name][1:]
+            inputs[f"import-{name}-around-one-closer"] = inputs[f"import-{name}"] + closer + inputs[f"import-{name}"]
+        for name in ("toc-macro", "callout-div"):
+            inputs[f"import-{name}-with-one-tag-end"] = inputs[f"import-{name}-without-a-tag-end"] + ">"
+        for name, (start, repeated, end) in {
+            "li-in-a-list": ("<ul>", "<li>", "</ul>"),
+            "tr-in-a-table": ("<table>", "<tr>", "</table>"),
+            "td-in-a-table-row": ("<table><tr>", "<td>", "</tr></table>"),
+            "rich-text-body-in-a-macro": ("<ac:structured-macro>", "<ac:rich-text-body>", "</ac:structured-macro>"),
+            "parameter-in-a-macro": ("<ac:structured-macro>", "<ac:parameter>", "</ac:structured-macro>"),
+            "parameter-without-a-tag-end-in-a-macro": ("<ac:structured-macro>", "<ac:parameter ", "</ac:structured-macro>"),
+            "link-body-in-a-page-link": ("<ac:link>", "<ac:link-body>", "</ac:link>"),
+            "task-body-in-a-task": ("<ac:task>", "<ac:task-body>", "</ac:task>"),
+            "tag-starts-in-a-heading": ("<h1>", "<x ", "</h1>"),
+        }.items():
+            inputs[f"import-{name}"] = start + repeated * long_enough_that_studio_quadratic_time_misses_the_bound + end
         bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0
         py_entry = {
             "compile": lambda src: doc_kit.markdown.MarkdownCompiler(REPO).compile(src),

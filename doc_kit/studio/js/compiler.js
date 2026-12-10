@@ -116,7 +116,7 @@ function _firstMatchFrom(re, text) {
     return found;
   };
 }
-const _lazyPair = (closer, attributesBeforeTheBody, bodyEndsAt = null) => ({ closer, attributesBeforeTheBody, bodyEndsAt });
+const _lazyPair = (closer, attributesBeforeTheBody, bodyEndsAt = null, attributesContain = null) => ({ closer, attributesBeforeTheBody, bodyEndsAt, attributesContain });
 const _TAG_END = />/;
 const _LINE_END = /[\n\r\u2028\u2029]/;
 const _INLINE_HTML_KEPT_WHEN_SAFE = /<(?:(svg)\b|(kbd)\b|(span)\b|(ruby)\b|br\s*\/?>)/g;
@@ -126,11 +126,16 @@ const _INLINE_HTML_PAIRS = [
   _lazyPair(/<\/span>/, true, _LINE_END),
   _lazyPair(/<\/ruby>/, true, _LINE_END),
 ];
+function _attributesHold(pair, attributesStart, tagEnd, scans) {
+  if (!pair.attributesContain) return true;
+  const found = scans.get(pair.attributesContain)(attributesStart);
+  return Boolean(found) && found.index + found[0].length <= tagEnd.index;
+}
 function _lazyPairBodyStart(candidate, pair, scans) {
   const afterName = candidate.index + candidate[0].length;
   if (!pair.attributesBeforeTheBody) return afterName;
   const tagEnd = scans.get(_TAG_END)(afterName);
-  return tagEnd ? tagEnd.index + 1 : -1;
+  return tagEnd && _attributesHold(pair, afterName, tagEnd, scans) ? tagEnd.index + 1 : -1;
 }
 function _lazyPairSpan(candidate, pair, scans) {
   if (!pair) return [0, 0, candidate.index + candidate[0].length];
@@ -141,20 +146,40 @@ function _lazyPairSpan(candidate, pair, scans) {
   if (bodyEnd && bodyEnd.index < closer.index) return null;
   return [bodyStart, closer.index, closer.index + closer[0].length];
 }
-function _subLazyPairs(text, opener, pairs, repl) {
-  const patterns = [_TAG_END, ...pairs.map(p => p.closer), ...pairs.map(p => p.bodyEndsAt).filter(Boolean)];
-  const scans = new Map(patterns.map(re => [re, _firstMatchFrom(re, text)]));
-  const out = [];
+function _firstMatchesFrom(text) {
+  const scans = new Map();
+  return {
+    get: re => {
+      if (!scans.has(re)) scans.set(re, _firstMatchFrom(re, text));
+      return scans.get(re);
+    },
+  };
+}
+function* _lazyPairMatches(text, opener, pairs) {
+  const scans = _firstMatchesFrom(text);
   let done = 0;
   for (const candidate of text.matchAll(opener)) {
     const kind = candidate.slice(1).findIndex(group => group !== undefined);
-    const span = candidate.index < done ? null : _lazyPairSpan(candidate, kind < 0 ? null : pairs[kind], scans);
+    const pair = kind < 0 ? null : pairs[kind];
+    const span = candidate.index < done ? null : _lazyPairSpan(candidate, pair, scans);
     if (!span) continue;
-    out.push(text.slice(done, candidate.index), repl(text.slice(candidate.index, span[2]), text.slice(span[0], span[1])));
+    const attributes = pair && pair.attributesBeforeTheBody ? text.slice(candidate.index + candidate[0].length, span[0] - 1) : '';
+    yield { opener: candidate, end: span[2], whole: text.slice(candidate.index, span[2]), attributes, body: text.slice(span[0], span[1]) };
     done = span[2];
+  }
+}
+function _subLazyPairMatches(text, opener, pairs, repl) {
+  const out = [];
+  let done = 0;
+  for (const match of _lazyPairMatches(text, opener, pairs)) {
+    out.push(text.slice(done, match.opener.index), repl(match));
+    done = match.end;
   }
   out.push(text.slice(done));
   return out.join('');
+}
+function _subLazyPairs(text, opener, pairs, repl) {
+  return _subLazyPairMatches(text, opener, pairs, match => repl(match.whole, match.body));
 }
 function _safeUrl(u) {
   return _rewriteLink(u) === '#' ? '#' : _escAttr(u.trim());
@@ -1700,20 +1725,82 @@ function fromConfluence(raw) {
   return _restorePh(_cfToMd(_normalizeInput(raw), held, 0), held, 'CK');
 }
 const _CALLOUT_MACROS = { info: 'info', note: 'info', warning: 'warn', tip: 'ok', expand: 'details', panel: 'info' };
-const _INNERMOST_MACRO = /<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)<\/ac:structured-macro>/gi;
-const _INNERMOST_LIST = /<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)<\/\1>/gi;
-const _CALLOUT_DIV = /<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>/gi;
 const _LINE_WRITTEN_BY_A_CONVERTED_LIST = '\x02';
-const _untilFixed = (s, re, fn) => { for (let prev = null; prev !== s;) { prev = s; s = s.replace(re, fn); } return s; };
-function _divInner(s, pos) {
-  const re = /<(\/?)div\b[^>]*>/gi;
+const _CALLOUT_CLASSES = /^(?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?$/i;
+const _cfElement = (names, attributesBeforeTheBody = true) => ({
+  opener: new RegExp(`<(?:${names.map(name => `(${name})`).join('|')})\\b`, 'gi'),
+  pairs: names.map(name => _lazyPair(new RegExp(`</${name}>`, 'i'), attributesBeforeTheBody)),
+});
+const _cfElementWithoutAttributes = name => ({ opener: new RegExp(`<(${name})>`, 'gi'), pairs: [_lazyPair(new RegExp(`</${name}>`, 'i'), false)] });
+const _cfMacroNamed = name => ({ opener: /<(ac:structured-macro)/gi, pairs: [_lazyPair(/<\/ac:structured-macro>/i, true, null, new RegExp(`ac:name="${name}"`, 'i'))] });
+const _CF_BODY = _cfElement(['body']);
+const _CF_MAIN_CONTENT_START_TAG = { opener: /<(div)\b/gi, pairs: [_lazyPair(/(?:)/, true, null, /\bid="main-content"/i)] };
+const _CF_SCRIPTS_STYLES_AND_CHROME = _cfElement(['script', 'style', 'nav', 'footer'], false);
+const _CF_TOC_MACRO = _cfMacroNamed('toc');
+const _CF_CODE_MACRO = _cfMacroNamed('code');
+const _CF_PAGE_LINK = _cfElement(['ac:link']);
+const _CF_LINK_BODY = { opener: /<(ac:(?:plain-text-)?link-body)>/gi, pairs: [_lazyPair(/<\/ac:(?:plain-text-)?link-body>/i, false)] };
+const _CF_IMAGE = _cfElement(['ac:image']);
+const _CF_TASK = _cfElement(['ac:task']);
+const _CF_TASK_BODY = _cfElementWithoutAttributes('ac:task-body');
+const _INNERMOST_MACRO = { opener: /<(ac:structured-macro)\b/gi, pairs: [_lazyPair(/<\/ac:structured-macro>/i, true, /<ac:structured-macro\b/i)] };
+const _CF_RICH_TEXT_BODY = _cfElementWithoutAttributes('ac:rich-text-body');
+const _CF_PARAMETER = _cfElement(['ac:parameter']);
+const _CF_TITLE_PARAMETER = { opener: /<(ac:parameter)/gi, pairs: [_lazyPair(/</, true, null, /ac:name="title"/i)] };
+const _CF_HEADINGS = [1, 2, 3, 4, 5, 6].map(level => [level, _cfElement([`h${level}`])]);
+const _CF_PRE = _cfElement(['pre']);
+const _CF_BLOCKQUOTE = _cfElement(['blockquote']);
+const _CF_LINK = { opener: /<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>/gi, pairs: [_lazyPair(/<\/a>/i, false)] };
+const _CF_BOLD = _cfElement(['strong', 'b']);
+const _CF_ITALIC = _cfElement(['em', 'i']);
+const _CF_CODE = _cfElement(['code']);
+const _CF_TABLE = _cfElement(['table']);
+const _CF_TABLE_ROW = _cfElement(['tr']);
+const _CF_TABLE_CELL = { opener: /<(t[hd])\b/gi, pairs: [_lazyPair(/<\/t[hd]>/i, true)] };
+const _LIST_START = /<(?:ul|ol)\b/i;
+const _INNERMOST_LIST = { opener: /<(?:(ul)|(ol))\b/gi, pairs: [_lazyPair(/<\/ul>/i, true, _LIST_START), _lazyPair(/<\/ol>/i, true, _LIST_START)] };
+const _CF_LIST_ITEM = _cfElement(['li']);
+const _cfMatches = (s, element) => _lazyPairMatches(s, element.opener, element.pairs);
+const _cfFirst = (s, element) => _cfMatches(s, element).next().value || null;
+const _cfSub = (s, element, repl) => _subLazyPairMatches(s, element.opener, element.pairs, repl);
+function _subCompleteTags(s, re, repl) {
+  const tagsEnd = s.lastIndexOf('>') + 1;
+  return s.slice(0, tagsEnd).replace(re, repl) + s.slice(tagsEnd);
+}
+const _untilFixed = (s, step) => { for (let prev = null; prev !== s;) { prev = s; s = step(s); } return s; };
+function _divInner(s, pos, tagsEnd) {
+  const re = /<(\/?)div\b[^>]*>/gi, tags = s.slice(0, tagsEnd);
   re.lastIndex = pos;
   let depth = 1, m;
-  while ((m = re.exec(s))) {
+  while ((m = re.exec(tags))) {
     depth += m[1] ? -1 : 1;
     if (!depth) return [s.slice(pos, m.index), m.index + m[0].length];
   }
   return [s.slice(pos), s.length];
+}
+function _calloutDivs(s) {
+  const divStarts = s.matchAll(/<div\b/gi), classStarts = s.matchAll(/\bclass="/gi);
+  const divTagEnds = _firstMatchFrom(_TAG_END, s), tagEndsAfterClasses = _firstMatchFrom(_TAG_END, s);
+  let nextClassStart = classStarts.next().value, lastCalloutClass = null;
+  const rememberIfCallout = classStart => {
+    const valueStart = classStart.index + classStart[0].length, valueEnd = s.indexOf('"', valueStart);
+    if (valueEnd < 0 || !_CALLOUT_CLASSES.test(s.slice(valueStart, valueEnd))) return;
+    const tagEnd = tagEndsAfterClasses(valueEnd + 1);
+    if (tagEnd) lastCalloutClass = { start: classStart.index, tagEnd: tagEnd.index + 1, classes: s.slice(valueStart, valueEnd) };
+  };
+  const readClassAttributesBefore = limit => {
+    for (; nextClassStart && nextClassStart.index < limit; nextClassStart = classStarts.next().value) rememberIfCallout(nextClassStart);
+  };
+  return position => {
+    for (let div = divStarts.next().value; div; div = divStarts.next().value) {
+      if (div.index < position) continue;
+      const tagEnd = divTagEnds(div.index + div[0].length);
+      if (!tagEnd) return null;
+      readClassAttributesBefore(tagEnd.index);
+      if (lastCalloutClass && lastCalloutClass.start >= div.index + div[0].length) return { ...lastCalloutClass, start: div.index };
+    }
+    return null;
+  };
 }
 const _cfAttr = (tag, name) => { const m = tag.match(new RegExp(`(?<![\\w:-])${name}="([^"]*)"`)); return m ? m[1] : ''; };
 const _mdImage = (alt, url) => {
@@ -1721,8 +1808,8 @@ const _mdImage = (alt, url) => {
   url = url.trim().replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
   return url ? `![${alt}](${url})` : alt;
 };
-const _flatText = f => f.replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, '').split(/\s+/).filter(Boolean).join(' ');
-const _withoutTags = t => t.replace(/<[^>]+>/g, '');
+const _withoutTags = t => _subCompleteTags(t, /<[^>]+>/g, '');
+const _flatText = f => _withoutTags(_subCompleteTags(f, /<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ')).split(/\s+/).filter(Boolean).join(' ');
 function _cfCodeMacroToMd(macro, hold) {
   const lm = macro.match(/ac:name="language"[^>]*>([^<]+)</);
   const cm = macro.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
@@ -1734,22 +1821,22 @@ function _cfLinkBodyText(linkBody) {
   return cd ? cd[1].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : linkBody;
 }
 function _cfLinkToText(link) {
-  const lb = link.match(/<ac:(plain-text-)?link-body>([\s\S]*?)<\/ac:(?:plain-text-)?link-body>/i);
-  if (lb) return _cfLinkBodyText(lb[2]);
+  const lb = _cfFirst(link, _CF_LINK_BODY);
+  if (lb) return _cfLinkBodyText(lb.body);
   const tm = link.match(/ri:(?:content-title|filename|value)="([^"]*)"/);
   return tm ? tm[1] : '';
 }
 function _cfTaskToListItem(task) {
-  const st = task.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/i), tb = task.match(/<ac:task-body>([\s\S]*?)<\/ac:task-body>/i);
-  return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb[1] : ''}</li>`;
+  const st = task.match(/<ac:task-status>\s*([^<]*?)\s*<\/ac:task-status>/i), tb = _cfFirst(task, _CF_TASK_BODY);
+  return `<li>${st && st[1].toLowerCase() === 'complete' ? '[x]' : '[ ]'} ${tb ? tb.body : ''}</li>`;
 }
 function _cfMacroTitle(inner) {
-  const tm = inner.match(/<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)</i);
-  return tm ? tm[1].trim() : '';
+  const title = _cfFirst(inner, _CF_TITLE_PARAMETER);
+  return title ? title.body.trim() : '';
 }
 function _cfMacroContent(inner) {
-  const rm = inner.match(/<ac:rich-text-body>([\s\S]*?)<\/ac:rich-text-body>/i);
-  return rm ? rm[1] : inner.replace(/<ac:parameter\b[^>]*>[\s\S]*?<\/ac:parameter>/gi, '');
+  const rich = _cfFirst(inner, _CF_RICH_TEXT_BODY);
+  return rich ? rich.body : _cfSub(inner, _CF_PARAMETER, () => '');
 }
 function _cfMacroToMd(attrs, inner, held, calloutDepth) {
   const name = _cfAttr(attrs, 'ac:name').toLowerCase(), title = _cfMacroTitle(inner);
@@ -1765,33 +1852,31 @@ function _calloutDivKind(classes) {
 }
 function _cfCalloutDivsToMd(s, held, calloutDepth) {
   if (calloutDepth >= MAX_NESTING_DEPTH) return s;
-  const parts = [];
+  const firstCalloutAtOrAfter = _calloutDivs(s), tagsEnd = s.lastIndexOf('>') + 1, parts = [];
   let done = 0;
-  for (let cm; (_CALLOUT_DIV.lastIndex = done), (cm = _CALLOUT_DIV.exec(s));) {
-    const [inner, after] = _divInner(s, cm.index + cm[0].length);
-    parts.push(s.slice(done, cm.index), `\n\n:::${_calloutDivKind(cm[1].toLowerCase())}\n${_cfToMd(inner, held, calloutDepth + 1).trim()}\n:::\n\n`);
+  for (let callout = firstCalloutAtOrAfter(done); callout; callout = firstCalloutAtOrAfter(done)) {
+    const [inner, after] = _divInner(s, callout.tagEnd, tagsEnd);
+    parts.push(s.slice(done, callout.start), `\n\n:::${_calloutDivKind(callout.classes.toLowerCase())}\n${_cfToMd(inner, held, calloutDepth + 1).trim()}\n:::\n\n`);
     done = after;
   }
   parts.push(s.slice(done));
   return parts.join('');
 }
 function _cfHeadingsToMd(s) {
-  for (let lv = 1; lv <= 6; lv++) {
-    s = s.replace(new RegExp(`<h${lv}\\b[^>]*>([\\s\\S]*?)<\\/h${lv}>`, 'gi'), (_, t) => `\n\n${'#'.repeat(lv)} ${_withoutTags(t).trim()}\n\n`);
-  }
+  for (const [level, heading] of _CF_HEADINGS) s = _cfSub(s, heading, m => `\n\n${'#'.repeat(level)} ${_withoutTags(m.body).trim()}\n\n`);
   return s;
 }
-const _cfTableRowCells = row => [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => _flatText(c[1]).replace(/\|/g, '\\|'));
+const _cfTableRowCells = row => [..._cfMatches(row, _CF_TABLE_CELL)].map(c => _flatText(c.body).replace(/\|/g, '\\|'));
 const _mdTableRow = cells => '| ' + cells.join(' | ') + ' |';
 function _cfTableToMd(table) {
-  const trs = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => _cfTableRowCells(m[1])).filter(r => r.length);
+  const trs = [..._cfMatches(table, _CF_TABLE_ROW)].map(m => _cfTableRowCells(m.body)).filter(r => r.length);
   if (!trs.length) return '';
   const cols = Math.max(...trs.map(r => r.length));
   const norm = trs.map(r => [...r, ...Array(cols - r.length).fill('')]);
   return '\n\n' + [_mdTableRow(norm[0]), _mdTableRow(Array(cols).fill('---')), ...norm.slice(1).map(_mdTableRow)].join('\n') + '\n\n';
 }
 function _cfListItemLines(li, marker, box) {
-  const lines = li[2].split('\n');
+  const lines = li.body.split('\n');
   const isConverted = l => l.startsWith(_LINE_WRITTEN_BY_A_CONVERTED_LIST);
   const own = _LINE_WRITTEN_BY_A_CONVERTED_LIST + marker + box + _flatText(lines.filter(l => !isConverted(l)).join('\n'));
   const nested = lines.filter(isConverted).map(l => _LINE_WRITTEN_BY_A_CONVERTED_LIST + ' '.repeat(marker.length) + l.slice(1));
@@ -1799,45 +1884,47 @@ function _cfListItemLines(li, marker, box) {
 }
 const _cfTaskBox = (tasks, li) => {
   if (!tasks) return '';
-  return /class="[^"]*\bchecked\b/.test(li[1]) ? '[x] ' : '[ ] ';
+  return /class="[^"]*\bchecked\b/.test(li.attributes) ? '[x] ' : '[ ] ';
 };
-function _cfListToMd(_, tag, attrs, body) {
-  const ordered = tag.toLowerCase() === 'ol', tasks = attrs.includes('inline-task-list'), out = [];
-  [...body.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].forEach((li, k) => {
+function _cfListToMd(list) {
+  const ordered = Boolean(list.opener[2]), tasks = list.attributes.includes('inline-task-list'), out = [];
+  [..._cfMatches(list.body, _CF_LIST_ITEM)].forEach((li, k) => {
     for (const line of _cfListItemLines(li, ordered ? `${k + 1}. ` : '- ', _cfTaskBox(tasks, li))) out.push(line);
   });
   return '\n\n' + out.join('\n') + '\n\n';
 }
-function _subElements(s, name, repl) {
-  return _subLazyPairs(s, new RegExp(`<(${name})\\b`, 'gi'), [_lazyPair(new RegExp(`</${name}>`, 'i'), true)], (_, body) => repl(body));
+function _cfPageContentOnly(s) {
+  const body = _cfFirst(s, _CF_BODY);
+  if (body) s = body.body;
+  const mainContent = _cfFirst(s, _CF_MAIN_CONTENT_START_TAG);
+  return mainContent ? _divInner(s, mainContent.end, s.lastIndexOf('>') + 1)[0] : s;
 }
 function _cfToMd(s, held, calloutDepth) {
   const hold = md => { held.push(md); return `\x00CK${held.length - 1}\x00`; };
-  const bm = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  if (bm) s = bm[1];
-  const mc = /<div\b[^>]*\bid="main-content"[^>]*>/i.exec(s);
-  if (mc) s = _divInner(s, mc.index + mc[0].length)[0];
-  s = s.replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
-  s = s.replace(/<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, '');
-  s = s.replace(/<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?<\/ac:structured-macro>/gi, b => _cfCodeMacroToMd(b, hold));
-  s = _subElements(s, 'ac:link', _cfLinkToText);
-  s = s.replace(/<ac:image\b([^>]*)>([\s\S]*?)<\/ac:image>/gi, (_, a, b) => _mdImage(_cfAttr(a, 'ac:alt'), _cfAttr(b, 'ri:value') || _cfAttr(b, 'ri:filename')));
-  s = s.replace(/<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
-  s = s.replace(/<ac:task\b[^>]*>([\s\S]*?)<\/ac:task>/gi, (_, b) => _cfTaskToListItem(b));
-  s = s.replace(/<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
-  s = _untilFixed(s, _INNERMOST_MACRO, (_, a, inner) => _cfMacroToMd(a, inner, held, calloutDepth));
+  s = _cfPageContentOnly(s);
+  s = _cfSub(s, _CF_SCRIPTS_STYLES_AND_CHROME, () => '');
+  s = _cfSub(s, _CF_TOC_MACRO, () => '');
+  s = _cfSub(s, _CF_CODE_MACRO, m => _cfCodeMacroToMd(m.whole, hold));
+  s = _cfSub(s, _CF_PAGE_LINK, m => _cfLinkToText(m.body));
+  s = _cfSub(s, _CF_IMAGE, m => _mdImage(_cfAttr(m.attributes, 'ac:alt'), _cfAttr(m.body, 'ri:value') || _cfAttr(m.body, 'ri:filename')));
+  s = _subCompleteTags(s, /<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
+  s = _cfSub(s, _CF_TASK, m => _cfTaskToListItem(m.body));
+  s = _subCompleteTags(s, /<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
+  s = _untilFixed(s, text => _cfSub(text, _INNERMOST_MACRO, m => _cfMacroToMd(m.attributes, m.body, held, calloutDepth)));
   s = _cfCalloutDivsToMd(s, held, calloutDepth);
   s = _cfHeadingsToMd(s);
-  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(_withoutTags(t)).trim()}\n\`\`\``) + '\n\n');
-  s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => '\n\n' + _splitLines(_cfToMd(t, held, calloutDepth).trim()).map(l => '> ' + l).join('\n') + '\n\n');
-  s = s.replace(/<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `[${_withoutTags(t).trim()}](${u})`);
-  s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*');
-  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, t) => hold(`\`${_unescapeHtml(_withoutTags(t))}\``));
-  s = _subElements(s, 'table', _cfTableToMd);
-  s = _untilFixed(s, _INNERMOST_LIST, _cfListToMd);
-  s = _subElements(s, 'li', t => '\n- ' + _flatText(t)).split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
-  s = s.replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n').replace(/<br\b[^>]*\/?>/gi, ' ');
-  s = s.replace(/<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
+  s = _cfSub(s, _CF_PRE, m => '\n\n' + hold(`\`\`\`\n${_unescapeHtml(_withoutTags(m.body)).trim()}\n\`\`\``) + '\n\n');
+  s = _cfSub(s, _CF_BLOCKQUOTE, m => '\n\n' + _splitLines(_cfToMd(m.body, held, calloutDepth).trim()).map(l => '> ' + l).join('\n') + '\n\n');
+  s = _cfSub(s, _CF_LINK, m => `[${_withoutTags(m.body).trim()}](${m.opener[1]})`);
+  s = _cfSub(s, _CF_BOLD, m => `**${m.body}**`);
+  s = _cfSub(s, _CF_ITALIC, m => `*${m.body}*`);
+  s = _cfSub(s, _CF_CODE, m => hold(`\`${_unescapeHtml(_withoutTags(m.body))}\``));
+  s = _cfSub(s, _CF_TABLE, m => _cfTableToMd(m.body));
+  s = _untilFixed(s, text => _cfSub(text, _INNERMOST_LIST, _cfListToMd));
+  s = _cfSub(s, _CF_LIST_ITEM, m => '\n- ' + _flatText(m.body)).split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
+  s = _subCompleteTags(s, /<hr\b[^>]*\/?>/gi, '\n\n---\n\n');
+  s = _subCompleteTags(s, /<br\b[^>]*\/?>/gi, ' ');
+  s = _subCompleteTags(s, /<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
   s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
   return _splitLines(s).map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }

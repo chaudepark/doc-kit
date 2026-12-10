@@ -4,7 +4,7 @@ import pathlib
 import re
 import sys
 import time
-from typing import Callable, List, Optional, Pattern, Tuple
+from typing import Callable, Iterator, List, NamedTuple, Optional, Pattern, Tuple, Union
 
 from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
 from .interactive import need_file, tell_written
@@ -15,18 +15,22 @@ from .markdown import (
     _HR_RE,
     _OL_RE,
     _TABLE_SEP_RE,
+    _TAG_END,
     _UL_RE,
     LINK_DEST,
     MAX_NESTING_DEPTH,
     LazyPair,
+    LazyPairMatch,
     MarkdownCompiler,
     NestingDepth,
+    _FirstMatchFrom,
     _restore_placeholders,
     directive_body,
     end_of_list_shown_as_text,
+    lazy_pair_matches,
     source_lines_as_text,
     split_glossary_entry,
-    sub_lazy_pairs,
+    sub_lazy_pair_matches,
 )
 from .text import _normalize_text_input, is_japanese, parse_frontmatter
 
@@ -397,22 +401,148 @@ _REF_AMP = re.compile(r"&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z
 
 
 _CALLOUT_MACROS = {"info": "info", "note": "info", "warning": "warn", "tip": "ok", "expand": "details", "panel": "info"}
-_INNERMOST_MACRO = re.compile(r"(?is)<ac:structured-macro\b([^>]*)>((?:(?!<ac:structured-macro\b)[\s\S])*?)</ac:structured-macro>")
-_INNERMOST_LIST = re.compile(r"(?is)<(ul|ol)\b([^>]*)>((?:(?!<(?:ul|ol)\b)[\s\S])*?)</\1>")
-_DIV_TAG = re.compile(r"(?i)<(/?)div\b[^>]*>")
-_CALLOUT_DIV = re.compile(r'(?i)<div\b[^>]*\bclass="((?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?)"[^>]*>')
 _LINE_WRITTEN_BY_A_CONVERTED_LIST = "\x02"
 _TAG_WITHOUT_INNER_LT_SO_UNCLOSED_RUNS_STAY_LINEAR = re.compile(r"<[^<>]+>")
 _ANY_TAG = re.compile(r"<[^>]+>")
+_LINE_BREAKING_TAG = re.compile(r"(?i)</?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>")
+_HR_TAG = re.compile(r"(?is)<hr\b[^>]*/?>")
+_BR_TAG = re.compile(r"(?is)<br\b[^>]*/?>")
+_BLOCK_TAG = re.compile(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>")
+_IMG_TAG = re.compile(r"(?is)<img\b([^>]*)>")
+_TASK_LIST_TAG = re.compile(r"(?is)<(/?)ac:task-list\b[^>]*>")
+_DIV_TAG = re.compile(r"(?i)<(/?)div\b[^>]*>")
+_DIV_START = re.compile(r"(?i)<div\b")
+_CLASS_ATTRIBUTE_START = re.compile(r'(?i)\bclass="')
+_CALLOUT_CLASSES = re.compile(r'(?i)(?:[^"]*\s)?confluence-information-macro(?:\s[^"]*)?')
+_NOTHING = re.compile("")
 
 
-def _div_content_and_end(s: str, start_tag_end: int) -> Tuple[str, int]:
+class _Element(NamedTuple):
+    opener: Pattern[str]
+    pairs: Tuple[LazyPair, ...]
+
+
+def _element(*names: str, attributes_before_the_body: bool = True) -> _Element:
+    opener = re.compile("(?i)<(?:" + "|".join(f"({re.escape(name)})" for name in names) + r")\b")
+    return _Element(opener, tuple(LazyPair(re.compile(f"(?i)</{re.escape(name)}>"), attributes_before_the_body) for name in names))
+
+
+def _element_without_attributes(name: str) -> _Element:
+    return _Element(re.compile(f"(?i)<({re.escape(name)})>"), (LazyPair(re.compile(f"(?i)</{re.escape(name)}>"), False),))
+
+
+def _macro_named(name: str) -> _Element:
+    closer = re.compile(r"(?i)</ac:structured-macro>")
+    return _Element(
+        re.compile(r"(?i)<(ac:structured-macro)"), (LazyPair(closer, True, attributes_contain=re.compile(f'(?i)ac:name="{name}"')),)
+    )
+
+
+_BODY = _element("body")
+_MAIN_CONTENT_START_TAG = _Element(
+    re.compile(r"(?i)<(div)\b"), (LazyPair(_NOTHING, True, attributes_contain=re.compile(r'(?i)\bid="main-content"')),)
+)
+_SCRIPTS_STYLES_AND_CHROME = _element("script", "style", "nav", "footer", attributes_before_the_body=False)
+_TOC_MACRO = _macro_named("toc")
+_CODE_MACRO = _macro_named("code")
+_PAGE_LINK = _element("ac:link")
+_LINK_BODY = _Element(
+    re.compile(r"(?i)<(ac:(?:plain-text-)?link-body)>"), (LazyPair(re.compile(r"(?i)</ac:(?:plain-text-)?link-body>"), False),)
+)
+_IMAGE = _element("ac:image")
+_TASK = _element("ac:task")
+_TASK_BODY = _element_without_attributes("ac:task-body")
+_INNERMOST_MACRO = _Element(
+    re.compile(r"(?i)<(ac:structured-macro)\b"),
+    (LazyPair(re.compile(r"(?i)</ac:structured-macro>"), True, re.compile(r"(?i)<ac:structured-macro\b")),),
+)
+_RICH_TEXT_BODY = _element_without_attributes("ac:rich-text-body")
+_PARAMETER = _element("ac:parameter")
+_TITLE_PARAMETER = _Element(
+    re.compile(r"(?i)<(ac:parameter)"), (LazyPair(re.compile("<"), True, attributes_contain=re.compile(r'(?i)ac:name="title"')),)
+)
+_HEADINGS = tuple((level, _element(f"h{level}")) for level in range(1, 7))
+_PRE = _element("pre")
+_BLOCKQUOTE = _element("blockquote")
+_LINK = _Element(re.compile(r"""(?i)<a\b[^<>]*href=["']([^"'<>]+)["'][^<>]*>"""), (LazyPair(re.compile(r"(?i)</a>"), False),))
+_BOLD = _element("strong", "b")
+_ITALIC = _element("em", "i")
+_CODE = _element("code")
+_TABLE = _element("table")
+_TABLE_ROW = _element("tr")
+_TABLE_CELL = _Element(re.compile(r"(?i)<(t[hd])\b"), (LazyPair(re.compile(r"(?i)</t[hd]>"), True),))
+_INNERMOST_LIST = _Element(
+    re.compile(r"(?i)<(?:(ul)|(ol))\b"),
+    tuple(LazyPair(re.compile(f"(?i)</{name}>"), True, re.compile(r"(?i)<(?:ul|ol)\b")) for name in ("ul", "ol")),
+)
+_LIST_ITEM = _element("li")
+
+
+def _matches(s: str, element: _Element) -> Iterator[LazyPairMatch]:
+    return lazy_pair_matches(s, element.opener, element.pairs)
+
+
+def _first(s: str, element: _Element) -> Optional[LazyPairMatch]:
+    return next(_matches(s, element), None)
+
+
+def _sub(s: str, element: _Element, repl: Callable[[LazyPairMatch], str]) -> str:
+    return sub_lazy_pair_matches(s, element.opener, element.pairs, repl)
+
+
+def _sub_complete_tags(pattern: Pattern[str], repl: Union[str, Callable[["re.Match[str]"], str]], s: str) -> str:
+    tags_end = s.rfind(">") + 1
+    return pattern.sub(repl, s[:tags_end]) + s[tags_end:]
+
+
+def _without_tags(s: str) -> str:
+    return _sub_complete_tags(_ANY_TAG, "", s)
+
+
+def _div_content_and_end(s: str, start_tag_end: int, tags_end: int) -> Tuple[str, int]:
     depth = 1
-    for m in _DIV_TAG.finditer(s, start_tag_end):
+    for m in _DIV_TAG.finditer(s, start_tag_end, tags_end):
         depth += -1 if m.group(1) else 1
         if depth == 0:
             return s[start_tag_end : m.start()], m.end()
     return s[start_tag_end:], len(s)
+
+
+class _CalloutDivs:
+    def __init__(self, s: str) -> None:
+        self._s = s
+        self._div_starts = _DIV_START.finditer(s)
+        self._class_starts = _CLASS_ATTRIBUTE_START.finditer(s)
+        self._next_class_start = next(self._class_starts, None)
+        self._div_tag_ends = _FirstMatchFrom(_TAG_END, s)
+        self._tag_ends_after_classes = _FirstMatchFrom(_TAG_END, s)
+        self._last_callout_class: Optional[Tuple[int, int, str]] = None
+
+    def first_at_or_after(self, position: int) -> Optional[Tuple[int, int, str]]:
+        for div in self._div_starts:
+            if div.start() < position:
+                continue
+            tag_end = self._div_tag_ends.at_or_after(div.end())
+            if tag_end is None:
+                return None
+            self._read_class_attributes_before(tag_end.start())
+            callout = self._last_callout_class
+            if callout is not None and callout[0] >= div.end():
+                return div.start(), callout[1], callout[2]
+        return None
+
+    def _read_class_attributes_before(self, limit: int) -> None:
+        while self._next_class_start is not None and self._next_class_start.start() < limit:
+            self._remember_if_callout(self._next_class_start)
+            self._next_class_start = next(self._class_starts, None)
+
+    def _remember_if_callout(self, class_start: "re.Match[str]") -> None:
+        value_end = self._s.find('"', class_start.end())
+        if value_end < 0 or not _CALLOUT_CLASSES.fullmatch(self._s, class_start.end(), value_end):
+            return
+        tag_end = self._tag_ends_after_classes.at_or_after(value_end + 1)
+        if tag_end is not None:
+            self._last_callout_class = (class_start.start(), tag_end.end(), self._s[class_start.end() : value_end])
 
 
 def _attr(tag_text: str, name: str) -> str:
@@ -427,8 +557,8 @@ def _md_image(alt: str, url: str) -> str:
 
 
 def _fragment_as_one_line(fragment: str) -> str:
-    fragment = re.sub(r"(?i)</?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>", " ", fragment)
-    return " ".join(_ANY_TAG.sub("", fragment).split())
+    fragment = _sub_complete_tags(_LINE_BREAKING_TAG, " ", fragment)
+    return " ".join(_without_tags(fragment).split())
 
 
 def _hold(held: List[str], markdown: str) -> str:
@@ -436,15 +566,9 @@ def _hold(held: List[str], markdown: str) -> str:
     return f"\x00CK{len(held) - 1}\x00"
 
 
-def _sub_elements(s: str, name: str, repl: Callable[[str], str]) -> str:
-    opener = re.compile(rf"(?i)<({re.escape(name)})\b")
-    closer = re.compile(rf"(?i)</{re.escape(name)}>")
-    return sub_lazy_pairs(s, opener, (LazyPair(closer, True),), lambda _whole, body: repl(body))
-
-
-def _replace_until_stable(pattern: Pattern[str], repl: Callable[["re.Match[str]"], str], s: str) -> str:
+def _replace_until_stable(step: Callable[[str], str], s: str) -> str:
     while True:
-        nxt = pattern.sub(repl, s)
+        nxt = step(s)
         if nxt == s:
             return s
         s = nxt
@@ -461,13 +585,13 @@ def _fragment_to_markdown_holding_code(s: str, held: List[str], callout_depth: i
     s = _without_scripts_styles_chrome_and_toc(s)
     s = _code_macros_to_held_fences(s, held)
     s = _links_images_and_tasks_to_markdown(s)
-    s = _replace_until_stable(_INNERMOST_MACRO, lambda m: _macro_to_markdown(m, held, callout_depth), s)
+    s = _replace_until_stable(lambda text: _sub(text, _INNERMOST_MACRO, lambda m: _macro_to_markdown(m, held, callout_depth)), s)
     s = _callout_divs_to_directives(s, held, callout_depth)
     s = _headings_pre_and_blockquotes_to_markdown(s, held, callout_depth)
     s = _inline_tags_to_markdown(s, held)
-    s = _sub_elements(s, "table", _table_to_markdown)
-    s = _replace_until_stable(_INNERMOST_LIST, _list_to_markdown, s)
-    s = _sub_elements(s, "li", lambda body: "\n- " + _fragment_as_one_line(body))
+    s = _sub(s, _TABLE, lambda m: _table_to_markdown(m.body))
+    s = _replace_until_stable(lambda text: _sub(text, _INNERMOST_LIST, _list_to_markdown), s)
+    s = _sub(s, _LIST_ITEM, lambda m: "\n- " + _fragment_as_one_line(m.body))
     s = s.replace(_LINE_WRITTEN_BY_A_CONVERTED_LIST, "")
     s = _remaining_tags_to_text(s)
     s = _decode_once_then_escape_what_would_read_as_markup(s)
@@ -476,77 +600,69 @@ def _fragment_to_markdown_holding_code(s: str, held: List[str], callout_depth: i
 
 
 def _page_content_only(s: str) -> str:
-    bm = re.search(r"(?is)<body\b[^>]*>([\s\S]*?)</body>", s)
-    if bm:
-        s = bm.group(1)
-    mc = re.search(r'(?i)<div\b[^>]*\bid="main-content"[^>]*>', s)
-    if mc:
-        s = _div_content_and_end(s, mc.end())[0]
+    body = _first(s, _BODY)
+    if body is not None:
+        s = body.body
+    main_content = _first(s, _MAIN_CONTENT_START_TAG)
+    if main_content is not None:
+        s = _div_content_and_end(s, main_content.end, s.rfind(">") + 1)[0]
     return s
 
 
 def _without_scripts_styles_chrome_and_toc(s: str) -> str:
-    s = re.sub(r"(?is)<(script|style|nav|footer)\b[\s\S]*?</\1>", "", s)
-    return re.sub(r'(?is)<ac:structured-macro[^>]*ac:name="toc"[^>]*>[\s\S]*?</ac:structured-macro>', "", s)
+    s = _sub(s, _SCRIPTS_STYLES_AND_CHROME, lambda _m: "")
+    return _sub(s, _TOC_MACRO, lambda _m: "")
 
 
-def _code_macro_to_held_fence(m: "re.Match[str]", held: List[str]) -> str:
-    body = m.group(0)
-    lm = re.search(r'ac:name="language"[^>]*>([^<]+)<', body)
+def _code_macro_to_held_fence(macro: str, held: List[str]) -> str:
+    lm = re.search(r'ac:name="language"[^>]*>([^<]+)<', macro)
     lang = lm.group(1).strip() if lm else ""
-    cm = re.search(r"<!\[CDATA\[([\s\S]*?)\]\]>", body)
-    code = cm.group(1) if cm else _ANY_TAG.sub("", body)
+    cm = re.search(r"<!\[CDATA\[([\s\S]*?)\]\]>", macro)
+    code = cm.group(1) if cm else _without_tags(macro)
     return "\n\n" + _hold(held, f"```{lang}\n{code.strip()}\n```") + "\n\n"
 
 
 def _code_macros_to_held_fences(s: str, held: List[str]) -> str:
-    return re.sub(
-        r'(?is)<ac:structured-macro[^>]*ac:name="code"[^>]*>[\s\S]*?</ac:structured-macro>', lambda m: _code_macro_to_held_fence(m, held), s
-    )
+    return _sub(s, _CODE_MACRO, lambda m: _code_macro_to_held_fence(m.whole, held))
 
 
 def _page_link_to_text(link: str) -> str:
-    lb = re.search(r"(?is)<ac:(plain-text-)?link-body>([\s\S]*?)</ac:(?:plain-text-)?link-body>", link)
-    if lb:
-        cd = re.fullmatch(r"\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*", lb.group(2))
-        return html.escape(cd.group(1), quote=False) if cd else lb.group(2)
+    link_body = _first(link, _LINK_BODY)
+    if link_body is not None:
+        cd = re.fullmatch(r"\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*", link_body.body)
+        return html.escape(cd.group(1), quote=False) if cd else link_body.body
     tm = re.search(r'ri:(?:content-title|filename|value)="([^"]*)"', link)
     return tm.group(1) if tm else ""
 
 
-def _task_to_list_item(m: "re.Match[str]") -> str:
-    st = re.search(r"(?is)<ac:task-status>\s*([^<]*?)\s*</ac:task-status>", m.group(1))
-    tb = re.search(r"(?is)<ac:task-body>([\s\S]*?)</ac:task-body>", m.group(1))
-    return f"<li>{'[x]' if st and st.group(1).lower() == 'complete' else '[ ]'} {tb.group(1) if tb else ''}</li>"
+def _task_to_list_item(task: str) -> str:
+    st = re.search(r"(?is)<ac:task-status>\s*([^<]*?)\s*</ac:task-status>", task)
+    task_body = _first(task, _TASK_BODY)
+    return f"<li>{'[x]' if st and st.group(1).lower() == 'complete' else '[ ]'} {task_body.body if task_body else ''}</li>"
 
 
 def _links_images_and_tasks_to_markdown(s: str) -> str:
-    s = _sub_elements(s, "ac:link", _page_link_to_text)
-    s = re.sub(
-        r"(?is)<ac:image\b([^>]*)>([\s\S]*?)</ac:image>",
-        lambda m: _md_image(_attr(m.group(1), "ac:alt"), _attr(m.group(2), "ri:value") or _attr(m.group(2), "ri:filename")),
-        s,
-    )
-    s = re.sub(r"(?is)<img\b([^>]*)>", lambda m: _md_image(_attr(m.group(1), "alt"), _attr(m.group(1), "src")), s)
-    s = re.sub(r"(?is)<ac:task\b[^>]*>([\s\S]*?)</ac:task>", _task_to_list_item, s)
-    return re.sub(r"(?is)<(/?)ac:task-list\b[^>]*>", r"<\1ul>", s)
+    s = _sub(s, _PAGE_LINK, lambda m: _page_link_to_text(m.body))
+    s = _sub(s, _IMAGE, lambda m: _md_image(_attr(m.attributes, "ac:alt"), _attr(m.body, "ri:value") or _attr(m.body, "ri:filename")))
+    s = _sub_complete_tags(_IMG_TAG, lambda m: _md_image(_attr(m.group(1), "alt"), _attr(m.group(1), "src")), s)
+    s = _sub(s, _TASK, lambda m: _task_to_list_item(m.body))
+    return _sub_complete_tags(_TASK_LIST_TAG, r"<\1ul>", s)
 
 
 def _macro_body(inner: str) -> str:
-    rm = re.search(r"(?is)<ac:rich-text-body>([\s\S]*?)</ac:rich-text-body>", inner)
-    if rm:
-        return rm.group(1)
-    return re.sub(r"(?is)<ac:parameter\b[^>]*>[\s\S]*?</ac:parameter>", "", inner)
+    rich_text = _first(inner, _RICH_TEXT_BODY)
+    if rich_text is not None:
+        return rich_text.body
+    return _sub(inner, _PARAMETER, lambda _m: "")
 
 
-def _macro_to_markdown(m: "re.Match[str]", held: List[str], callout_depth: int) -> str:
-    name = _attr(m.group(1), "ac:name").lower()
-    inner = m.group(2)
-    tm = re.search(r'(?is)<ac:parameter[^>]*ac:name="title"[^>]*>([^<]*)<', inner)
-    title = tm.group(1).strip() if tm else ""
+def _macro_to_markdown(m: LazyPairMatch, held: List[str], callout_depth: int) -> str:
+    name = _attr(m.attributes, "ac:name").lower()
+    title_parameter = _first(m.body, _TITLE_PARAMETER)
+    title = title_parameter.body.strip() if title_parameter else ""
     if name == "status":
         return f"[{title}]{{.badge}}" if title else ""
-    body = _fragment_to_markdown_holding_code(_macro_body(inner), held, callout_depth).strip()
+    body = _fragment_to_markdown_holding_code(_macro_body(m.body), held, callout_depth).strip()
     if name in _CALLOUT_MACROS:
         return f"\n\n:::{_CALLOUT_MACROS[name]}{' ' + title if title else ''}\n{body}\n:::\n\n"
     return f"\n\n{body}\n\n" if body else ""
@@ -563,56 +679,43 @@ def _callout_kind(div_class: str) -> str:
 def _callout_divs_to_directives(s: str, held: List[str], callout_depth: int) -> str:
     if callout_depth >= MAX_NESTING_DEPTH:
         return s
+    callouts = _CalloutDivs(s)
+    tags_end = s.rfind(">") + 1
     parts: List[str] = []
     done = 0
-    cm = _CALLOUT_DIV.search(s)
-    while cm:
-        inner, after = _div_content_and_end(s, cm.end())
+    callout = callouts.first_at_or_after(done)
+    while callout is not None:
+        start, start_tag_end, classes = callout
+        inner, after = _div_content_and_end(s, start_tag_end, tags_end)
         directive_body = _fragment_to_markdown_holding_code(inner, held, callout_depth + 1).strip()
-        parts.append(s[done : cm.start()] + f"\n\n:::{_callout_kind(cm.group(1).lower())}\n{directive_body}\n:::\n\n")
+        parts.append(s[done:start] + f"\n\n:::{_callout_kind(classes.lower())}\n{directive_body}\n:::\n\n")
         done = after
-        cm = _CALLOUT_DIV.search(s, done)
+        callout = callouts.first_at_or_after(done)
     parts.append(s[done:])
     return "".join(parts)
 
 
+def _quoted_markdown(fragment: str, held: List[str], callout_depth: int) -> str:
+    markdown = _fragment_to_markdown_holding_code(fragment, held, callout_depth).strip()
+    return "\n\n" + "\n".join("> " + line for line in markdown.splitlines()) + "\n\n"
+
+
 def _headings_pre_and_blockquotes_to_markdown(s: str, held: List[str], callout_depth: int) -> str:
-    for lvl in range(1, 7):
-        s = re.sub(
-            rf"(?is)<h{lvl}\b[^>]*>([\s\S]*?)</h{lvl}>",
-            lambda m, lv=lvl: f"\n\n{'#' * lv} {_ANY_TAG.sub('', m.group(1)).strip()}\n\n",
-            s,
-        )
-    s = re.sub(
-        r"(?is)<pre\b[^>]*>([\s\S]*?)</pre>",
-        lambda m: "\n\n" + _hold(held, f"```\n{html.unescape(_ANY_TAG.sub('', m.group(1))).strip()}\n```") + "\n\n",
-        s,
-    )
-    return re.sub(
-        r"(?is)<blockquote\b[^>]*>([\s\S]*?)</blockquote>",
-        lambda m: (
-            "\n\n"
-            + "\n".join("> " + line for line in _fragment_to_markdown_holding_code(m.group(1), held, callout_depth).strip().splitlines())
-            + "\n\n"
-        ),
-        s,
-    )
+    for level, heading in _HEADINGS:
+        s = _sub(s, heading, lambda m, lv=level: f"\n\n{'#' * lv} {_without_tags(m.body).strip()}\n\n")
+    s = _sub(s, _PRE, lambda m: "\n\n" + _hold(held, f"```\n{html.unescape(_without_tags(m.body)).strip()}\n```") + "\n\n")
+    return _sub(s, _BLOCKQUOTE, lambda m: _quoted_markdown(m.body, held, callout_depth))
 
 
 def _inline_tags_to_markdown(s: str, held: List[str]) -> str:
-    s = re.sub(
-        r"(?is)<a\b[^<>]*href=[\"']([^\"'<>]+)[\"'][^<>]*>([\s\S]*?)</a>",
-        lambda m: f"[{_ANY_TAG.sub('', m.group(2)).strip()}]({m.group(1)})",
-        s,
-    )
-    s = re.sub(r"(?is)<(strong|b)\b[^>]*>([\s\S]*?)</\1>", r"**\2**", s)
-    s = re.sub(r"(?is)<(em|i)\b[^>]*>([\s\S]*?)</\1>", r"*\2*", s)
-    return re.sub(r"(?is)<code\b[^>]*>([\s\S]*?)</code>", lambda m: _hold(held, f"`{html.unescape(_ANY_TAG.sub('', m.group(1)))}`"), s)
+    s = _sub(s, _LINK, lambda m: f"[{_without_tags(m.body).strip()}]({m.opener.group(1)})")
+    s = _sub(s, _BOLD, lambda m: f"**{m.body}**")
+    s = _sub(s, _ITALIC, lambda m: f"*{m.body}*")
+    return _sub(s, _CODE, lambda m: _hold(held, f"`{html.unescape(_without_tags(m.body))}`"))
 
 
 def _table_row_cells(tr: str) -> List[str]:
-    cells = re.findall(r"(?is)<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>", tr)
-    return [_fragment_as_one_line(c).replace("|", "\\|") for c in cells]
+    return [_fragment_as_one_line(cell.body).replace("|", "\\|") for cell in _matches(tr, _TABLE_CELL)]
 
 
 def _markdown_table_row(cells: List[str]) -> str:
@@ -620,8 +723,7 @@ def _markdown_table_row(cells: List[str]) -> str:
 
 
 def _table_to_markdown(table: str) -> str:
-    trs = re.findall(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>", table)
-    md_rows = [cells for cells in (_table_row_cells(tr) for tr in trs) if cells]
+    md_rows = [cells for cells in (_table_row_cells(row.body) for row in _matches(table, _TABLE_ROW)) if cells]
     if not md_rows:
         return ""
     ncols = max(len(r) for r in md_rows)
@@ -637,27 +739,27 @@ def _list_item_box(li_attributes: str, is_task_list: bool) -> str:
     return "[x] " if re.search(r'class="[^"]*\bchecked\b', li_attributes) else "[ ] "
 
 
-def _list_item_lines(number: int, li: "re.Match[str]", ordered: bool, is_task_list: bool) -> List[str]:
+def _list_item_lines(number: int, li: LazyPairMatch, ordered: bool, is_task_list: bool) -> List[str]:
     marker = f"{number}. " if ordered else "- "
-    box = _list_item_box(li.group(1), is_task_list)
-    lines = li.group(2).split("\n")
+    box = _list_item_box(li.attributes, is_task_list)
+    lines = li.body.split("\n")
     nested_list_lines = [line for line in lines if line.startswith(_LINE_WRITTEN_BY_A_CONVERTED_LIST)]
     own_text = _fragment_as_one_line("\n".join(line for line in lines if not line.startswith(_LINE_WRITTEN_BY_A_CONVERTED_LIST)))
     first = _LINE_WRITTEN_BY_A_CONVERTED_LIST + marker + box + own_text
     return [first] + [_LINE_WRITTEN_BY_A_CONVERTED_LIST + " " * len(marker) + line[1:] for line in nested_list_lines]
 
 
-def _list_to_markdown(m: "re.Match[str]") -> str:
-    ordered, is_task_list = m.group(1).lower() == "ol", "inline-task-list" in m.group(2)
-    items = re.finditer(r"(?is)<li\b([^>]*)>([\s\S]*?)</li>", m.group(3))
+def _list_to_markdown(m: LazyPairMatch) -> str:
+    ordered, is_task_list = m.opener.group(m.opener.lastindex).lower() == "ol", "inline-task-list" in m.attributes
+    items = _matches(m.body, _LIST_ITEM)
     out = list(itertools.chain.from_iterable(_list_item_lines(k + 1, li, ordered, is_task_list) for k, li in enumerate(items)))
     return "\n\n" + "\n".join(out) + "\n\n"
 
 
 def _remaining_tags_to_text(s: str) -> str:
-    s = re.sub(r"(?is)<hr\b[^>]*/?>", "\n\n---\n\n", s)
-    s = re.sub(r"(?is)<br\b[^>]*/?>", " ", s)
-    s = re.sub(r"(?is)</?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>", "\n", s)
+    s = _sub_complete_tags(_HR_TAG, "\n\n---\n\n", s)
+    s = _sub_complete_tags(_BR_TAG, " ", s)
+    s = _sub_complete_tags(_BLOCK_TAG, "\n", s)
     return _TAG_WITHOUT_INNER_LT_SO_UNCLOSED_RUNS_STAY_LINEAR.sub("", s)
 
 

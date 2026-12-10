@@ -2,7 +2,7 @@ import base64
 import html
 import pathlib
 import re
-from typing import Callable, Dict, List, NamedTuple, Optional, Pattern, Set, Tuple, TypeVar
+from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple, TypeVar
 
 from .text import PAGE_IDS, Slugger, is_japanese, parse_frontmatter
 
@@ -352,10 +352,29 @@ class _FirstMatchFrom:
         return self._found
 
 
+class _FirstMatchesFrom(Dict[Pattern[str], _FirstMatchFrom]):
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self._text = text
+
+    def __missing__(self, pattern: Pattern[str]) -> _FirstMatchFrom:
+        scan = self[pattern] = _FirstMatchFrom(pattern, self._text)
+        return scan
+
+
 class LazyPair(NamedTuple):
     closer: Pattern[str]
     attributes_before_the_body: bool
     body_ends_at: Optional[Pattern[str]] = None
+    attributes_contain: Optional[Pattern[str]] = None
+
+
+class LazyPairMatch(NamedTuple):
+    opener: "re.Match[str]"
+    end: int
+    whole: str
+    attributes: str
+    body: str
 
 
 _TAG_END = re.compile(">")
@@ -368,15 +387,20 @@ _INLINE_HTML_PAIRS = (
 )
 
 
-def _lazy_pair_span(
-    candidate: "re.Match[str]", pair: Optional[LazyPair], scans: Dict[object, _FirstMatchFrom]
-) -> Optional[Tuple[int, int, int]]:
+def _attributes_hold(pair: LazyPair, attributes_start: int, tag_end: "re.Match[str]", scans: _FirstMatchesFrom) -> bool:
+    if pair.attributes_contain is None:
+        return True
+    found = scans[pair.attributes_contain].at_or_after(attributes_start)
+    return found is not None and found.end() <= tag_end.start()
+
+
+def _lazy_pair_span(candidate: "re.Match[str]", pair: Optional[LazyPair], scans: _FirstMatchesFrom) -> Optional[Tuple[int, int, int]]:
     body_start = candidate.end()
     if pair is None:
         return body_start, body_start, body_start
     if pair.attributes_before_the_body:
         tag_end = scans[_TAG_END].at_or_after(body_start)
-        if tag_end is None:
+        if tag_end is None or not _attributes_hold(pair, body_start, tag_end, scans):
             return None
         body_start = tag_end.end()
     closer = scans[pair.closer].at_or_after(body_start)
@@ -388,10 +412,8 @@ def _lazy_pair_span(
     return body_start, closer.start(), closer.end()
 
 
-def sub_lazy_pairs(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ...], repl: Callable[[str, str], str]) -> str:
-    patterns = {_TAG_END, *(pair.closer for pair in pairs), *(pair.body_ends_at for pair in pairs if pair.body_ends_at)}
-    scans: Dict[object, _FirstMatchFrom] = {pattern: _FirstMatchFrom(pattern, text) for pattern in patterns}
-    out: List[str] = []
+def lazy_pair_matches(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ...]) -> Iterator[LazyPairMatch]:
+    scans = _FirstMatchesFrom(text)
     done = 0
     for candidate in opener.finditer(text):
         pair = pairs[candidate.lastindex - 1] if candidate.lastindex else None
@@ -399,11 +421,24 @@ def sub_lazy_pairs(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ...],
         if span is None:
             continue
         body_start, body_end, end = span
-        out.append(text[done : candidate.start()])
-        out.append(repl(text[candidate.start() : end], text[body_start:body_end]))
+        attributes = text[candidate.end() : body_start - 1] if pair and pair.attributes_before_the_body else ""
+        yield LazyPairMatch(candidate, end, text[candidate.start() : end], attributes, text[body_start:body_end])
         done = end
+
+
+def sub_lazy_pair_matches(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ...], repl: Callable[[LazyPairMatch], str]) -> str:
+    out: List[str] = []
+    done = 0
+    for match in lazy_pair_matches(text, opener, pairs):
+        out.append(text[done : match.opener.start()])
+        out.append(repl(match))
+        done = match.end
     out.append(text[done:])
     return "".join(out)
+
+
+def sub_lazy_pairs(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ...], repl: Callable[[str, str], str]) -> str:
+    return sub_lazy_pair_matches(text, opener, pairs, lambda match: repl(match.whole, match.body))
 
 
 class _HeldInlineSnippets:
