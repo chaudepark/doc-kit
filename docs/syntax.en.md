@@ -104,7 +104,7 @@ Use `:::cards` (auto-fit) or `:::cards 2` (2-column grid) for visual navigation 
 
 ```markdown
 :::cards 2
-### [Quick Start](#start)
+### [Quick Start](#quick-start)
 
 Clickable cards highlight in the accent color on hover/focus and nudge the arrow 3px forward.
 
@@ -120,6 +120,14 @@ Walls of dense prose with no clear eye-flow.
 
 Clear hierarchy, generous rhythm, and scannable comparisons.
 :::
+
+## Quick Start
+
+A linked card opens a heading on the same page: `## Quick Start` gets the anchor `#quick-start`.
+
+## Glossary
+
+Point each card at a heading the page has, or `dockit check` reports a broken link.
 ```
 
 ![Two-column interactive cards and Before -> After comparison](images/04-cards-ba.png)

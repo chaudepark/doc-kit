@@ -2258,6 +2258,23 @@ class TestFriendlyCli(unittest.TestCase):
             named = set(re.findall(r":::([a-z]+)", (REPO / doc).read_text(encoding="utf-8")))
             self.assertEqual(sorted(doc_kit.markdown.KNOWN_DIRECTIVES - named), [], f"{doc} does not show these directives")
 
+    def _markdown_examples_of_the_syntax_guides(self):
+        for doc in ("docs/syntax.en.md", "docs/syntax.md"):
+            text = (REPO / doc).read_text(encoding="utf-8")
+            examples = list(re.finditer(r"^```markdown\n([\s\S]*?)^```$", text, re.M))
+            self.assertGreaterEqual(len(examples), 9, doc)
+            yield from ((f"{doc}:{text.count(chr(10), 0, example.start()) + 1}", example.group(1)) for example in examples)
+
+    def test_every_markdown_example_in_the_syntax_guides_passes_the_page_check_when_pasted_alone_issue_122(self):
+        failed = []
+        with tempfile.TemporaryDirectory() as td:
+            for n, (where, example) in enumerate(self._markdown_examples_of_the_syntax_guides()):
+                src = pathlib.Path(td) / f"example-{n}.md"
+                src.write_text(example, encoding="utf-8")
+                r = run_cli("html", str(src), "-o", str(src.with_suffix(".html")))
+                failed.extend([f"{where}: {r.stderr.strip()}"] if r.returncode else [])
+        self.assertEqual(failed, [], "a reader who pastes this example gets a page that fails the check")
+
     def test_docs_name_every_user_command_and_no_removed_one(self):
         for doc in ("README.md", "README.ja.md", "skills/doc-kit/SKILL.md"):
             text = (REPO / doc).read_text(encoding="utf-8")
