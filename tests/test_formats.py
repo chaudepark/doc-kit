@@ -259,6 +259,7 @@ function fakeWindow({ contentCssPx, windowHeight, zoom, screenDpr, scale, fontFa
 
 sys.path.insert(0, str(REPO))
 
+import doc_kit.blocks
 import doc_kit.confluence
 import doc_kit.doctor
 import doc_kit.markdown
@@ -2633,6 +2634,60 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["bullet-list"][0])[1].endswith("</ul>\n<p>after the list</p>")
         )
         self.assertEqual(doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["ordered-list"][0])[1].count("<ol>"), cap)
+
+    def test_html_and_confluence_read_blocks_with_one_parser_and_differ_only_where_its_syntax_says_issue_52(self):
+        blocks = doc_kit.blocks
+        common = (
+            "# Title\n\nSome *text*\non two lines\n\n> quoted\n> - item\n\n- [x] done\n  - nested\n\n    indented under it\n"
+            "3. three\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```py\ncode\n```\n\n---\n\n:::info Title\nbody\n:::\n\n"
+            ":::glossary\n- API: interface\n:::\n\n:::flow\nA -> B\n:::\n\n:::cardz\n### not a card\n:::\n\n:::details\n:::\n"
+        ).split("\n")
+        tree = blocks.parse_blocks(common, blocks.HTML_BLOCK_SYNTAX)
+        self.assertEqual(tree, blocks.parse_blocks(common, blocks.CONFLUENCE_BLOCK_SYNTAX))
+        self.assertEqual(
+            [type(block).__name__ for block in tree],
+            ["Heading", "Paragraph", "Quote", "ListBlock", "ListBlock", "Table", "CodeBlock", "Rule"] + ["Directive"] * 5,
+        )
+        self.assertEqual(tree[1], blocks.Paragraph(["Some *text*", "on two lines"]))
+        done = tree[3].items[0]
+        self.assertEqual((done.done, done.text, [type(b).__name__ for b in done.sublists]), (True, "done", ["ListBlock"]))
+        self.assertEqual(done.sublists[0].items[0].blocks, [blocks.Paragraph(["indented under it"])])
+        self.assertEqual((tree[4].ordered, tree[4].start), (True, 3))
+        self.assertEqual(tree[9].body, blocks.GlossaryEntries([("API", "interface")]))
+        self.assertEqual(tree[12], blocks.Directive("details", "", True, []))
+        read_only_by_the_html_compiler = {
+            "a raw HTML block": "<div>\nx\n\n- y\n</div>",
+            "an image on its own line": "a\n![i](https://e.x/i.png)\nb",
+            **{
+                f":::{kind}": f":::{kind} A|B\n### h\n- x\n---\ny\n:::"
+                for kind in ("steps", "picker", "cards", "ba", "lead", "abstract", "how")
+            },
+        }
+        for name, source in read_only_by_the_html_compiler.items():
+            with self.subTest(name):
+                lines = source.split("\n")
+                self.assertNotEqual(
+                    blocks.parse_blocks(lines, blocks.HTML_BLOCK_SYNTAX), blocks.parse_blocks(lines, blocks.CONFLUENCE_BLOCK_SYNTAX)
+                )
+
+    def test_warnings_come_in_the_order_of_the_document_though_the_tree_is_built_first_issue_52(self):
+        too_deep = "> " * (doc_kit.markdown.MAX_NESTING_DEPTH + 1) + "deep"
+        source = f"![a](/etc/hosts)\n\n:::never-heard-of\n{too_deep}\n:::\n\n![b](notes.txt)\n\n:::\nstray\n\n:::info\nopen"
+        compiler = doc_kit.markdown.MarkdownCompiler(REPO)
+        compiler.compile(source)
+        in_document_order = [
+            "image '/etc/hosts' not embedded",
+            "unknown directive :::never-heard-of:",
+            doc_kit.markdown.NESTING_TOO_DEEP_WARNING,
+            "image 'notes.txt' not embedded",
+            "a ':::' line closes no directive",
+            ":::info is never closed",
+        ]
+        self.assertEqual(len(compiler.warnings), len(in_document_order), compiler.warnings)
+        self.assertEqual([warning[: len(start)] for warning, start in zip(compiler.warnings, in_document_order)], in_document_order)
+        confluence_warnings = []
+        doc_kit.confluence.markdown_to_confluence(source, confluence_warnings)
+        self.assertEqual(confluence_warnings, [doc_kit.markdown.NESTING_TOO_DEEP_WARNING])
 
     def test_repeated_and_nested_callout_divs_import_the_same_in_both_compilers_without_overflowing_the_stack_issue_123(self):
         node_bin = shutil.which("node")
