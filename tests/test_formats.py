@@ -2778,7 +2778,7 @@ process.stdout.write('PROGRESS_OK');
             + json.dumps(inputs)
             + ";\nconst out = {};\n"
             + "for (const [k, md] of Object.entries(SPEC_INPUTS)) {\n"
-            + "  const res = compileMd(md);\n"
+            + "  const res = compileMd(md, `${k}.md`);\n"
             + "  out[k] = { body: res.bodyHtml, title: res.title };\n"
             + "}\n"
             + "process.stdout.write(JSON.stringify(out));\n"

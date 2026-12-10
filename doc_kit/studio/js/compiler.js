@@ -760,7 +760,7 @@ function _newPage(raw) {
     meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: body.split('\n'),
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
-    h1: '', hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
+    h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
     nesting: 0, warnings: [],
   };
   _collectGlossary(page);
@@ -1261,7 +1261,7 @@ function _headingHtml(page, ls, i, st, top) {
   if (level === 2) page.seenSec.clear();
   const rendered = _inlineTitle(page, heading[2].trim());
   const plain = _unescapeHtml(rendered.replace(/<[^>]+>/g, '')).trim();
-  if (level !== 1 || page.h1) return { html: _sectionHeadingHtml(page, level, rendered, plain, top), next: i + 1 };
+  if (level !== 1 || page.h1 !== null) return { html: _sectionHeadingHtml(page, level, rendered, plain, top), next: i + 1 };
   page.h1 = plain;
   return { html: `<h1>${rendered}</h1>`, next: i + 1 };
 }
