@@ -2373,11 +2373,15 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             ]
         )
         inputs = {p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8") for p in docs}
+        baseline = differing_studio_parts_per_document_baseline_issue_52
         self.assertEqual(
-            sorted(differing_studio_parts_per_document_baseline_issue_52),
-            sorted(inputs),
-            "the baseline covers exactly the repository's documents and the spec cases",
+            sorted(doc for doc in baseline if not doc.startswith("tests/spec/")),
+            sorted(doc for doc in inputs if not doc.startswith("tests/spec/")),
+            "the baseline covers exactly the repository's documents",
         )
+        self.assertEqual([doc for doc in baseline if doc not in inputs], [], "the baseline names only documents that exist")
+        a_spec_case_without_a_row_differs_nowhere = {"body": 0, "page": 0}
+        allowed = {doc: baseline.get(doc, a_spec_case_without_a_row_differs_nowhere) for doc in inputs}
 
         harness = (
             STUDIO_JS_PREAMBLE.replace("const KIT_JS = '';", f"const KIT_JS = {json.dumps(doc_kit.page._ENHANCE_JS)};")
@@ -2419,19 +2423,18 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                     outside_the_main_element_cut_at_every_tag_and_data_entry(js[rel]["page"]),
                 ),
             }
-        baseline = differing_studio_parts_per_document_baseline_issue_52
         grew = {
-            f"{doc} {part}": (baseline[doc][part], n)
+            f"{doc} {part}": (allowed[doc][part], n)
             for doc, parts in measured.items()
             for part, n in parts.items()
-            if n > baseline[doc][part]
+            if n > allowed[doc][part]
         }
         self.assertEqual(grew, {}, "Studio JS drifted further from the Python CLI (baseline, now)")
         shrank = {
-            f"{doc} {part}": (baseline[doc][part], n)
+            f"{doc} {part}": (allowed[doc][part], n)
             for doc, parts in measured.items()
             for part, n in parts.items()
-            if n < baseline[doc][part]
+            if n < allowed[doc][part]
         }
         self.assertEqual(
             shrank,
