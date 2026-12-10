@@ -2165,7 +2165,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             f"divergence went down: lower {baseline_path.name} to the new numbers in the same change, so a fixed divergence never comes back",
         )
 
-    def test_long_repeated_brackets_without_a_closing_bracket_compile_in_linear_time_in_both_compilers_issue_110(self):
+    def test_unclosed_repeats_and_deep_nesting_compile_in_linear_time_in_both_compilers_issues_110_113(self):
         n = 20000
         inputs = {
             "cdata": "<![CDATA[" * n,
@@ -2176,6 +2176,11 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "image-no-alt": "![](" * n + "\n" + "![](" * n,
             "list-of-brackets": "- [" * n,
             "import-anchor": '<a href="' * n,
+            "nested-blockquote-one-line": "> " * n + "x",
+            "nested-blockquote-one-level-per-line": "\n".join(">" * depth + " x" for depth in range(1, n // 20)),
+            "nested-details": ":::details t\n" * n + "x\n" + ":::\n" * n,
+            "nested-details-never-closed": ":::details t\n" * n + "x",
+            "nested-blockquote-in-details": ":::details t\n> " * n + "x",
         }
         bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0
         py_entry = {
@@ -2219,6 +2224,66 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         self.assertEqual(
             slow, {}, f"seconds per input over the {bound_s_generous_for_slow_machines_yet_far_below_quadratic_time}s bound (n={n})"
         )
+
+    def test_deep_nesting_is_capped_with_a_warning_and_both_compilers_give_the_same_output_issue_113(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        cap = doc_kit.markdown.MAX_NESTING_DEPTH
+        too_deep = [doc_kit.markdown.NESTING_TOO_DEEP_WARNING]
+        n = 3000
+        inputs = {
+            "blockquote": ("> " * n + "x <b>&", too_deep),
+            "blockquote-at-the-cap": ("> " * cap + "x", []),
+            "details": (":::details t\n" * n + "x\n" + ":::\n" * n, too_deep),
+            "details-at-the-cap": (":::details t\n" * cap + "x\n" + ":::\n" * cap, []),
+            "note": (":::note\n" * n + "x\n" + ":::\n" * n, too_deep),
+            "blockquote-in-details": (
+                "\n".join(
+                    ["> " * k + ":::details t" for k in range(cap)] + ["> " * cap + "x"] + ["> " * k + ":::" for k in reversed(range(cap))]
+                ),
+                too_deep,
+            ),
+        }
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps({name: md for name, (md, _) in inputs.items()})
+            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
+            + "  const c = compileMd(md), w = [];\n"
+            + "  out[k] = { body: c.bodyHtml, warnings: c.warnings, confluence: toConfluence(md, w), confluenceWarnings: w };\n}\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "nesting.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        studio = json.loads(r.stdout)
+        for name, (md, expected_warnings) in inputs.items():
+            with self.subTest(name):
+                compiler = doc_kit.markdown.MarkdownCompiler(REPO)
+                _meta, body = compiler.compile(md)
+                confluence_warnings = []
+                confluence = doc_kit.confluence.markdown_to_confluence(md, confluence_warnings)
+                python = {"body": body, "warnings": compiler.warnings, "confluence": confluence, "confluenceWarnings": confluence_warnings}
+                self.assertEqual(python, studio[name])
+                self.assertEqual(compiler.warnings, expected_warnings)
+                self.assertEqual(confluence_warnings, expected_warnings)
+        blockquote_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["blockquote"][0])[1]
+        self.assertEqual(blockquote_body.count("<blockquote>"), cap)
+        self.assertTrue(blockquote_body.endswith("&gt; x &lt;b&gt;&amp;</p>" + "</blockquote>" * cap), blockquote_body[-300:])
+        details_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["details"][0])[1]
+        self.assertEqual(details_body.count("<details"), cap)
+        self.assertIn("<p>:::details t\n:::details t\n", details_body)
+
+    def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "deep.md"
+            src.write_text("> " * 3000 + "x\n", encoding="utf-8")
+            out = pathlib.Path(td) / "deep.confluence.xml"
+            r = run_cli("confluence", str(src), "-o", str(out))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(f"dockit: warning: deep.md: {doc_kit.markdown.NESTING_TOO_DEEP_WARNING}", r.stderr)
+            self.assertTrue(out.is_file())
 
     def _assert_every_spec_expectation_file_has_a_matching_markdown_case(self, spec_dir: pathlib.Path, md_files: list):
         valid_stems = {p.stem for p in md_files}

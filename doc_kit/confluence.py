@@ -18,8 +18,10 @@ from .markdown import (
     _UL_RE,
     LINK_DEST,
     MarkdownCompiler,
+    NestingDepth,
     _restore_placeholders,
     directive_body,
+    source_lines_as_text,
     split_glossary_entry,
 )
 from .text import _normalize_text_input, is_japanese, parse_frontmatter
@@ -190,8 +192,9 @@ BlockReader = Callable[[List[str], int], Optional[Tuple[str, int]]]
 
 
 class _StorageFormatWriter:
-    def __init__(self, ja: bool) -> None:
+    def __init__(self, ja: bool, warnings: List[str]) -> None:
         self.ja = ja
+        self.nesting = NestingDepth(warnings)
 
     def _in_page_language(self, japanese: str, english: str) -> str:
         return japanese if self.ja else english
@@ -229,7 +232,9 @@ class _StorageFormatWriter:
             return None
         kind, arg = dm.group(2).lower(), (dm.group(3) or "").strip()
         inner, after, _closed = directive_body(lines, i + 1)
-        return self._directive_html(kind, arg, inner), after
+        if self.nesting.exceeded():
+            return source_lines_as_text(lines[i:after]), after
+        return self.nesting.inside(self._directive_html, kind, arg, inner), after
 
     def _directive_html(self, kind: str, arg: str, inner: List[str]) -> str:
         if kind in _CALLOUT_MACRO_AND_DEFAULT_TITLES:
@@ -286,11 +291,14 @@ class _StorageFormatWriter:
     def _blockquote(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
         if not lines[i].strip().startswith(">"):
             return None
+        start = i
         ql = []
         while i < len(lines) and lines[i].strip().startswith(">"):
             ql.append(re.sub(r"^\s*>\s?", "", lines[i]))
             i += 1
-        return f"<blockquote>{self.render(ql)}</blockquote>", i
+        if self.nesting.exceeded():
+            return source_lines_as_text(lines[start:i]), i
+        return f"<blockquote>{self.nesting.inside(self.render, ql)}</blockquote>", i
 
     def _table(self, lines: List[str], i: int) -> Optional[Tuple[str, int]]:
         if not _is_table_start(lines, i):
@@ -365,9 +373,9 @@ class _StorageFormatWriter:
         return f"<p>{_inline_markdown_to_strict_confluence_xhtml(' '.join(pl))}</p>", i
 
 
-def markdown_to_confluence(src: str) -> str:
+def markdown_to_confluence(src: str, warnings: Optional[List[str]] = None) -> str:
     meta, body = parse_frontmatter(src)
-    writer = _StorageFormatWriter(is_japanese(body))
+    writer = _StorageFormatWriter(is_japanese(body), [] if warnings is None else warnings)
     head_parts = []
     if meta.get("lead"):
         head_parts.append(_macro("info", f"<p>{html.escape(meta['lead'])}</p>", meta.get("badge", "")))
@@ -648,7 +656,10 @@ def _markdown_file_to_confluence(args, src: pathlib.Path, t0: float) -> int:
     out = _resolve_output_path(args.out, src.with_name(f"{src.stem}.confluence.xml"), f"{src.stem}.confluence.xml", "confluence")
     _guard_output_not_input(out, [src], "confluence")
     _refuse_markdown_output(out, "confluence")
-    converted = markdown_to_confluence(src.read_text(encoding="utf-8"))
+    warnings: List[str] = []
+    converted = markdown_to_confluence(src.read_text(encoding="utf-8"), warnings)
+    for warning in warnings:
+        print(f"dockit: warning: {src.name}: {warning}", file=sys.stderr)
     _write_and_tell(out, converted, "Confluence Storage Format", t0)
     return 0
 

@@ -2,7 +2,7 @@ import base64
 import html
 import pathlib
 import re
-from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple, TypeVar
 
 from .text import PAGE_IDS, Slugger, is_japanese, parse_frontmatter
 
@@ -54,6 +54,10 @@ _NOT_AFTER_WORD_CHARACTER_OR_CHARACTER_REFERENCE_START = r"(?<![A-Za-z0-9_&#])"
 _NOT_BEFORE_WORD_CHARACTER = r"(?![A-Za-z0-9_])"
 
 _FRONTMATTER_ALLOWED_VALUES = (("toc", ("auto", "true", "false")), ("depth", ("simple", "full")))
+
+MAX_NESTING_DEPTH = 50
+NESTING_TOO_DEEP_WARNING = f"blockquotes and ::: blocks nest more than {MAX_NESTING_DEPTH} deep: the deeper ones are shown as text"
+_Rendered = TypeVar("_Rendered")
 
 _RAW_SCRIPT_TAG = re.compile(
     r"<\s*/?\s*(?:script|iframe|frame|frameset|object|embed|applet|base|meta|link|form|portal|noscript|template|math)\b", re.I
@@ -283,6 +287,31 @@ def directive_body(lines: List[str], start: int) -> Tuple[List[str], int, bool]:
             return inner, index + 1, True
         inner.append(lines[index])
     return inner, len(lines), False
+
+
+def source_lines_as_text(lines: List[str]) -> str:
+    text = "\n".join(line.strip() for line in lines if line.strip())
+    return f"<p>{html.escape(text, quote=False)}</p>" if text else ""
+
+
+class NestingDepth:
+    def __init__(self, warnings: List[str]) -> None:
+        self.level = 0
+        self.warnings = warnings
+
+    def exceeded(self) -> bool:
+        if self.level < MAX_NESTING_DEPTH:
+            return False
+        if NESTING_TOO_DEEP_WARNING not in self.warnings:
+            self.warnings.append(NESTING_TOO_DEEP_WARNING)
+        return True
+
+    def inside(self, render: Callable[..., _Rendered], *args: object, **kwargs: object) -> _Rendered:
+        self.level += 1
+        try:
+            return render(*args, **kwargs)
+        finally:
+            self.level -= 1
 
 
 def _restore_placeholders(text: str, placeholders: List[str], tag: str) -> str:
@@ -620,6 +649,7 @@ class MarkdownCompiler:
         self._check_seq = 0
         self._pending_search_idx: Optional[int] = None
         self.warnings: List[str] = []
+        self._nesting = NestingDepth(self.warnings)
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
         meta, body = parse_frontmatter(src)
@@ -818,11 +848,13 @@ class MarkdownCompiler:
             return None
         kind, arg = opener.group(2).lower(), (opener.group(3) or "").strip()
         inner, next_index, closed = directive_body(source.lines, index + 1)
+        if self._nesting.exceeded():
+            return source_lines_as_text(source.lines[index:next_index]), next_index
         if not closed:
             self.warnings.append(f":::{kind} is never closed: it runs to the end of the document")
         if kind not in KNOWN_DIRECTIVES:
             self.warnings.append(f"unknown directive :::{kind}: its title is dropped and its body is shown as plain blocks")
-        return self._render_directive(kind, arg, inner), next_index
+        return self._nesting.inside(self._render_directive, kind, arg, inner), next_index
 
     def _fenced_code_block(self, source: _BlockSource, index: int) -> RenderedBlock:
         fence = _FENCE_RE.match(source.lines[index].strip())
@@ -912,8 +944,11 @@ class MarkdownCompiler:
         if not source.lines[index].strip().startswith(">"):
             return None
         end = _first_index_where(source.lines, index, lambda line: not line.strip().startswith(">"))
+        if self._nesting.exceeded():
+            return source_lines_as_text(source.lines[index:end]), end
         quoted_lines = [re.sub(r"^\s*>\s?", "", line) for line in source.lines[index:end]]
-        return f"<blockquote>{self._render_blocks(quoted_lines, allow_glossary=source.allow_glossary)}</blockquote>", end
+        body = self._nesting.inside(self._render_blocks, quoted_lines, allow_glossary=source.allow_glossary)
+        return f"<blockquote>{body}</blockquote>", end
 
     def _table_block(self, source: _BlockSource, index: int) -> RenderedBlock:
         if not _starts_table(source.lines, index):

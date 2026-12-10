@@ -85,6 +85,25 @@ function _directiveBody(ls, start) {
   }
   return { inner, next: i };
 }
+const MAX_NESTING_DEPTH = 50;
+const _NESTING_TOO_DEEP_WARNING = `blockquotes and ::: blocks nest more than ${MAX_NESTING_DEPTH} deep: the deeper ones are shown as text`;
+function _nestingExceeded(ctx) {
+  if (ctx.nesting < MAX_NESTING_DEPTH) return false;
+  if (!ctx.warnings.includes(_NESTING_TOO_DEEP_WARNING)) ctx.warnings.push(_NESTING_TOO_DEEP_WARNING);
+  return true;
+}
+function _insideNesting(ctx, render) {
+  ctx.nesting++;
+  try {
+    return render();
+  } finally {
+    ctx.nesting--;
+  }
+}
+function _sourceLinesAsText(lines) {
+  const text = lines.map(l => l.trim()).filter(Boolean).join('\n');
+  return text ? `<p>${_escText(text)}</p>` : '';
+}
 function _safeUrl(u) {
   return _rewriteLink(u) === '#' ? '#' : _escAttr(u.trim());
 }
@@ -468,6 +487,7 @@ function _newPage(raw) {
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
     h1: '', hasDeep: false, secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
+    nesting: 0, warnings: [],
   };
   _collectGlossary(page);
   page.glossRe = _glossaryTermPattern(page.byWord);
@@ -902,8 +922,9 @@ function _renderLineSequence(ctx, ls, renderers, renderParagraph, top) {
 function _directiveHtml(page, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
   if (!directive) return null;
+  if (_nestingExceeded(page)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
   const render = _directiveRenderer(_DIRECTIVE_RENDERERS, directive.kind, _renderUnknownDirective);
-  return { html: render(page, directive.arg, directive.inner, directive.kind), next: directive.next };
+  return { html: _insideNesting(page, () => render(page, directive.arg, directive.inner, directive.kind)), next: directive.next };
 }
 function _codeHtml(page, ls, i, st) {
   const fence = st.match(_FENCE_RE);
@@ -969,7 +990,8 @@ function _ruleHtml(page, ls, i, st) {
 function _quoteHtml(page, ls, i, st) {
   if (!st.startsWith('>')) return null;
   const { quoted, next } = _quotedLines(ls, i);
-  return { html: `<blockquote>${_renderBlocks(page, quoted)}</blockquote>`, next };
+  if (_nestingExceeded(page)) return { html: _sourceLinesAsText(ls.slice(i, next)), next };
+  return { html: `<blockquote>${_insideNesting(page, () => _renderBlocks(page, quoted))}</blockquote>`, next };
 }
 function _listHtml(page, ls, i) {
   if (!_isListItem(ls[i])) return null;
@@ -1071,7 +1093,7 @@ function _assemblePage(page, bodyHtml) {
   const tocHtml = _tocAside(page);
   const shellClass = tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell';
   const fullHtml = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style data-doc-kit>${KIT_CSS}</style></head><body><div class="dk-progress"></div><div class="${shellClass}">${header}${tocHtml}<main class="dk-main" id="all">${mainHtml}</main></div>${_balloonPopover(page)}${_glossaryDrawer(page)}${_pageDataTag(page)}<script>${KIT_JS}</` + `script></body></html>`;
-  return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, sig: _pageSignature(page, lang, tocHtml) };
+  return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, sig: _pageSignature(page, lang, tocHtml), warnings: page.warnings };
 }
 function compileMd(raw) {
   const page = _newPage(raw);
@@ -1173,8 +1195,9 @@ const _CF_DIRECTIVE_RENDERERS = {
 function _cfDirective(cf, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
   if (!directive) return null;
+  if (_nestingExceeded(cf)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
   const render = _directiveRenderer(_CF_DIRECTIVE_RENDERERS, directive.kind, _cfUnknownDirective);
-  return { html: render(cf, directive.arg, directive.inner, directive.kind), next: directive.next };
+  return { html: _insideNesting(cf, () => render(cf, directive.arg, directive.inner, directive.kind)), next: directive.next };
 }
 function _cfCode(cf, ls, i, st) {
   const fence = st.match(_FENCE_RE);
@@ -1195,7 +1218,8 @@ function _cfRule(cf, ls, i, st) {
 function _cfQuote(cf, ls, i, st) {
   if (!st.startsWith('>')) return null;
   const { quoted, next } = _quotedLines(ls, i);
-  return { html: `<blockquote>${_renderCf(cf, quoted)}</blockquote>`, next };
+  if (_nestingExceeded(cf)) return { html: _sourceLinesAsText(ls.slice(i, next)), next };
+  return { html: `<blockquote>${_insideNesting(cf, () => _renderCf(cf, quoted))}</blockquote>`, next };
 }
 const _cfTableRow = (cells, tag) => '<tr>' + cells.map(c => `<${tag}>${_inlineCf(c)}</${tag}>`).join('') + '</tr>';
 function _cfTable(cf, ls, i) {
@@ -1221,9 +1245,9 @@ const _CF_BLOCK_RENDERERS = [_cfDirective, _cfCode, _cfHeading, _cfRule, _cfQuot
 function _renderCf(cf, ls) {
   return _renderLineSequence(cf, ls, _CF_BLOCK_RENDERERS, _cfParagraph, false);
 }
-function toConfluence(md) {
+function toConfluence(md, warnings = []) {
   const { meta, body } = _splitFrontmatter(md);
-  const cf = { words: _CONFLUENCE_WORDS[_languageOf(_isJa(body))] };
+  const cf = { words: _CONFLUENCE_WORDS[_languageOf(_isJa(body))], nesting: 0, warnings };
   const head = meta.lead ? [_cfMacro('info', `<p>${_escAttr(meta.lead)}</p>`, meta.badge || '')] : [];
   return [...head, _renderCf(cf, body.split('\n'))].join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '') + '\n';
 }
