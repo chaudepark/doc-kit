@@ -177,11 +177,12 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```
 
 ### Auto SVG flow diagrams (`:::flow`) & persistent checklists (`- [ ]`)
-Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes automatically. Top-level `- [ ]` / `- [x]` task items become an interactive checklist saved automatically to `localStorage`, and a list made only of tasks also gets a progress bar (top-level tasks in lists mixed with ordinary items, and in ordered lists, are saved too; nested task items can be checked on screen but are not persisted).
+Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes automatically. Each line inside `:::flow` is one row of boxes, and `→` works the same as `->`. Write `-[label]->` to put a label on an arrow, `*Node*` to highlight a box in the accent color, and `Node (sub)` to add a smaller second line under the box name. Top-level `- [ ]` / `- [x]` task items become an interactive checklist saved automatically to `localStorage`, and a list made only of tasks also gets a progress bar (top-level tasks in lists mixed with ordinary items, and in ordered lists, are saved too; nested task items can be checked on screen but are not persisted).
 
 ```markdown
 :::flow From draft to publication
-Write -> Diagnose with dockit check -> Export to HTML / PDF / Confluence
+Write (Markdown) -[dockit check]-> *Fix the findings* -> Export
+Export → HTML / PDF / Confluence
 :::
 
 - [x] Write the 3-point summary at the top with `:::tldr`
@@ -233,7 +234,7 @@ Use the same words for the card heading and the `##` heading of the screen it op
 | `:::info` / `warn` / `danger` / `ok` | Semantic callouts | High-contrast neutral body + status bar |
 | `:::cards` / `:::cards 2` | Responsive card grid | `### [Title](#id)` makes clickable cards |
 | `:::ba Left \| Right` | Before → After grid | Split sides with `---` |
-| `:::flow Caption` | Auto SVG flow diagram | `A -> B -> C` renders theme-reactive SVG |
+| `:::flow Caption` | Auto SVG flow diagram | `A -> B -> C` renders theme-reactive SVG; `-[label]->`, `*Node*`, `Node (sub)` |
 | `- [ ]` / `- [x]` | Persistent checklist | Live progress bar + `localStorage` persistence |
 | `:::details Summary` | Collapsible `<details>` | Keyboard-accessible disclosure |
 | `:::home` / `:::view slug` | Single-screen views in one file | Auto header tab bar + `← Back` on each view (no JS) |

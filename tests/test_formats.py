@@ -2482,6 +2482,48 @@ process.stdout.write('PROGRESS_OK');
         self.assertEqual(r.returncode, 0, r.stderr[-4000:])
         self.assertEqual(r.stdout, "PROGRESS_OK")
 
+    def test_the_syntax_guides_show_every_flow_feature_and_their_example_draws_alike_in_both_compilers_issue_122(self):
+        flow_features = {
+            "edge label -[label]->": 'class="dk-flow-edge-lbl"',
+            "highlighted *Node*": 'class="dk-flow-box-hi"',
+            "subtitle Node (sub)": 'class="dk-flow-sub"',
+        }
+        examples = {}
+        for doc in ("docs/syntax.en.md", "docs/syntax.md"):
+            section = re.search(r"^### [^\n]*`:::flow`[^\n]*\n([\s\S]*?)(?=^#{2,3} )", (REPO / doc).read_text(encoding="utf-8"), re.M)
+            self.assertIsNotNone(section, f"{doc} has a :::flow section")
+            text = section.group(1)
+            spellings = {"-[label]->": r"`-\[[^\]`]+\]->`", "→": r"`→`", "*Node*": r"`\*[^`*]+\*`", "Node (sub)": r"`[^`(]+ \([^`)]+\)`"}
+            undocumented = [name for name, pattern in spellings.items() if not re.search(pattern, text)]
+            self.assertEqual(undocumented, [], f"{doc} does not show these :::flow spellings")
+            found = re.search(r"^```markdown\n(:::flow [^\n]*\n[\s\S]*?^:::\n)", text, re.M)
+            self.assertIsNotNone(found, f"{doc} has a :::flow example")
+            examples[doc] = found.group(1)
+        py_bodies = {}
+        for doc, md in examples.items():
+            _meta, body = doc_kit.markdown.MarkdownCompiler(REPO).compile(md)
+            py_bodies[doc] = body
+            missing = [feature for feature, mark in flow_features.items() if mark not in body]
+            self.assertEqual(missing, [], f"the :::flow example of {doc} does not show these")
+            rows = sorted(set(re.findall(r'<rect class="dk-flow-box(?:-hi)?" x="[0-9.]+" y="([0-9.]+)"', body)))
+            self.assertGreaterEqual(len(rows), 2, f"the :::flow example of {doc} has a second row, joined with \u2192")
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required to draw the examples in the Studio compiler")
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps(examples)
+            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) out[k] = compileMd(md).bodyHtml;\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "flow_examples.js")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        studio_bodies = json.loads(r.stdout)
+        for doc, body in py_bodies.items():
+            self.assertEqual(collapse_whitespace_between_tags_only(studio_bodies[doc]), collapse_whitespace_between_tags_only(body), doc)
+
     def test_shared_compiler_spec_corpus(self):
         spec_dir = REPO / "tests" / "spec"
         md_files = sorted(spec_dir.glob("*.md"))
