@@ -75,8 +75,8 @@ class TestDesignSystem(unittest.TestCase):
         css = BUILT_CSS.read_text(encoding="utf-8")
         self.assertNotIn("daisyui", css.lower())
         self.assertNotIn("tailwindcss", css.lower())
-        old_daisyui_purple_hue = "277.117"
-        self.assertNotIn(old_daisyui_purple_hue, css)
+        self.assertEqual(doc_kit.css.purple_colors(css), [])
+        self.assertEqual(doc_kit.css.purple_colors(SRC_CSS.read_text(encoding="utf-8")), [])
         self.assertLess(len(css.encode("utf-8")), 45 * 1024, "kit.css should remain lightweight (< 45 KB)")
 
     def test_wcag_aa_contrast_all_pairs(self):
@@ -125,13 +125,83 @@ class TestDesignSystem(unittest.TestCase):
             errs = doc_kit.css.audit_wcag_css(low_contrast_css)
             self.assertTrue(errs, label)
             for err in errs:
-                self.assertIn(f"WCAG AA contrast failure {failing_token}", err)
+                self.assertRegex(err, rf"WCAG AA+ contrast failure {re.escape(failing_token)}")
 
         self.assertIn("WCAG audit: no :root dark theme tokens found", doc_kit.css.audit_wcag_css(""))
         no_light = re.sub(r":root\[data-theme=[^{]*\{[^}]*\}", "", built)
         self.assertIn("WCAG audit: no :root[data-theme=light] theme tokens found", doc_kit.css.audit_wcag_css(no_light))
         rgb = built.replace("--ink-body:#dde1e8", "--ink-body:rgb(221,225,232)", 1)
         self.assertEqual(doc_kit.css.audit_wcag_css(rgb), ["WCAG audit [dark]: --ink-body is missing or not a #rgb / #rrggbb color"])
+
+    def test_purple_is_found_in_any_css_colour_spelling_and_neutrals_blues_and_selectors_are_not_issue_122(self):
+        purple = [
+            "rebeccapurple",
+            "Purple",
+            "violet",
+            "#605dff",
+            "#663399",
+            "#639",
+            "#663399cc",
+            "rgb(102, 51, 153)",
+            "rgba(102 51 153 / 50%)",
+            "hsl(270 50% 40%)",
+            "oklch(58% 0.233 277.117)",
+        ]
+        for color in purple:
+            self.assertEqual(doc_kit.css.purple_colors(f".x {{ color: {color}; }}"), [color], color)
+        not_purple = [
+            "#6eb4ff",
+            "#0f5cc0",
+            "#0000ff",
+            "royalblue",
+            "midnightblue",
+            "#202328",
+            "lavender",
+            "deeppink",
+            "#b42318",
+            "transparent",
+        ]
+        for color in not_purple:
+            self.assertEqual(doc_kit.css.purple_colors(f".x {{ color: {color}; }}"), [], color)
+        self.assertEqual(doc_kit.css.purple_colors("#bad, .purple, #add:hover { color: #111214; animation: fade 1s; } /* purple */"), [])
+
+    def test_the_page_check_refuses_purple_in_author_styles_but_not_the_kit_issue_122(self):
+        kit = BUILT_CSS.read_text(encoding="utf-8").strip()
+        comp = doc_kit.markdown.MarkdownCompiler(REPO / "tests" / "spec")
+        _meta, body = comp.compile((REPO / "tests" / "spec" / "25-language-and-frontmatter.md").read_text(encoding="utf-8"))
+        page = doc_kit.page.assemble_document(title="Purple", lang="en", body_html=body, kit_css=kit)
+        problems = doc_kit.check.check_page_html(page, expected_kit=kit)
+        self.assertEqual([p for p in problems if "purple" in p], ["purple colour in <style> (keep to the neutral palette): rebeccapurple"])
+        neutral = doc_kit.page.assemble_document(
+            title="Neutral", lang="en", body_html=body.replace("rebeccapurple", "#202328"), kit_css=kit
+        )
+        self.assertEqual(doc_kit.check.check_page_html(neutral, expected_kit=kit), [])
+
+    def test_wcag_audit_composites_translucent_backgrounds_on_every_surface_issue_122(self):
+        built = BUILT_CSS.read_text(encoding="utf-8")
+        self.assertEqual(doc_kit.css.audit_wcag_css(built), [])
+        light_at = built.index(":root[data-theme")
+        print_at = built.index("@media print")
+        glaring_dark_highlight = built.replace("--mark-bg:rgba(240,180,90,0.16)", "--mark-bg:rgba(240,180,90,.9)", 1)
+        errs = doc_kit.css.audit_wcag_css(glaring_dark_highlight)
+        self.assertTrue(errs)
+        for err in errs:
+            self.assertRegex(
+                err,
+                r"^WCAG AAA contrast failure \[dark\]: --ink-primary \(#[0-9a-f]+\) on --mark-bg over --bg-[a-z]+ = [0-9.]+:1 \(< 7:1\)$",
+            )
+        strong_light_tab = (
+            built[:light_at]
+            + built[light_at:print_at].replace("--accent-surface:rgba(15,92,192,0.1)", "--accent-surface:rgba(15,92,192,.7)", 1)
+            + built[print_at:]
+        )
+        errs = doc_kit.css.audit_wcag_css(strong_light_tab)
+        self.assertTrue(errs)
+        self.assertTrue(
+            any(err.startswith("WCAG AA contrast failure [light]: --accent (") and "on --accent-surface over" in err for err in errs), errs
+        )
+        no_highlight = built.replace("--mark-bg:rgba(240,180,90,0.16);", "", 1)
+        self.assertIn("WCAG audit [dark]: --mark-bg is missing or not an rgba() color", doc_kit.css.audit_wcag_css(no_highlight))
 
     def test_every_kit_css_hook_is_one_something_emits(self):
         css = re.sub(r"/\*[\s\S]*?\*/", "", SRC_CSS.read_text(encoding="utf-8"))

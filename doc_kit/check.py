@@ -2,7 +2,7 @@ import html.parser
 import re
 from typing import Dict, List, Optional, Tuple
 
-from .css import audit_wcag_css
+from .css import audit_wcag_css, purple_colors
 
 _URL_RE = re.compile(r"""(?is)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""")
 
@@ -230,6 +230,9 @@ def _style_element_problems(css: str) -> List[str]:
     problems.extend(
         f"external url({address[:40]}) in <style>" for address in _css_url_addresses(without_css_comments) if not _is_internal_uri(address)
     )
+    purple = purple_colors(css)
+    if purple:
+        problems.append("purple colour in <style> (keep to the neutral palette): " + ", ".join(purple[:_SHOWN_LOCATIONS_PER_PROBLEM]))
     return problems
 
 

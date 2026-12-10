@@ -31,7 +31,9 @@ The one list of the project's rules: each row names the check that holds it, or 
 | Only `publish-draft` and `publish-pypi` get a write scope in `release.yml` | `test.py::TestRepositoryContracts.test_only_publish_draft_and_publish_pypi_get_a_write_scope_in_release_yml` |
 | The Python CLI and Studio JS give the same output (the spec corpus must match; on the repository's own documents the remaining gap may only shrink) | `test_formats.py::TestAllDocumentFormats.test_shared_compiler_spec_corpus`, `test_formats.py::TestAllDocumentFormats.test_python_and_studio_js_shared_sanitization_parity`, `test_formats.py::TestAllDocumentFormats.test_studio_js_divergence_from_python_only_shrinks` |
 | Every text/surface pair passes WCAG AA (≥ 4.5:1) on dark and light | `test.py::TestDesignSystem.test_wcag_aa_contrast_all_pairs` |
+| Text on the translucent highlight (`--mark-bg`) passes AAA (≥ 7:1) and text on `--accent-surface` passes AA, composited over every surface | `test.py::TestDesignSystem.test_wcag_audit_composites_translucent_backgrounds_on_every_surface_issue_122` |
 | Spacing tokens are multiples of 4px (`0.25rem`) | `test.py::TestDesignSystem.test_spacing_tokens_are_multiples_of_4px_in_rem` |
+| No purple: not in kit.css, and `dockit check` refuses it in a page's `<style>` (SVG drawings keep their own colours) | `test.py::TestDesignSystem.test_zero_purple_and_zero_framework_bloat`, `test.py::TestDesignSystem.test_the_page_check_refuses_purple_in_author_styles_but_not_the_kit_issue_122` |
 | Surfaces stay neutral; accent color only marks what can be acted on | judgment |
 | `doc_kit/assets/kit.css` is built from `src/kit.css` | `test.py::TestDesignSystem.test_built_css_matches_src`, `make check-drift` (`test.py::TestMakeTargets.test_check_drift_fails_only_for_what_the_build_changed`) |
 | CI only calls make targets; every check runs locally (`make ci`) | `test.py::TestRepositoryContracts.test_ci_only_calls_make_targets_so_every_check_runs_locally` |
