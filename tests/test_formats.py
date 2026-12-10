@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import contextlib
+import html.entities
 import html.parser
 import io
 import json
@@ -2173,6 +2174,58 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             self.assertIn("<title>BOM Title</title>", built)
             self.assertNotIn("\ufeff", built)
             self.assertEqual(src.read_bytes(), raw_bytes, "dockit html must not modify source BOM bytes on disk")
+
+    def test_studio_js_decodes_every_character_reference_as_python_html_unescape_does_issue_52(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required for Studio JS parity")
+        names = sorted(html.entities.html5)
+        legacy = [n for n in names if not n.endswith(";")]
+        code_points = [
+            *range(0x00, 0x200),
+            *range(0xD7FE, 0xE001),
+            *range(0xFDCE, 0xFDF1),
+            *range(0xFFFC, 0x10002),
+            *(plane + low for plane in range(0x10000, 0x110000, 0x10000) for low in (0xFFFD, 0xFFFE, 0xFFFF)),
+            0x10FFFF,
+            0x110000,
+            10**30,
+        ]
+        samples = [
+            *(f"a&{n}b" for n in names),
+            *(f"&{n.rstrip(';')}" for n in names),
+            *(f"&{n}xyz;" for n in legacy),
+            *(f"&{n}9=1" for n in legacy),
+            *(f"&#{cp};" for cp in code_points),
+            *(f"&#{cp}" for cp in code_points),
+            *(f"&#x{cp:x};" for cp in code_points),
+            *(f"&#X{cp:X}z" for cp in code_points),
+            "&#;",
+            "&#x;",
+            "&;",
+            "& amp;",
+            "&amp;amp;",
+            "&&lt;;",
+            "&" + "a" * 33 + ";",
+            "&notin; &notit; &notin &ampx &AMPx; &copy2",
+            "&\U0001d504;",
+            "&" + "\U0001d504" * 32 + ";",
+        ]
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nprocess.stdout.write(JSON.stringify("
+            + json.dumps(samples)
+            + ".map(_unescapeHtml)));\n"
+        )
+        r = run_node_script(node_bin, harness, "unescape.js")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        studio = json.loads(r.stdout)
+        python = [html.unescape(s) for s in samples]
+        differing = {s: (p, j) for s, p, j in zip(samples, python, studio) if p != j}
+        self.assertEqual(
+            dict(list(differing.items())[:20]), {}, f"{len(differing)} of {len(samples)} references decode differently (python, studio)"
+        )
 
     def test_studio_js_divergence_from_python_only_shrinks(self):
         node_bin = shutil.which("node")

@@ -190,5 +190,9 @@
   "tests/spec/38-card-filter-chips.md": {
     "body": 0,
     "page": 32
+  },
+  "tests/spec/39-named-character-references.md": {
+    "body": 0,
+    "page": 33
   }
 }
