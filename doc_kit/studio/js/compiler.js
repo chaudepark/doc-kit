@@ -1899,7 +1899,7 @@ function _cfPageContentOnly(s) {
   const mainContent = _cfFirst(s, _CF_MAIN_CONTENT_START_TAG);
   return mainContent ? _divInner(s, mainContent.end, s.lastIndexOf('>') + 1)[0] : s;
 }
-function _cfToMd(s, held, calloutDepth) {
+function _cfElementsToMd(s, held, calloutDepth) {
   const hold = md => { held.push(md); return `\x00CK${held.length - 1}\x00`; };
   s = _cfPageContentOnly(s);
   s = _cfSub(s, _CF_SCRIPTS_STYLES_AND_CHROME, () => '');
@@ -1921,10 +1921,14 @@ function _cfToMd(s, held, calloutDepth) {
   s = _cfSub(s, _CF_CODE, m => hold(`\`${_unescapeHtml(_withoutTags(m.body))}\``));
   s = _cfSub(s, _CF_TABLE, m => _cfTableToMd(m.body));
   s = _untilFixed(s, text => _cfSub(text, _INNERMOST_LIST, _cfListToMd));
-  s = _cfSub(s, _CF_LIST_ITEM, m => '\n- ' + _flatText(m.body)).split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
+  return _cfSub(s, _CF_LIST_ITEM, m => '\n- ' + _flatText(m.body));
+}
+function _cfToMd(s, held, calloutDepth) {
+  if (s.includes('<')) s = _cfElementsToMd(s, held, calloutDepth);
+  s = s.split(_LINE_WRITTEN_BY_A_CONVERTED_LIST).join('');
   s = _subCompleteTags(s, /<hr\b[^>]*\/?>/gi, '\n\n---\n\n');
   s = _subCompleteTags(s, /<br\b[^>]*\/?>/gi, ' ');
   s = _subCompleteTags(s, /<\/?(p|div|ul|ol|section|article|span|thead|tbody)[^>]*>/gi, '\n');
   s = _unescapeHtml(s.replace(/<[^<>]+>/g, '')).replace(/&(?=(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/<(?=[A-Za-z/!?])/g, '&lt;');
-  return _splitLines(s).map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  return _splitLines(s).map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }

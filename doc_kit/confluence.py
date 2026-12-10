@@ -418,6 +418,16 @@ def confluence_to_markdown(raw: str) -> str:
 
 
 def _fragment_to_markdown_holding_code(s: str, held: List[str], callout_depth: int) -> str:
+    if "<" in s:
+        s = _elements_to_markdown(s, held, callout_depth)
+    s = s.replace(_LINE_WRITTEN_BY_A_CONVERTED_LIST, "")
+    s = _remaining_tags_to_text(s)
+    s = _decode_once_then_escape_what_would_read_as_markup(s)
+    lines_clean = [line.rstrip() for line in s.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines_clean)).strip() + "\n"
+
+
+def _elements_to_markdown(s: str, held: List[str], callout_depth: int) -> str:
     s = _page_content_only(s)
     s = _without_scripts_styles_chrome_and_toc(s)
     s = _code_macros_to_held_fences(s, held)
@@ -428,12 +438,7 @@ def _fragment_to_markdown_holding_code(s: str, held: List[str], callout_depth: i
     s = _inline_tags_to_markdown(s, held)
     s = _sub(s, _TABLE, lambda m: _table_to_markdown(m.body))
     s = _replace_until_stable(lambda text: _sub(text, _INNERMOST_LIST, _list_to_markdown), s)
-    s = _sub(s, _LIST_ITEM, lambda m: "\n- " + _fragment_as_one_line(m.body))
-    s = s.replace(_LINE_WRITTEN_BY_A_CONVERTED_LIST, "")
-    s = _remaining_tags_to_text(s)
-    s = _decode_once_then_escape_what_would_read_as_markup(s)
-    lines_clean = [line.rstrip() for line in s.splitlines()]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines_clean)).strip() + "\n"
+    return _sub(s, _LIST_ITEM, lambda m: "\n- " + _fragment_as_one_line(m.body))
 
 
 def _page_content_only(s: str) -> str:
