@@ -3,6 +3,7 @@ import contextlib
 import html.entities
 import html.parser
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -2489,6 +2490,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "h6": "<h6>",
             "pre": "<pre>",
             "sibling-callout-divs": callout_div + ">x</div>",
+            "unclosed-callout-divs": callout_div + ">",
             "ac:structured-macro-without-a-tag-end": "<ac:structured-macro ",
             "toc-macro-without-a-tag-end": '<ac:structured-macro ac:name="toc" ',
             "code-macro-without-a-tag-end": '<ac:structured-macro ac:name="code" ',
@@ -2520,6 +2522,16 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "cdata-starts-in-a-code-macro": ('<ac:structured-macro ac:name="code">', "<![CDATA[", "</ac:structured-macro>"),
         }.items():
             inputs[f"import-{name}"] = start + repeated * long_enough_that_studio_quadratic_time_misses_the_bound + end
+        for name, (opener, closer) in {
+            "ac:structured-macro": ("<ac:structured-macro>", "</ac:structured-macro>"),
+            "info-macros": ('<ac:structured-macro ac:name="info"><ac:rich-text-body>', "</ac:rich-text-body></ac:structured-macro>"),
+            "ul-li": ("<ul><li>", "</li></ul>"),
+            "ol-li-with-text": ("<ol><li>x", "</li></ol>"),
+            "task-lists": ("<ac:task-list><ac:task><ac:task-body>", "</ac:task-body></ac:task></ac:task-list>"),
+            "callout-divs": (callout_div + ">", "</div>"),
+        }.items():
+            depth = long_enough_that_studio_quadratic_time_misses_the_bound
+            inputs[f"import-nested-{name}"] = opener * depth + closer * depth
         bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0
         py_entry = {
             "compile": lambda src: doc_kit.markdown.MarkdownCompiler(REPO).compile(src),
@@ -2723,6 +2735,51 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 self.assertEqual(python[name].count(":::"), 2 * cap)
                 self.assertIn("\nx\n", python[name])
         self.assertEqual(python["siblings"].count(":::warn\nx\n:::"), n)
+
+    def test_the_importer_caps_nesting_at_the_markdown_depth_and_shows_the_deeper_levels_as_text_in_both_compilers_issue_124(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        cap = doc_kit.markdown.MAX_NESTING_DEPTH
+        callout = '<div class="confluence-information-macro">'
+        nested = {
+            "macros": ('<ac:structured-macro ac:name="info"><ac:rich-text-body><p>m', "</p></ac:rich-text-body></ac:structured-macro>"),
+            "lists": ("<ul><li>m", "</li></ul>"),
+            "callouts": (callout + "<p>m", "</p></div>"),
+        }
+        inputs = {}
+        for name, (opener, closer) in nested.items():
+            for depth in (cap, cap + 1, 3 * cap):
+                inputs[f"{name}-{depth}"] = opener * depth + "<p>deepest</p>" + closer * depth + "<p>after</p>"
+        inputs["unclosed-macros-before-a-list"] = "<ac:structured-macro>" * (3 * cap) + "<ul><li>a<ul><li>b</li></ul></li></ul>"
+        inputs["unclosed-lists-before-a-list"] = "<ul>" * (3 * cap) + "<ol><li>a</li></ol>"
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps(inputs)
+            + ";\nconst out = {};\nfor (const [k, s] of Object.entries(INPUTS)) out[k] = fromConfluence(s);\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "nesting.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        studio = json.loads(r.stdout)
+        python = {name: doc_kit.confluence.confluence_to_markdown(s) for name, s in inputs.items()}
+        self.assertEqual(python, studio)
+        levels = {
+            "macros": lambda md: md.count(":::info"),
+            "lists": lambda md: len(re.findall(r"(?m)^ *- m", md)),
+            "callouts": lambda md: md.count(":::info"),
+        }
+        for (name, levels_of), depth in itertools.product(levels.items(), (cap, cap + 1, 3 * cap)):
+            with self.subTest(name=name, depth=depth):
+                md = python[f"{name}-{depth}"]
+                self.assertEqual(levels_of(md), cap)
+                self.assertEqual(len(re.findall(r"\bm\b", md)), depth, "the levels beyond the cap keep their text")
+                self.assertIn("deepest", md)
+                self.assertTrue(md.rstrip().endswith("after"), md[-200:])
+        self.assertIn("- a\n  - b", python["unclosed-macros-before-a-list"], "unclosed elements do not count as nesting")
+        self.assertIn("1. a", python["unclosed-lists-before-a-list"], "unclosed elements do not count as nesting")
 
     def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
         with tempfile.TemporaryDirectory() as td:

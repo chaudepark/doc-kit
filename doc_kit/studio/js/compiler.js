@@ -1760,6 +1760,9 @@ const _CF_TABLE_CELL = { opener: /<(t[hd])\b/gi, pairs: [_lazyPair(/<\/t[hd]>/i,
 const _LIST_START = /<(?:ul|ol)\b/i;
 const _INNERMOST_LIST = { opener: /<(?:(ul)|(ol))\b/gi, pairs: [_lazyPair(/<\/ul>/i, true, _LIST_START), _lazyPair(/<\/ol>/i, true, _LIST_START)] };
 const _CF_LIST_ITEM = _cfElement(['li']);
+const _NESTED_MACRO_TAGS = /<(?<opens>ac:structured-macro)\b[^<>]*>|<\/(?<closes>ac:structured-macro)>/gi;
+const _NESTED_LIST_TAGS = /<(?<opens>ul|ol)\b[^<>]*>|<\/(?<closes>ul|ol)>/gi;
+const _LINE_BREAKING_TAG_BEYOND_THE_CAP = /<\/?(?:p|div|br|li|ul|ol|h[1-6]|ac:structured-macro|ac:parameter|ac:rich-text-body)\b[^>]*>/gi;
 const _cfMatches = (s, element) => _lazyPairMatches(s, element.opener, element.pairs);
 const _cfFirst = (s, element) => _cfMatches(s, element).next().value || null;
 const _cfSub = (s, element, repl) => _subLazyPairMatches(s, element.opener, element.pairs, repl);
@@ -1809,7 +1812,8 @@ const _mdImage = (alt, url) => {
   return url ? `![${alt}](${url})` : alt;
 };
 const _withoutTags = t => _subCompleteTags(t, /<[^>]+>/g, '');
-const _flatText = f => _withoutTags(_subCompleteTags(f, /<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ')).split(/\s+/).filter(Boolean).join(' ');
+const _LINE_BREAKING_TAG = /<\/?(?:p|div|br|li|ul|ol|h[1-6])\b[^>]*>/gi;
+const _flatText = f => _withoutTags(_subCompleteTags(f, _LINE_BREAKING_TAG, ' ')).split(/\s+/).filter(Boolean).join(' ');
 function _cfCodeMacroLanguage(macro) {
   let tagEnd = -1;
   for (const parameter of macro.matchAll(/ac:name="language"/g)) {
@@ -1868,8 +1872,58 @@ function _calloutDivKind(classes) {
   if (classes.includes('warning')) return 'warn';
   return classes.includes('tip') ? 'ok' : 'info';
 }
+const _nestingTag = m => {
+  const opens = m.groups.opens !== undefined;
+  return { start: m.index, end: m.index + m[0].length, kind: (m.groups.opens || m.groups.closes).toLowerCase(), opens, counts: opens };
+};
+const _nestingTags = (s, tags) => [...s.matchAll(tags)].map(_nestingTag);
+function _calloutDivNestingTags(s) {
+  const divTags = [...s.slice(0, s.lastIndexOf('>') + 1).matchAll(/<(\/?)div\b[^>]*>/gi)];
+  if (!divTags.length) return [];
+  const firstCalloutAtOrAfter = _calloutDivs(s);
+  let callout = firstCalloutAtOrAfter(0);
+  return divTags.map(m => {
+    while (callout && callout.start < m.index) callout = firstCalloutAtOrAfter(callout.start + 1);
+    const opens = !m[1];
+    return { start: m.index, end: m.index + m[0].length, kind: 'div', opens, counts: opens && Boolean(callout) && callout.start === m.index };
+  });
+}
+function _closersOf(tags) {
+  const openTags = [], closerOf = new Map();
+  tags.forEach((tag, index) => {
+    if (tag.opens) openTags.push(index);
+    else if (openTags.length && tags[openTags[openTags.length - 1]].kind === tag.kind) closerOf.set(openTags.pop(), index);
+  });
+  return closerOf;
+}
+const _opensALevel = (tag, closer, unclosedOnesNest) => tag.counts && (closer !== undefined || unclosedOnesNest);
+function _spansNestedDeeperThan(s, depthLimit, tags, unclosedOnesNest) {
+  const closerOf = _closersOf(tags), spans = [], levelEnds = new Set();
+  let depth = 0, skipBefore = 0;
+  tags.forEach((tag, index) => {
+    if (tag.start < skipBefore) return;
+    if (levelEnds.has(index)) { depth -= 1; return; }
+    const closer = closerOf.get(index);
+    if (!_opensALevel(tag, closer, unclosedOnesNest)) return;
+    const end = closer === undefined ? s.length : tags[closer].end;
+    if (depth >= depthLimit) { spans.push([tag.start, end]); skipBefore = end; return; }
+    depth += 1;
+    levelEnds.add(closer);
+  });
+  return spans;
+}
+function _deeperThanTheCapAsText(s, depthLimit, tags, unclosedOnesNest) {
+  const parts = [];
+  let done = 0;
+  for (const [start, end] of _spansNestedDeeperThan(s, depthLimit, tags, unclosedOnesNest)) {
+    parts.push(s.slice(done, start), '\n' + _withoutTags(_subCompleteTags(s.slice(start, end), _LINE_BREAKING_TAG_BEYOND_THE_CAP, '\n')) + '\n');
+    done = end;
+  }
+  parts.push(s.slice(done));
+  return parts.join('');
+}
 function _cfCalloutDivsToMd(s, held, calloutDepth) {
-  if (calloutDepth >= MAX_NESTING_DEPTH) return s;
+  s = _deeperThanTheCapAsText(s, MAX_NESTING_DEPTH - calloutDepth, _calloutDivNestingTags(s), true);
   const firstCalloutAtOrAfter = _calloutDivs(s), tagsEnd = s.lastIndexOf('>') + 1, parts = [];
   let done = 0;
   for (let callout = firstCalloutAtOrAfter(done); callout; callout = firstCalloutAtOrAfter(done)) {
@@ -1928,6 +1982,7 @@ function _cfElementsToMd(s, held, calloutDepth) {
   s = _subCompleteTags(s, /<img\b([^>]*)>/gi, (_, a) => _mdImage(_cfAttr(a, 'alt'), _cfAttr(a, 'src')));
   s = _cfSub(s, _CF_TASK, m => _cfTaskToListItem(m.body));
   s = _subCompleteTags(s, /<(\/?)ac:task-list\b[^>]*>/gi, '<$1ul>');
+  s = _deeperThanTheCapAsText(s, MAX_NESTING_DEPTH, _nestingTags(s, _NESTED_MACRO_TAGS), false);
   s = _untilFixed(s, text => _cfSub(text, _INNERMOST_MACRO, m => _cfMacroToMd(m.attributes, m.body, held, calloutDepth)));
   s = _cfCalloutDivsToMd(s, held, calloutDepth);
   s = _cfHeadingsToMd(s);
@@ -1938,6 +1993,7 @@ function _cfElementsToMd(s, held, calloutDepth) {
   s = _cfSub(s, _CF_ITALIC, m => `*${m.body}*`);
   s = _cfSub(s, _CF_CODE, m => hold(`\`${_unescapeHtml(_withoutTags(m.body))}\``));
   s = _cfSub(s, _CF_TABLE, m => _cfTableToMd(m.body));
+  s = _deeperThanTheCapAsText(s, MAX_NESTING_DEPTH, _nestingTags(s, _NESTED_LIST_TAGS), false);
   s = _untilFixed(s, text => _cfSub(text, _INNERMOST_LIST, _cfListToMd));
   return _cfSub(s, _CF_LIST_ITEM, m => '\n- ' + _flatText(m.body));
 }

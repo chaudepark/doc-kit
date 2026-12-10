@@ -4,7 +4,7 @@ import pathlib
 import re
 import sys
 import time
-from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple, Union
 
 from .blocks import (
     CONFLUENCE_BLOCK_SYNTAX,
@@ -316,6 +316,11 @@ _INNERMOST_LIST = _Element(
     tuple(LazyPair(re.compile(f"(?i)</{name}>"), True, re.compile(r"(?i)<(?:ul|ol)\b")) for name in ("ul", "ol")),
 )
 _LIST_ITEM = _element("li")
+_NESTED_MACRO_TAGS = re.compile(r"(?i)<(?P<opens>ac:structured-macro)\b[^<>]*>|</(?P<closes>ac:structured-macro)>")
+_NESTED_LIST_TAGS = re.compile(r"(?i)<(?P<opens>ul|ol)\b[^<>]*>|</(?P<closes>ul|ol)>")
+_LINE_BREAKING_TAG_BEYOND_THE_CAP = re.compile(
+    r"(?i)</?(?:p|div|br|li|ul|ol|h[1-6]|ac:structured-macro|ac:parameter|ac:rich-text-body)\b[^>]*>"
+)
 
 
 def _matches(s: str, element: _Element) -> Iterator[LazyPairMatch]:
@@ -385,6 +390,80 @@ class _CalloutDivs:
             self._last_callout_class = (class_start.start(), tag_end.end(), self._s[class_start.end() : value_end])
 
 
+class _NestingTag(NamedTuple):
+    start: int
+    end: int
+    kind: str
+    opens: bool
+    counts: bool
+
+
+def _nesting_tag(m: "re.Match[str]") -> _NestingTag:
+    opens = m.group("opens") is not None
+    return _NestingTag(m.start(), m.end(), (m.group("opens") or m.group("closes")).lower(), opens, opens)
+
+
+def _nesting_tags(s: str, tags: Pattern[str]) -> List[_NestingTag]:
+    return [_nesting_tag(m) for m in tags.finditer(s)]
+
+
+def _callout_div_nesting_tags(s: str) -> List[_NestingTag]:
+    div_tags = list(_DIV_TAG.finditer(s, 0, s.rfind(">") + 1))
+    callouts = _CalloutDivs(s) if div_tags else None
+    callout = callouts.first_at_or_after(0) if callouts else None
+    tags = []
+    for m in div_tags:
+        while callout is not None and callout[0] < m.start():
+            callout = callouts.first_at_or_after(callout[0] + 1)
+        opens = not m.group(1)
+        tags.append(_NestingTag(m.start(), m.end(), "div", opens, opens and callout is not None and callout[0] == m.start()))
+    return tags
+
+
+def _closers_of(tags: List[_NestingTag]) -> Dict[int, int]:
+    open_tags: List[int] = []
+    closer_of: Dict[int, int] = {}
+    for index, tag in enumerate(tags):
+        if tag.opens:
+            open_tags.append(index)
+        elif open_tags and tags[open_tags[-1]].kind == tag.kind:
+            closer_of[open_tags.pop()] = index
+    return closer_of
+
+
+def _spans_nested_deeper_than(s: str, depth_limit: int, tags: List[_NestingTag], unclosed_ones_nest: bool) -> List[Tuple[int, int]]:
+    closer_of = _closers_of(tags)
+    spans: List[Tuple[int, int]] = []
+    level_ends: Set[int] = set()
+    depth = 0
+    for index, tag in enumerate(tags):
+        if spans and tag.start < spans[-1][1]:
+            continue
+        if index in level_ends:
+            depth -= 1
+            continue
+        closer = closer_of.get(index)
+        if not tag.counts or (closer is None and not unclosed_ones_nest):
+            continue
+        if depth >= depth_limit:
+            spans.append((tag.start, len(s) if closer is None else tags[closer].end))
+            continue
+        depth += 1
+        level_ends.add(-1 if closer is None else closer)
+    return spans
+
+
+def _deeper_than_the_cap_as_text(s: str, depth_limit: int, tags: List[_NestingTag], unclosed_ones_nest: bool) -> str:
+    parts: List[str] = []
+    done = 0
+    for start, end in _spans_nested_deeper_than(s, depth_limit, tags, unclosed_ones_nest):
+        parts.append(s[done:start])
+        parts.append("\n" + _without_tags(_sub_complete_tags(_LINE_BREAKING_TAG_BEYOND_THE_CAP, "\n", s[start:end])) + "\n")
+        done = end
+    parts.append(s[done:])
+    return "".join(parts)
+
+
 def _attr(tag_text: str, name: str) -> str:
     m = re.search(r"(?<![\w:-])" + re.escape(name) + r'="([^"]*)"', tag_text)
     return m.group(1) if m else ""
@@ -435,11 +514,13 @@ def _elements_to_markdown(s: str, held: List[str], callout_depth: int) -> str:
     s = _without_scripts_styles_chrome_and_toc(s)
     s = _code_macros_to_held_fences(s, held)
     s = _links_images_and_tasks_to_markdown(s)
+    s = _deeper_than_the_cap_as_text(s, MAX_NESTING_DEPTH, _nesting_tags(s, _NESTED_MACRO_TAGS), unclosed_ones_nest=False)
     s = _replace_until_stable(lambda text: _sub(text, _INNERMOST_MACRO, lambda m: _macro_to_markdown(m, held, callout_depth)), s)
     s = _callout_divs_to_directives(s, held, callout_depth)
     s = _headings_pre_and_blockquotes_to_markdown(s, held, callout_depth)
     s = _inline_tags_to_markdown(s, held)
     s = _sub(s, _TABLE, lambda m: _table_to_markdown(m.body))
+    s = _deeper_than_the_cap_as_text(s, MAX_NESTING_DEPTH, _nesting_tags(s, _NESTED_LIST_TAGS), unclosed_ones_nest=False)
     s = _replace_until_stable(lambda text: _sub(text, _INNERMOST_LIST, _list_to_markdown), s)
     return _sub(s, _LIST_ITEM, lambda m: "\n- " + _fragment_as_one_line(m.body))
 
@@ -543,8 +624,7 @@ def _callout_kind(div_class: str) -> str:
 
 
 def _callout_divs_to_directives(s: str, held: List[str], callout_depth: int) -> str:
-    if callout_depth >= MAX_NESTING_DEPTH:
-        return s
+    s = _deeper_than_the_cap_as_text(s, MAX_NESTING_DEPTH - callout_depth, _callout_div_nesting_tags(s), unclosed_ones_nest=True)
     callouts = _CalloutDivs(s)
     tags_end = s.rfind(">") + 1
     parts: List[str] = []
