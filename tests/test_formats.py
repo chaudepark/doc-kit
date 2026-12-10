@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 import pathlib
+import random
 import re
 import shutil
 import subprocess
@@ -27,6 +28,7 @@ STUDIO_JS_PREAMBLE = (
     "\n"
 )
 KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
+IMPORTER_PARITY_BASELINE = REPO / "tests" / "fixtures" / "importer-parity-baseline.json"
 STUDIO_JS_DIR = REPO / "doc_kit" / "studio" / "js"
 DANGEROUS_URI_SCHEMES = ("javascript:", "vbscript:", "data:", "file:")
 
@@ -350,6 +352,261 @@ def run_node_script(node_bin: str, script: str, file_name: str) -> subprocess.Co
         script_path = pathlib.Path(td) / file_name
         script_path.write_text(script, encoding="utf-8")
         return subprocess.run([node_bin, str(script_path)], capture_output=True, text=True, timeout=30)
+
+
+def studio_imports(node_bin: str, inputs: list) -> list:
+    harness = (
+        STUDIO_JS_PREAMBLE
+        + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        + "\nconst INPUTS = "
+        + json.dumps(inputs)
+        + ";\nprocess.stdout.write(JSON.stringify(INPUTS.map(fromConfluence)));\n"
+    )
+    r = run_node_script(node_bin, harness, "imports.js")
+    assert r.returncode == 0, r.stderr[-2000:]
+    return json.loads(r.stdout)
+
+
+IMPORT_CORPUS_TOKENS = (
+    (
+        '<div class="confluence-information-macro">',
+        '<div class="confluence-information-macro-tip confluence-information-macro">',
+        '<DIV CLASS="x confluence-information-macro warning">',
+        "<div>",
+        "</div>",
+        '<div id="main-content">',
+        "<p>",
+        "</p>",
+        "<blockquote>",
+        "</blockquote>",
+        '<BlockQuote cite="c">',
+        '<ac:structured-macro ac:name="info">',
+        '<ac:structured-macro ac:name="warning">',
+        '<ac:structured-macro ac:name="toc">',
+        '<ac:structured-macro ac:name="code">',
+        '<ac:structured-macro ac:name="status">',
+        "</ac:structured-macro>",
+        "<ac:rich-text-body>",
+        "</ac:rich-text-body>",
+        '<ac:parameter ac:name="title">',
+        '<ac:parameter ac:name="language">',
+        "</ac:parameter>",
+        "<ac:plain-text-body>",
+        "</ac:plain-text-body>",
+        "<![CDATA[",
+        "]]>",
+        "<ac:link>",
+        "</ac:link>",
+        "<ac:link-body>",
+        "</ac:link-body>",
+        '<ri:page ri:content-title="T"/>',
+        '<ac:image ac:alt="a">',
+        "</ac:image>",
+        '<ri:attachment ri:filename="f.png"/>',
+        '<img src="i.png" alt="i">',
+        "<ac:task-list>",
+        "</ac:task-list>",
+        "<ac:task>",
+        "</ac:task>",
+        "<ac:task-status>complete</ac:task-status>",
+        "<ac:task-body>",
+        "</ac:task-body>",
+        "<h1>",
+        "</h1>",
+        '<h2 id="a">',
+        "</h2>",
+        "<pre>",
+        "</pre>",
+        '<a href="u">',
+        "</a>",
+        "<strong>",
+        "</strong>",
+        "<b>",
+        "</B>",
+        "<em>",
+        "</em>",
+        "<i>",
+        "</i>",
+        "<code>",
+        "</code>",
+        "<table>",
+        "</table>",
+        "<tr>",
+        "</tr>",
+        "<td>",
+        "</td>",
+        "<th>",
+        "</th>",
+        "<ul>",
+        "</ul>",
+        "<ol>",
+        "</ol>",
+        "<li>",
+        "</li>",
+        '<li class="checked">',
+        '<ul class="inline-task-list">',
+        "<script>",
+        "</script>",
+        "<style>",
+        "</style>",
+        "<nav>",
+        "</nav>",
+        "<body>",
+        "</body>",
+        "<hr>",
+        "<br/>",
+        "<span>",
+        "</span>",
+    ),
+    (
+        "<div",
+        "<p",
+        "<br",
+        "<hr",
+        "<li",
+        "<ul",
+        "<ol",
+        "<img",
+        "<pre",
+        "<h1",
+        "<a",
+        "<b",
+        "<em",
+        "<td",
+        "<tr",
+        "<table",
+        "<blockquote",
+        "<ac:structured-macro",
+        "<ac:task",
+        "<ac:task-list",
+        "<ac:link",
+        "<ac:image",
+        "<ac:parameter",
+        "<script",
+        "<body",
+        ' class="',
+        ' id="main-content"',
+        ' ac:name="info"',
+        ' ac:name="title"',
+        ' href="u"',
+        ' alt="a"',
+        ' src="s"',
+        ' ri:value="v"',
+        '"',
+        "<",
+        ">",
+        "/",
+    ),
+    (
+        "x",
+        " ",
+        "\n",
+        "\t",
+        "|",
+        "*",
+        "`",
+        "#",
+        "-",
+        "1.",
+        ":::",
+        "complete",
+        "tip",
+        "warning",
+        "&amp;",
+        "&lt;",
+        "&gt;",
+        "&quot;",
+        "&#60;",
+        "&nbsp;",
+        "&#133;",
+        "&#xfeff;",
+        "&notit;",
+        "&AMP",
+        "&#0;",
+        "é",
+        "\u216b",
+        "\u0663",
+        "_",
+        "\xad",
+        "\U0001d504",
+        "\x1c",
+        "\x1f",
+        "\x85",
+        "\xa0",
+        "\ufeff",
+        "\u2028",
+        "\u3000",
+        "\u2007",
+        "\u180e",
+        "\v",
+        "\f",
+    ),
+)
+IMPORT_CORPUS_TAG_NAMES = (
+    "script",
+    "strong",
+    "ac:structured-macro",
+    "ac:task",
+    "ac:task-list",
+    "ac:link",
+    "blockquote",
+    "div",
+    "li",
+    "ul",
+    "img",
+    "i",
+    "b",
+    "pre",
+)
+IMPORT_CORPUS_LOOKALIKES = {"s": "\u017f", "k": "\u212a", "i": "\u0130\u0131"}
+
+
+def tag_name_with_lookalikes(rng: random.Random, name: str) -> str:
+    return "".join(rng.choice(IMPORT_CORPUS_LOOKALIKES.get(c, c)) if rng.random() < 0.5 else c for c in name)
+
+
+def import_token(rng: random.Random) -> str:
+    if rng.random() < 0.03:
+        return "<" + rng.choice(("", "/")) + tag_name_with_lookalikes(rng, rng.choice(IMPORT_CORPUS_TAG_NAMES)) + rng.choice(("", ">"))
+    return rng.choice(rng.choice(IMPORT_CORPUS_TOKENS))
+
+
+def flat_import_input(rng: random.Random) -> str:
+    return "".join(import_token(rng) for _ in range(rng.randint(0, 30)))
+
+
+def nested_import_input(rng: random.Random, depth: int) -> str:
+    opener, closer = rng.choice(IMPORT_CORPUS_NESTING)
+    inner = "" if depth == 0 else nested_import_input(rng, depth - 1)
+    sibling = nested_import_input(rng, rng.randint(0, 3)) if depth > 0 and rng.random() < 0.1 else ""
+    return opener + flat_import_input_short(rng) + inner + flat_import_input_short(rng) + rng.choice((closer, closer, closer, "")) + sibling
+
+
+def flat_import_input_short(rng: random.Random) -> str:
+    return "".join(import_token(rng) for _ in range(rng.randint(0, 3)))
+
+
+IMPORT_CORPUS_NESTING = (
+    (
+        '<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">T</ac:parameter><ac:rich-text-body>',
+        "</ac:rich-text-body></ac:structured-macro>",
+    ),
+    ('<ac:structured-macro ac:name="expand"><ac:rich-text-body>', "</ac:rich-text-body></ac:structured-macro>"),
+    ("<ac:structured-macro>", "</ac:structured-macro>"),
+    ("<ul><li>a", "</li></ul>"),
+    ('<ol class="inline-task-list"><li class="checked">', "</li></ol>"),
+    ('<div class="confluence-information-macro confluence-information-macro-warning">', "</div>"),
+    ("<div>", "</div>"),
+    ("<ac:task-list><ac:task><ac:task-status>complete</ac:task-status><ac:task-body>", "</ac:task-body></ac:task></ac:task-list>"),
+    ("<table><tr><td>", "</td></tr></table>"),
+    ("<blockquote>", "</blockquote>"),
+    ("<p>", "</p>"),
+)
+
+
+def confluence_import_corpus(seed: int, flat: int, nested: int) -> list:
+    rng = random.Random(seed)
+    return [flat_import_input(rng) for _ in range(flat)] + [nested_import_input(rng, rng.choice((3, 10, 52, 120))) for _ in range(nested)]
 
 
 class EventAttributeAndHtmlInHrefCollector(html.parser.HTMLParser):
@@ -2780,6 +3037,36 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 self.assertTrue(md.rstrip().endswith("after"), md[-200:])
         self.assertIn("- a\n  - b", python["unclosed-macros-before-a-list"], "unclosed elements do not count as nesting")
         self.assertIn("1. a", python["unclosed-lists-before-a-list"], "unclosed elements do not count as nesting")
+
+    def test_the_confluence_importers_differ_on_no_more_of_a_random_corpus_than_the_baseline_issue_126(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        baseline = json.loads(IMPORTER_PARITY_BASELINE.read_text(encoding="utf-8"))
+        corpus = baseline["corpus"]
+        inputs = confluence_import_corpus(corpus["seed"], corpus["flat inputs"], corpus["nested inputs"])
+        dotted_and_dotless_i_as_i = [s.replace("\u0130", "i").replace("\u0131", "i") for s in inputs]
+        studio = studio_imports(node_bin, inputs + dotted_and_dotless_i_as_i)
+        python = [doc_kit.confluence.confluence_to_markdown(s) for s in inputs + dotted_and_dotless_i_as_i]
+        n = len(inputs)
+        held_group = "Python alone reads dotted and dotless i as i"
+        differing = {"unexplained": [], held_group: []}
+        for k in (k for k in range(n) if python[k] != studio[k]):
+            vanishes_with_plain_i = inputs[k] != dotted_and_dotless_i_as_i[k] and python[n + k] == studio[n + k]
+            differing[held_group if vanishes_with_plain_i else "unexplained"].append(inputs[k])
+        self.assertEqual(sorted(baseline["why"]), [held_group], "every held group says why it differs")
+        measured = {group: len(found) for group, found in differing.items()}
+        allowed = baseline["differing inputs"]
+        grew = {group: (allowed.get(group, 0), count) for group, count in measured.items() if count > allowed.get(group, 0)}
+        self.assertEqual(
+            grew, {}, f"the importers differ on more inputs (baseline, now); first unexplained: {differing['unexplained'][:3]!r}"
+        )
+        shrank = {group: (allowed[group], measured.get(group, 0)) for group in allowed if measured.get(group, 0) < allowed[group]}
+        self.assertEqual(
+            shrank,
+            {},
+            f"the importers differ on fewer inputs: lower {IMPORTER_PARITY_BASELINE.name} to the new numbers in the same change",
+        )
 
     def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
         with tempfile.TemporaryDirectory() as td:
