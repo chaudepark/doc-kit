@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import contextlib
 import html.parser
+import io
 import json
 import os
 import pathlib
@@ -2179,21 +2181,31 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         import difflib
 
         baseline_path = REPO / "tests" / "fixtures" / "studio-parity-baseline.json"
-        differing_studio_tags_per_document_baseline_issue_52 = json.loads(baseline_path.read_text(encoding="utf-8"))
-        docs = sorted([*REPO.glob("docs/*.md"), *REPO.glob("showcase/*.md"), REPO / "src" / "sample.md", REPO / "README.md", KITCHEN_SINK])
+        differing_studio_parts_per_document_baseline_issue_52 = json.loads(baseline_path.read_text(encoding="utf-8"))
+        docs = sorted(
+            [
+                *REPO.glob("docs/*.md"),
+                *REPO.glob("showcase/*.md"),
+                REPO / "src" / "sample.md",
+                REPO / "README.md",
+                KITCHEN_SINK,
+                *REPO.glob("tests/spec/*.md"),
+            ]
+        )
         inputs = {p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8") for p in docs}
         self.assertEqual(
-            sorted(differing_studio_tags_per_document_baseline_issue_52),
+            sorted(differing_studio_parts_per_document_baseline_issue_52),
             sorted(inputs),
-            "the baseline covers exactly the repository's documents",
+            "the baseline covers exactly the repository's documents and the spec cases",
         )
 
         harness = (
-            STUDIO_JS_PREAMBLE
+            STUDIO_JS_PREAMBLE.replace("const KIT_JS = '';", f"const KIT_JS = {json.dumps(doc_kit.page._ENHANCE_JS)};")
             + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
             + "\nconst INPUTS = "
             + json.dumps(inputs)
-            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) out[k] = compileMd(md).bodyHtml;\n"
+            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
+            + "  const c = compileMd(md, k.split('/').pop());\n  out[k] = { body: c.bodyHtml, page: c.fullHtml };\n}\n"
             + "process.stdout.write(JSON.stringify(out));\n"
         )
         with tempfile.TemporaryDirectory() as td:
@@ -2206,21 +2218,40 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         def tags(fragment: str) -> list:
             return re.split(r"(?=<)", re.sub(r">\s+<", "><", fragment.strip()))
 
+        def outside_the_main_element_cut_at_every_tag_and_data_entry(page: str) -> list:
+            main_open = '<main class="dk-main" id="all">'
+            start = page.index(main_open) + len(main_open)
+            return re.split(r'(?=<)|(?=\{")', page[:start] + page[page.rindex("</main>") :])
+
+        def differing(python_parts: list, studio_parts: list) -> int:
+            ops = difflib.SequenceMatcher(None, python_parts, studio_parts, autojunk=False).get_opcodes()
+            return sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in ops if op != "equal")
+
         measured = {}
         for rel, md in inputs.items():
             _meta, py_body = doc_kit.markdown.MarkdownCompiler((REPO / rel).parent).compile(md)
-            ops = difflib.SequenceMatcher(None, tags(py_body), tags(js[rel]), autojunk=False).get_opcodes()
-            measured[rel] = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in ops if op != "equal")
+            with contextlib.redirect_stderr(io.StringIO()):
+                py_page = doc_kit.page.build_markdown_file(REPO / rel, kit_css="")
+            measured[rel] = {
+                "body": differing(tags(py_body), tags(js[rel]["body"])),
+                "page": differing(
+                    outside_the_main_element_cut_at_every_tag_and_data_entry(py_page),
+                    outside_the_main_element_cut_at_every_tag_and_data_entry(js[rel]["page"]),
+                ),
+            }
+        baseline = differing_studio_parts_per_document_baseline_issue_52
         grew = {
-            k: (differing_studio_tags_per_document_baseline_issue_52[k], v)
-            for k, v in measured.items()
-            if v > differing_studio_tags_per_document_baseline_issue_52[k]
+            f"{doc} {part}": (baseline[doc][part], n)
+            for doc, parts in measured.items()
+            for part, n in parts.items()
+            if n > baseline[doc][part]
         }
-        self.assertEqual(grew, {}, "Studio JS drifted further from the Python compiler (baseline, now)")
+        self.assertEqual(grew, {}, "Studio JS drifted further from the Python CLI (baseline, now)")
         shrank = {
-            k: (differing_studio_tags_per_document_baseline_issue_52[k], v)
-            for k, v in measured.items()
-            if v < differing_studio_tags_per_document_baseline_issue_52[k]
+            f"{doc} {part}": (baseline[doc][part], n)
+            for doc, parts in measured.items()
+            for part, n in parts.items()
+            if n < baseline[doc][part]
         }
         self.assertEqual(
             shrank,

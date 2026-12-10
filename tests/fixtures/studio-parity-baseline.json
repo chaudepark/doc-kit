@@ -1,11 +1,194 @@
 {
-  "README.md": 1,
-  "docs/syntax.en.md": 5,
-  "docs/syntax.md": 5,
-  "showcase/dashi-miso-soup.md": 0,
-  "showcase/git-rebase.md": 0,
-  "showcase/index.md": 0,
-  "showcase/ipod-classic.md": 0,
-  "src/sample.md": 0,
-  "tests/fixtures/kitchen_sink.md": 0
+  "README.md": {
+    "body": 1,
+    "page": 33
+  },
+  "docs/syntax.en.md": {
+    "body": 5,
+    "page": 45
+  },
+  "docs/syntax.md": {
+    "body": 5,
+    "page": 45
+  },
+  "showcase/dashi-miso-soup.md": {
+    "body": 0,
+    "page": 45
+  },
+  "showcase/git-rebase.md": {
+    "body": 0,
+    "page": 45
+  },
+  "showcase/index.md": {
+    "body": 0,
+    "page": 30
+  },
+  "showcase/ipod-classic.md": {
+    "body": 0,
+    "page": 45
+  },
+  "src/sample.md": {
+    "body": 0,
+    "page": 45
+  },
+  "tests/fixtures/kitchen_sink.md": {
+    "body": 0,
+    "page": 45
+  },
+  "tests/spec/01-headings-and-paragraphs.md": {
+    "body": 0,
+    "page": 35
+  },
+  "tests/spec/02-inline-formatting-and-escapes.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/03-lists-and-checklists.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/04-code-blocks-and-tables.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/05-directives-basic.md": {
+    "body": 0,
+    "page": 33
+  },
+  "tests/spec/06-bom-and-crlf.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/07-links-and-uri-sanitization.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/08-stray-colons.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/09-frontmatter-title.md": {
+    "body": 0,
+    "page": 30
+  },
+  "tests/spec/10-image-external.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/11-heading-anchors.md": {
+    "body": 0,
+    "page": 33
+  },
+  "tests/spec/12-directive-chrome.md": {
+    "body": 0,
+    "page": 41
+  },
+  "tests/spec/13-directive-chrome-ja.md": {
+    "body": 0,
+    "page": 33
+  },
+  "tests/spec/14-inline-extras.md": {
+    "body": 0,
+    "page": 40
+  },
+  "tests/spec/15-image-block.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/16-image-unsafe-src.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/17-rules-and-quotes.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/18-fences.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/19-nested-lists.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/20-table-layout.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/21-ui-directives.md": {
+    "body": 0,
+    "page": 40
+  },
+  "tests/spec/22-raw-html-blocks.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/23-raw-html-unsafe.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/24-directive-nesting.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/25-language-and-frontmatter.md": {
+    "body": 0,
+    "page": 33
+  },
+  "tests/spec/26-link-query-strings.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/27-image-local-confinement.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/28-escape-once.md": {
+    "body": 0,
+    "page": 34
+  },
+  "tests/spec/29-list-continuation.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/30-directive-fences.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/31-heading-levels-and-ids.md": {
+    "body": 0,
+    "page": 35
+  },
+  "tests/spec/32-glossary-colons.md": {
+    "body": 0,
+    "page": 40
+  },
+  "tests/spec/33-steps-cards-picker-keep-content.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/34-confluence-common-syntax.md": {
+    "body": 0,
+    "page": 30
+  },
+  "tests/spec/35-markdown-subset-cheap-fixes.md": {
+    "body": 0,
+    "page": 28
+  },
+  "tests/spec/36-bracket-labels-take-the-innermost.md": {
+    "body": 0,
+    "page": 29
+  },
+  "tests/spec/36-directive-aliases.md": {
+    "body": 0,
+    "page": 33
+  },
+  "tests/spec/37-nesting-depth-cap.md": {
+    "body": 0,
+    "page": 32
+  },
+  "tests/spec/38-card-filter-chips.md": {
+    "body": 0,
+    "page": 32
+  }
 }
