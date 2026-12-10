@@ -2,37 +2,34 @@ import base64
 import html
 import pathlib
 import re
-from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple
 
 from .blocks import (
     _DIRECTIVE_CLOSE,
     _DIRECTIVE_OPEN,
-    _FENCE_RE,
-    _HEADING_RE,
-    _HR_RE,
-    _RAW_HTML_OPEN,
-    _STANDALONE_IMAGE,
-    _TASK_ITEM,
+    HTML_BLOCK_SYNTAX,
     LINK_DEST,
-    NestingDepth,
-    _belongs_to_item_body,
-    _continues_item_text,
-    _first_index_where,
-    _indent,
-    _interrupts_paragraph,
-    _is_sibling_item,
-    _list_marker,
-    _list_shape_at,
-    _ListShape,
-    _skip_blank_lines_before_next_sibling,
-    _split_at_h3_headings,
-    _split_before_and_after,
-    _starts_list,
-    _starts_table,
-    directive_body,
-    end_of_list_shown_as_text,
+    BeforeAfter,
+    Block,
+    BlockImage,
+    CodeBlock,
+    Directive,
+    FlowLines,
+    GlossaryEntries,
+    Heading,
+    JoinedText,
+    ListBlock,
+    ListItem,
+    Paragraph,
+    Quote,
+    RawHtml,
+    Rule,
+    Sections,
+    ShownAsText,
+    Steps,
+    Table,
+    parse_blocks,
     split_glossary_entry,
-    split_table_row,
     warn_nesting_too_deep,
 )
 from .blocks import MAX_NESTING_DEPTH as MAX_NESTING_DEPTH
@@ -226,7 +223,11 @@ def _glossary_names_and_description(line: str) -> Optional[Tuple[List[str], str]
     split = split_glossary_entry(line)
     if not split:
         return None
-    names_with_aliases, description = split
+    return _glossary_names_and_description_of_entry(split)
+
+
+def _glossary_names_and_description_of_entry(entry: Tuple[str, str]) -> Optional[Tuple[List[str], str]]:
+    names_with_aliases, description = entry
     names = [name.strip() for name in names_with_aliases.split("|") if name.strip()]
     description = description.strip()
     if not names or not description:
@@ -474,9 +475,9 @@ def _column_class(tier: int) -> str:
 ListEntry = Tuple[Optional[bool], str, str]
 
 
-def _is_top_level_checklist(shape: _ListShape, entries: List[ListEntry]) -> bool:
+def _is_top_level_checklist(block: ListBlock, entries: List[ListEntry]) -> bool:
     every_item_is_a_task = bool(entries) and all(done is not None for done, _, _ in entries)
-    return not shape.is_ordered and shape.base_indent == 0 and every_item_is_a_task
+    return not block.ordered and block.indent == 0 and every_item_is_a_task
 
 
 def _task_list_item_html(done: bool, content: str, sub_html: str, checkbox_key_attribute: str) -> str:
@@ -513,9 +514,9 @@ def _parse_flow_node(token: str) -> FlowNode:
     return label, "", highlighted
 
 
-def _parse_flow_rows(inner: List[str]) -> List[Tuple[List[FlowNode], List[str]]]:
+def _parse_flow_rows(flow_lines: List[str]) -> List[Tuple[List[FlowNode], List[str]]]:
     rows = []
-    for raw_line in inner:
+    for raw_line in flow_lines:
         line = raw_line.strip()
         if not line:
             continue
@@ -577,15 +578,6 @@ def _flow_row_svg(nodes: List[FlowNode], edge_labels: List[str], y: int) -> Tupl
     return elements, x
 
 
-class _BlockSource(NamedTuple):
-    lines: List[str]
-    top_level: bool
-    allow_glossary: bool
-
-
-RenderedBlock = Optional[Tuple[str, int]]
-
-
 class MarkdownCompiler:
     def __init__(self, base_dir: pathlib.Path, book_files: Optional[Dict[str, str]] = None):
         self.base_dir = base_dir
@@ -608,7 +600,6 @@ class MarkdownCompiler:
         self._check_seq = 0
         self._pending_search_idx: Optional[int] = None
         self.warnings: List[str] = []
-        self._nesting = NestingDepth()
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
         meta, body = parse_frontmatter(src)
@@ -617,7 +608,7 @@ class MarkdownCompiler:
         lines = body.split("\n")
         self.glossary_entries, self.glossary_by_word = _extract_glossary(lines)
         self._register_glossary_entries()
-        rendered = self._render_blocks(lines, top_level=True)
+        rendered = self._render_blocks(parse_blocks(lines, HTML_BLOCK_SYNTAX), top_level=True)
         return meta, rendered
 
     def _warn_about_unknown_frontmatter_values(self, meta: Dict[str, str]) -> None:
@@ -773,101 +764,67 @@ class MarkdownCompiler:
             return _inline_svg_image(svg, alt, block)
         return _data_uri_image(data, mime, alt, block)
 
-    def _render_blocks(self, lines: List[str], top_level: bool = False, allow_glossary: bool = True) -> str:
-        source = _BlockSource(lines, top_level, allow_glossary)
-        out: List[str] = []
-        index = 0
-        while index < len(lines):
-            if not lines[index].strip():
-                index += 1
-                continue
-            block_html, index = self._render_next_block(source, index)
-            out.append(block_html)
-        return "\n".join(out)
+    def _render_blocks(self, blocks: List[Block], top_level: bool = False) -> str:
+        return "\n".join(self._render_block(block, top_level) for block in blocks)
 
-    def _render_next_block(self, source: _BlockSource, index: int) -> Tuple[str, int]:
-        renderers_in_priority_order = (
-            self._directive_block,
-            self._fenced_code_block,
-            self._raw_html_block,
-            self._standalone_image_block,
-            self._heading_block,
-            self._horizontal_rule_block,
-            self._blockquote_block,
-            self._table_block,
-            self._list_block,
-        )
-        for render in renderers_in_priority_order:
-            rendered = render(source, index)
-            if rendered is not None:
-                return rendered
-        return self._paragraph_block(source, index)
+    def _render_block(self, block: Block, top_level: bool = False) -> str:
+        if isinstance(block, Heading):
+            return self._heading_html(block, top_level)
+        return self._block_renderers()[type(block)](block)
 
-    def _directive_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        opener = _DIRECTIVE_OPEN.match(source.lines[index].strip())
-        if not opener:
-            return None
-        kind, arg = opener.group(2).lower(), (opener.group(3) or "").strip()
-        inner, next_index, closed = directive_body(source.lines, index + 1)
-        if self._nesting.exceeded():
-            warn_nesting_too_deep(self.warnings)
-            return source_lines_as_text(source.lines[index:next_index]), next_index
-        if not closed:
-            self.warnings.append(f":::{kind} is never closed: it runs to the end of the document")
-        if kind not in KNOWN_DIRECTIVES:
-            self.warnings.append(f"unknown directive :::{kind}: its title is dropped and its body is shown as plain blocks")
-        return self._nesting.inside(self._render_directive, kind, arg, inner), next_index
+    def _block_renderers(self) -> Dict[type, Callable[[Any], str]]:
+        return {
+            Directive: self._directive_html,
+            CodeBlock: self._code_block_html,
+            RawHtml: self._raw_html_block,
+            BlockImage: self._block_image_html,
+            Rule: lambda _rule: "<hr>",
+            Quote: lambda quote: f"<blockquote>{self._render_blocks(quote.blocks)}</blockquote>",
+            Table: self._table_html,
+            ListBlock: self._list_block_html,
+            Paragraph: self._paragraph_html,
+            ShownAsText: self._shown_as_text_html,
+        }
 
-    def _fenced_code_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        fence = _FENCE_RE.match(source.lines[index].strip())
-        if not fence:
-            return None
-        closing_fence = re.compile(rf"^\s*{re.escape(fence.group(1)[0])}{{{len(fence.group(1))},}}\s*$")
-        end = _first_index_where(source.lines, index + 1, closing_fence.match)
-        code_text = html.escape("\n".join(source.lines[index + 1 : end]))
-        language = fence.group(2).strip()
-        language_html = f'<span class="dk-code-lang">{html.escape(language) if language else "code"}</span>'
+    def _shown_as_text_html(self, block: ShownAsText) -> str:
+        warn_nesting_too_deep(self.warnings)
+        return source_lines_as_text(block.lines)
+
+    def _directive_html(self, directive: Directive) -> str:
+        if not directive.closed:
+            self.warnings.append(f":::{directive.kind} is never closed: it runs to the end of the document")
+        if directive.kind not in KNOWN_DIRECTIVES:
+            self.warnings.append(f"unknown directive :::{directive.kind}: its title is dropped and its body is shown as plain blocks")
+        return self._render_directive(directive.kind, directive.arg, directive.body)
+
+    def _code_block_html(self, code: CodeBlock) -> str:
+        code_text = html.escape("\n".join(code.lines))
+        language_html = f'<span class="dk-code-lang">{html.escape(code.language) if code.language else "code"}</span>'
         copy_label = self._localized("コピー", "Copy")
-        code_html = (
+        return (
             f'<div class="dk-code">'
             f'<div class="dk-code-bar">{language_html}'
             f'<button type="button" class="dk-btn dk-btn-xs" data-copy>{copy_label}</button>'
             f"</div><pre><code>{code_text}</code></pre></div>"
         )
-        return code_html, min(end + 1, len(source.lines))
 
-    def _raw_html_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        stripped = source.lines[index].strip()
-        raw_open = _RAW_HTML_OPEN.match(stripped)
-        if not raw_open:
-            return None
-        closing_tag = f"</{raw_open.group(1).lower()}>"
-        closes_on_first_line = closing_tag in stripped.lower()
-        last = index if closes_on_first_line else _first_index_where(source.lines, index + 1, lambda line: closing_tag in line.lower())
-        raw_html = "\n".join(source.lines[index : last + 1])
-        block_html = raw_html if raw_html_safe(raw_html) else f"<p>{html.escape(raw_html, quote=False)}</p>"
-        return block_html, min(last + 1, len(source.lines))
+    @staticmethod
+    def _raw_html_block(raw: RawHtml) -> str:
+        return raw.markup if raw_html_safe(raw.markup) else f"<p>{html.escape(raw.markup, quote=False)}</p>"
 
-    def _standalone_image_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        image = _STANDALONE_IMAGE.fullmatch(source.lines[index].strip())
-        if not image:
-            return None
-        alt, target = unescape_references_the_text_keeps(image.group(1)), unescape_references_the_text_keeps(image.group(2).strip())
-        return self._embed_image(alt, target, block=True), index + 1
+    def _block_image_html(self, image: BlockImage) -> str:
+        alt, target = unescape_references_the_text_keeps(image.alt), unescape_references_the_text_keeps(image.target)
+        return self._embed_image(alt, target, block=True)
 
-    def _heading_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        heading = _HEADING_RE.match(source.lines[index].strip())
-        if not heading:
-            return None
-        level = len(heading.group(1))
-        if level == 2:
+    def _heading_html(self, heading: Heading, top_level: bool) -> str:
+        if heading.level == 2:
             self._seen_in_section.clear()
-        rendered_title = self._inline(heading.group(2).strip(), allow_glossary=False)
+        rendered_title = self._inline(heading.text, allow_glossary=False)
         plain_title = plain_text(rendered_title).strip()
-        if level == 1 and self.h1_text is None:
+        if heading.level == 1 and self.h1_text is None:
             self.h1_text = plain_title
-            return f"<h1>{rendered_title}</h1>", index + 1
-        return self._section_heading_html(level, rendered_title, plain_title, source.top_level), index + 1
+            return f"<h1>{rendered_title}</h1>"
+        return self._section_heading_html(heading.level, rendered_title, plain_title, top_level)
 
     def _section_heading_html(self, level: int, rendered_title: str, plain_title: str, top_level: bool) -> str:
         slug = self.slugger.slug(plain_title)
@@ -898,38 +855,15 @@ class MarkdownCompiler:
         aria = self._localized(f"{aria_title}を読み上げる", f"Read {aria_title} aloud")
         return f'<button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="{aria}">{label}</button>'
 
-    def _horizontal_rule_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        if not _HR_RE.match(source.lines[index].strip()):
-            return None
-        return "<hr>", index + 1
-
-    def _blockquote_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        if not source.lines[index].strip().startswith(">"):
-            return None
-        end = _first_index_where(source.lines, index, lambda line: not line.strip().startswith(">"))
-        if self._nesting.exceeded():
-            warn_nesting_too_deep(self.warnings)
-            return source_lines_as_text(source.lines[index:end]), end
-        quoted_lines = [re.sub(r"^\s*>\s?", "", line) for line in source.lines[index:end]]
-        body = self._nesting.inside(self._render_blocks, quoted_lines, allow_glossary=source.allow_glossary)
-        return f"<blockquote>{body}</blockquote>", end
-
-    def _table_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        if not _starts_table(source.lines, index):
-            return None
-        header_cells = split_table_row(source.lines[index].strip())
-        first_row = index + 2
-        end = _first_index_where(source.lines, first_row, lambda line: not (line.strip() and "|" in line))
-        rows = [split_table_row(line.strip()) for line in source.lines[first_row:end]]
-        table_class, colgroup = self._table_layout(header_cells, rows)
-        header_html = "".join(f"<th>{self._inline(cell, allow_glossary=False)}</th>" for cell in header_cells)
-        body_html = "".join(self._table_row_html(row) for row in rows)
+    def _table_html(self, table: Table) -> str:
+        table_class, colgroup = self._table_layout(table.header, table.rows)
+        header_html = "".join(f"<th>{self._inline(cell, allow_glossary=False)}</th>" for cell in table.header)
+        body_html = "".join(self._table_row_html(row) for row in table.rows)
         class_attribute = f' class="{table_class}"' if table_class else ""
-        table_html = (
+        return (
             f'<div class="dk-table-wrap"><table{class_attribute}>{colgroup}<thead><tr>{header_html}</tr></thead>'
             f"<tbody>{body_html}</tbody></table></div>"
         )
-        return table_html, end
 
     def _table_row_html(self, row: List[str]) -> str:
         first_cell_is_row_header = len(row) > 1
@@ -939,21 +873,13 @@ class MarkdownCompiler:
             cells.append(f"<{tag}>{self._inline(cell, allow_glossary=False)}</{tag}>")
         return f"<tr>{''.join(cells)}</tr>"
 
-    def _list_block(self, source: _BlockSource, index: int) -> RenderedBlock:
-        if not _starts_list(source.lines[index]):
-            return None
-        return self._parse_list(source.lines, index, allow_glossary=source.allow_glossary)
-
-    def _paragraph_block(self, source: _BlockSource, index: int) -> Tuple[str, int]:
-        lines = source.lines
-        end = next((position for position in range(index, len(lines)) if _interrupts_paragraph(lines, position)), len(lines))
-        paragraph_lines = [line.strip() for line in lines[index:end]]
-        for line in paragraph_lines:
+    def _paragraph_html(self, paragraph: Paragraph) -> str:
+        for line in paragraph.lines:
             if _DIRECTIVE_CLOSE.fullmatch(line):
                 self.warnings.append("a ':::' line closes no directive: it is shown as text")
-        paragraph_source = " ".join(paragraph_lines)
+        paragraph_source = " ".join(paragraph.lines)
         self._describe_pending_search_item_with(paragraph_source)
-        return f"<p>{self._inline(paragraph_source, allow_glossary=source.allow_glossary)}</p>", end
+        return f"<p>{self._inline(paragraph_source)}</p>"
 
     def _describe_pending_search_item_with(self, paragraph_source: str) -> None:
         if self._pending_search_idx is None:
@@ -978,60 +904,15 @@ class MarkdownCompiler:
         cols_html = "".join(f'<col class="{_column_class(tier)}">' for tier in tiers)
         return "dk-table-prose", f"<colgroup>{cols_html}</colgroup>"
 
-    def _parse_list(self, lines: List[str], start: int, allow_glossary: bool = True) -> Tuple[str, int]:
-        if self._nesting.exceeded():
-            warn_nesting_too_deep(self.warnings)
-            end = end_of_list_shown_as_text(lines, start)
-            return source_lines_as_text(lines[start:end]), end
-        return self._nesting.inside(self._parse_list_within_the_cap, lines, start, allow_glossary)
+    def _list_block_html(self, block: ListBlock) -> str:
+        entries = [self._list_entry(item) for item in block.items]
+        if _is_top_level_checklist(block, entries):
+            return self._checklist_html(entries)
+        return self._list_html(block, entries)
 
-    def _parse_list_within_the_cap(self, lines: List[str], start: int, allow_glossary: bool) -> Tuple[str, int]:
-        shape = _list_shape_at(lines, start)
-        entries: List[ListEntry] = []
-        index = start
-        while index < len(lines) and _is_sibling_item(lines[index], shape):
-            entry, index = self._parse_list_item(lines, index, shape, allow_glossary)
-            entries.append(entry)
-            index = _skip_blank_lines_before_next_sibling(lines, index, shape)
-        if _is_top_level_checklist(shape, entries):
-            return self._checklist_html(entries), index
-        return self._list_html(shape, entries), index
-
-    def _parse_list_item(self, lines: List[str], index: int, shape: _ListShape, allow_glossary: bool) -> Tuple[ListEntry, int]:
-        first_line_text = shape.marker_pattern.match(lines[index]).group(2).strip()
-        text_lines, nested_lists_html, index = self._item_text_and_nested_lists(lines, index + 1, shape, allow_glossary)
-        indented_blocks_html, index = self._item_indented_blocks(lines, index, shape, allow_glossary)
-        sub_html = nested_lists_html + indented_blocks_html
-        item_text = " ".join([first_line_text, *text_lines])
-        task = _TASK_ITEM.match(item_text)
-        if task:
-            return (task.group(1).lower() == "x", self._inline(task.group(2), allow_glossary=allow_glossary), sub_html), index
-        return (None, self._inline(item_text, allow_glossary=allow_glossary), sub_html), index
-
-    def _item_text_and_nested_lists(
-        self, lines: List[str], index: int, shape: _ListShape, allow_glossary: bool
-    ) -> Tuple[List[str], str, int]:
-        text_lines: List[str] = []
-        nested_lists_html = ""
-        while index < len(lines) and lines[index].strip():
-            marker = _list_marker(lines[index])
-            if marker and len(marker.group(1)) > shape.base_indent:
-                nested_list_html, index = self._parse_list(lines, index, allow_glossary=allow_glossary)
-                nested_lists_html += nested_list_html
-                continue
-            if marker or not _continues_item_text(lines[index], shape):
-                break
-            text_lines.append(lines[index].strip())
-            index += 1
-        return text_lines, nested_lists_html, index
-
-    def _item_indented_blocks(self, lines: List[str], index: int, shape: _ListShape, allow_glossary: bool) -> Tuple[str, int]:
-        end = next((position for position in range(index, len(lines)) if not _belongs_to_item_body(lines, position, shape)), len(lines))
-        if end == index:
-            return "", index
-        body = lines[index:end]
-        common_indent = min(_indent(line) for line in body if line.strip())
-        return self._render_blocks([line[common_indent:] for line in body], allow_glossary=allow_glossary), end
+    def _list_entry(self, item: ListItem) -> ListEntry:
+        sub_html = "".join(self._render_block(sublist) for sublist in item.sublists) + self._render_blocks(item.blocks)
+        return item.done, self._inline(item.text), sub_html
 
     def _next_checklist_id(self) -> str:
         self._check_seq += 1
@@ -1054,8 +935,8 @@ class MarkdownCompiler:
             f'<ul class="dk-checklist">{items_html}</ul></div>'
         )
 
-    def _list_html(self, shape: _ListShape, entries: List[ListEntry]) -> str:
-        persist_tasks = shape.base_indent == 0 and any(done is not None for done, _, _ in entries)
+    def _list_html(self, block: ListBlock, entries: List[ListEntry]) -> str:
+        persist_tasks = block.indent == 0 and any(done is not None for done, _, _ in entries)
         checklist_id = self._next_checklist_id() if persist_tasks else ""
         items_html: List[str] = []
         task_position = 0
@@ -1067,19 +948,20 @@ class MarkdownCompiler:
             task_position += 1
             items_html.append(_task_list_item_html(done, content, sub_html, checkbox_key_attribute))
         list_attributes = f' data-checklist="{checklist_id}"' if persist_tasks else ""
-        if shape.start_number != 1:
-            list_attributes += f' start="{shape.start_number}"'
-        return f"<{shape.tag}{list_attributes}>{''.join(items_html)}</{shape.tag}>"
+        if block.start != 1:
+            list_attributes += f' start="{block.start}"'
+        tag = "ol" if block.ordered else "ul"
+        return f"<{tag}{list_attributes}>{''.join(items_html)}</{tag}>"
 
-    def _render_directive(self, kind: str, arg: str, inner: List[str]) -> str:
+    def _render_directive(self, kind: str, arg: str, body: Any) -> str:
         if kind in _CALLOUT_VARIANT_BY_KIND:
-            return self._render_callout(_CALLOUT_VARIANT_BY_KIND[kind], arg, inner)
+            return self._render_callout(_CALLOUT_VARIANT_BY_KIND[kind], arg, body)
         renderer = self._directive_renderers().get(kind)
         if renderer is None:
-            return self._render_blocks(inner)
-        return renderer(arg, inner)
+            return self._render_blocks(body)
+        return renderer(arg, body)
 
-    def _directive_renderers(self) -> Dict[str, Callable[[str, List[str]], str]]:
+    def _directive_renderers(self) -> Dict[str, Callable[[str, Any], str]]:
         return {
             "tldr": self._render_summary,
             "summary": self._render_summary,
@@ -1105,35 +987,35 @@ class MarkdownCompiler:
     def _title_html(self, title: str) -> str:
         return self._inline(title, allow_glossary=False)
 
-    def _render_callout(self, variant: str, arg: str, inner: List[str]) -> str:
+    def _render_callout(self, variant: str, arg: str, blocks: List[Block]) -> str:
         title = arg or self._localized(*_CALLOUT_DEFAULT_TITLE_JA_EN[variant])
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         return (
             f'<div class="dk-callout dk-callout-{variant}" role="note">'
             f'<p class="dk-callout-title">{self._title_html(title)}</p>{body}</div>'
         )
 
-    def _render_summary(self, arg: str, inner: List[str]) -> str:
+    def _render_summary(self, arg: str, blocks: List[Block]) -> str:
         title = arg or self._localized("このページでわかること", "Key takeaways")
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         return f'<section class="dk-tldr" aria-label="{html.escape(title, quote=True)}"><p class="dk-tldr-title">{self._title_html(title)}</p>{body}</section>'
 
-    def _render_analogy(self, arg: str, inner: List[str]) -> str:
+    def _render_analogy(self, arg: str, blocks: List[Block]) -> str:
         title = arg or self._localized("たとえ話", "Everyday analogy")
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         return f'<aside class="dk-analogy" aria-label="{html.escape(title, quote=True)}"><p class="dk-analogy-title">{self._title_html(title)}</p>{body}</aside>'
 
-    def _render_simple(self, arg: str, inner: List[str]) -> str:
+    def _render_simple(self, arg: str, blocks: List[Block]) -> str:
         self.has_deep = True
         title = arg or self._localized("かんたん説明", "In plain words")
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         return f'<div class="dk-simple"><p class="dk-simple-title">{self._title_html(title)}</p>{body}</div>'
 
-    def _render_deep(self, arg: str, inner: List[str]) -> str:
+    def _render_deep(self, arg: str, blocks: List[Block]) -> str:
         self.has_deep = True
         title = arg or self._localized("くわしい技術解説", "Technical detail")
         peek_label = self._localized("開く", "Show")
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         return (
             f'<div class="dk-deep" data-deep>'
             f'<div class="dk-deep-bar"><span class="dk-deep-label">{self._title_html(title)}</span>'
@@ -1141,26 +1023,19 @@ class MarkdownCompiler:
             f'<div class="dk-deep-body">{body}</div></div>'
         )
 
-    def _render_steps(self, _arg: str, inner: List[str]) -> str:
+    def _render_steps(self, _arg: str, steps: Steps) -> str:
         parts: List[str] = []
-        lines_between_lists: List[str] = []
-        index = 0
-        while index < len(inner):
-            if not _starts_list(inner[index]):
-                lines_between_lists.append(inner[index])
-                index += 1
-                continue
-            parts.append(self._render_blocks(lines_between_lists))
-            lines_between_lists = []
-            list_html, index = self._parse_list(inner, index)
+        for blocks_before, step_list in zip(steps.runs, steps.lists):
+            parts.append(self._render_blocks(blocks_before))
+            list_html = self._render_block(step_list)
             parts.append(re.sub(r"^<(?:ol|ul)\b([^>]*)>([\s\S]*)</(?:ol|ul)>$", r'<ol class="dk-steps"\1>\2</ol>', list_html))
-        parts.append(self._render_blocks(lines_between_lists))
+        parts.append(self._render_blocks(steps.runs[-1]))
         return "".join(parts)
 
-    def _render_glossary(self, _arg: str, inner: List[str]) -> str:
+    def _render_glossary(self, _arg: str, glossary: GlossaryEntries) -> str:
         rows = []
-        for line in inner:
-            names_and_description = _glossary_names_and_description(line)
+        for entry in glossary.entries:
+            names_and_description = _glossary_names_and_description_of_entry(entry)
             if names_and_description is None:
                 continue
             rows.append(self._glossary_row_html(*names_and_description))
@@ -1176,21 +1051,20 @@ class MarkdownCompiler:
             f"<dd>{self._inline(description, allow_glossary=False)}</dd></div>"
         )
 
-    def _render_picker(self, arg: str, inner: List[str]) -> str:
+    def _render_picker(self, arg: str, picker: Sections) -> str:
         title = arg or self._localized("やりたいことから選ぶ", "Quick picker")
-        intro, options = _split_at_h3_headings(inner)
         buttons, panels = [], []
-        for position, (label, body_lines) in enumerate(options):
+        for position, (label, option_blocks) in enumerate(picker.sections):
             is_first = position == 0
             buttons.append(
                 f'<button type="button" class="dk-picker-btn" role="tab" data-pick="{position}" aria-selected="{"true" if is_first else "false"}">'
                 f"{self._title_html(label)}</button>"
             )
             panels.append(
-                f'<div class="dk-picker-panel" role="tabpanel" data-panel="{position}"{"" if is_first else " hidden"}>{self._render_blocks(body_lines)}</div>'
+                f'<div class="dk-picker-panel" role="tabpanel" data-panel="{position}"{"" if is_first else " hidden"}>{self._render_blocks(option_blocks)}</div>'
             )
         title_html = self._title_html(title)
-        intro_html = self._render_blocks(intro)
+        intro_html = self._render_blocks(picker.intro)
         return (
             f'<section class="dk-picker" data-picker aria-label="{html.escape(title, quote=True)}">'
             f'<p class="dk-picker-title">{title_html}</p>'
@@ -1199,25 +1073,22 @@ class MarkdownCompiler:
             f"{''.join(panels)}</section>"
         )
 
-    def _render_details(self, arg: str, inner: List[str]) -> str:
+    def _render_details(self, arg: str, blocks: List[Block]) -> str:
         summary = arg or self._localized("詳細を見る", "Details")
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         return f'<details><summary>{self._title_html(summary)}</summary><div class="dk-details-body">{body}</div></details>'
 
-    def _render_lead(self, _arg: str, inner: List[str]) -> str:
-        text = " ".join(line.strip() for line in inner if line.strip())
-        return f'<p class="dk-lead">{self._inline(text)}</p>'
+    def _render_lead(self, _arg: str, lead: JoinedText) -> str:
+        return f'<p class="dk-lead">{self._inline(lead.text)}</p>'
 
-    def _render_how(self, _arg: str, inner: List[str]) -> str:
-        text = " ".join(line.strip() for line in inner if line.strip())
-        return f'<p class="dk-how">{self._inline(text)}</p>'
+    def _render_how(self, _arg: str, how: JoinedText) -> str:
+        return f'<p class="dk-how">{self._inline(how.text)}</p>'
 
-    def _render_before_after(self, arg: str, inner: List[str]) -> str:
+    def _render_before_after(self, arg: str, sides: BeforeAfter) -> str:
         default_labels = ["いま", "こうなる"] if self.ja else ["Before", "After"]
         labels = [label.strip() for label in arg.split("|", 1)] if "|" in arg else default_labels
-        before_lines, after_lines = _split_before_and_after(inner)
-        before_html = self._render_blocks(before_lines)
-        after_html = self._render_blocks(after_lines)
+        before_html = self._render_blocks(sides.before)
+        after_html = self._render_blocks(sides.after)
         return (
             f'<div class="dk-ba">'
             f'<div class="dk-ba-side"><span class="dk-ba-label">{html.escape(labels[0])}</span>{before_html}</div>'
@@ -1226,21 +1097,20 @@ class MarkdownCompiler:
             f"</div>"
         )
 
-    def _render_cards(self, arg: str, inner: List[str]) -> str:
+    def _render_cards(self, arg: str, deck: Sections) -> str:
         grid_class = "dk-cards dk-cards-2" if "2" in arg.lower().split() else "dk-cards"
-        intro, sections = _split_at_h3_headings(inner)
-        cards = [(*_split_card_heading_and_tag(heading), body_lines) for heading, body_lines in sections]
+        cards = [(*_split_card_heading_and_tag(heading), card_blocks) for heading, card_blocks in deck.sections]
         groups = list(dict.fromkeys(tag for _, tag, _ in cards if tag))
-        cards_html = "".join(self._card_html(heading, tag, body_lines) for heading, tag, body_lines in cards)
+        cards_html = "".join(self._card_html(heading, tag, card_blocks) for heading, tag, card_blocks in cards)
         filter_html = self._card_filter_html(groups) if len(groups) >= 2 else ""
-        intro_html = self._render_blocks(intro)
+        intro_html = self._render_blocks(deck.intro)
         if filter_html:
             return f'{intro_html}<div data-filter-scope>{filter_html}<div class="{grid_class}">{cards_html}</div></div>'
         return f'{intro_html}<div class="{grid_class}">{cards_html}</div>'
 
-    def _card_html(self, heading: str, tag: str, body_lines: List[str]) -> str:
+    def _card_html(self, heading: str, tag: str, card_blocks: List[Block]) -> str:
         link = re.fullmatch(r"\[([^\]]+)\]" + LINK_DEST, heading)
-        body_html = self._render_blocks(body_lines)
+        body_html = self._render_blocks(card_blocks)
         group_attribute = f' data-group="{html.escape(tag, quote=True)}"' if tag else ""
         tag_pill = f'<span class="dk-badge">{html.escape(tag)}</span>' if tag else ""
         if not link:
@@ -1270,19 +1140,19 @@ class MarkdownCompiler:
         )
         return f'<div class="dk-filters" role="group" aria-label="{self._localized("絞り込み", "Filter")}">{"".join(buttons)}</div>'
 
-    def _render_values(self, arg: str, inner: List[str]) -> str:
+    def _render_values(self, arg: str, blocks: List[Block]) -> str:
         gallery_class = "dk-vals dk-vals-few" if "few" in arg.lower() else "dk-vals"
-        return f'<div class="{gallery_class}">{self._render_blocks(inner)}</div>'
+        return f'<div class="{gallery_class}">{self._render_blocks(blocks)}</div>'
 
-    def _render_home(self, _arg: str, inner: List[str]) -> str:
+    def _render_home(self, _arg: str, blocks: List[Block]) -> str:
         self.has_home = True
-        return f'<div class="dk-home" id="home">{self._render_blocks(inner)}</div>'
+        return f'<div class="dk-home" id="home">{self._render_blocks(blocks)}</div>'
 
-    def _render_view(self, arg: str, inner: List[str]) -> str:
+    def _render_view(self, arg: str, blocks: List[Block]) -> str:
         view_id = re.sub(r"[^\w-]+", "-", arg.strip().lower()).strip("-") or "view"
         back_label = self._localized("戻る", "Back")
         self._seen_in_section.clear()
-        body = self._render_blocks(inner)
+        body = self._render_blocks(blocks)
         first_h2 = re.search(r"<h2\b[^>]*>(.*?)</h2>", body, re.S)
         view_title = plain_text(first_h2.group(1)).replace("#", "").strip() if first_h2 else view_id
         self.views.append((view_id, view_title))
@@ -1292,11 +1162,11 @@ class MarkdownCompiler:
             f"{body}</section>"
         )
 
-    def _render_section(self, _arg: str, inner: List[str]) -> str:
-        return f"<section>{self._render_blocks(inner)}</section>"
+    def _render_section(self, _arg: str, blocks: List[Block]) -> str:
+        return f"<section>{self._render_blocks(blocks)}</section>"
 
-    def _render_flow_svg(self, caption: str, inner: List[str]) -> str:
-        rows = _parse_flow_rows(inner)
+    def _render_flow_svg(self, caption: str, flow: FlowLines) -> str:
+        rows = _parse_flow_rows(flow.lines)
         if not rows:
             return ""
         elements: List[str] = []

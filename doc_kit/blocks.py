@@ -23,7 +23,7 @@ _STANDALONE_IMAGE = re.compile(r"!\[([^\]]*)\]" + LINK_DEST)
 
 MAX_NESTING_DEPTH = 50
 NESTING_TOO_DEEP_WARNING = f"lists, blockquotes and ::: blocks nest more than {MAX_NESTING_DEPTH} deep: the deeper ones are shown as text"
-_Rendered = TypeVar("_Rendered")
+_Parsed = TypeVar("_Parsed")
 
 
 def split_glossary_entry(line: str) -> Optional[Tuple[str, str]]:
@@ -68,10 +68,10 @@ class NestingDepth:
     def exceeded(self) -> bool:
         return self.level >= MAX_NESTING_DEPTH
 
-    def inside(self, render: Callable[..., _Rendered], *args: object, **kwargs: object) -> _Rendered:
+    def inside(self, parse: Callable[..., _Parsed], *args: object) -> _Parsed:
         self.level += 1
         try:
-            return render(*args, **kwargs)
+            return parse(*args)
         finally:
             self.level -= 1
 
@@ -103,20 +103,11 @@ def _interrupts_every_paragraph(lines: List[str], index: int) -> bool:
     )
 
 
-def _interrupts_paragraph(lines: List[str], index: int) -> bool:
-    stripped = lines[index].strip()
-    return _interrupts_every_paragraph(lines, index) or bool(_RAW_HTML_OPEN.match(stripped) or _STANDALONE_IMAGE.fullmatch(stripped))
-
-
 class _ListShape(NamedTuple):
     is_ordered: bool
     marker_pattern: "re.Pattern[str]"
     base_indent: int
     start_number: int
-
-    @property
-    def tag(self) -> str:
-        return "ol" if self.is_ordered else "ul"
 
     @property
     def item_body_indent(self) -> int:
@@ -229,6 +220,17 @@ class CodeBlock:
 
 
 @dataclass
+class RawHtml:
+    markup: str
+
+
+@dataclass
+class BlockImage:
+    alt: str
+    target: str
+
+
+@dataclass
 class Rule:
     pass
 
@@ -275,7 +277,30 @@ class FlowLines:
     lines: List[str]
 
 
-DirectiveBody = Union[List["Block"], GlossaryEntries, FlowLines]
+@dataclass
+class Steps:
+    runs: List[List["Block"]]
+    lists: List["Block"]
+
+
+@dataclass
+class Sections:
+    intro: List["Block"]
+    sections: List[Tuple[str, List["Block"]]]
+
+
+@dataclass
+class BeforeAfter:
+    before: List["Block"]
+    after: List["Block"]
+
+
+@dataclass
+class JoinedText:
+    text: str
+
+
+DirectiveBody = Union[List["Block"], GlossaryEntries, FlowLines, Steps, Sections, BeforeAfter, JoinedText]
 
 
 @dataclass
@@ -286,12 +311,14 @@ class Directive:
     body: DirectiveBody
 
 
-Block = Union[Heading, Paragraph, CodeBlock, Rule, Quote, Table, ListBlock, Directive, ShownAsText]
+Block = Union[Heading, Paragraph, CodeBlock, RawHtml, BlockImage, Rule, Quote, Table, ListBlock, Directive, ShownAsText]
 DirectiveLayout = Callable[["_BlockParser", List[str]], DirectiveBody]
 ParsedBlock = Optional[Tuple[Block, int]]
 
 
 class BlockSyntax(NamedTuple):
+    raw_html: bool
+    block_images: bool
     directive_layouts: Dict[str, DirectiveLayout]
 
 
@@ -315,6 +342,8 @@ class _BlockParser:
         readers_in_priority_order = (
             self._directive,
             self._fenced_code,
+            self._raw_html,
+            self._block_image,
             self._heading,
             self._rule,
             self._quote,
@@ -345,6 +374,22 @@ class _BlockParser:
         closing_fence = re.compile(rf"^\s*{re.escape(fence.group(1)[0])}{{{len(fence.group(1))},}}\s*$")
         end = _first_index_where(lines, index + 1, closing_fence.match)
         return CodeBlock(fence.group(2).strip(), lines[index + 1 : end]), min(end + 1, len(lines))
+
+    def _raw_html(self, lines: List[str], index: int) -> ParsedBlock:
+        stripped = lines[index].strip()
+        raw_open = _RAW_HTML_OPEN.match(stripped) if self.syntax.raw_html else None
+        if not raw_open:
+            return None
+        closing_tag = f"</{raw_open.group(1).lower()}>"
+        closes_on_first_line = closing_tag in stripped.lower()
+        last = index if closes_on_first_line else _first_index_where(lines, index + 1, lambda line: closing_tag in line.lower())
+        return RawHtml("\n".join(lines[index : last + 1])), min(last + 1, len(lines))
+
+    def _block_image(self, lines: List[str], index: int) -> ParsedBlock:
+        image = _STANDALONE_IMAGE.fullmatch(lines[index].strip()) if self.syntax.block_images else None
+        if not image:
+            return None
+        return BlockImage(image.group(1), image.group(2).strip()), index + 1
 
     def _heading(self, lines: List[str], index: int) -> ParsedBlock:
         heading = _HEADING_RE.match(lines[index].strip())
@@ -428,8 +473,16 @@ class _BlockParser:
         common_indent = min(_indent(line) for line in body if line.strip())
         return self.parse([line[common_indent:] for line in body]), end
 
+    def _interrupts_paragraph(self, lines: List[str], index: int) -> bool:
+        stripped = lines[index].strip()
+        return bool(
+            _interrupts_every_paragraph(lines, index)
+            or (self.syntax.raw_html and _RAW_HTML_OPEN.match(stripped))
+            or (self.syntax.block_images and _STANDALONE_IMAGE.fullmatch(stripped))
+        )
+
     def _paragraph(self, lines: List[str], index: int) -> Tuple[Block, int]:
-        end = next((position for position in range(index, len(lines)) if _interrupts_every_paragraph(lines, position)), len(lines))
+        end = next((position for position in range(index, len(lines)) if self._interrupts_paragraph(lines, position)), len(lines))
         return Paragraph([line.strip() for line in lines[index:end]]), end
 
 
@@ -445,7 +498,54 @@ def _flow_lines(_parser: _BlockParser, inner: List[str]) -> FlowLines:
     return FlowLines([line.strip() for line in inner if line.strip()])
 
 
-CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(directive_layouts={"glossary": _glossary_entries, "flow": _flow_lines})
+def _steps(parser: _BlockParser, inner: List[str]) -> Steps:
+    steps = Steps([], [])
+    lines_between_lists: List[str] = []
+    index = 0
+    while index < len(inner):
+        if not _starts_list(inner[index]):
+            lines_between_lists.append(inner[index])
+            index += 1
+            continue
+        steps.runs.append(parser.parse(lines_between_lists))
+        lines_between_lists = []
+        step_list, index = parser.list_at(inner, index)
+        steps.lists.append(step_list)
+    steps.runs.append(parser.parse(lines_between_lists))
+    return steps
+
+
+def _sections_at_h3_headings(parser: _BlockParser, inner: List[str]) -> Sections:
+    intro, sections = _split_at_h3_headings(inner)
+    return Sections(parser.parse(intro), [(heading, parser.parse(body)) for heading, body in sections])
+
+
+def _before_and_after(parser: _BlockParser, inner: List[str]) -> BeforeAfter:
+    before, after = _split_before_and_after(inner)
+    return BeforeAfter(parser.parse(before), parser.parse(after))
+
+
+def _joined_text(_parser: _BlockParser, inner: List[str]) -> JoinedText:
+    return JoinedText(" ".join(line.strip() for line in inner if line.strip()))
+
+
+_LINE_LAYOUTS: Dict[str, DirectiveLayout] = {"glossary": _glossary_entries, "flow": _flow_lines}
+
+HTML_BLOCK_SYNTAX = BlockSyntax(
+    raw_html=True,
+    block_images=True,
+    directive_layouts={
+        **_LINE_LAYOUTS,
+        "steps": _steps,
+        "picker": _sections_at_h3_headings,
+        "cards": _sections_at_h3_headings,
+        "ba": _before_and_after,
+        "lead": _joined_text,
+        "abstract": _joined_text,
+        "how": _joined_text,
+    },
+)
+CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(raw_html=False, block_images=False, directive_layouts=_LINE_LAYOUTS)
 
 
 def parse_blocks(lines: List[str], syntax: BlockSyntax) -> List[Block]:
