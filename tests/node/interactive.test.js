@@ -99,7 +99,7 @@ test('menu starts a document and checks', () => {
   fs.utimesSync(`${p}/memo.md`, 1, 1);
   const checked = menu(p, '5\n1\n0\n');
   assert.equal(checked.rc, 0);
-  assert.ok(checked.printed.includes('Readability Score'), checked.printed);
+  assert.match(checked.printed, /dockit check: doc\.md — (?:no findings|\d+ findings?) in /);
   assert.deepEqual(fs.readdirSync(p).sort(), ['doc.md', 'memo.md']);
 });
 

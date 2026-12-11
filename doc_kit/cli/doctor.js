@@ -1,5 +1,6 @@
 import { diagnoseMd } from '../studio/js/compiler.js';
 import { checkPageHtml } from './check.js';
+import { findingLine } from './findings.js';
 import { loadKitCss } from './css.js';
 import { HTML_EXTS, MD_EXTS } from './html.js';
 import { needFile } from './interactive.js';
@@ -9,14 +10,15 @@ import { formatFixed, startTimer } from './text.js';
 
 const say = line => process.stdout.write(line + '\n');
 
+const countOf = n => (n ? `${n} finding${n === 1 ? '' : 's'}` : 'no findings');
+
 export function reportMarkdown(file) {
   const timer = startTimer();
   const src = resolvePath(file);
   if (!exists(src)) throw fail(`dockit check: file not found: ${src}`);
-  const { score, grade, findings, categories } = diagnoseMd(readText(src));
-  say(`dockit check: ${baseName(src)} — Readability Score ${score}/100 (${grade}) in ${formatFixed(timer(), 2)}ms`);
-  if (!findings.length) say('  ✓ No cognitive-load issues found. Crisp and scannable!');
-  findings.forEach((finding, i) => say(`  [${categories[i]}] ${finding}`));
+  const { findings } = diagnoseMd(readText(src));
+  for (const finding of findings) say(findingLine(src, finding));
+  say(`dockit check: ${baseName(src)} — ${countOf(findings.length)} in ${formatFixed(timer(), 2)}ms`);
   return 0;
 }
 

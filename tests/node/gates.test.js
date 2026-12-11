@@ -60,7 +60,7 @@ syncBuiltinESMExports();
 const readUtf8 = file => fs.readFileSync(file, 'utf-8');
 const builtKit = () => pyStrip(readUtf8(BUILT_CSS));
 const withoutAssets = text => text.replaceAll(loadKitCss(), '<KIT CSS>').replaceAll(ENHANCE_JS, '<ENHANCE JS>');
-const categories = raw => diagnoseMd(raw).categories;
+const codes = raw => diagnoseMd(raw).findings.map(finding => finding.code);
 const headingIds = bodyHtml => [...bodyHtml.matchAll(/<h2 id="([^"]*)"/g)].map(match => match[1]);
 
 function writeExecutable(file, text) {
@@ -177,44 +177,53 @@ test('check cli on markdown and all readability rules', () => {
   fs.writeFileSync(src, RUNBOOK_MD);
   const rDoc = dockit(['check', src]);
   assert.equal(rDoc.code, 0, rDoc.stderr);
-  assert.ok(rDoc.stdout.includes('100/100 (A)'), rDoc.stdout);
+  assert.match(rDoc.stdout, /^dockit check: good\.md — no findings in [\d.]+ms\n$/);
 
   const rMissing = dockit(['check', `${dir}/missing.md`]);
   assert.notEqual(rMissing.code, 0);
   assert.ok(rMissing.stderr.includes('file not found'), rMissing.stderr);
 
   const bad = diagnoseMd('# Bad\n\n#### Skipped\n\n' + 'Very long unformatted sentence without breaks. '.repeat(25) + '\n\n![](img.png)\n');
-  assert.ok(bad.score < 80, 'penalties of several rules accumulate');
-  assert.ok(bad.findings.length >= 3, 'several rules trigger together');
+  assert.deepEqual(Object.keys(bad), ['findings'], 'no score and no grade: findings only');
+  assert.deepEqual(bad.findings.map(f => [f.code, f.line]), [['summary', 1], ['heading', 3], ['paragraph', 5], ['alt', 7]], 'every finding carries its source line');
+  assert.deepEqual(bad.findings[1], { code: 'heading', line: 3, from: 1, to: 4, text: 'Skipped' });
+  const shifted = diagnoseMd('---\nbadge: x\nlead: y\n---\n\n# Bad\n\n#### Skipped\n');
+  assert.deepEqual(shifted.findings.map(f => f.line), [8], 'lines count from the top of the file, frontmatter included');
+  const badFile = `${dir}/bad.md`;
+  fs.writeFileSync(badFile, '# Bad\n\n#### Skipped\n\n![](img.png)\n');
+  const rBad = dockit(['check', badFile]);
+  const printed = rBad.stdout.split('\n').map(line => line.match(/^\S*bad\.md:(\d+): \S/)).filter(Boolean);
+  assert.deepEqual(printed.map(match => match[1]), ['3', '5'], rBad.stdout);
+  assert.ok(!/Score|\/100/.test(rBad.stdout), rBad.stdout);
 
   const longLines = Array.from({ length: 30 }, (_, i) => `- Short bullet item number ${i} with clear text.`).join('\n');
   const summary = diagnoseMd(`# Doc\n\n## Details\n\n${longLines}\n`);
-  assert.ok(summary.categories.includes('summary'), 'over 900 weighted chars without a lead or :::tldr');
-  assert.ok(summary.score < 100);
-  assert.ok(!categories(`---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n${longLines}\n`).includes('summary'));
+  assert.deepEqual(summary.findings.filter(f => f.code === 'summary'), [{ code: 'summary', line: 1 }], 'over 900 weighted chars without a lead or :::tldr; the finding points at the title');
+  assert.ok(!codes(`---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n${longLines}\n`).includes('summary'));
 
-  assert.deepEqual(categories('# Title\n\n### Skipped\n'), ['heading'], 'h1 followed by h3 skips a level');
-  const ui = categories('# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n');
+  assert.deepEqual(codes('# Title\n\n### Skipped\n'), ['heading'], 'h1 followed by h3 skips a level');
+  const ui = codes('# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n');
   assert.ok(!ui.includes('heading'), '### inside :::picker / :::cards is not a skipped level');
 
   const unstructured = Array.from({ length: 55 }, (_, i) => `Short paragraph ${i} with plain prose text here.`).join('\n\n');
-  const sec = categories(`---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n${unstructured}\n\n## Next\n`);
-  assert.ok(sec.includes('section'), 'over 1800 weighted chars before the next heading with no list, table or directive');
+  const sec = diagnoseMd(`---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n${unstructured}\n\n## Next\n`).findings;
+  assert.deepEqual(sec.filter(f => f.code === 'section').map(f => [f.line, f.title]), [[7, 'LongSec']], 'over 1800 weighted chars before the next heading with no list, table or directive');
 
   const wall = 'One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here.';
-  assert.deepEqual(categories(`# Title\n\n${wall}\n`), ['paragraph'], 'a paragraph of 5 sentences is a wall of text');
+  assert.deepEqual(codes(`# Title\n\n${wall}\n`), ['paragraph'], 'a paragraph of 5 sentences is a wall of text');
+  assert.deepEqual(diagnoseMd(`# Title\n\n${wall}\n\nShort.\n\n${wall}\n`).findings.map(f => f.line), [3, 7], 'each wall of text is its own finding');
 
-  assert.deepEqual(categories('# Title\n\n![](img.png)\n'), ['a11y'], 'an image needs alt text');
+  assert.deepEqual(codes('# Title\n\n![](img.png)\n'), ['alt'], 'an image needs alt text');
   assert.deepEqual(diagnoseMd('# Title\n\n![Architecture diagram](img.png)\n').findings, []);
 
-  assert.deepEqual(categories('# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n'), ['glossary'], 'an acronym used 3 times needs a definition');
+  assert.deepEqual(diagnoseMd('# Title\n\nIntro.\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n').findings, [{ code: 'glossary', line: 5, terms: [{ term: 'XYZQ', count: 3 }], glossaryLine: null }], 'an acronym used 3 times needs a definition');
   assert.deepEqual(diagnoseMd('# Title\n\nUse HTML first, HTML second, and HTML third.\n').findings, [], 'a common acronym needs no definition');
   const defined = diagnoseMd('# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n\n:::glossary\n- XYZQ: Custom term.\n:::\n');
   assert.deepEqual(defined.findings, [], 'an acronym in :::glossary is defined');
 
   const bigBullets = Array.from({ length: 80 }, (_, i) => `- Structured item ${String(i).padStart(2, '0')} describing a clear step in the workflow.`).join('\n');
-  assert.ok(categories(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n`).includes('depth'), 'over 3600 weighted chars without :::deep');
-  assert.ok(!categories(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n\n:::deep Spec\nDetail.\n:::\n`).includes('depth'));
+  assert.deepEqual(diagnoseMd(`---\nlead: Long guide.\n---\n\n# Guide\n\nIntro.\n\n## Steps\n\n${bigBullets}\n`).findings.filter(f => f.code === 'depth'), [{ code: 'depth', line: 9, title: 'Steps' }], 'over 3600 weighted chars without :::deep points at the longest section');
+  assert.ok(!codes(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n\n:::deep Spec\nDetail.\n:::\n`).includes('depth'));
 });
 
 test('cli build neutralizes javascript url in page', () => {

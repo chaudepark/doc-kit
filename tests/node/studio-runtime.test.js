@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { buildMarkdownFile } from '../../doc_kit/cli/page.js';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../doc_kit/studio/js/compiler.js';
-import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
+import { assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, tempDir } from './run.js';
 import {
@@ -24,7 +24,6 @@ const DANGEROUS_URI_SCHEMES = ['javascript:', 'vbscript:', 'data:', 'file:'];
 const GOLDEN = 'studio-runtime';
 
 const startsWithADangerousScheme = text => DANGEROUS_URI_SCHEMES.some(scheme => text.startsWith(scheme));
-const readGoldenJson = name => JSON.parse(fs.readFileSync(`${GOLDEN_DIR}/${GOLDEN}/${name}`, 'utf-8'));
 const allMatches = (text, re) => [...text.matchAll(re)].map(match => match[1]);
 
 function withPlaceholders(harness, sources) {
@@ -193,7 +192,7 @@ test('html full rendering and gates', () => {
   assert.equal(dockit(['check', outHtml]).code, 0, 'the page passes dockit check (self-contained)');
   const readabilityCoachOnKitchenSink = dockit(['check', KITCHEN_SINK]);
   assert.equal(readabilityCoachOnKitchenSink.code, 0, readabilityCoachOnKitchenSink.stderr);
-  assert.ok(readabilityCoachOnKitchenSink.stdout.includes('Readability Score'));
+  assert.match(readabilityCoachOnKitchenSink.stdout, /^dockit check: kitchen_sink\.md — no findings in [\d.]+ms$/m);
 });
 
 function assertStudioKitchenSinkHtml() {
@@ -205,7 +204,7 @@ function assertStudioKitchenSinkHtml() {
     assert.ok(studioLiveHtml.includes(expected), `Studio JS HTML missing: ${expected}`);
   }
   assert.ok(!studioLiveHtml.includes('javascript:'));
-  assert.ok(res.doctor.score >= 70, `doctor score ${res.doctor.score} < 70`);
+  assert.deepEqual(res.doctor, diagnoseMd(fs.readFileSync(KITCHEN_SINK, 'utf-8')), 'the Studio bundle and the CLI find the same');
 }
 
 function assertNoNulAndNoInjectedMarkup(name, field, txt) {
@@ -905,6 +904,10 @@ test('studio command table drives shortcuts native menu and palette', async t =>
   }
 });
 
+const findingsOf = md => diagnoseMd(md).findings;
+const findingCodes = md => findingsOf(md).map(finding => finding.code);
+const linesOf = findings => findings.map(finding => finding.line);
+
 test('studio doctor reads quoted frontmatter like the cli', () => {
   const body = Array(14).fill('This paragraph explains one small idea in plain words so the page stays long enough.').join('\n\n');
   const docs = {
@@ -913,11 +916,11 @@ test('studio doctor reads quoted frontmatter like the cli', () => {
   };
   const epilogue =
     `\nconst docs = ${JSON.stringify(docs)};\n` +
-    'process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).score]))));\n';
-  const jsScores = JSON.parse(compilerScriptOutput(epilogue, 'doctor.cjs'));
-  assertGoldenJson(`${GOLDEN}/doctor-quoted-frontmatter-scores.json`, jsScores);
-  assertGoldenJson(`${GOLDEN}/doctor-quoted-frontmatter-scores.json`, mapValues(docs, md => diagnoseMd(md).score));
-  assert.ok(jsScores.empty_quoted_lead < jsScores.quoted_lead, 'lead: "" is no lead');
+    'process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).findings.map(f => f.code)]))));\n';
+  const jsCodes = JSON.parse(compilerScriptOutput(epilogue, 'doctor.cjs'));
+  assertGoldenJson(`${GOLDEN}/doctor-quoted-frontmatter-findings.json`, jsCodes);
+  assertGoldenJson(`${GOLDEN}/doctor-quoted-frontmatter-findings.json`, mapValues(docs, findingCodes));
+  assert.ok(jsCodes.empty_quoted_lead.includes('summary') && !jsCodes.quoted_lead.includes('summary'), 'lead: "" is no lead');
 });
 
 const FRONTMATTER_CASES = {
@@ -979,18 +982,19 @@ function doctorDocs() {
   };
 }
 
-const CHECK_HEADER = /^dockit check: .* — Readability Score (\d+)\/100 \(.*\) in [\d.]+ms$/;
-const CHECK_FINDING = /^ {2}\[[^\]]*\] (.*)$/;
+const CHECK_SUMMARY = /^dockit check: .* — (?:no findings|\d+ findings?) in [\d.]+ms$/;
+const CHECK_FINDING = /^\S.*:(\d+): \S/;
 
 function addCheckLine(reports, line) {
-  const header = CHECK_HEADER.exec(line);
-  if (header) reports.push([Number(header[1]), []]);
   const finding = CHECK_FINDING.exec(line);
-  if (finding) reports.at(-1)[1].push(finding[1]);
+  if (finding) reports.pending.push(Number(finding[1]));
+  if (!CHECK_SUMMARY.test(line)) return reports;
+  reports.done.push(reports.pending);
+  reports.pending = [];
   return reports;
 }
 
-function dockitCheckScoreAndFindings(docs) {
+function dockitCheckFindingLines(docs) {
   const dir = tempDir();
   const files = Object.entries(docs).map(([name, md], i) => {
     if (fs.existsSync(`${CORPUS}/${name}`)) return `${CORPUS}/${name}`;
@@ -999,26 +1003,60 @@ function dockitCheckScoreAndFindings(docs) {
   });
   const r = dockit(['check', ...files]);
   assert.equal(r.code, 0, r.stderr);
-  const reports = r.stdout.split('\n').reduce(addCheckLine, []);
+  const reports = r.stdout.split('\n').reduce(addCheckLine, { done: [], pending: [] }).done;
   assert.equal(reports.length, files.length, r.stdout);
   return Object.fromEntries(Object.keys(docs).map((name, i) => [name, reports[i]]));
 }
 
-test('studio doctor gives the same score and findings as dockit check on a markdown file issue 52', async t => {
+test('studio doctor gives the same findings as dockit check, each on its line issue 52 issue 134', async t => {
   const docs = doctorDocs();
   const epilogue =
     `\nconst docs = ${JSON.stringify(docs)};\n` +
-    'process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => { const d = diagnoseMd(v); return [k, [d.score, d.findings]]; }))));\n';
+    'process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).findings]))));\n';
   const js = JSON.parse(compilerScriptOutput(epilogue, 'doctor.cjs'));
-  const cli = dockitCheckScoreAndFindings(docs);
-  const frozen = readGoldenJson('doctor-score-and-findings.json');
-  assert.deepEqual(Object.keys(docs).sort(), Object.keys(frozen).sort(), 'the corpus documents are the ones the Python dockit check was frozen on');
+  const cli = dockitCheckFindingLines(docs);
+  assertGoldenJson(`${GOLDEN}/doctor-findings.json`, mapValues(docs, findingsOf));
   for (const name of Object.keys(docs)) {
     await t.test(name, () => {
-      assert.deepEqual(js[name], cli[name], `Studio Doctor differs from dockit check for ${name}`);
-      assert.deepEqual(js[name], frozen[name], `Studio Doctor differs from the Python dockit check frozen in tests/fixtures/golden/${GOLDEN}/doctor-score-and-findings.json for ${name}`);
+      assert.deepEqual(js[name], diagnoseMd(docs[name]).findings, `the Studio bundle and the CLI module differ for ${name}`);
+      assert.deepEqual(cli[name], linesOf(js[name]), `dockit check prints other lines than Studio Doctor for ${name}`);
     });
   }
+});
+
+const DOCTOR_PANEL_HARNESS = String.raw`
+const assert = require('assert');
+const classes = new Set();
+const docBtn = { textContent: '', classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } };
+const docTitle = { textContent: '' };
+const docBody = { innerHTML: '' };
+global.window = { addEventListener() {} };
+global.document = { getElementById: () => null };
+const ed = { value: '', addEventListener() {} };
+const syncBtn = { addEventListener() {} };
+__COMPILER_SRC__
+__PREVIEW_SRC__
+updateDoctor('# Title\n\n#### Skipped\n\n![](a.png)\n');
+assert.strictEqual(docBtn.textContent, 'Doctor · 2 件');
+assert.ok(classes.has('warn'));
+assert.strictEqual(docTitle.textContent, 'doc-kit Doctor — 指摘 2 件');
+assert.ok(!/\/100|Score|· [A-D]\b/.test(docBtn.textContent + docTitle.textContent + docBody.innerHTML), 'no score and no grade');
+assert.ok(docBody.innerHTML.includes('3 行目') && docBody.innerHTML.includes('5 行目'), docBody.innerHTML);
+assert.ok(docBody.innerHTML.includes('見出し階層が飛んでいます（h1 → h4: Skipped）'), docBody.innerHTML);
+assert.ok(docBody.innerHTML.includes('alt'), docBody.innerHTML);
+updateDoctor('# 題名\n\n短いメモです。\n');
+assert.strictEqual(docBtn.textContent, 'Doctor ✓');
+assert.ok(!classes.has('warn'));
+assert.ok(docBody.innerHTML.includes('st-pop-ok'));
+process.stdout.write('DOCTOR_PANEL_OK');
+`;
+
+test('studio doctor shows findings by line in japanese with no score issue 134', () => {
+  const script = STUDIO_JS_PREAMBLE + withPlaceholders(DOCTOR_PANEL_HARNESS, {
+    __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
+    __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
+  });
+  assertPrinted(runNodeScript(script, 'test_doctor_panel.cjs'), 'DOCTOR_PANEL_OK');
 });
 
 test('studio js blocks all dangerous uri schemes', () => {

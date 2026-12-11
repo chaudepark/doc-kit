@@ -125,7 +125,7 @@
  },
  "menu \"5\\n'new.md'\\nexit\\n\" (en)": {
   "code": 0,
-  "stdout": "dockit check: new.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stdout": "dockit check: new.md — no findings in <T>ms\n",
   "stderr": "",
   "files": {
    ".hidden.md": "# Hidden\n",
@@ -138,7 +138,7 @@
  },
  "menu \"5\\np\\nmissing.md\\nold.md\\n0\\n\" (en)": {
   "code": 0,
-  "stdout": "dockit check: old.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stdout": "dockit check: old.md — no findings in <T>ms\n",
   "stderr": "",
   "files": {
    ".hidden.md": "# Hidden\n",

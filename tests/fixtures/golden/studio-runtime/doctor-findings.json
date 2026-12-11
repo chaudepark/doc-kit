@@ -1,0 +1,221 @@
+{
+ "README.md": [
+  {
+   "code": "summary",
+   "line": 1
+  },
+  {
+   "code": "paragraph",
+   "line": 7
+  },
+  {
+   "code": "glossary",
+   "line": 12,
+   "terms": [
+    {
+     "term": "CONTRIBUTING",
+     "count": 4
+    },
+    {
+     "term": "SECURITY",
+     "count": 3
+    }
+   ],
+   "glossaryLine": null
+  },
+  {
+   "code": "depth",
+   "line": 16,
+   "title": "Why doc-kit?"
+  }
+ ],
+ "docs/syntax.en.md": [
+  {
+   "code": "paragraph",
+   "line": 169
+  },
+  {
+   "code": "paragraph",
+   "line": 180
+  }
+ ],
+ "docs/syntax.md": [
+  {
+   "code": "paragraph",
+   "line": 169
+  },
+  {
+   "code": "paragraph",
+   "line": 180
+  }
+ ],
+ "showcase/dashi-miso-soup.md": [],
+ "showcase/git-rebase.md": [],
+ "showcase/index.md": [],
+ "showcase/ipod-classic.md": [
+  {
+   "code": "glossary",
+   "line": 81,
+   "terms": [
+    {
+     "term": "DAC",
+     "count": 3
+    }
+   ],
+   "glossaryLine": 90
+  }
+ ],
+ "src/sample.md": [],
+ "tests/fixtures/kitchen_sink.md": [],
+ "tests/spec/01-headings-and-paragraphs.md": [],
+ "tests/spec/02-inline-formatting-and-escapes.md": [],
+ "tests/spec/03-lists-and-checklists.md": [],
+ "tests/spec/04-code-blocks-and-tables.md": [],
+ "tests/spec/05-directives-basic.md": [],
+ "tests/spec/06-bom-and-crlf.md": [],
+ "tests/spec/07-links-and-uri-sanitization.md": [],
+ "tests/spec/08-stray-colons.md": [],
+ "tests/spec/09-frontmatter-title.md": [],
+ "tests/spec/10-image-external.md": [],
+ "tests/spec/11-heading-anchors.md": [],
+ "tests/spec/12-directive-chrome.md": [],
+ "tests/spec/13-directive-chrome-ja.md": [],
+ "tests/spec/14-inline-extras.md": [],
+ "tests/spec/15-image-block.md": [
+  {
+   "code": "alt",
+   "line": 4
+  }
+ ],
+ "tests/spec/16-image-unsafe-src.md": [],
+ "tests/spec/17-rules-and-quotes.md": [],
+ "tests/spec/18-fences.md": [],
+ "tests/spec/19-nested-lists.md": [],
+ "tests/spec/20-table-layout.md": [],
+ "tests/spec/21-ui-directives.md": [],
+ "tests/spec/22-raw-html-blocks.md": [],
+ "tests/spec/23-raw-html-unsafe.md": [],
+ "tests/spec/24-directive-nesting.md": [],
+ "tests/spec/25-language-and-frontmatter.md": [],
+ "tests/spec/26-link-query-strings.md": [],
+ "tests/spec/27-image-local-confinement.md": [
+  {
+   "code": "alt",
+   "line": 13
+  }
+ ],
+ "tests/spec/28-escape-once.md": [],
+ "tests/spec/29-list-continuation.md": [],
+ "tests/spec/30-directive-fences.md": [],
+ "tests/spec/31-heading-levels-and-ids.md": [
+  {
+   "code": "heading",
+   "line": 7,
+   "from": 2,
+   "to": 5,
+   "text": "Five"
+  }
+ ],
+ "tests/spec/32-glossary-colons.md": [],
+ "tests/spec/33-steps-cards-picker-keep-content.md": [],
+ "tests/spec/34-common-syntax.md": [
+  {
+   "code": "heading",
+   "line": 20,
+   "from": 1,
+   "to": 5,
+   "text": "Five"
+  }
+ ],
+ "tests/spec/35-markdown-subset-cheap-fixes.md": [],
+ "tests/spec/36-bracket-labels-take-the-innermost.md": [],
+ "tests/spec/36-directive-aliases.md": [],
+ "tests/spec/37-nesting-depth-cap.md": [
+  {
+   "code": "summary",
+   "line": 1
+  }
+ ],
+ "tests/spec/38-card-filter-chips.md": [],
+ "tests/spec/39-named-character-references.md": [],
+ "tests/spec/40-block-image-keeps-unterminated-references.md": [],
+ "tests/spec/41-first-h1-without-text.md": [],
+ "tests/spec/42-list-nesting-depth-cap.md": [],
+ "tests/spec/43-directive-layouts-keep-fences.md": [],
+ "tests/spec/44-long-toc-headings.md": [],
+ "long_section": [
+  {
+   "code": "section",
+   "line": 7,
+   "title": "LongSec"
+  },
+  {
+   "code": "paragraph",
+   "line": 9
+  }
+ ],
+ "long_section_ja": [
+  {
+   "code": "summary",
+   "line": 1
+  },
+  {
+   "code": "paragraph",
+   "line": 5
+  }
+ ],
+ "acronyms_ranked": [
+  {
+   "code": "glossary",
+   "line": 3,
+   "terms": [
+    {
+     "term": "DDD",
+     "count": 4
+    },
+    {
+     "term": "AAA",
+     "count": 3
+    },
+    {
+     "term": "CCC",
+     "count": 3
+    },
+    {
+     "term": "EEE",
+     "count": 3
+    },
+    {
+     "term": "FFF",
+     "count": 3
+    }
+   ],
+   "glossaryLine": null
+  }
+ ],
+ "acronym_after_kanji": [],
+ "glossary_without_desc": [
+  {
+   "code": "glossary",
+   "line": 2,
+   "terms": [
+    {
+     "term": "QQQ",
+     "count": 4
+    }
+   ],
+   "glossaryLine": 1
+  }
+ ],
+ "bold_line_starts_paragraph": [],
+ "closing_hashes": [
+  {
+   "code": "heading",
+   "line": 3,
+   "from": 1,
+   "to": 3,
+   "text": "Skipped"
+  }
+ ],
+ "tilde_fence": []
+}

@@ -652,35 +652,8 @@ const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 const _rawW = s => [...s].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 
-const _DOCTOR_SAYS = {
-  ja: {
-    addLead: '冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。',
-    skippedHeadingLevel: (from, to, text) => `見出し階層が飛んでいます（h${from} → h${to}: ${text}）`,
-    longSection: title => `「${title}」節が長文のまま続いています（表・箇条書き・小見出しで分割すると読みやすくなります）`,
-    wallsOfText: count => `長すぎる段落が ${count} 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）`,
-    imagesWithoutAlt: count => `代替テキスト（alt）が空の画像が ${count} 件あります`,
-    unexplainedAcronyms: joined => `頻出する略語・専門語が用語集に未登録です: ${joined}（:::glossary に追加すると自動で ? バルーンが付きます）`,
-    addDeep: '文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。',
-  },
-  en: {
-    addLead: 'Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.',
-    skippedHeadingLevel: (from, to, text) => `Skipped heading level h${from} -> h${to}: ${text}`,
-    longSection: title => `Section '${title}' is very long without lists, tables, or subheadings.`,
-    wallsOfText: count => `${count} wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).`,
-    imagesWithoutAlt: count => `${count} image(s) missing alt text.`,
-    unexplainedAcronyms: joined => `Frequent unexplained acronyms: ${joined} (add to :::glossary for automatic ? balloons).`,
-    addDeep: 'Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.',
-  },
-};
 const _WELL_KNOWN_ACRONYMS = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
-const _GRADE_FLOORS = [[90, 'A'], [75, 'B'], [60, 'C'], [-Infinity, 'D']];
-const _gradeFor = score => _GRADE_FLOORS.find(([floor]) => score >= floor)[1];
 const _isUiDirective = name => ['picker', 'cards'].includes(name.toLowerCase());
-function _deduct(report, points, category, finding) {
-  report.score -= points;
-  report.findings.push(finding);
-  report.categories.push(category);
-}
 function _proseLineOutsideUiBlocks(scan, line, st) {
   const opener = st.match(_DIR_OPEN_RE);
   if (opener) {
@@ -697,103 +670,126 @@ function _proseLineOutsideCode(scan, line) {
   const st = line.trim();
   if (_FENCE_RE.test(st)) {
     scan.inCode = !scan.inCode;
-    return null;
+    return '';
   }
-  if (scan.inCode) return null;
+  if (scan.inCode) return '';
   return _proseLineOutsideUiBlocks(scan, line, st);
 }
 function _doctorProseLines(lines) {
-  const prose = [], scan = { inCode: false, uiDepth: 0 };
-  for (const line of lines) {
-    const kept = _proseLineOutsideCode(scan, line);
-    if (kept !== null) prose.push(kept);
-  }
-  return prose;
+  const scan = { inCode: false, uiDepth: 0 };
+  return lines.map(line => _proseLineOutsideCode(scan, line));
+}
+const _found = (doctor, code, index, params = {}) => doctor.findings.push({ code, line: doctor.bodyLine + index, ...params });
+function _titleIndex(prose) {
+  const h1 = prose.findIndex(line => /^#\s/.test(line.trim()));
+  return h1 >= 0 ? h1 : Math.max(0, prose.findIndex(line => line.trim()));
 }
 function _doctorLeadFinding(doctor) {
-  if (doctor.proseWidth > 900 && !doctor.meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(doctor.body)) _deduct(doctor.report, 12, 'summary', doctor.say.addLead);
-}
-function _doctorEnterSection(doctor, section, heading) {
-  const level = heading[1].length;
-  if (section.level && level > section.level + 1) _deduct(doctor.report, 6, 'heading', doctor.say.skippedHeadingLevel(section.level, level, heading[2]));
-  if (section.title && section.width > 1800 && !section.structured) _deduct(doctor.report, 8, 'section', doctor.say.longSection(section.title));
-  Object.assign(section, { level, title: heading[2].trim(), width: 0, structured: false });
+  if (doctor.proseWidth > 900 && !doctor.meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(doctor.body)) _found(doctor, 'summary', _titleIndex(doctor.prose));
 }
 function _doctorCountSectionLine(section, st) {
   if (/^(?:[-*|>]|:::|\d+[.)]\s)/.test(st)) section.structured = true;
   section.width += _rawW(st);
 }
-function _doctorSectionFindings(doctor) {
-  const section = { level: 0, width: 0, title: '', structured: false };
-  for (const line of doctor.prose) {
+function _doctorSections(prose) {
+  const sections = [{ index: 0, level: 0, title: '', width: 0, structured: false }];
+  prose.forEach((line, index) => {
     const heading = line.trim().match(_HEADING_RE);
-    if (heading) _doctorEnterSection(doctor, section, heading);
-    else _doctorCountSectionLine(section, line.trim());
+    if (heading) sections.push({ index, level: heading[1].length, title: heading[2].trim(), width: 0, structured: false });
+    else _doctorCountSectionLine(sections[sections.length - 1], line.trim());
+  });
+  return sections;
+}
+function _doctorHeadingFindings(doctor) {
+  doctor.sections.forEach((section, k) => {
+    const from = k > 0 ? doctor.sections[k - 1].level : 0;
+    if (from && section.level > from + 1) _found(doctor, 'heading', section.index, { from, to: section.level, text: section.title });
+  });
+}
+const _isLongUnstructuredSection = section => section.title && section.width > 1800 && !section.structured;
+function _doctorSectionFindings(doctor) {
+  for (const section of doctor.sections.slice(0, -1)) {
+    if (_isLongUnstructuredSection(section)) _found(doctor, 'section', section.index, { title: section.title });
   }
 }
+const _PARAGRAPH_BREAK_RE = /^(?:[#\-*>|<]|:::|```|\d+[.)]\s)/;
 function _doctorParagraphs(prose) {
   const paragraphs = [];
-  let current = [];
-  for (const line of [...prose, '']) {
+  let current = null;
+  for (const [index, line] of [...prose, ''].entries()) {
     const st = line.trim();
-    if (st && !/^(?:[#\-*>|<]|:::|```|\d+[.)]\s)/.test(st)) {
-      current.push(st);
+    if (st && !_PARAGRAPH_BREAK_RE.test(st)) {
+      current = current || { index, parts: [] };
+      current.parts.push(st);
       continue;
     }
-    if (current.length) paragraphs.push(current.join(' '));
-    current = [];
+    if (current) paragraphs.push({ index: current.index, text: current.parts.join(' ') });
+    current = null;
   }
   return paragraphs;
 }
 const _isWallOfText = p => _rawW(p) > 340 || (p.match(/[。！？.!?](?:\s|$)/g) || []).length >= 5;
-function _doctorParagraphFinding(doctor) {
-  const walls = _doctorParagraphs(doctor.prose).filter(_isWallOfText).length;
-  if (walls) _deduct(doctor.report, Math.min(20, walls * 6), 'paragraph', doctor.say.wallsOfText(walls));
+function _doctorParagraphFindings(doctor) {
+  for (const paragraph of _doctorParagraphs(doctor.prose)) {
+    if (_isWallOfText(paragraph.text)) _found(doctor, 'paragraph', paragraph.index);
+  }
 }
-function _doctorAltFinding(doctor) {
-  const missing = (doctor.proseText.match(/!\[\s*\]\([^()\n]+\)/g) || []).length;
-  if (missing) _deduct(doctor.report, Math.min(12, missing * 6), 'a11y', doctor.say.imagesWithoutAlt(missing));
+function _doctorAltFindings(doctor) {
+  doctor.prose.forEach((line, index) => {
+    for (let n = (line.match(/!\[\s*\]\([^()\n]+\)/g) || []).length; n > 0; n--) _found(doctor, 'alt', index);
+  });
 }
 function _describedGlossaryNames(lines) {
   return _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _glossaryNames(g.head)).map(name => name.toLowerCase());
 }
-function _unexplainedAcronyms(proseText, known) {
-  const counts = new Map();
-  const acronyms = proseText.replace(/`[^`]+`/g, ' ').match(/(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{2,}(?![\p{L}\p{N}_])/gu) || [];
-  for (const a of acronyms) {
-    const lower = a.toLowerCase();
-    if (_WELL_KNOWN_ACRONYMS.has(a) || known.some(k => k.includes(lower))) continue;
-    counts.set(a, (counts.get(a) || 0) + 1);
+const _ACRONYM_RE = /(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{2,}(?![\p{L}\p{N}_])/gu;
+function _countAcronymsOfLine(uses, line, index) {
+  for (const term of line.replace(/`[^`]+`/g, ' ').match(_ACRONYM_RE) || []) {
+    const use = uses.get(term) || { term, count: 0, index };
+    use.count += 1;
+    uses.set(term, use);
   }
-  return [...counts].sort((x, y) => y[1] - x[1]).filter(([, v]) => v >= 3).map(([k]) => k).slice(0, 5);
+}
+function _unexplainedAcronyms(prose, known) {
+  const uses = new Map();
+  prose.forEach((line, index) => _countAcronymsOfLine(uses, line, index));
+  const unexplained = [...uses.values()].filter(use => !_WELL_KNOWN_ACRONYMS.has(use.term) && !known.some(k => k.includes(use.term.toLowerCase())));
+  return unexplained.sort((x, y) => y.count - x.count).filter(use => use.count >= 3).slice(0, 5);
 }
 function _doctorAcronymFinding(doctor) {
-  const unexplained = _unexplainedAcronyms(doctor.proseText, _describedGlossaryNames(doctor.lines));
-  if (unexplained.length) _deduct(doctor.report, 8, 'glossary', doctor.say.unexplainedAcronyms(unexplained.join(', ')));
+  const unexplained = _unexplainedAcronyms(doctor.prose, _describedGlossaryNames(doctor.lines));
+  if (!unexplained.length) return;
+  const glossary = doctor.lines.findIndex(_isGlossaryOpener);
+  const terms = unexplained.map(({ term, count }) => ({ term, count }));
+  _found(doctor, 'glossary', Math.min(...unexplained.map(use => use.index)), { terms, glossaryLine: glossary < 0 ? null : doctor.bodyLine + glossary });
+}
+function _longestSection(sections) {
+  return sections.reduce((longest, section) => (section.width > longest.width ? section : longest));
 }
 function _doctorDeepFinding(doctor) {
-  if (doctor.proseWidth > 3600 && !/^:{3,}\s*deep\b/m.test(doctor.body)) _deduct(doctor.report, 8, 'depth', doctor.say.addDeep);
+  if (doctor.proseWidth <= 3600 || /^:{3,}\s*deep\b/m.test(doctor.body)) return;
+  const longest = _longestSection(doctor.sections);
+  const index = longest.title ? longest.index : _titleIndex(doctor.prose);
+  _found(doctor, 'depth', index, { title: longest.title });
 }
 function diagnoseMd(raw) {
-  const { meta, body } = _splitFrontmatter(raw);
-  const ja = _isJa(body);
+  const { meta, body, bodyLine } = _splitFrontmatter(raw);
   const lines = body.split('\n');
   const prose = _doctorProseLines(lines);
-  const proseText = prose.join('\n');
   const doctor = {
-    meta, body, lines, prose, proseText,
-    proseWidth: _rawW(proseText.replace(/\s+/g, '')),
-    say: _DOCTOR_SAYS[_languageOf(ja)],
-    report: { score: 100, findings: [], categories: [] },
+    meta, body, bodyLine, lines, prose,
+    proseWidth: _rawW(prose.join('\n').replace(/\s+/g, '')),
+    sections: _doctorSections(prose),
+    findings: [],
   };
   _doctorLeadFinding(doctor);
+  _doctorHeadingFindings(doctor);
   _doctorSectionFindings(doctor);
-  _doctorParagraphFinding(doctor);
-  _doctorAltFinding(doctor);
+  _doctorParagraphFindings(doctor);
+  _doctorAltFindings(doctor);
   _doctorAcronymFinding(doctor);
   _doctorDeepFinding(doctor);
-  const score = Math.max(0, doctor.report.score);
-  return { score, grade: _gradeFor(score), findings: doctor.report.findings, categories: doctor.report.categories, ja };
+  return { findings: doctor.findings.sort((a, b) => a.line - b.line) };
 }
 
 function _restorePh(s, ph, tag) {

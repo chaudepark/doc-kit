@@ -289,7 +289,7 @@ test('check reads markdown as readability and html as the page check', () => {
   assert.equal(runWithoutTerminal(['html', 'guide.md'], { cwd: p }).code, 0);
   let r = runWithoutTerminal(['check', 'guide.md', 'guide.html'], { cwd: p });
   assert.equal(r.code, 0, r.stderr);
-  assert.ok(r.stdout.includes('Readability Score'), r.stdout);
+  assert.ok(r.stdout.includes('dockit check: guide.md — no findings in '), r.stdout);
   assert.ok(r.stdout.includes('ok (1 page'), r.stdout);
   write(`${p}/bad.html`, '<!doctype html><html><body><p style="color:red">x</p></body></html>');
   r = runWithoutTerminal(['check', 'bad.html'], { cwd: p });
