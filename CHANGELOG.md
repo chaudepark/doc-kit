@@ -3,6 +3,83 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-12
+
+doc-kit now speaks your language, runs on every supported Node.js LTS line, and installs into more coding agents.
+
+```sh
+npm install -g doc-kit-studio
+```
+
+What's new:
+
+- **Your language.** Studio, the desktop app and `dockit` on a terminal follow your system or browser language (English and Japanese today; a new language is one catalog file). Scripts, CI and coding agents still get English.
+- **Node.js 22, 24 and 26.** `dockit` runs on Node.js 22.24.0 or later.
+- **Files open as a page.** Studio and the desktop app open an existing file in the reading view; `⌘E` (`Ctrl+E`) brings the editor.
+- **A folder tree in the sidebar.** Folders nest, collapse, and show icons and file counts; the open file's folder is expanded.
+- **`dockit guide`** prints the full syntax guide, in your language on a terminal. It also works without an install: `npx -y doc-kit-studio guide`.
+- **Flow diagrams share boxes.** In `:::flow`, boxes with the same label are one box, and arrows from every line meet there.
+- **Commands in tables stay whole.** Inline code in a table gets the width it needs and wraps only at spaces, `/`, `-` and `=`.
+- **Better findings.** A broken `#anchor` names the closest heading id; an abbreviation used with two meanings is flagged with both lines; abbreviations used once in the lead, a TL;DR or a heading count as terms to explain. The brief for coding agents is printed only while a document still lacks a summary, a glossary or `:::deep`.
+- **More agents.** Codex, GitHub Copilot CLI and Gemini CLI install the doc-kit skill from this repository, and `gh skill install chaudepark/doc-kit doc-kit` copies it into others. The README lists the commands.
+- **Faster.** A 5,000-line document compiles in about 8 ms on an Apple M3, half of what it took in 0.12.0.
+- **`dockit preview`** builds once at start even when its first port is taken, and rebuilds only when the file's content changes.
+
+### Features
+- **plugin**: install doc-kit from Codex, Copilot CLI, Cursor and Gemini CLI (#139) (`8f25743`)
+- **skill**: run the skill outside Claude Code through npx (#139) (`179998b`)
+- **cli**: print the agent brief only while the document lacks its structure (#145) (`a4524ec`)
+- **studio**: show the sidebar as a folder tree with icons, collapsed but for the open file (`f63be30`)
+- **doctor**: flag abbreviations used once in the lead, a TL;DR or a heading (#144) (`9dfb391`)
+- **glossary**: count and balloon known terms inside compound words (#144) (`629a042`)
+- **doctor**: name one abbreviation used with two meanings, and both its lines (#144) (`40f9a0f`)
+- **flow**: boxes with the same label are one node, and arrows from every line meet there (`9f2f656`)
+- **check**: name the closest id when an internal #anchor matches none (`9bc422b`)
+- **smoke**: install the tarball with pnpm, yarn 1 and bun, and list them in the README (`6073974`)
+- **cli**: add dockit guide, which prints the syntax guide in the user's language (`044f272`)
+- **package**: ship the syntax guides in the npm package as copies of docs/ (`5eddb23`)
+- **cli**: read LANGUAGE first, in the gettext order the desktop app uses (`fc88795`)
+- **desktop**: native menus, dialogs and errors follow the OS language from the catalogs (`dfff1ea`)
+- **studio**: follow the browser language with a saved override, all text from the catalogs (`05ced15`)
+- **cli**: show findings on a terminal in a layout for people, in their language (`76073c5`)
+- **cli**: speak the terminal's language from the catalogs, English for scripts and CI (`f8e0f0e`)
+- **i18n**: add en and ja catalogs and take generated-page text from them (`15ce6e2`)
+- **cli**: run on every supported Node.js LTS line (22, 24 and 26) (`8796ad9`)
+- **branding**: add SVG logo and update Studio and desktop app icons (#140) (`dcc014f`)
+- **studio**: open existing files in the reading view, mod+E toggles the editor (#129) (`cb3d6fe`)
+
+### Fixes
+- **compiler**: give inline code in a table its width, and break it only at natural points (`c0cfdfb`)
+- **preview**: build the page once when the first port is taken (`86c6a46`)
+- **preview**: rebuild only when the content changes, not on a new timestamp alone (`41f3735`)
+- **branding**: convert doc-kit logo wordmark from text to SVG paths (#146) (`c7a6705`)
+- **skill**: run dockit from PATH and keep the document inside the user's project (`f1fbebc`)
+
+### Performance
+- **compiler**: compile a 5,000-line document in half a frame, output byte-identical (`f365e22`)
+
+### Documentation
+- **release-notes**: introduce 0.13.0 (`4896d50`)
+- **readme**: give the Codex and Gemini install lines that ran end to end (`7656412`)
+- **syntax**: state how a heading becomes its anchor, with examples a test compiles (`1d7fe84`)
+- **readme**: streamline flow from story to quick start and drop banner image (#148) (`897c7e7`)
+- add a language as a catalog; the UI follows the user's language, English for scripts (`8b5e261`)
+- **readme**: tell the AI agent section as the onboarding guide from the story (`703f1f5`)
+- **readme**: rewrite the "When it helps" story around the reader (`bd7f87c`)
+- **readme**: add a "When it helps" story before the feature list (`899a539`)
+- **readme**: add a Command line walkthrough and a prompt for AI agents (`609f840`)
+- state what doc-kit does in the guides, skill and policies; a test holds the wording (`7699fed`)
+- **readme**: state features positively and drop the PyPI note; a test holds the wording (`17d9209`)
+- **readme**: say Studio opens files as a page first and mod+E brings the editor (#129) (`9bd6207`)
+- install from npm now that doc-kit-studio 0.12.0 is published (`f3b49ea`)
+
+### Tests
+- stop pinning the wording of the docs (`a2d180c`)
+- **bench**: add make bench and one-frame compileMd budgets on fixed inputs (`ac7b3c9`)
+
+### Maintenance
+- **package**: copy the anchor rule into the packaged syntax guides (`7e83740`)
+
 ## [0.12.0] - 2026-12-11
 
 doc-kit is now one JavaScript program. The `dockit` command runs on Node.js 26.15 or later and is installed from npm:
