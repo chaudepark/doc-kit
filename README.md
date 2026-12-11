@@ -40,7 +40,7 @@ Documents that leave no reader behind, starting today.
 ## Why doc-kit?
 
 - **One offline HTML file** with its CSS, SVGs and images inside. `dockit html` builds the 92 KB sample page in ~70 ms (Apple M3, measured with `dockit bench`).
-- **doc-kit Studio (~1.5 MB)** for macOS, Windows and Linux, built with Tauri v2; its interface follows your system language (English or Japanese) and switches from the status bar. A file opens as a page, and `⌘E` brings the editor beside it. Native menus, folder drag-and-drop, a `/` block menu, a `⌘K` command palette, find and replace (`⌘F`) and project search (`⇧⌘F`).
+- **doc-kit Studio (~1.5 MB)** for macOS, Windows and Linux, built with Tauri v2. Studio, its menus and `dockit` on a terminal follow your system language (English or Japanese, switchable from Studio's status bar), while scripts, CI and AI agents get English. A file opens as a page, and `⌘E` brings the editor beside it. Native menus, folder drag-and-drop, a `/` block menu, a `⌘K` command palette, find and replace (`⌘F`) and project search (`⇧⌘F`).
 - **HTML and PDF from one source**: `dockit pdf` makes a print-ready PDF on your machine.
 - **Offline by design**: a strict WebView CSP, and a Rust `AuthorizedScope` limits the desktop app to the files you open. See [SECURITY.md](SECURITY.md).
 - **SVG flows and checklists**: `A -> B -> C` inside `:::flow` draws a diagram in the page's theme; `- [ ]` / `- [x]` lists become checklists with a progress bar.

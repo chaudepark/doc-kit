@@ -16,6 +16,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | The CLI and Studio stay offline | `tests/node/airgap.test.js::cli imports nothing that reaches the network`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
 | Desktop runs under a strict offline CSP | `test.py::TestDesktopBundleMetadata.test_desktop_tauri_security_csp_and_bundle_assets` |
 | The Studio preview is an opaque-origin sandbox (`allow-scripts allow-modals`) with a nonce-only script CSP, and `postMessage` checked by source, origin, session and shape | `tests/node/compiler-spec.test.js::studio preview messages are checked and narrow` |
+| Every user-facing text in Studio, the CLI, the desktop shell and generated pages comes from `doc_kit/i18n/<lang>.json`; every catalog has the keys and placeholders of `en.json`; the CLI speaks the terminal's language only when stdout is a terminal and `CI` is unset, and English otherwise | `tests/node/i18n.test.js`, `tests/node/cli-i18n.test.js`, `tests/node/cli-findings-human.test.js`, `tests/node/studio-runtime-i18n.test.js`, `test.py::TestDesktopIpcContracts.test_desktop_rust_ui_has_no_hard_coded_user_facing_text_issue_114`, `test.py::TestDesktopIpcContracts.test_every_native_menu_item_title_and_os_item_reads_from_the_catalogs_in_every_language_issue_114`, `test.py::TestDesktopIpcContracts.test_the_desktop_language_follows_the_os_locale_and_studio_set_language_rebuilds_the_menus_issue_114`, `crates/dockit-core/src/i18n.rs` |
 | Desktop `localStorage` holds panel sizes, the editor text size and the language choice only | `tests/node/studio-runtime.test.js::desktop localstorage never stores drafts or paths` |
 | The CLI and Studio neutralize `javascript:`, `vbscript:`, `data:` (except `data:image/`) and `file:` links and image sources | `tests/node/guards.test.js::links and images neutralize all dangerous uri schemes`, `tests/node/studio-runtime.test.js::studio js blocks all dangerous uri schemes` |
 | Raw HTML that could run script is shown as text by the compiler; the page's JSON data island writes every `<` as `\u003c`; `dockit check` refuses event-handler attributes and script URLs | `tests/node/compiler.test.js::generated html has no markup injection paths`, `tests/node/compiler.test.js::security and consistency gates refuse bad pages`, `tests/node/studio-runtime.test.js::studio js and the cli share one sanitization` |
@@ -86,6 +87,16 @@ The one list of the project's rules: each row names the check that holds it, or 
 ### Test-first (TDD)
 
 Change behaviour test-first: write the test, see it fail, then make it pass. The `pre-commit` gate wants each implementation committed with its test and names that test (`python3 .githooks/tdd-gate table` prints the whole map); it checks the commit, so writing the test first is on you. For a behaviour-preserving refactor, the gate prints the mark to set.
+
+### Add a language
+
+Adding a language is a translation, not a code change:
+
+1. Copy `doc_kit/i18n/en.json` to `doc_kit/i18n/<code>.json`, where `<code>` is the language subtag (`de`, `fr`, `pt-BR`).
+2. Translate every value. Keep every key and every `{placeholder}`; `language.name` is the language's own name, which Studio's language picker shows, and `page.reader.speechLang` is the voice tag for read-aloud. Keys ending in `.one` and `.other` are the singular and plural forms.
+3. Run `make test-node`: `tests/node/i18n.test.js` fails on a missing or extra key or a different placeholder.
+
+Studio, the CLI and generated pages read every file in `doc_kit/i18n/`, and the desktop app embeds them all at build time. Studio follows `navigator.languages` unless the user picks a language in the status bar; the desktop menus, dialogs and errors follow the OS language and then Studio's choice; `dockit` follows `LC_ALL`, `LC_MESSAGES`, then `LANG` when stdout is a terminal and `CI` is unset, and speaks English to scripts, CI and agents; a generated page takes its reader text from the document's language (`lang:` in the frontmatter, else the detected one), not the reader's. English is the fallback everywhere.
 
 ### Maintainer commands
 
