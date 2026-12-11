@@ -8,7 +8,7 @@ python3 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
 PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^skills/doc-kit/scripts/dockit$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
-JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^doc_kit/(studio/js|assets)/[^/]*\.js$' | tr '\n' ' ' || true)
+JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(doc_kit/(studio/js|assets|cli|bin)|tests/node)/[^/]*\.js$' | tr '\n' ' ' || true)
 
 HAS_PY_CONFIG=0
 HAS_JS_CONFIG=0
@@ -37,7 +37,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|src/kit.css|src/sample.md|doc_kit/*|tests/fixtures/*|tests/spec/*|docs/*.md|showcase/*.md)
+    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|src/kit.css|src/sample.md|doc_kit/*|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md|showcase/*.md)
       HAS_CORE=1
       ;;
   esac
@@ -79,6 +79,8 @@ if [ "$HAS_CORE" -eq 1 ]; then
   echo "[pre-commit] python3 tests/test.py & tests/test_formats.py..."
   python3 tests/test.py
   python3 tests/test_formats.py
+  echo "[pre-commit] make test-node..."
+  make test-node
 fi
 
 if [ "$HAS_SITE" -eq 1 ]; then

@@ -62,6 +62,8 @@ jobs:
         run: make lint-js
       - name: make test-py
         run: make test-py
+      - name: make test-node
+        run: make test-node
       - name: make check-drift
         run: make check-drift
       - name: make site

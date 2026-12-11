@@ -3710,6 +3710,18 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         runs = {s["run"].strip() for s in TestRepositoryContracts._workflow_steps(".github/workflows/test.yml") if s["run"]}
         self.assertLessEqual({"make lint-comments", "make lint-py", "make lint-js"}, runs)
 
+    def test_make_ci_pre_commit_and_ci_run_the_node_cli_tests_and_lint_its_sources_issue_132(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^test: [^#]*\btest-node\b", "make test, so make ci, runs the Node CLI tests")
+        self.assertRegex(make, r"(?m)^test-node: .*## .+\n\t.*node --test tests/node/$")
+        self.assertRegex(make, r"(?m)^JS_FILES \?= .*\bdoc_kit/cli doc_kit/bin tests/node$")
+        self.assertTrue((REPO / "tests" / "node" / "parity.test.js").is_file(), "the parity proof against the Python CLI")
+        runs = {s["run"].strip() for s in TestRepositoryContracts._workflow_steps(".github/workflows/test.yml") if s["run"]}
+        self.assertIn("make test-node", runs)
+        pre = (REPO / ".githooks" / "pre-commit").read_text(encoding="utf-8")
+        self.assertIn("make test-node", pre)
+        self.assertIn("doc_kit/(studio/js|assets|cli|bin)|tests/node", pre)
+
 
 class TestTddGate(unittest.TestCase):
     GATE = REPO / ".githooks" / "tdd-gate"

@@ -1,4 +1,4 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-formats build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-node test-formats dockit-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan
 
 PYTHON ?= python3
 PYTHON_FLOOR := 3.9
@@ -10,7 +10,7 @@ UV_RUN := uv run --locked --only-group dev --python '>=3.11'
 OXLINT := node_modules/.bin/oxlint
 COMMENT_SCOPE ?=
 PY_FILES ?=
-JS_FILES ?= doc_kit/studio/js doc_kit/assets
+JS_FILES ?= doc_kit/studio/js doc_kit/assets doc_kit/cli doc_kit/bin tests/node
 
 desktop/dist/index.html: $(STUDIO_SRCS)
 	$(PYTHON) skills/doc-kit/scripts/dockit playground -o $@
@@ -49,8 +49,8 @@ $(OXLINT): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
-lint-js: $(OXLINT) ## Syntax-check the Studio and page scripts (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
-	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js; do node --check "$$f" || exit 1; done
+lint-js: $(OXLINT) ## Syntax-check the Studio, page and Node CLI scripts (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
+	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js doc_kit/cli/*.js doc_kit/bin/*.js tests/node/*.js; do node --check "$$f" || exit 1; done
 	$(OXLINT) --deny-warnings $(JS_FILES)
 
 lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
@@ -85,7 +85,13 @@ test-py-floor: ## Run the Python suites on the oldest supported Python (PYTHON_F
 	echo "Python $(PYTHON_FLOOR): $$py"; \
 	$$py tests/test.py && $$py tests/test_formats.py
 
-test: test-rust test-py ## Run all Rust and Python test suites
+test-node: ## Run the Node CLI tests (node --test tests/node/), including its parity with the Python CLI on every tracked document
+	PYTHON=$(PYTHON) node --test tests/node/
+
+test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
+
+dockit-node: ## Run the Node dockit CLI beside the Python one (usage: make dockit-node ARGS="html guide.md")
+	node doc_kit/bin/dockit.js $(ARGS)
 
 test-formats: ## Run multi-format HTML/PDF/Studio runtime tests
 	$(PYTHON) tests/test_formats.py

@@ -1706,4 +1706,4 @@ function pageAroundFragment(bodyHtml, title, lang, options = {}) {
   const page = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
   return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false });
 }
-export { compileMd, diagnoseMd, pageAroundFragment, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };
+export { compileMd, diagnoseMd, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

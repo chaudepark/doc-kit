@@ -1,0 +1,179 @@
+import fs from 'node:fs';
+import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.js';
+import { checkPageHtml } from './check.js';
+import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
+import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutputPath } from './files.js';
+import { needFile, tellWritten } from './interactive.js';
+import { CliExit, fail, readText, writeText } from './io.js';
+import { ENHANCE_JS, buildMarkdownFile } from './page.js';
+import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.js';
+import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.js';
+
+export const MD_EXTS = ['.md', '.markdown'];
+export const HTML_EXTS = ['.html', '.htm'];
+const FOLDER_INDEX_STEMS = ['readme', 'index'];
+
+const isHtmlInput = p => HTML_EXTS.includes(suffixOf(p).toLowerCase());
+
+export const outName = mdPath => (baseName(mdPath).toLowerCase() === 'readme.md' ? 'index.html' : baseName(withSuffix(mdPath, '.html')));
+
+export function htmlOutputFor(src) {
+  return isHtmlInput(src) ? withName(src, `${stemOf(src)}.page.html`) : withName(src, outName(src));
+}
+
+const isVisibleMarkdownFile = candidate => isFile(candidate) && MD_EXTS.includes(suffixOf(candidate).toLowerCase()) && !baseName(candidate).startsWith('.');
+
+const sortKey = candidate => [FOLDER_INDEX_STEMS.includes(stemOf(candidate).toLowerCase()) ? 0 : 1, baseName(candidate).toLowerCase()];
+const compareKeys = (a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : Number(a[1] > b[1]));
+
+function markdownFilesInFolderIndexFirst(folder) {
+  const files = fs.readdirSync(folder).map(name => joinPath(folder, name)).filter(isVisibleMarkdownFile);
+  if (!files.length) throw fail(`dockit html: no Markdown files in ${folder}`);
+  return files.sort((a, b) => compareKeys(sortKey(a), sortKey(b))).map(resolvePath);
+}
+
+function existingInputFile(raw) {
+  const resolved = resolvePath(raw);
+  if (!isFile(resolved)) throw fail(`dockit html: file not found: ${resolved}`);
+  return resolved;
+}
+
+function expandHtmlInputs(raw) {
+  const files = [];
+  let hadDir = false;
+  for (const item of raw) {
+    const p = pyPath(item);
+    if (!isDir(p)) {
+      files.push(existingInputFile(p));
+      continue;
+    }
+    hadDir = true;
+    files.push(...markdownFilesInFolderIndexFirst(p));
+  }
+  return { files, hadDir };
+}
+
+const WHOLE_PAGE = new RegExp(`<!doctype[${PY_SPACE}]+html|<html[${PY_SPACE}>]`, 'iu');
+const HIDDEN_FROM_THE_TITLE = new RegExp(`<!--[\\s\\S]*?-->|<(${pyIgnoreCase('style')}|${pyIgnoreCase('script')}|${pyIgnoreCase('svg')})${NOT_BEFORE_PY_WORD}[\\s\\S]*?</\\1>`, 'giu');
+const FIRST_H1 = new RegExp(`<h1${NOT_BEFORE_PY_WORD}[^>]*>([\\s\\S]*?)</h1>`, 'iu');
+
+function fragmentTitle(body) {
+  const bare = body.replace(HIDDEN_FROM_THE_TITLE, ' ');
+  const h1 = bare.match(FIRST_H1);
+  return h1 ? pyStrip(unescapeHtml(h1[1]).replace(/<[^>]+>/g, '')) : '';
+}
+
+function wrapFragment(src, kitCss) {
+  const body = readText(src);
+  if (WHOLE_PAGE.test(body)) {
+    process.stderr.write(`dockit html: ${baseName(src)} is already a whole page; check it with: dockit check ${baseName(src)}\n`);
+    throw new CliExit('', 2);
+  }
+  const title = fragmentTitle(body);
+  if (!title) throw fail(`dockit html: ${baseName(src)} has no <h1> with text`);
+  return pageAroundFragment(pyStrip(body), title, isJapanese(body) ? 'ja' : 'en', { kitCss, kitJs: ENHANCE_JS }).fullHtml;
+}
+
+function sharedOutputDirectory(outArg, many, mdInputs) {
+  if (many && outArg) {
+    const outDir = pyPath(outArg);
+    if (exists(outDir) && !isDir(outDir)) throw fail(`dockit html: output directory path is an existing file: ${outDir}`);
+    return outDir;
+  }
+  if (many && new Set(mdInputs.map(parentOf)).size > 1) throw fail('dockit html: these files are in different folders; put their pages together with -o DIR');
+  return null;
+}
+
+function htmlOutputPath(src, outDir, many, outArg) {
+  const defaultPath = htmlOutputFor(src);
+  if (outDir !== null) return joinPath(outDir, baseName(defaultPath));
+  if (many) return defaultPath;
+  return resolveOutputPath(outArg, defaultPath, baseName(defaultPath), 'html');
+}
+
+function planHtmlOutputs(inputs, outDir, many, outArg) {
+  const sourceByOutputKey = new Map();
+  return inputs.map(src => {
+    const outPath = htmlOutputPath(src, outDir, many, outArg);
+    const key = normFilenameKey(joinPath(resolvePath(parentOf(outPath)), baseName(outPath)));
+    if (sourceByOutputKey.has(key)) throw fail(`dockit html: output filename collision: ${baseName(outPath)} (from ${sourceByOutputKey.get(key)} and ${src})`);
+    sourceByOutputKey.set(key, src);
+    if (isDir(outPath)) throw fail(`dockit html: output path is an existing directory: ${outPath}`);
+    guardOutputNotInput(outPath, inputs, 'html');
+    refuseMarkdownOutput(outPath, 'html');
+    return [src, outPath];
+  });
+}
+
+const CHAPTER_HEADING = new RegExp(`(?<![^\\n])#[${PY_SPACE}]+([^\\n]+)`);
+
+function chapterTitle(mdPath) {
+  const { meta, body } = splitFrontmatter(readText(mdPath));
+  const h1 = body.match(CHAPTER_HEADING);
+  return meta.title || (h1 ? pyStrip(h1[1]) : stemOf(mdPath));
+}
+
+function bookNavHtml(src, mdInputs, titles) {
+  const idx = mdInputs.indexOf(src);
+  const ja = isJapanese(readText(src));
+  const prev = idx > 0 ? mdInputs[idx - 1] : null;
+  const next = idx < mdInputs.length - 1 ? mdInputs[idx + 1] : null;
+  const prevHtml = prev ? `<a href="${outName(prev)}">← ${escapeHtml(titles.get(prev))}</a>` : '<span></span>';
+  const tocHtml = idx > 0 ? `<a href="${outName(mdInputs[0])}">${ja ? '目次' : 'Contents'}</a>` : '';
+  const nextHtml = next ? `<a href="${outName(next)}">${escapeHtml(titles.get(next))} →</a>` : '<span></span>';
+  return `<nav class="dk-book" aria-label="${ja ? '章の移動' : 'Chapters'}">${prevHtml}${tocHtml}${nextHtml}</nav>`;
+}
+
+const markdownLinksPointedAtTheirPages = mdPaths => Object.fromEntries(mdPaths.map(p => [baseName(p), outName(p)]));
+
+function markdownFilesBeside(src) {
+  const folder = parentOf(src);
+  return fs.readdirSync(folder).filter(name => name.endsWith('.md')).map(name => joinPath(folder, name)).filter(isFile);
+}
+
+function markdownLinkTargets(src, outPath, mdInputs, isBook) {
+  if (isBook) return markdownLinksPointedAtTheirPages(mdInputs);
+  if (resolvePath(parentOf(outPath)) !== parentOf(src)) return markdownLinksPointedAtTheirPages(markdownFilesBeside(src));
+  return {};
+}
+
+function renderHtmlOutput(src, outPath, kitCss, mdInputs, titles) {
+  if (isHtmlInput(src)) return wrapFragment(src, kitCss);
+  const isBook = mdInputs.length > 1;
+  const bookNav = isBook ? bookNavHtml(src, mdInputs, titles) : '';
+  return buildMarkdownFile(src, { kitCss, bookFiles: markdownLinkTargets(src, outPath, mdInputs, isBook), bookNav });
+}
+
+function printPageProblems(outputs, kitCss) {
+  let failed = false;
+  for (const [outPath, page] of outputs) {
+    const problems = checkPageHtml(page, kitCss);
+    for (const problem of problems) process.stderr.write(`${outPath}: ${problem}\n`);
+    failed = failed || problems.length > 0;
+  }
+  return failed ? 1 : 0;
+}
+
+export async function cmdHtml(args) {
+  const timer = startTimer();
+  const kitCss = loadKitCss();
+  const raw = args.inputs.length ? args.inputs : [await needFile('html', MD_EXTS, 'guide.md')];
+  const { files: inputs, hadDir } = expandHtmlInputs(raw);
+  const mdInputs = inputs.filter(p => !isHtmlInput(p));
+  const many = inputs.length > 1 || hadDir;
+  const outDir = sharedOutputDirectory(args.out, many, mdInputs);
+  const planned = planHtmlOutputs(inputs, outDir, many, args.out);
+  const titles = new Map(mdInputs.length > 1 ? mdInputs.map(p => [p, chapterTitle(p)]) : []);
+  const outputs = planned.map(([src, outPath]) => [outPath, renderHtmlOutput(src, outPath, kitCss, mdInputs, titles)]);
+  for (const [outPath, page] of outputs) {
+    fs.mkdirSync(parentOf(outPath), { recursive: true });
+    writeText(outPath, page);
+  }
+  const rc = printPageProblems(outputs, kitCss);
+  const elapsed = timer();
+  for (const [outPath, page] of outputs) {
+    const size = Buffer.byteLength(page, 'utf-8');
+    tellWritten(`built ${outPath} (${formatFixed(size / 1024, 1)} KB) in ${formatFixed(elapsed, 2)}ms`, outPath, size);
+  }
+  return rc;
+}
