@@ -246,6 +246,7 @@ body {
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 68rem) {
@@ -384,6 +385,7 @@ body {
   padding: 0;
   list-style: none;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-1);
 }
 

@@ -289,6 +289,30 @@ class TestDesignSystem(unittest.TestCase):
         self.assertNotIn("order:-1", css, "the mobile TOC must follow the header")
         self.assertIn('"header" "toc" "main"', css)
 
+    def test_long_toc_entries_wrap_inside_the_column_at_every_reader_size_issue_130(self):
+        css = SRC_CSS.read_text(encoding="utf-8")
+
+        def declarations(selector: str) -> dict:
+            blocks = re.findall(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
+            self.assertTrue(blocks, f"missing {selector} rule in src/kit.css")
+            return dict(re.findall(r"([\w-]+)\s*:\s*([^;]+);", "".join(blocks)))
+
+        self.assertEqual(
+            declarations(".dk-toc").get("overflow-wrap"),
+            "anywhere",
+            "a long URL or ID in a heading must break inside the TOC column, not run past it",
+        )
+        self.assertEqual(
+            declarations(".dk-toc ol").get("grid-template-columns"),
+            "minmax(0, 1fr)",
+            "one long entry must not widen the TOC list's track past the column",
+        )
+        toc_rules = re.findall(r"(?m)^([^{}\n]*\.dk-toc[^{}]*)\{([^}]*)\}", css)
+        self.assertTrue(toc_rules)
+        for selector, body in toc_rules:
+            self.assertNotRegex(body, r"white-space\s*:\s*nowrap|text-overflow", f"{selector.strip()} must let entries wrap")
+        self.assertRegex(css, r"--toc-width\s*:\s*[0-9.]+rem;", "the TOC column scales with the reader size (A / A+ / A++)")
+
 
 class TestCompilerAndGates(unittest.TestCase):
     def test_sample_passes_check_cli(self):
