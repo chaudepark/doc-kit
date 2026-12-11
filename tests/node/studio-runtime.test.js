@@ -16,6 +16,7 @@ import {
   runStudioCompilerThenOutput,
   studioBootSource,
   studioJsSourceInManifestOrder,
+  studioLanguageScriptFollowing,
   studioScript,
 } from './studio-dom.js';
 
@@ -390,7 +391,7 @@ async function runBrowserSuite() {
   assert.strictEqual(await openByPath('/work/other.md', 'other.md'), false);
   assert.strictEqual(await loadIncomingText('drop.md', '# Dropped'), false);
   assert.strictEqual(await newDocument(), false);
-  assert.strictEqual(await loadPreset('ja', 'Welcome'), false);
+  assert.strictEqual(await loadPreset('guide', 'Welcome'), false);
   const prevRoot = appState.workspaceRoot;
   assert.strictEqual(await applyOpenedFolder({ root: '/other', name: 'other', files: [{ name: 'a.md', path: '/other/a.md' }] }), false);
   assert.strictEqual(appState.workspaceRoot, prevRoot, 'cancelled applyOpenedFolder must not update workspaceRoot');
@@ -455,7 +456,7 @@ async function runTauriSuite() {
   assert.strictEqual(appState.currentPath, '/work/orig.md');
   ed.value = '# Important edit';
   pushHistory(true);
-  await loadPreset('ja', 'Welcome');
+  await loadPreset('guide', 'Welcome');
   assert.strictEqual(appState.currentPath, null);
   doUndo();
   assert.strictEqual(ed.value, '# Important edit');
@@ -488,12 +489,13 @@ async function runTauriSuite() {
 `;
 
 test('studio js save target isolation', () => {
-  const modulesSrc = ['state.js', 'presets.js', 'compiler.js', 'history.js', 'workspace.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('\n');
+  const modulesSrc = ['state.js', 'compiler.js', 'language.js', 'presets.js', 'history.js', 'workspace.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('\n');
   const script = withPlaceholders(SAVE_TARGET_HARNESS, { __MODULES__: modulesSrc });
   assertPrinted(runNodeScript(script, 'test_save_targets.cjs'), 'SAVE_TARGET_OK');
 });
 
 const IME_HARNESS = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 __MODULES__
 
@@ -619,6 +621,7 @@ const flushLater = () => { while (later.length) later.shift()(); };
 `;
 
 const FAILURE_NOTICE_BROWSER = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 __MODULES__
 __COMMON__
@@ -657,6 +660,7 @@ __COMMON__
 `;
 
 const FAILURE_NOTICE_TAURI = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 const STUB_TAURI = true;
 __DOM_STUB__
 __MODULES__
@@ -762,6 +766,7 @@ test('studio preview links to workspace markdown open in studio', () => {
 });
 
 const EXTERNAL_LINKS_HARNESS_CHECKING_LIKE_THE_DESKTOP_THEN_SHOWING_THE_FULL_PUNYCODE_URL_ONE_DIALOG_AT_A_TIME_CANCEL_FIRST_ISSUE_109 = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 const opened = [];
 window.open = (...args) => { opened.push(args); return null; };
@@ -835,6 +840,7 @@ test('studio external links ask before a new tab in the browser host', () => {
 });
 
 const COMMAND_TABLE_HARNESS = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 __MODULES__
 function key(k, props = {}) {
@@ -1027,14 +1033,16 @@ test('studio doctor gives the same findings as dockit check, each on its line is
 const DOCTOR_PANEL_HARNESS = String.raw`
 const assert = require('assert');
 const classes = new Set();
-const docBtn = { textContent: '', classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } };
-const docTitle = { textContent: '' };
+const docBtn = { textContent: '', dataset: {}, classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } };
+const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 global.window = { addEventListener() {} };
 global.document = { getElementById: () => null };
 const ed = { value: '', addEventListener() {} };
 const syncBtn = { addEventListener() {} };
+const IS_TAURI = false;
 __COMPILER_SRC__
+__LANGUAGE_SRC__
 __PREVIEW_SRC__
 const marks = updateDoctor('# Title\n\n#### Skipped\n\n![](a.png)\n');
 assert.deepStrictEqual(marks.map(m => m.line), [3, 5], 'each finding underlines its line');
@@ -1057,6 +1065,7 @@ process.stdout.write('DOCTOR_PANEL_OK');
 test('studio doctor shows findings by line in japanese with no score issue 134', () => {
   const script = STUDIO_JS_PREAMBLE + withPlaceholders(DOCTOR_PANEL_HARNESS, {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
+    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja-JP']),
     __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
   });
   assertPrinted(runNodeScript(script, 'test_doctor_panel.cjs'), 'DOCTOR_PANEL_OK');
@@ -1074,6 +1083,7 @@ test('every finding code reads in japanese in studio and in english in the cli i
   assert.deepEqual([...new Set(findingCodes(EVERY_RULE_MD))].sort(), [...EVERY_CODE].sort());
   const studio = JSON.parse(runNodeScript(STUDIO_JS_PREAMBLE + withPlaceholders(DOCTOR_PANEL_HARNESS.replace(/updateDoctor\([\s\S]*$/, '').replace("const assert = require('assert');\n", ''), {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
+    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja-JP']),
     __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
   }) + `process.stdout.write(JSON.stringify(updateDoctor(${JSON.stringify(EVERY_RULE_MD)})));`, 'every_code.cjs').stdout);
   assert.equal(studio.length, findingsOf(EVERY_RULE_MD).length);
@@ -1123,17 +1133,17 @@ global.requestAnimationFrame = () => 1;
 global.cancelAnimationFrame = () => {};
 const IS_TAURI = true;
 const STUDIO_TOKEN = '';
-const PRESETS = { ja: '# Default' };
+const presetText = () => '# Default';
 const ed = { value: '# Secret M&A memo', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
 const pv = { contentWindow: null, srcdoc: '', clientHeight: 100 };
 const stat = { textContent: '' };
-const statPos = { textContent: '' };
-const statCount = { textContent: '' };
-const docBtn = { textContent: '', classList: { toggle() {} } };
-const docTitle = { textContent: '' };
+const statPos = { textContent: '', dataset: {} };
+const statCount = { textContent: '', dataset: {} };
+const docBtn = { textContent: '', dataset: {}, classList: { toggle() {} } };
+const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
-const envBadge = { textContent: '' };
+const envBadge = { textContent: '', dataset: {} };
 const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
 const secEl = { hidden: true };
 global.document = { documentElement: { dataset: {} }, getElementById: (id) => (id === 'stat-sec' ? secEl : null) };
@@ -1154,6 +1164,7 @@ function setDocument(opts) { ed.value = opts.text; render(); }
 async function tauriInvoke() { return null; }
 async function applyOpenedFolder() {}
 __COMPILER_SRC__
+__LANGUAGE_SRC__
 __PREVIEW_SRC__
 __BOOT_SRC__
 setTimeout(() => {
@@ -1162,6 +1173,9 @@ setTimeout(() => {
   ed.value = '# Top-Secret Confidential Board Memo';
   render();
   assert.strictEqual(store.has('dk-studio-draft'), false, 'desktop render must never write dk-studio-draft');
+  chooseStudioLanguage('ja');
+  assert.strictEqual(store.get('dk-studio-lang'), 'ja', 'the language choice is a language tag');
+  assert.deepStrictEqual(setCalls.map(([k]) => k).filter(k => !['dk-ed-size', 'dk-side-w', 'dk-split-ratio', 'dk-studio-lang'].includes(k)), [], 'desktop storage holds panel sizes, the editor text size and the language choice only');
   for (const [k, v] of setCalls) {
     const sv = String(v);
     assert.notStrictEqual(k, 'dk-studio-draft', 'must not write dk-studio-draft');
@@ -1177,6 +1191,7 @@ setTimeout(() => {
 test('desktop localstorage never stores drafts or paths', () => {
   const script = withPlaceholders("const assert = require('assert');\n" + STUDIO_JS_PREAMBLE + DESKTOP_STORAGE_HARNESS, {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
+    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['en-US']),
     __PREVIEW_SRC__: fs.readFileSync(`${STUDIO_JS_DIR}/preview.js`, 'utf-8'),
     __BOOT_SRC__: studioBootSource(fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')),
   });

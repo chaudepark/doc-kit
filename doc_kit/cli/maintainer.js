@@ -7,6 +7,7 @@ import { checkPageHtml } from './check.js';
 import { auditWcagCss, loadKitCss, minifyCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.js';
 import { fail, readText, writeText } from './io.js';
+import { cliText } from './lang.js';
 import { ENHANCE_JS, localImageReader } from './page.js';
 import { baseName, isFile, parentOf, pyPath, resolvePath } from './paths.js';
 import { formatFixed, startTimer } from './text.js';
@@ -18,19 +19,19 @@ export const isRepoCheckout = () => isFile(SRC_CSS_PATH);
 function minifySource(srcArg) {
   if (srcArg) return pyPath(srcArg);
   if (isFile(SRC_CSS_PATH)) return SRC_CSS_PATH;
-  throw fail('dockit minify: no input CSS specified (pass a CSS file, e.g. `dockit minify in.css -o out.css`)');
+  throw fail(cliText('cli.minify.noInput'));
 }
 
 function minifyOutput(outArg, src) {
   if (outArg) return resolveOutputPath(outArg, KIT_CSS_PATH, baseName(src), 'minify');
   if (isRepoCheckout()) return KIT_CSS_PATH;
-  throw fail('dockit minify: -o <out.css> is required outside a doc-kit checkout');
+  throw fail(cliText('cli.minify.outRequired'));
 }
 
 export function cmdMinify(args) {
   const timer = startTimer();
   const src = minifySource(args.src);
-  if (!isFile(src)) throw fail(`dockit minify: source CSS not found: ${src}`);
+  if (!isFile(src)) throw fail(cliText('cli.minify.sourceMissing', { path: src }));
   const out = minifyOutput(args.out, src);
   guardOutputNotInput(out, [src], 'minify');
   const raw = readText(src);
@@ -40,7 +41,7 @@ export function cmdMinify(args) {
   const minified = minifyCss(raw);
   fs.mkdirSync(parentOf(out), { recursive: true });
   writeText(out, minified + '\n');
-  say(`minified ${baseName(src)} -> ${out} (${formatFixed([...minified].length / 1024, 1)} KB) in ${formatFixed(timer(), 2)}ms`);
+  say(cliText('cli.minify.done', { file: baseName(src), path: out, kb: formatFixed([...minified].length / 1024, 1), ms: formatFixed(timer(), 2) }));
   return 0;
 }
 
@@ -51,7 +52,7 @@ const DOCKIT_BIN = fileURLToPath(new URL('../bin/dockit.js', import.meta.url));
 function benchInput(inputArg) {
   if (inputArg) return resolvePath(inputArg);
   const defaultSrc = `${REPO_ROOT}/src/sample.md`;
-  if (!isFile(defaultSrc)) throw fail('dockit bench: no input file specified (pass a Markdown file, e.g. `dockit bench doc.md`)');
+  if (!isFile(defaultSrc)) throw fail(cliText('cli.bench.noInput'));
   return defaultSrc;
 }
 
@@ -69,7 +70,7 @@ function timeOneDockitHtmlProcess(argv) {
   const timer = startTimer();
   const result = spawnSync(process.execPath, argv, { cwd: REPO_ROOT, encoding: 'utf-8' });
   const elapsed = timer();
-  if (result.status !== 0) throw fail(`dockit bench: dockit html failed: ${(result.stderr ?? '').trim()}`);
+  if (result.status !== 0) throw fail(cliText('cli.bench.htmlFailed', { error: (result.stderr ?? '').trim() }));
   return elapsed;
 }
 
@@ -90,7 +91,7 @@ function timeInProcessBuilds(src, raw, kitCss) {
     const timer = startTimer();
     const { page, problems } = buildAndCheckInProcess(src, raw, kitCss);
     times.push(timer());
-    if (problems.length) throw fail('dockit bench: check failed: ' + problems.join('; '));
+    if (problems.length) throw fail(cliText('cli.bench.checkFailed', { problems: problems.join('; ') }));
     lastPage = page;
   }
   return { times, lastPage };
@@ -98,19 +99,24 @@ function timeInProcessBuilds(src, raw, kitCss) {
 
 export function cmdBench(args) {
   const src = benchInput(args.input);
-  if (!isFile(src)) throw fail(`dockit bench: file not found: ${src}`);
+  if (!isFile(src)) throw fail(cliText('cli.error.fileNotFound', { command: 'bench', path: src }));
   const kitCss = loadKitCss();
   const { times, lastPage } = timeInProcessBuilds(src, readText(src), kitCss);
   const mean = times.reduce((a, b) => a + b, 0) / times.length;
   const p95 = [...times].sort((a, b) => a - b)[Math.floor(times.length * 0.95) - 1];
   const runs = timeDockitHtmlFromTheShell(src);
-  say(
-    `dockit ${getVersion()} benchmark (${BENCH_RUNS} runs on ${baseName(src)})\n`
-    + `  in-process build + WCAG check : mean ${formatFixed(mean, 2)}ms | median ${formatFixed(median(times), 2)}ms | p95 ${formatFixed(p95, 2)}ms\n`
-    + `  throughput (one process)      : ${formatFixed(1000 / mean, 0)} pages/sec\n`
-    + `  one \`dockit html\` process     : median ${formatFixed(median(runs), 0)}ms over ${runs.length} runs (Node start-up + imports + build)\n`
-    + `  css payload                   : ${formatFixed(Buffer.byteLength(kitCss, 'utf-8') / 1024, 2)} KB\n`
-    + `  html output                   : ${formatFixed(Buffer.byteLength(lastPage, 'utf-8') / 1024, 2)} KB`,
-  );
+  say(cliText('cli.bench.report', {
+    version: getVersion(),
+    runs: BENCH_RUNS,
+    file: baseName(src),
+    mean: formatFixed(mean, 2),
+    median: formatFixed(median(times), 2),
+    p95: formatFixed(p95, 2),
+    throughput: formatFixed(1000 / mean, 0),
+    processMedian: formatFixed(median(runs), 0),
+    processRuns: runs.length,
+    cssKb: formatFixed(Buffer.byteLength(kitCss, 'utf-8') / 1024, 2),
+    htmlKb: formatFixed(Buffer.byteLength(lastPage, 'utf-8') / 1024, 2),
+  }));
   return 0;
 }

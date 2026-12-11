@@ -363,6 +363,20 @@ test('asset inlining svg and png', () => {
   assert.ok(built.includes('data:image/png;base64,'));
 });
 
+test('images embed the same on runtimes without Uint8Array toBase64, such as Node 24 and older WebViews', () => {
+  const p = tempDir('dockit-compiler-');
+  const bytes = Buffer.from('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + '\xff'.repeat(70000), 'latin1');
+  fs.writeFileSync(`${p}/dot.png`, bytes);
+  const native = Uint8Array.prototype.toBase64;
+  delete Uint8Array.prototype.toBase64;
+  try {
+    const body = compileMd('# Assets\n\n![Dot](dot.png)\n', 'doc.md', { readLocalImage: localImageReader(p) }).bodyHtml;
+    assert.ok(body.includes(`data:image/png;base64,${bytes.toString('base64')}"`));
+  } finally {
+    Object.defineProperty(Uint8Array.prototype, 'toBase64', { value: native, writable: true, configurable: true });
+  }
+});
+
 function gateCases(kit) {
   const wrap = body => wrapBody(body, kit);
   return [

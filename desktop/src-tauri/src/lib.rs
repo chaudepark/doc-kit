@@ -1,13 +1,13 @@
 mod commands;
+mod locale;
 mod menu;
 
-use commands::{DirtyState, ExternalLinkState, ScopeState};
+use commands::{language, show_unsaved_changes_dialog, DirtyState, ExternalLinkState, ScopeState};
 use dockit_core::{
-    is_allowed_webview_navigation, js_json, CloseDecision, InitialTarget, ListingCache, OpenQueue,
-    OpenRequest,
+    is_allowed_webview_navigation, js_json, CloseDecision, InitialTarget, LanguageSetting,
+    ListingCache, OpenQueue, OpenRequest,
 };
 use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 fn open_after_confirm(window: tauri::WebviewWindow, request: OpenRequest) {
     let app = window.app_handle().clone();
@@ -18,20 +18,12 @@ fn open_after_confirm(window: tauri::WebviewWindow, request: OpenRequest) {
         dispatch_request(window, request, false);
         return;
     }
-    let (message, ok_label) = commands::discard_prompt(None);
-    app.dialog()
-        .message(message)
-        .title("doc-kit Studio")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            ok_label.to_string(),
-            "キャンセル".to_string(),
-        ))
-        .show(move |discard| {
-            if discard {
-                dispatch_request(window, request, true);
-            }
-        });
+    let (message, ok_label) = commands::discard_prompt(language(&app), None);
+    show_unsaved_changes_dialog(&app, message, ok_label).show(move |discard| {
+        if discard {
+            dispatch_request(window, request, true);
+        }
+    });
 }
 
 fn dispatch_request(
@@ -51,8 +43,11 @@ fn dispatch_request(
             Ok(InitialTarget::File(file)) => js_json(&file).map(|json| {
                 format!("window.__dkNative && window.__dkNative.openFile({json}, {opts});")
             }),
-            Err(message) => js_json(&format!("開けませんでした: {message}"))
-                .map(|json| format!("window.__dkNative && window.__dkNative.notice({json});")),
+            Err(message) => js_json(
+                &language(window.app_handle())
+                    .fill("desktop.error.open-failed", &[("reason", &message)]),
+            )
+            .map(|json| format!("window.__dkNative && window.__dkNative.notice({json});")),
         };
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -103,15 +98,13 @@ fn handle_quit_request(app: &tauri::AppHandle) {
         CloseDecision::IgnoreWhilePromptOpen => {}
         CloseDecision::Prompt => {
             let handle = app.clone();
-            app.dialog()
-                .message("未保存の変更があります。保存せずに終了しますか？")
-                .title("doc-kit Studio")
-                .kind(MessageDialogKind::Warning)
-                .buttons(MessageDialogButtons::OkCancelCustom(
-                    "破棄して終了".to_string(),
-                    "キャンセル".to_string(),
-                ))
-                .show(move |discard| quit_after_prompt(&handle, discard));
+            let lang = language(app);
+            show_unsaved_changes_dialog(
+                app,
+                lang.text("desktop.dialog.quit.message"),
+                lang.text("desktop.dialog.quit.confirm"),
+            )
+            .show(move |discard| quit_after_prompt(&handle, discard));
         }
     }
 }
@@ -130,16 +123,13 @@ fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
             api.prevent_close();
             let handle = window.app_handle().clone();
             let win = window.clone();
-            handle
-                .dialog()
-                .message("未保存の変更があります。保存せずにウィンドウを閉じますか？")
-                .title("doc-kit Studio")
-                .kind(MessageDialogKind::Warning)
-                .buttons(MessageDialogButtons::OkCancelCustom(
-                    "破棄して閉じる".to_string(),
-                    "キャンセル".to_string(),
-                ))
-                .show(move |discard| close_after_prompt(&handle, &win, discard));
+            let lang = language(&handle);
+            show_unsaved_changes_dialog(
+                &handle,
+                lang.text("desktop.dialog.close.message"),
+                lang.text("desktop.dialog.close.confirm"),
+            )
+            .show(move |discard| close_after_prompt(&handle, &win, discard));
         }
     }
 }
@@ -182,10 +172,12 @@ pub fn run() {
         .manage(ScopeState::default())
         .manage(DirtyState::default())
         .manage(ExternalLinkState::default())
+        .manage(LanguageSetting::new(locale::os_language()))
         .plugin(tauri_plugin_dialog::init())
         .plugin(main_frame_navigation_guard_beside_csp_frame_src_none())
         .setup(|app| {
-            let app_menu = menu::build_app_menu(app)?;
+            let app_menu =
+                menu::build_app_menu(app.handle(), app.state::<LanguageSetting>().get())?;
             app.set_menu(app_menu)?;
             Ok(())
         })
@@ -216,6 +208,7 @@ pub fn run() {
             commands::set_dirty_state,
             commands::confirm_discard_unsaved,
             commands::open_external_url,
+            commands::set_language,
         ])
         .build(tauri::generate_context!())
         .expect("error while building doc-kit Studio")

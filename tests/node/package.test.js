@@ -40,7 +40,7 @@ test('the npm package declares a bin, an engine and a files allowlist, and nothi
   assert.equal(MANIFEST.type, 'module');
   assert.equal(MANIFEST.license, 'MIT');
   assert.deepEqual(MANIFEST.bin, { dockit: 'bin/dockit.js' });
-  assert.deepEqual(MANIFEST.engines, { node: '>=26.15.0' });
+  assert.deepEqual(MANIFEST.engines, { node: '>=22.24.0' });
   assert.equal(MANIFEST.private, undefined, 'release.yml publishes this package to npm through trusted publishing');
   assert.ok(Array.isArray(MANIFEST.files) && MANIFEST.files.length > 0);
   assert.equal(MANIFEST.scripts, undefined, 'no scripts at all, so no lifecycle script can run on install or pack');
@@ -63,7 +63,8 @@ test('the bin is an executable Node script', () => {
 test('npm pack takes exactly the files the CLI loads and the Studio page it serves', () => {
   const packed = packedFiles();
   const studioScripts = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/studio/js/manifest.json`, 'utf-8')).modules.map(name => `studio/js/${name}`);
-  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES]);
+  const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
+  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES, ...catalogs]);
   assert.deepEqual(packed.map(file => file.path).sort(), [...expected].sort());
   assert.equal(packed.find(file => file.path === MANIFEST.bin.dockit).mode & 0o111, 0o111);
 });

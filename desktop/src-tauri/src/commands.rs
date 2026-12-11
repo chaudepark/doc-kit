@@ -1,10 +1,11 @@
+use crate::menu::{app_name, build_app_menu};
 use dockit_core::{
     build_folder_payload, check_external_url, file_name_of, is_refused_root,
     launch_request_from_args, list_markdown, open_target, read_verified, search_files,
-    write_explicit_atomic, write_verified, AuthorizedScope, DirtyGuard, FileEntry, FilePayload,
-    FolderPayload, InitialOpen, InitialTarget, ListingCache, OpenQueue, OpenRequest, PromptGate,
-    ScopeError, SearchHit, SearchLimits, WalkLimits, EXTERNAL_LINK_CANCEL, EXTERNAL_LINK_OPEN,
-    EXTERNAL_LINK_TITLE,
+    write_explicit_atomic, write_verified, AuthorizedScope, DirtyGuard, ExternalUrl, FileEntry,
+    FilePayload, FolderPayload, InitialOpen, InitialTarget, Language, LanguageSetting,
+    ListingCache, OpenQueue, OpenRequest, PromptGate, ScopeError, SearchHit, SearchLimits,
+    WalkLimits,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -29,6 +30,11 @@ impl ScopeState {
     }
 }
 
+pub fn language(app: &tauri::AppHandle) -> Language {
+    app.try_state::<LanguageSetting>()
+        .map_or_else(Language::default, |setting| setting.get())
+}
+
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -42,8 +48,9 @@ pub fn open_request_target(
     request: &OpenRequest,
 ) -> Result<InitialTarget, String> {
     let scope = app.state::<ScopeState>();
+    let lang = language(app);
     let target = open_target(&scope.0, &request.path)
-        .map_err(|e| format!("{}: {e}", request.path.display()))?;
+        .map_err(|e| format!("{}: {}", request.path.display(), e.message(lang)))?;
     if let InitialTarget::Folder(ref folder) = target {
         app.state::<ListingCache>()
             .store(Path::new(&folder.root), &folder.files, Instant::now());
@@ -84,17 +91,19 @@ fn open_the_first_openable_request(
 pub async fn read_text_file(
     path: String,
     scope: tauri::State<'_, ScopeState>,
+    setting: tauri::State<'_, LanguageSetting>,
 ) -> Result<String, String> {
+    let lang = setting.get();
     let p = PathBuf::from(&path);
     let auth = scope
         .0
         .lock()
         .ok()
         .and_then(|guard| guard.authorize_read(&p))
-        .ok_or_else(|| "Access denied: file is outside authorized workspace".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.file-outside-workspace"))?;
     blocking(move || read_verified(&auth))
         .await?
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.message(lang))
 }
 
 #[tauri::command]
@@ -103,17 +112,19 @@ pub async fn write_text_file(
     content: String,
     scope: tauri::State<'_, ScopeState>,
     listing: tauri::State<'_, ListingCache>,
+    setting: tauri::State<'_, LanguageSetting>,
 ) -> Result<(), String> {
+    let lang = setting.get();
     let p = PathBuf::from(&path);
     let auth = scope
         .0
         .lock()
         .ok()
         .and_then(|guard| guard.authorize_write(&p))
-        .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.path-outside-workspace"))?;
     blocking(move || write_verified(&auth, &content))
         .await?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.message(lang))?;
     listing.clear();
     Ok(())
 }
@@ -124,6 +135,7 @@ pub async fn search_in_folder(
     query: String,
     scope: tauri::State<'_, ScopeState>,
     listing: tauri::State<'_, ListingCache>,
+    setting: tauri::State<'_, LanguageSetting>,
 ) -> Result<Vec<SearchHit>, String> {
     let p = PathBuf::from(&root);
     let auth = scope
@@ -131,7 +143,7 @@ pub async fn search_in_folder(
         .lock()
         .ok()
         .and_then(|guard| guard.authorize_dir(&p))
-        .ok_or_else(|| ScopeError::AccessDenied.to_string())?;
+        .ok_or_else(|| ScopeError::AccessDenied.message(setting.get()))?;
     if query.trim().is_empty() {
         return Ok(Vec::new());
     }
@@ -152,6 +164,7 @@ pub async fn pick_open_file(
     app: tauri::AppHandle,
     scope: tauri::State<'_, ScopeState>,
 ) -> Result<Option<FilePayload>, String> {
+    let lang = language(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -167,16 +180,16 @@ pub async fn pick_open_file(
     let path = fp.into_path().map_err(|e| e.to_string())?;
     let canon = scope
         .authorize_path(&path)
-        .ok_or_else(|| "Access denied: unable to authorize selected file".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.unauthorized-file"))?;
     let auth = scope
         .0
         .lock()
         .ok()
         .and_then(|guard| guard.authorize_read(&canon))
-        .ok_or_else(|| "Access denied: file is outside authorized workspace".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.file-outside-workspace"))?;
     let content = blocking(move || read_verified(&auth))
         .await?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.message(lang))?;
     Ok(Some(FilePayload {
         name: file_name_of(&path),
         path: canon.to_string_lossy().into_owned(),
@@ -190,6 +203,7 @@ pub async fn pick_open_folder(
     scope: tauri::State<'_, ScopeState>,
     listing: tauri::State<'_, ListingCache>,
 ) -> Result<Option<FolderPayload>, String> {
+    let lang = language(&app);
     let picked =
         tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
             .await
@@ -201,9 +215,9 @@ pub async fn pick_open_folder(
     let root = fp.into_path().map_err(|e| e.to_string())?;
     let canon = scope.authorize_path(&root).ok_or_else(|| {
         if is_refused_root(&root) {
-            ScopeError::RefusedRoot.to_string()
+            ScopeError::RefusedRoot.message(lang)
         } else {
-            "Access denied: unable to authorize selected folder".to_string()
+            lang.text("desktop.error.unauthorized-folder")
         }
     })?;
     let folder = blocking(move || build_folder_payload(&canon)).await?;
@@ -219,6 +233,7 @@ pub async fn pick_save_file(
     default_name: String,
     content: String,
 ) -> Result<Option<FileEntry>, String> {
+    let lang = language(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -235,16 +250,16 @@ pub async fn pick_save_file(
     let path = fp.into_path().map_err(|e| e.to_string())?;
     let canon = scope
         .authorize_path(&path)
-        .ok_or_else(|| "Access denied: unable to authorize save path".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.unauthorized-save-path"))?;
     let auth = scope
         .0
         .lock()
         .ok()
         .and_then(|guard| guard.authorize_write(&canon))
-        .ok_or_else(|| "Access denied: path is outside authorized workspace".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.path-outside-workspace"))?;
     blocking(move || write_verified(&auth, &content))
         .await?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.message(lang))?;
     listing.clear();
     let saved_canon = scope.authorize_path(&path).unwrap_or(canon);
     Ok(Some(FileEntry {
@@ -258,17 +273,34 @@ pub fn set_dirty_state(dirty: bool, state: tauri::State<'_, DirtyState>) {
     state.0.set_dirty(dirty);
 }
 
-pub fn discard_prompt(kind: Option<&str>) -> (&'static str, &'static str) {
-    match kind {
+pub fn discard_prompt(lang: Language, kind: Option<&str>) -> (String, String) {
+    let (message, confirm) = match kind {
         Some("replace") => (
-            "未保存の変更があります。現在の内容を置き換えますか？",
-            "置き換える",
+            "desktop.dialog.replace.message",
+            "desktop.dialog.replace.confirm",
         ),
         _ => (
-            "未保存の変更があります。破棄して続けますか？",
-            "破棄して続ける",
+            "desktop.dialog.discard.message",
+            "desktop.dialog.discard.confirm",
         ),
-    }
+    };
+    (lang.text(message), lang.text(confirm))
+}
+
+pub fn show_unsaved_changes_dialog(
+    app: &tauri::AppHandle,
+    message: String,
+    confirm: String,
+) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
+    let lang = language(app);
+    app.dialog()
+        .message(message)
+        .title(app_name(app))
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            confirm,
+            lang.text("desktop.dialog.cancel"),
+        ))
 }
 
 #[tauri::command]
@@ -276,17 +308,9 @@ pub async fn confirm_discard_unsaved(
     app: tauri::AppHandle,
     kind: Option<String>,
 ) -> Result<bool, String> {
-    let (message, ok_label) = discard_prompt(kind.as_deref());
+    let (message, ok_label) = discard_prompt(language(&app), kind.as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .message(message)
-            .title("doc-kit Studio")
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                ok_label.to_string(),
-                "キャンセル".to_string(),
-            ))
-            .blocking_show()
+        show_unsaved_changes_dialog(&app, message, ok_label).blocking_show()
     })
     .await
     .map_err(|e| e.to_string())
@@ -298,11 +322,12 @@ pub async fn pick_save_html(
     default_name: String,
     content: String,
 ) -> Result<Option<FileEntry>, String> {
+    let filter = language(&app).text("desktop.dialog.filter.html");
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
             .set_file_name(&default_name)
-            .add_filter("HTML Document", &["html", "htm"])
+            .add_filter(filter, &["html", "htm"])
             .blocking_save_file()
     })
     .await
@@ -323,40 +348,66 @@ pub async fn pick_save_html(
     }))
 }
 
+fn open_in_browser(url: &ExternalUrl, lang: Language) -> Result<bool, String> {
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+        .map(|()| true)
+        .map_err(|e| {
+            lang.fill(
+                "desktop.error.browser-failed",
+                &[("reason", &e.to_string())],
+            )
+        })
+}
+
 #[tauri::command]
 pub async fn open_external_url(
     app: tauri::AppHandle,
     url: String,
     links: tauri::State<'_, ExternalLinkState>,
 ) -> Result<bool, String> {
-    let url = check_external_url(&url).map_err(|e| e.to_string())?;
+    let lang = language(&app);
+    let url = check_external_url(&url).map_err(|e| e.message(lang))?;
     let ticket = links
         .0
         .try_begin()
-        .ok_or_else(|| "別の外部リンクを確認しています".to_string())?;
+        .ok_or_else(|| lang.text("desktop.error.link-busy"))?;
+    let open_label = lang.text("desktop.dialog.external.open");
     tauri::async_runtime::spawn_blocking(move || {
         let _one_at_a_time = ticket;
         let answer = app
             .dialog()
-            .message(url.prompt_message())
-            .title(EXTERNAL_LINK_TITLE)
+            .message(url.prompt_message(lang))
+            .title(lang.text("desktop.dialog.external.title"))
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(
-                EXTERNAL_LINK_CANCEL.to_string(),
-                EXTERNAL_LINK_OPEN.to_string(),
+                lang.text("desktop.dialog.cancel"),
+                open_label.clone(),
             ))
             .blocking_show_with_result();
         let MessageDialogResult::Custom(label) = answer else {
             return Ok(false);
         };
-        if label == EXTERNAL_LINK_OPEN {
-            tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
-                .map(|()| true)
-                .map_err(|e| format!("ブラウザを開けませんでした: {e}"))
+        if label == open_label {
+            open_in_browser(&url, lang)
         } else {
             Ok(false)
         }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_language(
+    app: tauri::AppHandle,
+    lang: String,
+    setting: tauri::State<'_, LanguageSetting>,
+) -> Result<(), String> {
+    let language = Language::named(&lang);
+    if setting.get() == language {
+        return Ok(());
+    }
+    setting.set(language);
+    let menu = build_app_menu(&app, language).map_err(|e| e.to_string())?;
+    app.set_menu(menu).map(|_| ()).map_err(|e| e.to_string())
 }

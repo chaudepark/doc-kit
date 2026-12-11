@@ -7,6 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::i18n::Language;
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub const MAX_TEXT_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -41,32 +43,32 @@ pub enum ScopeError {
     Io(io::Error),
 }
 
-impl fmt::Display for ScopeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl ScopeError {
+    #[must_use]
+    pub fn message(&self, lang: Language) -> String {
+        const MB: u64 = 1024 * 1024;
         match self {
-            Self::AccessDenied => {
-                f.write_str("Access denied: path is outside authorized workspace")
-            }
-            Self::RefusedRoot => f.write_str(
-                "Refusing to open a whole drive, volume or home folder: open a folder inside it",
-            ),
+            Self::AccessDenied => lang.text("desktop.error.path-outside-workspace"),
+            Self::RefusedRoot => lang.text("desktop.error.refused-root"),
             Self::TooLarge {
                 size_bytes,
                 limit_bytes,
-            } => {
-                const MB: u64 = 1024 * 1024;
-                write!(
-                    f,
-                    "File is too large to open: {} MB (the limit is {} MB)",
-                    size_bytes.div_ceil(MB),
-                    limit_bytes / MB
-                )
-            }
-            Self::NotUtf8 => f.write_str(
-                "Cannot read this file: it is not UTF-8 or UTF-16 text (Shift_JIS and other legacy encodings are not converted). Save it as UTF-8 and open it again",
+            } => lang.fill(
+                "desktop.error.too-large",
+                &[
+                    ("size", &size_bytes.div_ceil(MB).to_string()),
+                    ("limit", &(limit_bytes / MB).to_string()),
+                ],
             ),
-            Self::Io(err) => err.fmt(f),
+            Self::NotUtf8 => lang.text("desktop.error.not-utf8"),
+            Self::Io(err) => err.to_string(),
         }
+    }
+}
+
+impl fmt::Display for ScopeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Language::default()))
     }
 }
 
@@ -368,8 +370,7 @@ fn create_temp_in_dir(
             Err(err) => return Err(err),
         }
     }
-    Err(last_err
-        .unwrap_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "temp file collision")))
+    Err(last_err.unwrap_or_else(|| io::Error::from(io::ErrorKind::AlreadyExists)))
 }
 
 #[cfg(target_os = "macos")]
@@ -1455,6 +1456,39 @@ mod tests {
             ScopeError::RefusedRoot.to_string(),
             "Refusing to open a whole drive, volume or home folder: open a folder inside it"
         );
+        assert_eq!(
+            ScopeError::RefusedRoot.message(Language::named("ja")),
+            "ドライブ・ボリューム・ホームフォルダ全体は開けません: その中のフォルダを開いてください"
+        );
+    }
+
+    #[test]
+    fn every_scope_error_reads_from_the_catalog_of_the_chosen_language() {
+        let ja = Language::named("ja");
+        let en = Language::named("en");
+        assert_eq!(
+            ScopeError::AccessDenied.message(en),
+            "Access denied: the path is outside the authorized workspace"
+        );
+        assert_eq!(
+            ScopeError::AccessDenied.message(ja),
+            ja.text("desktop.error.path-outside-workspace")
+        );
+        for err in [
+            ScopeError::AccessDenied,
+            ScopeError::RefusedRoot,
+            ScopeError::TooLarge {
+                size_bytes: 1,
+                limit_bytes: 1,
+            },
+            ScopeError::NotUtf8,
+        ] {
+            assert_eq!(err.to_string(), err.message(en), "{err:?}");
+            assert_ne!(err.message(ja), err.message(en), "{err:?}");
+            assert!(!err.message(ja).contains("desktop."), "{err:?}");
+        }
+        let io = ScopeError::Io(io::Error::from(io::ErrorKind::NotFound));
+        assert_eq!(io.message(ja), io.to_string());
     }
 
     const UTF16_SAMPLE: &str = "# 見出し\nUTF-16 の本文\n";
@@ -1550,6 +1584,15 @@ mod tests {
         assert_eq!(
             shown,
             "File is too large to open: 20 MB (the limit is 8 MB)"
+        );
+        let shown_in_japanese = ScopeError::TooLarge {
+            size_bytes: 20 * 1024 * 1024,
+            limit_bytes: MAX_TEXT_FILE_BYTES,
+        }
+        .message(Language::named("ja"));
+        assert_eq!(
+            shown_in_japanese,
+            "ファイルが大きすぎて開けません: 20 MB（上限は 8 MB）"
         );
     }
 }

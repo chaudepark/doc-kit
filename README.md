@@ -12,7 +12,7 @@ English | [日本語](README.ja.md)
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
+![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
 **[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
@@ -61,7 +61,7 @@ claude plugin install doc-kit@doc-kit
 - **Browser Studio (zero install)**: open [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html).
 - **Desktop app (macOS / Windows / Linux)**: installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). See [desktop/README.md](desktop/README.md) for download verification and first launch on macOS.
 
-### Command line (Node.js 26.15.0 or later)
+### Command line (Node.js 22.24.0 or later: the 22, 24 and 26 LTS lines)
 
 ```sh
 npm install -g doc-kit-studio
@@ -81,7 +81,7 @@ dockit html doc.md      # writes doc.html, one offline page
 - **Built for every reader**: WCAG AA (≥ 4.5:1) on both dark and light themes, checked on every build. Includes `?` jargon balloons, glossary drawer (`g`), `/` search, `Simple | Full` depth toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` text scaling and read-aloud.
 - **Line-by-line readability checks**: catches missing summaries, unexplained terms, long pages without `:::deep`, long paragraphs, heading skips and leftover template text. `dockit check` exits 1 until fixed, and Studio underlines each line.
 - **One offline HTML file or PDF**: bundles CSS, SVGs and images into a single file (~70 ms for the 92 KB sample on Apple M3). Supports `:::flow` SVG diagrams and progress checklists, and `dockit pdf` prints the same source to PDF locally.
-- **doc-kit Studio (~1.5 MB)**: Tauri v2 desktop app (Japanese UI). Opens files as pages with `⌘E` side-by-side editing, native menus, folder drag-and-drop, `/` block insertion, `⌘K` command palette, find & replace (`⌘F`) and project search (`⇧⌘F`).
+- **doc-kit Studio (~1.5 MB)**: Tauri v2 desktop app. Studio, its menus and `dockit` on a terminal follow your system language (English or Japanese, switchable from Studio's status bar), while scripts, CI and AI agents get English. Opens files as pages with `⌘E` side-by-side editing, native menus, folder drag-and-drop, `/` block insertion, `⌘K` command palette, find & replace (`⌘F`) and project search (`⇧⌘F`).
 - **Offline by design**: a strict WebView CSP and a Rust `AuthorizedScope` that confines the desktop app to files you explicitly open. See [SECURITY.md](SECURITY.md).
 
 ## Command reference

@@ -152,6 +152,6 @@ document.getElementById('rep-all').addEventListener('click', () => {
   if (!q || !findMatches.length) return;
   const rep = repIn.value, cnt = findMatches.length;
   const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), findCase ? 'g' : 'gi');
-  applyEditorValue(ed.value.replace(re, () => rep), `${cnt} 件を置換しました`);
+  applyEditorValue(ed.value.replace(re, () => rep), uiCount('toast.replaced', cnt));
   refreshFindMatches(false);
 });

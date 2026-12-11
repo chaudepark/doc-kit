@@ -1,6 +1,8 @@
 import path from 'node:path';
-import { diagnoseMd } from '../studio/js/compiler.js';
+import { diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.js';
+import { i18nCount, i18nText } from '../studio/js/i18n.js';
 import { readText } from './io.js';
+import { cliCount, cliLang, cliText, usesColour, writesToAPerson } from './lang.js';
 
 export const AGENT_BRIEF = `doc-kit brief (stdout is not a terminal, and the document has findings):
 doc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:
@@ -13,55 +15,33 @@ Fix them in the .md and run dockit again; dockit check <file.md> exits 1 until n
 
 const MARKDOWN_EXTS = ['.md', '.markdown'];
 const say = line => process.stdout.write(line + '\n');
-const clip = text => ([...text].length > 48 ? `${[...text].slice(0, 47).join('')}...` : text);
-const termList = terms => terms.map(({ term, count }) => `${term} (${count}x)`).join(', ');
-const countOf = n => `${n} finding${n === 1 ? '' : 's'}`;
 
-const SAYS = {
-  summary: () => 'no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title',
-  heading: f => `heading level skips from h${f.from} to h${f.to} ("${f.text}"): use h${f.from + 1} here`,
-  section: f => `section "${f.title}" is one long run of prose: split it with ### subheadings, a list or a table`,
-  paragraph: () => 'paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list',
-  alt: () => 'image without alt text: write what it shows, as ![what the image shows](file)',
-  glossary: f => `frequent terms a newcomer may not know are not explained: ${termList(f.terms)}; define them in :::glossary`,
-  depth: f => `long page without :::deep${f.title ? ` (the longest section is "${f.title}")` : ''}: wrap the detail in :::deep so readers can switch between Simple and Full`,
-  template: f => `example text left from dockit new ("${clip(f.text)}"): replace it with this document's own content, or delete it`,
-  'long-item': f => `list item ${f.width} characters wide: split it into shorter items, or move the detail into :::deep`,
-};
-
-const glossaryEntries = f => f.terms.map(({ term }) => `- ${term}: <what it is, in one plain sentence>`);
+const glossaryEntries = (lang, finding) => finding.terms.map(({ term }) => i18nText(lang, 'finding.glossary.entry', { term }));
+const snippetLines = (lang, key) => i18nText(lang, key).split('\n');
 
 const FIXES = {
-  summary: () => ({
-    how: 'paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):',
-    snippet: [':::tldr', '- <the answer or decision, in one line>', '- <what it means for the reader>', '- <what the reader does next, and by when>', ':::'],
+  summary: lang => ({ how: i18nText(lang, 'finding.summary.how'), snippet: snippetLines(lang, 'finding.summary.snippet') }),
+  glossary: (lang, f) => (f.glossaryLine
+    ? { how: i18nText(lang, 'finding.glossary.howAt', { line: f.glossaryLine }), snippet: glossaryEntries(lang, f) }
+    : { how: i18nText(lang, 'finding.glossary.howEnd'), snippet: [':::glossary', ...glossaryEntries(lang, f), ':::'] }),
+  depth: (lang, f) => ({
+    how: i18nText(lang, 'finding.depth.how', { example: f.title ? i18nText(lang, 'finding.depth.example', { title: f.title }) : '' }),
+    snippet: snippetLines(lang, 'finding.depth.snippet'),
   }),
-  glossary: f => (f.glossaryLine
-    ? { how: `add these entries to the :::glossary at line ${f.glossaryLine}; each use of a term then gets a ? balloon that explains it:`, snippet: glossaryEntries(f) }
-    : { how: 'paste at the end of the document; each use of a term then gets a ? balloon that explains it:', snippet: [':::glossary', ...glossaryEntries(f), ':::'] }),
-  depth: f => ({
-    how: `:::deep hides nothing: it gives the page a Simple | Full switch and each reader picks. Full shows everything; Simple folds each :::deep block to a one-line bar the reader can open, and shows the :::simple blocks. Wrap the detail a first-time reader can skip (specs, edge cases, long tables or code${f.title ? `, e.g. in "${f.title}"` : ''}):`,
-    snippet: [':::deep <title of the detail>', '<the detail, moved here unchanged>', ':::', ':::simple', '<the same point in one or two plain sentences>', ':::'],
-  }),
-  'long-item': () => ({
-    how: 'split it into a short item with sub-items, or keep the point and move the detail into :::deep:',
-    snippet: ['- <the point, in one line>', '  - <one detail>', '  - <another detail>'],
-  }),
+  'long-item': lang => ({ how: i18nText(lang, 'finding.long-item.how'), snippet: snippetLines(lang, 'finding.long-item.snippet') }),
 };
-
-export const findingMessage = finding => SAYS[finding.code](finding);
 
 export function shownPath(file) {
   const relative = path.relative(process.cwd(), file);
   return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative : file;
 }
 
-export const findingLine = (file, finding) => `${shownPath(file)}:${finding.line}: ${findingMessage(finding)}`;
+export const findingLine = (file, finding, lang = cliLang()) => `${shownPath(file)}:${finding.line}: ${findingMessage(lang, finding)}`;
 
-export function findingBlock(file, finding) {
-  const fix = FIXES[finding.code]?.(finding);
-  if (!fix) return [findingLine(file, finding)];
-  return [findingLine(file, finding), `  Fix: ${fix.how}`, '  ```md', ...fix.snippet.map(line => `  ${line}`), '  ```'];
+export function findingBlock(file, finding, lang = cliLang()) {
+  const fix = FIXES[finding.code]?.(lang, finding);
+  if (!fix) return [findingLine(file, finding, lang)];
+  return [findingLine(file, finding, lang), `  ${i18nText(lang, 'finding.fix', { how: fix.how })}`, '  ```md', ...fix.snippet.map(line => `  ${line}`), '  ```'];
 }
 
 const isMarkdown = file => MARKDOWN_EXTS.includes(path.extname(file).toLowerCase());
@@ -70,11 +50,48 @@ export function diagnoseFiles(files) {
   return files.filter(isMarkdown).map(file => ({ file, findings: diagnoseMd(readText(file)).findings })).filter(report => report.findings.length);
 }
 
+export const HUMAN_FINDING_ORDER = ['summary', 'glossary', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
+const HUMAN_SNIPPET_INDENT = '    ';
+const styled = (code, text, color) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
+const bold = (text, color) => styled(1, text, color);
+const dim = (text, color) => styled(2, text, color);
+
+function humanSnippet(lang, group) {
+  const fix = FIXES[group[0].code]?.(lang, group[0]);
+  return fix ? fix.snippet : [];
+}
+
+function humanGroupLines(lang, group, color) {
+  const [first] = group;
+  const numbers = group.map(finding => finding.line).join(i18nText(lang, 'cli.human.lineSeparator'));
+  const label = i18nText(lang, `finding.${first.code}.label`, { terms: first.terms ? findingTerms(lang, first.terms) : '' });
+  const line = i18nText(lang, 'cli.human.line', {
+    label: bold(label, color),
+    lines: dim(i18nCount(lang, 'cli.human.lines', group.length, { lines: numbers }), color),
+    hint: i18nText(lang, `finding.${first.code}.hint`),
+  });
+  return [`  ${line}`, ...humanSnippet(lang, group).map(snippetLine => dim(HUMAN_SNIPPET_INDENT + snippetLine, color))];
+}
+
+const groupsInHumanOrder = findings => HUMAN_FINDING_ORDER.map(code => findings.filter(finding => finding.code === code)).filter(group => group.length);
+
+export function humanFindingLines(file, findings, { lang, color }) {
+  const count = findings.length ? i18nCount(lang, 'cli.human.count', findings.length) : i18nText(lang, 'cli.human.none');
+  const header = bold(i18nText(lang, 'cli.human.header', { file, count }), color);
+  return [header, ...groupsInHumanOrder(findings).flatMap(group => humanGroupLines(lang, group, color))];
+}
+
+export function printForAPerson(file, findings) {
+  humanFindingLines(path.basename(file), findings, { lang: cliLang(), color: usesColour(process.stdout) }).forEach(say);
+  if (findings.length) say(cliText('cli.human.studio', { file: shownPath(file) }));
+}
+
 export function printAgentBrief(reports) {
   if (reports.length && !process.stdout.isTTY) say(AGENT_BRIEF);
 }
 
 export function printFindings(reports) {
+  if (writesToAPerson()) return;
   printAgentBrief(reports);
   for (const { file, findings } of reports) {
     for (const finding of findings) findingBlock(file, finding).forEach(say);
@@ -82,8 +99,12 @@ export function printFindings(reports) {
 }
 
 export function printFindingsFooter(command, reports, built) {
+  if (writesToAPerson()) {
+    for (const { file, findings } of reports) printForAPerson(file, findings);
+    return;
+  }
   if (!reports.length) return;
   const total = reports.reduce((n, report) => n + report.findings.length, 0);
   const names = reports.map(report => shownPath(report.file)).join(', ');
-  say(`dockit ${command}: ${countOf(total)} in ${names} (above); ${built}, but fix them in the .md and run dockit again`);
+  say(cliText('cli.findings.footer', { command, count: cliCount('cli.findings.count', total), files: names, built: cliText(built) }));
 }

@@ -1,3 +1,4 @@
+import { I18N_BASE_LANGUAGE, i18nHasLanguage, i18nLanguages, i18nTemplate, i18nText } from './i18n.js';
 const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}_-]*)(?:\s+(.*))?$/u;
 const _DIRECTIVE_CLOSER_RE = /^:{3,}$/;
 const _languageOf = ja => (ja ? 'ja' : 'en');
@@ -116,18 +117,20 @@ function _atLine(ctx, line, render) {
     ctx.line = outer;
   }
 }
-const _warn = (ctx, line, message) => ctx.warnings.push({ line, message });
+const _warningText = (ctx, key, params) => i18nText(ctx.messageLang, `warning.${key}`, params);
+const _warn = (ctx, line, key, params) => ctx.warnings.push({ line, message: _warningText(ctx, key, params) });
 const MAX_NESTING_DEPTH = 50;
-const _NESTING_TOO_DEEP_WARNING = `lists, blockquotes and ::: blocks nest more than ${MAX_NESTING_DEPTH} deep: the deeper ones are shown as text`;
-function _warnNestingTooDeep(warnings, line) {
-  const earlier = warnings.findIndex(w => w.message === _NESTING_TOO_DEEP_WARNING);
+function _warnNestingTooDeep(ctx, line) {
+  const { warnings } = ctx;
+  const message = _warningText(ctx, 'nestingTooDeep', { depth: MAX_NESTING_DEPTH });
+  const earlier = warnings.findIndex(w => w.message === message);
   if (earlier >= 0 && warnings[earlier].line <= line) return;
   if (earlier >= 0) warnings.splice(earlier, 1);
-  warnings.push({ line, message: _NESTING_TOO_DEEP_WARNING });
+  warnings.push({ line, message });
 }
 function _nestingExceeded(ctx, line) {
   if (ctx.nesting < MAX_NESTING_DEPTH) return false;
-  _warnNestingTooDeep(ctx.warnings, line);
+  _warnNestingTooDeep(ctx, line);
   return true;
 }
 function _insideNesting(ctx, render) {
@@ -508,10 +511,10 @@ function _rewriteLink(u, bookFiles = {}) {
 const _IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg'];
 function _localImageRefusal(target) {
   const p = target.split(/[?#]/)[0];
-  if (/^(?:[/\\~]|[A-Za-z]:)/.test(p)) return 'absolute paths are not read';
-  if (p.split(/[/\\]/).includes('..')) return "'..' leaves the document's folder";
-  if (!_IMAGE_EXTENSIONS.some(extension => p.toLowerCase().endsWith(extension))) return `only ${_IMAGE_EXTENSIONS.join(', ')} files are embedded`;
-  return '';
+  if (/^(?:[/\\~]|[A-Za-z]:)/.test(p)) return { key: 'absolutePath' };
+  if (p.split(/[/\\]/).includes('..')) return { key: 'parentFolder' };
+  if (!_IMAGE_EXTENSIONS.some(extension => p.toLowerCase().endsWith(extension))) return { key: 'extension', params: { extensions: _IMAGE_EXTENSIONS.join(', ') } };
+  return null;
 }
 const _PYTHON_REPR_ESCAPED = /[\\'\t\n\r]|[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
 const _PYTHON_REPR_NAMED_ESCAPES = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
@@ -538,10 +541,10 @@ function _altTextInPlaceOfImage(alt, block) {
   return text ? `<p>${text}</p>` : '';
 }
 function _imageRefusal(target, src) {
-  return src !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : '';
+  return src !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : null;
 }
 function _refusedImage(page, alt, target, block, refusal) {
-  _warn(page, page.line, `image ${_pythonRepr(target)} not embedded: ${refusal}; its alt text is shown instead`);
+  _warn(page, page.line, 'imageNotEmbedded', { target: _pythonRepr(target), reason: _warningText(page, `image.${refusal.key}`, refusal.params) });
   return _altTextInPlaceOfImage(alt, block);
 }
 const _bytesStartWith = (bytes, at, signature) => signature.every((b, k) => bytes[at + k] === b);
@@ -581,14 +584,23 @@ const _optionalFigcaption = alt => (alt ? `<figcaption>${_escText(alt)}</figcapt
 function _inlineSvgImage(svg, alt, block) {
   return block ? `<figure class="dk-fig" role="img" aria-label="${_escAttr(alt)}">${svg}${_optionalFigcaption(alt)}</figure>` : svg;
 }
+const _BASE64_CHUNK_BYTES = 0x8000;
+function _base64Of(bytes) {
+  if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += _BASE64_CHUNK_BYTES) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + _BASE64_CHUNK_BYTES));
+  }
+  return btoa(binary);
+}
 function _dataUriImage(bytes, mime, alt, block) {
-  const img = `<img src="data:${mime};base64,${bytes.toBase64()}" alt="${_escAttr(alt)}">`;
+  const img = `<img src="data:${mime};base64,${_base64Of(bytes)}" alt="${_escAttr(alt)}">`;
   return block ? `<figure class="dk-fig">${img}${_optionalFigcaption(alt)}</figure>` : img;
 }
 function _embeddedImage(page, alt, target, block, file) {
   if (file.refusal) return _refusedImage(page, alt, target, block, file.refusal);
   const mime = _sniffImageMime(file.bytes);
-  if (!mime) return _refusedImage(page, alt, target, block, 'its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image');
+  if (!mime) return _refusedImage(page, alt, target, block, { key: 'notAnImage' });
   const svg = mime === 'image/svg+xml' ? _svgMarkupWhenSafe(file) : null;
   return svg === null ? _dataUriImage(file.bytes, mime, alt, block) : _inlineSvgImage(svg, alt, block);
 }
@@ -678,82 +690,11 @@ function _rawW(s) {
 }
 const _visW = s => _rawW(String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim());
 
-const _NEW_DOCUMENT_TEMPLATE_JA = `---
-badge: v1.0
-lead: このドキュメントで伝えたい結論を 1〜2 文で書きます。
-toc: auto
----
-
-# ドキュメントのタイトル
-
-:::tldr このページでわかること（3行まとめ）
-- **結論 1** --- 最初に要点を示すと読む負荷が下がります。
-- **結論 2** --- 専門用語は末尾の \`:::glossary\` に書くと \`?\` バルーンが自動で付きます。
-- **結論 3** --- 細かい仕様は \`:::deep\` に入れると \`かんたん / くわしく\` で切り替えられます。
-:::
-
-## はじめに
-
-:::analogy たとえるなら「地図つきのガイドブック」
-全体像を先に見せてから細部に入ると、読み手は迷わずに進めます。
-:::
-
-:::steps
-1. **手順 1** --- まず行う操作を短く書きます。
-2. **手順 2** --- 次のステップを書きます（例：[[⌘]] [[S]] で保存）。
-:::
-
-:::deep くわしい仕様・技術詳細
-ここは「かんたん」モードでは 1 行に折りたたまれます。
-:::
-
-## 用語集
-
-:::glossary
-- 用語例: 専門知識がない人にも伝わるやさしい説明を 1〜2 文で書きます。
-:::
-`;
-
-const _NEW_DOCUMENT_TEMPLATE_EN = `---
-badge: v1.0
-lead: State the main takeaway in one or two crisp sentences right under the title.
-toc: auto
----
-
-# Document Title
-
-:::tldr Key takeaways
-- **Lead with the answer** --- readers decide in seconds whether this page helps them.
-- **Zero-memory jargon** --- define terms once in \`:::glossary\` to auto-attach \`?\` speech balloons.
-- **Layered depth** --- wrap specs in \`:::deep\` to enable the \`Simple | Full\` toggle.
-:::
-
-## Getting Started
-
-:::analogy Think of it like a map before a hike
-Showing the route first makes every detail along the trail effortless to follow.
-:::
-
-:::steps
-1. **Write clean Markdown** --- use plain headings, lists, tables, and \`:::directives\`.
-2. **Preview live** --- run \`dockit preview\` and press [[⌘]] [[S]] to see instant updates.
-:::
-
-:::deep Technical details
-In \`Simple\` mode this block folds into a clean one-line bar; readers can still peek anytime.
-:::
-
-## Glossary
-
-:::glossary
-- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.
-:::
-`;
-const newDocumentTemplate = lang => (lang === 'ja' ? _NEW_DOCUMENT_TEMPLATE_JA : _NEW_DOCUMENT_TEMPLATE_EN);
+const newDocumentTemplate = lang => i18nTemplate(lang, 'template.newDocument');
 const _TEMPLATE_STRUCTURE_RE = /^(?:---|:::|:::(?:tldr|deep|steps|glossary)\b.*|#{2,6}\s.*|badge:.*|toc:.*)?$/;
 const _templateExampleLines = template => _splitFrontmatter(template).body.split('\n').map(line => line.trim()).filter(line => !_TEMPLATE_STRUCTURE_RE.test(line));
-const _TEMPLATE_EXAMPLE_LINES = new Set([_NEW_DOCUMENT_TEMPLATE_JA, _NEW_DOCUMENT_TEMPLATE_EN].flatMap(_templateExampleLines));
-const _TEMPLATE_LEADS = new Set([_NEW_DOCUMENT_TEMPLATE_JA, _NEW_DOCUMENT_TEMPLATE_EN].map(template => _splitFrontmatter(template).meta.lead));
+const _TEMPLATE_EXAMPLE_LINES = new Set(i18nLanguages().map(newDocumentTemplate).flatMap(_templateExampleLines));
+const _TEMPLATE_LEADS = new Set(i18nLanguages().map(newDocumentTemplate).map(template => _splitFrontmatter(template).meta.lead));
 const _WELL_KNOWN_ACRONYMS = new Set([
   'HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT',
   'ID', 'OK', 'NG', 'PC', 'TV', 'USB', 'AI', 'IT', 'OS', 'GB', 'MB', 'KB', 'TB', 'CSV', 'QR', 'GPS', 'SNS', 'CEO', 'TODO',
@@ -912,6 +853,21 @@ function _doctorLongItemFindings(doctor) {
     if (width > _LONG_LIST_ITEM_WIDTH) _found(doctor, 'long-item', index, { width });
   });
 }
+const _FINDING_CLIP = 48;
+const _clipFindingText = text => ([...text].length > _FINDING_CLIP ? `${[...text].slice(0, _FINDING_CLIP - 1).join('')}...` : text);
+const findingTerms = (lang, terms) => terms.map(({ term, count }) => i18nText(lang, 'finding.term', { term, count })).join(i18nText(lang, 'finding.termSeparator'));
+const _findingParams = (lang, finding) => ({
+  ...finding,
+  next: finding.from + 1,
+  terms: finding.terms ? findingTerms(lang, finding.terms) : '',
+  longest: finding.title ? i18nText(lang, 'finding.depth.longest', { title: finding.title }) : '',
+  text: finding.code === 'template' ? _clipFindingText(finding.text) : finding.text,
+});
+function findingText(lang, finding) {
+  const params = _findingParams(lang, finding);
+  return { what: i18nText(lang, `finding.${finding.code}.what`, params), fix: i18nText(lang, `finding.${finding.code}.fix`, params) };
+}
+const findingMessage = (lang, finding) => i18nText(lang, 'finding.line', findingText(lang, finding));
 function diagnoseMd(raw) {
   const { meta, body, bodyLine, keyLines } = _splitFrontmatter(raw);
   const lines = body.split('\n');
@@ -959,50 +915,33 @@ function _plainPhText(s, ph, tag) {
   return _unescapeHtml(_restorePh(s, ph, tag).replace(/<[^>]+>/g, '')).replace(/\x00/g, '');
 }
 
-const _PAGE_WORDS = {
-  ja: {
-    explainTerm: term => `${term}の説明を見る`,
-    flowDiagram: 'フロー図',
-    filterAll: 'すべて',
-    filterGroup: '絞り込み',
-    checklistDone: '完了',
-    calloutTitles: { info: '補足', warn: '注意', danger: '警告', ok: 'ポイント' },
-    tldrTitle: 'このページでわかること',
-    analogyTitle: 'たとえ話',
-    simpleTitle: 'かんたん説明',
-    deepTitle: 'くわしい技術解説',
-    showDeep: '開く',
-    detailsTitle: '詳細を見る',
-    beforeAfter: ['いま', 'こうなる'],
-    pickerTitle: 'やりたいことから選ぶ',
-    back: '戻る',
-    copy: 'コピー',
-    linkTo: heading => `${heading}へのリンク`,
-    readAloud: heading => `${heading}を読み上げる`,
-    listen: '聴く',
-  },
-  en: {
-    explainTerm: term => `Explain ${term}`,
-    flowDiagram: 'Flow diagram',
-    filterAll: 'All',
-    filterGroup: 'Filter',
-    checklistDone: 'done',
-    calloutTitles: { info: 'Note', warn: 'Warning', danger: 'Danger', ok: 'Good to know' },
-    tldrTitle: 'Key takeaways',
-    analogyTitle: 'Everyday analogy',
-    simpleTitle: 'In plain words',
-    deepTitle: 'Technical detail',
-    showDeep: 'Show',
-    detailsTitle: 'Details',
-    beforeAfter: ['Before', 'After'],
-    pickerTitle: 'Quick picker',
-    back: 'Back',
-    copy: 'Copy',
-    linkTo: heading => `Link to ${heading}`,
-    readAloud: heading => `Read ${heading} aloud`,
-    listen: 'Listen',
-  },
-};
+const _pageBodyText = (lang, key, params) => i18nText(lang, `page.body.${key}`, params);
+const _PAGE_WORDS_BY_LANGUAGE = new Map();
+const _pageWordsIn = lang => ({
+  explainTerm: term => _pageBodyText(lang, 'explainTerm', { term }),
+  flowDiagram: _pageBodyText(lang, 'flowDiagram'),
+  filterAll: _pageBodyText(lang, 'filterAll'),
+  filterGroup: _pageBodyText(lang, 'filterGroup'),
+  checklistDone: _pageBodyText(lang, 'checklistDone'),
+  calloutTitles: Object.fromEntries(['info', 'warn', 'danger', 'ok'].map(variant => [variant, _pageBodyText(lang, `callout.${variant}`)])),
+  tldrTitle: _pageBodyText(lang, 'tldrTitle'),
+  analogyTitle: _pageBodyText(lang, 'analogyTitle'),
+  simpleTitle: _pageBodyText(lang, 'simpleTitle'),
+  deepTitle: _pageBodyText(lang, 'deepTitle'),
+  showDeep: _pageBodyText(lang, 'showDeep'),
+  detailsTitle: _pageBodyText(lang, 'detailsTitle'),
+  beforeAfter: [_pageBodyText(lang, 'before'), _pageBodyText(lang, 'after')],
+  pickerTitle: _pageBodyText(lang, 'pickerTitle'),
+  back: _pageBodyText(lang, 'back'),
+  copy: _pageBodyText(lang, 'copy'),
+  linkTo: heading => _pageBodyText(lang, 'linkTo', { heading }),
+  readAloud: heading => _pageBodyText(lang, 'readAloud', { heading }),
+  listen: _pageBodyText(lang, 'listen'),
+});
+function _pageWords(lang) {
+  if (!_PAGE_WORDS_BY_LANGUAGE.has(lang)) _PAGE_WORDS_BY_LANGUAGE.set(lang, _pageWordsIn(lang));
+  return _PAGE_WORDS_BY_LANGUAGE.get(lang);
+}
 
 const _escapeForRegExp = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const _glossaryWordPattern = w => (/^[A-Za-z0-9 _-]+$/.test(w) ? `(?<![A-Za-z0-9_&#])${_escapeForRegExp(w)}(?![A-Za-z0-9_])` : _escapeForRegExp(w));
@@ -1025,18 +964,18 @@ const _FRONTMATTER_ALLOWED_VALUES = [['toc', ['auto', 'true', 'false']], ['depth
 function _warnAboutUnknownFrontmatterValues(page, keyLines) {
   for (const [key, allowed] of _FRONTMATTER_ALLOWED_VALUES) {
     if (!Object.hasOwn(page.meta, key) || allowed.includes(page.meta[key].toLowerCase())) continue;
-    _warn(page, keyLines[key], `frontmatter ${key}: ${_pythonRepr(page.meta[key])} is not ${allowed.slice(0, -1).join(', ')} or ${allowed[allowed.length - 1]}`);
+    _warn(page, keyLines[key], 'frontmatterValue', { key, value: _pythonRepr(page.meta[key]), choices: allowed.slice(0, -1).join(', '), last: allowed[allowed.length - 1] });
   }
 }
-function _newPage(raw, { bookFiles = {}, readLocalImage = null } = {}) {
+function _newPage(raw, { bookFiles = {}, readLocalImage = null, messageLang = I18N_BASE_LANGUAGE } = {}) {
   const { meta, body, keyLines, bodyLine } = _splitFrontmatter(raw);
   const ja = _isJa(body);
   const page = {
-    meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: _numbered(body.split('\n'), bodyLine), bookFiles, readLocalImage,
+    meta, ja, words: _pageWords(_languageOf(ja)), lines: _numbered(body.split('\n'), bodyLine), bookFiles, readLocalImage,
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
     h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
-    nesting: 0, warnings: [], line: bodyLine,
+    nesting: 0, warnings: [], line: bodyLine, messageLang,
   };
   _warnAboutUnknownFrontmatterValues(page, keyLines);
   _collectGlossary(page);
@@ -1512,8 +1451,8 @@ function _renderLineSequence(ctx, ls, top) {
 }
 
 function _warnAboutDirective(page, directive) {
-  if (!directive.closed) _warn(page, directive.line, `:::${directive.kind} is never closed: it runs to the end of the document`);
-  if (!Object.hasOwn(_DIRECTIVE_RENDERERS, directive.kind)) _warn(page, directive.line, `unknown directive :::${directive.kind}: its title is dropped and its body is shown as plain blocks`);
+  if (!directive.closed) _warn(page, directive.line, 'unclosedDirective', { kind: directive.kind });
+  if (!Object.hasOwn(_DIRECTIVE_RENDERERS, directive.kind)) _warn(page, directive.line, 'unknownDirective', { kind: directive.kind });
 }
 function _directiveHtml(page, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
@@ -1630,7 +1569,7 @@ function _completePendingSearch(page, paraRaw) {
 function _paragraphHtml(page, ls, i) {
   const { text, next } = _paragraphLines(ls, i, _endsParagraph);
   for (let k = i; k < next; k++) {
-    if (_DIRECTIVE_CLOSER_RE.test(ls[k].trim())) _warn(page, _sourceLine(ls, k), "a ':::' line closes no directive: it is shown as text");
+    if (_DIRECTIVE_CLOSER_RE.test(ls[k].trim())) _warn(page, _sourceLine(ls, k), 'strayCloser');
   }
   _completePendingSearch(page, text);
   return { html: `<p>${_inline(page, text)}</p>`, next };
@@ -1640,58 +1579,23 @@ function _renderBlocks(page, ls) {
   return _renderLineSequence(page, ls, false);
 }
 
-const _PAGE_CHROME_WORDS = {
-  ja: {
-    readingTime: mins => `約 ${mins} 分で読めます`,
-    readingDepth: '詳しさの切替',
-    simpleView: 'かんたん',
-    fullView: 'くわしく',
-    terms: '用語',
-    openGlossary: count => `用語集を開く（${count}語・gキー）`,
-    listen: '聴く',
-    readPageAloud: 'ページ全体を読み上げる',
-    lightTheme: '明',
-    toggleLightTheme: '明るいテーマに切替',
-    textSize: '文字サイズ',
-    overview: '一覧',
-    allOnOnePage: 'すべて表示',
-    views: '目次',
-    searchPage: 'ページ内検索（/）',
-    searchResults: '検索結果',
-    onThisPage: '目次',
-    glossaryShortcut: '用語一覧（g）',
-    seeInGlossary: '用語集で見る →',
-    glossaryHeading: count => `用語集（${count} 語）`,
-    glossaryUse: '読む前の予習にも、途中の確認にも使えます（Esc で閉じる）',
-    filterTerms: '用語を絞り込む…',
-    close: '閉じる',
-  },
-  en: {
-    readingTime: mins => `~${mins} min read`,
-    readingDepth: 'Reading depth',
-    simpleView: 'Simple',
-    fullView: 'Full',
-    terms: 'Terms',
-    openGlossary: count => `Open glossary (${count} terms, key g)`,
-    listen: 'Listen',
-    readPageAloud: 'Read page aloud',
-    lightTheme: 'Light',
-    toggleLightTheme: 'Toggle light theme',
-    textSize: 'Text size',
-    overview: 'Overview',
-    allOnOnePage: 'All on one page',
-    views: 'Views',
-    searchPage: 'Search page (/)',
-    searchResults: 'Search results',
-    onThisPage: 'On this page',
-    glossaryShortcut: 'Glossary (g)',
-    seeInGlossary: 'See in glossary →',
-    glossaryHeading: count => `Glossary (${count})`,
-    glossaryUse: 'Preview terms before reading or review anytime (Esc to close)',
-    filterTerms: 'Filter terms…',
-    close: 'Close',
-  },
-};
+const _PAGE_CHROME_KEYS = [
+  'readingDepth', 'simpleView', 'fullView', 'terms', 'listen', 'readPageAloud', 'lightTheme', 'toggleLightTheme', 'textSize', 'overview',
+  'allOnOnePage', 'views', 'searchPage', 'searchResults', 'onThisPage', 'glossaryShortcut', 'seeInGlossary', 'glossaryUse', 'filterTerms', 'close',
+];
+const _pageChromeText = (lang, key, params) => i18nText(lang, `page.chrome.${key}`, params);
+const _PAGE_CHROME_BY_LANGUAGE = new Map();
+const _pageChromeIn = lang => ({
+  ...Object.fromEntries(_PAGE_CHROME_KEYS.map(key => [key, _pageChromeText(lang, key)])),
+  readingTime: mins => _pageChromeText(lang, 'readingTime', { mins }),
+  openGlossary: count => _pageChromeText(lang, 'openGlossary', { count }),
+  glossaryHeading: count => _pageChromeText(lang, 'glossaryHeading', { count }),
+});
+function _pageChrome(lang) {
+  const shown = i18nHasLanguage(lang) ? lang : I18N_BASE_LANGUAGE;
+  if (!_PAGE_CHROME_BY_LANGUAGE.has(shown)) _PAGE_CHROME_BY_LANGUAGE.set(shown, _pageChromeIn(shown));
+  return _PAGE_CHROME_BY_LANGUAGE.get(shown);
+}
 const _OFFLINE_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
 const _DEEP_BLOCK_OPENER = '<div class="dk-deep" data-deep>';
 const _FIRST_H1_WITH_SURROUNDING_SPACE = /\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/;
@@ -1812,7 +1716,7 @@ function _pageView(page, bodyHtml, lang) {
   const minsFull = _readingMinutes(bodyHtml);
   return {
     meta: page.meta,
-    words: _PAGE_CHROME_WORDS[lang === 'ja' ? 'ja' : 'en'],
+    words: _pageChrome(lang),
     minsFull,
     minsSimple: page.hasDeep ? _readingMinutes(_stripDeepBlocks(bodyHtml)) : minsFull,
     defaultSimple: page.hasDeep && _metaOr(page.meta, 'depth', 'full').toLowerCase() === 'simple',
@@ -1849,4 +1753,4 @@ function pageAroundFragment(bodyHtml, title, lang, options = {}) {
   const page = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
   return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false });
 }
-export { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };
+export { compileMd, diagnoseMd, findingMessage, findingTerms, findingText, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

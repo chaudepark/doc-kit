@@ -29,12 +29,13 @@
     "cli/*.js",
     "assets/enhance.js",
     "assets/kit.css",
+    "i18n/*.json",
     "studio/index.html",
     "studio/js/*.js",
     "studio/js/manifest.json",
     "studio/styles/studio.css"
   ],
   "engines": {
-    "node": ">=26.15.0"
+    "node": ">=22.24.0"
   }
 }

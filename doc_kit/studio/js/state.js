@@ -136,7 +136,7 @@ function setEditorZoom(delta) {
   document.documentElement.style.setProperty('--ed-size', appState.edFontSize + 'px');
   layoutEditorMarks();
   try { localStorage.setItem('dk-ed-size', String(appState.edFontSize)); } catch (_) {}
-  showToast(`エディタ文字サイズ ${Math.round(appState.edFontSize)}px`);
+  showToast(ui('toast.editorSize', { size: Math.round(appState.edFontSize) }));
 }
 
 function setViewMode(mode) {

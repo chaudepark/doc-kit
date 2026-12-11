@@ -7,7 +7,9 @@ import { guardOutputNotInput, resolveOutputPath } from './files.js';
 import { isInteractive, openInDefaultApp } from './interactive.js';
 import { pythonRepr } from '../studio/js/compiler.js';
 import { decodeUtf8, fail, isOsError, readText, writeText } from './io.js';
+import { cliText } from './lang.js';
 import { isRepoCheckout } from './maintainer.js';
+import { I18N_CATALOGS } from './catalogs.js';
 import { ENHANCE_JS } from './page.js';
 import { findBrowser } from './pdf.js';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.js';
@@ -19,6 +21,7 @@ export { isRepoCheckout };
 const STUDIO_PLACEHOLDER = /__(STUDIO_TOKEN|STUDIO_CSS|STUDIO_JS|KIT_CSS|KIT_JS)__/g;
 const STUDIO_MODULE_NAME = /^[a-z][a-z0-9_-]*\.js$/;
 const MODULE_EXPORT_STATEMENT = /(?:^|(?<=\n))export \{[^}]*\};\n?/g;
+const RELATIVE_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{[^}]*\} from '\.{1,2}\/[^']+';\n?/g;
 const STUDIO_MD_EXTS = ['.md', '.markdown'];
 const STUDIO_EXCLUDED_DIRS = ['node_modules', 'target', 'dist'];
 export const STUDIO_MAX_POST_BYTES = 16 * 1024 * 1024;
@@ -66,8 +69,8 @@ function readManifest(manifest) {
   try {
     return JSON.parse(decodeUtf8(fs.readFileSync(manifest)));
   } catch (error) {
-    if (error.code === 'ENOENT') throw new StudioAssetError(`Studio JS manifest not found: ${manifest}`);
-    throw new StudioAssetError(`Studio JS manifest is unreadable: ${manifest}: ${error.message}`);
+    if (error.code === 'ENOENT') throw new StudioAssetError(cliText('cli.studio.manifestMissing', { path: manifest }));
+    throw new StudioAssetError(cliText('cli.studio.manifestUnreadable', { path: manifest, error: error.message }));
   }
 }
 
@@ -78,29 +81,31 @@ export function studioJsModules(studioDir) {
   const data = readManifest(manifest);
   const modules = data !== null && typeof data === 'object' && !Array.isArray(data) ? data.modules : undefined;
   const valid = Array.isArray(modules) && modules.length > 0 && modules.every(isPlainModuleName) && new Set(modules).size === modules.length;
-  if (!valid) throw new StudioAssetError(`Studio JS manifest must list unique plain *.js file names under 'modules': ${manifest}`);
+  if (!valid) throw new StudioAssetError(cliText('cli.studio.manifestInvalid', { path: manifest }));
   return modules;
 }
 
-export const classicScriptSource = moduleSource => moduleSource.replace(MODULE_EXPORT_STATEMENT, '');
+export const classicScriptSource = moduleSource => moduleSource.replace(MODULE_EXPORT_STATEMENT, '').replace(RELATIVE_IMPORT_STATEMENT, '');
+
+export const catalogsDeclaration = () => `const I18N_CATALOGS = ${JSON.stringify(I18N_CATALOGS)};\n`;
 
 function bundleStudioJsIntoOneSharedScope(studioDir) {
   const chunks = studioJsModules(studioDir).map(name => {
     const modPath = joinPath(studioDir, `js/${name}`);
-    if (!isFile(modPath)) throw new StudioAssetError(`Studio JS asset not found: ${modPath}`);
+    if (!isFile(modPath)) throw new StudioAssetError(cliText('cli.studio.moduleMissing', { path: modPath }));
     return `// --- ${name} ---\n` + classicScriptSource(readText(modPath));
   });
-  return '(() => {\n' + chunks.join('\n') + '\n})();';
+  return '(() => {\n' + catalogsDeclaration() + chunks.join('\n') + '\n})();';
 }
 
 function studioCss(studioDir) {
   const cssPath = joinPath(studioDir, 'styles/studio.css');
-  if (!isFile(cssPath)) throw new StudioAssetError('Studio stylesheet asset not found: studio/styles/studio.css');
+  if (!isFile(cssPath)) throw new StudioAssetError(cliText('cli.studio.stylesheetMissing'));
   return minifyCss(readText(cssPath)).replace(/<\/style/gi, '<\\/style');
 }
 
 function kitCss() {
-  if (!(exists(KIT_CSS_PATH) || exists(SRC_CSS_PATH))) throw new StudioAssetError('kit.css not found');
+  if (!(exists(KIT_CSS_PATH) || exists(SRC_CSS_PATH))) throw new StudioAssetError(cliText('cli.studio.kitCssMissing'));
   return closeScriptSafely(loadKitCss());
 }
 
@@ -116,7 +121,7 @@ function assetProducers(studioToken, studioDir) {
 
 function studioTemplate(studioDir) {
   const tplPath = studioDir === null ? null : joinPath(studioDir, 'index.html');
-  if (tplPath === null || !isFile(tplPath)) throw new StudioAssetError(`Studio template not found: ${tplPath || 'studio/index.html'}`);
+  if (tplPath === null || !isFile(tplPath)) throw new StudioAssetError(cliText('cli.studio.templateMissing', { path: tplPath || 'studio/index.html' }));
   return readText(tplPath);
 }
 
@@ -146,14 +151,14 @@ export function isAllowedOrigin(originHeader, port) {
 function playgroundOutput(rawOut) {
   if (rawOut) return resolveOutputPath(rawOut, 'playground.html', 'playground.html', 'playground');
   if (isRepoCheckout()) return joinPath(REPO_ROOT, 'docs/playground.html');
-  throw fail('dockit playground: -o <out.html> is required outside a doc-kit checkout');
+  throw fail(cliText('cli.playground.outRequired'));
 }
 
 function playgroundHtmlOrExit() {
   try {
     return buildPlaygroundHtml();
   } catch (error) {
-    if (error instanceof StudioAssetError) throw fail(`dockit playground: ${error.message}`);
+    if (error instanceof StudioAssetError) throw fail(cliText('cli.playground.failed', { error: error.message }));
     throw error;
   }
 }
@@ -167,7 +172,7 @@ export async function cmdPlayground(args) {
   fs.mkdirSync(parentOf(out), { recursive: true });
   writeText(out, outHtml);
   const kb = Buffer.byteLength(outHtml, 'utf-8') / 1024;
-  say(`built playground ${out} (${formatFixed(kb, 1)} KB) in ${formatFixed(timer(), 2)}ms`);
+  say(cliText('cli.playground.built', { path: out, kb: formatFixed(kb, 1), ms: formatFixed(timer(), 2) }));
   return 0;
 }
 
@@ -256,9 +261,9 @@ export function listMarkdownFiles(rootDir) {
 
 function resolveActiveFile(rootDir, activeFile) {
   if (activeFile === null || activeFile === undefined) return null;
-  if (isSymlink(activeFile)) throw new StudioFileRefused(`symlink files are not allowed: ${pyPath(activeFile)}`);
+  if (isSymlink(activeFile)) throw new StudioFileRefused(cliText('cli.studio.symlinkRefused', { path: pyPath(activeFile) }));
   const resolvedActive = resolveAllowedMd(rootDir, resolvePath(activeFile));
-  if (resolvedActive === null) throw new StudioFileRefused(`unsupported or restricted file: ${pyPath(activeFile)}`);
+  if (resolvedActive === null) throw new StudioFileRefused(cliText('cli.studio.fileRefused', { path: pyPath(activeFile) }));
   return resolvedActive;
 }
 
@@ -274,7 +279,7 @@ export function sendResponse(res, code, body, ctype, extraHeaders = {}) {
   res.end(bytes);
 }
 
-const PYTHON_ERROR_PAGE = (code, message, explain) => `<!DOCTYPE HTML>
+export const PYTHON_ERROR_PAGE = (code, message, explain) => `<!DOCTYPE HTML>
 <html lang="en">
     <head>
         <meta charset="utf-8">
@@ -507,7 +512,7 @@ function sendFreshlyBuiltStudioPage(studio, ex) {
     page = buildPlaygroundHtml(studio.token, studio.studioDir());
   } catch (error) {
     if (!(error instanceof StudioAssetError)) throw error;
-    ex.send(500, `doc-kit Studio assets are broken: ${error.message}`, 'text/plain; charset=utf-8');
+    ex.send(500, cliText('cli.studio.assetsBroken', { error: error.message }), 'text/plain; charset=utf-8');
     return;
   }
   ex.send(200, page, 'text/html; charset=utf-8', FRAMING_GUARD_HEADERS);
@@ -614,7 +619,7 @@ export function serveUntilInterrupted(label) {
   let stop;
   return new Promise(resolve => {
     stop = () => {
-      say(`\n[${label}] stopped`);
+      say('\n' + cliText('cli.server.stopped', { label }));
       resolve();
     };
     process.once('SIGINT', stop);
@@ -622,8 +627,8 @@ export function serveUntilInterrupted(label) {
 }
 
 function studioTargetOrExit(rawTarget) {
-  if (!exists(rawTarget)) throw fail(`dockit studio: path not found: ${rawTarget}`);
-  if (isSymlink(rawTarget) && isFile(rawTarget)) throw fail(`dockit studio: symlink files are not allowed: ${rawTarget}`);
+  if (!exists(rawTarget)) throw fail(cliText('cli.studio.pathNotFound', { path: rawTarget }));
+  if (isSymlink(rawTarget) && isFile(rawTarget)) throw fail(cliText('cli.studio.symlinkTarget', { path: rawTarget }));
   const target = resolvePath(rawTarget);
   return isFile(target) ? { rootDir: parentOf(target), activeFile: target } : { rootDir: target, activeFile: null };
 }
@@ -632,7 +637,7 @@ async function studioServerOrExit(rootDir, activeFile) {
   try {
     return await serveOnFreePort(port => makeStudioServer(rootDir, { activeFile, port }), 4174);
   } catch (error) {
-    if (error instanceof StudioFileRefused || error instanceof StudioAssetError) throw fail(`dockit studio: ${error.message}`);
+    if (error instanceof StudioFileRefused || error instanceof StudioAssetError) throw fail(cliText('cli.studio.failed', { error: error.message }));
     throw error;
   }
 }
@@ -651,7 +656,7 @@ export async function cmdStudio(args) {
   const { rootDir, activeFile } = studioTargetOrExit(rawTarget);
   const { server } = await studioServerOrExit(rootDir, activeFile);
   const url = `http://${LOOPBACK_ADDRESS}:${server.address().port}`;
-  say(`[studio] editing ${rootDir} at ${url} (Ctrl+C to stop)`);
+  say(cliText('cli.studio.editing', { folder: rootDir, url }));
   openWhileServing(server, url, true);
   try {
     await serveUntilInterrupted('studio');

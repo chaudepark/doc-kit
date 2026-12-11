@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { fail, readText } from './io.js';
+import { cliText } from './lang.js';
 import { PY_SPACE, formatFixed, pyStrip } from './text.js';
 
 const SPACE = `[${PY_SPACE}]`;
@@ -20,7 +21,7 @@ export const pyCodePointPrefix = (text, length) => [...text].slice(0, length).jo
 const PY_FLOAT_LITERAL = /^-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/;
 
 function pyFloat(text) {
-  if (!PY_FLOAT_LITERAL.test(text)) throw new Error(`ValueError: could not convert string to float: '${text}'`);
+  if (!PY_FLOAT_LITERAL.test(text)) throw new Error(`ValueError: ${cliText('cli.css.notANumber', { text })}`);
   return Number(text);
 }
 
@@ -106,7 +107,7 @@ const SRC_CSS_URL = new URL('../../src/kit.css', import.meta.url);
 export function loadKitCss() {
   if (fs.existsSync(KIT_CSS_URL)) return pyStrip(readText(KIT_CSS_URL));
   if (fs.existsSync(SRC_CSS_URL)) return minifyCss(readText(SRC_CSS_URL));
-  throw fail('dockit: kit.css not found');
+  throw fail(cliText('cli.css.kitMissing'));
 }
 
 const SIX_HEX_DIGITS = /^[0-9a-fA-F]{6}$/;
@@ -180,13 +181,13 @@ function translucentBackgroundFailures(label, tokens, [background, inks, minimum
     .filter(([, , ratio]) => ratio !== null && ratio < minimum)
     .map(
       ([ink, surface, ratio]) =>
-        `WCAG ${level} contrast failure [${label}]: ${ink} (${tokens.get(ink)}) on ${background} over ${surface} = ${formatFixed(ratio, 2)}:1 (< ${minimum}:1)`,
+        cliText('cli.wcag.translucentFailure', { level, theme: label, ink, inkColor: tokens.get(ink), background, surface, ratio: formatFixed(ratio, 2), minimum }),
     );
 }
 
 function auditTranslucentBackgrounds(label, tokens) {
   const missing = TRANSLUCENT_BACKGROUNDS_AND_THE_INKS_ON_THEM.filter(([background]) => !tokenOrEmpty(tokens, background).includes(','));
-  if (missing.length) return missing.map(([background]) => `WCAG audit [${label}]: ${background} is missing or not an rgba() color`);
+  if (missing.length) return missing.map(([background]) => cliText('cli.wcag.notRgba', { theme: label, token: background }));
   return TRANSLUCENT_BACKGROUNDS_AND_THE_INKS_ON_THEM.flatMap(entry => translucentBackgroundFailures(label, tokens, entry));
 }
 
@@ -195,16 +196,16 @@ function inkOnSurfaceFailures(label, tokens) {
     .filter(([, , ratio]) => failsWcagAa(ratio))
     .map(
       ([ink, surface, ratio]) =>
-        `WCAG AA contrast failure [${label}]: ${ink} (${tokens.get(ink)}) on ${surface} (${tokens.get(surface)}) = ${formatFixed(ratio, 2)}:1 (< 4.5:1)`,
+        cliText('cli.wcag.inkFailure', { theme: label, ink, inkColor: tokens.get(ink), surface, surfaceColor: tokens.get(surface), ratio: formatFixed(ratio, 2) }),
     );
   const accentInkRatio = contrastRatio(tokens.get('--accent-ink'), tokens.get('--accent'));
-  if (failsWcagAa(accentInkRatio)) failures.push(`WCAG AA contrast failure [${label}]: --accent-ink on --accent = ${formatFixed(accentInkRatio, 2)}:1 (< 4.5:1)`);
+  if (failsWcagAa(accentInkRatio)) failures.push(cliText('cli.wcag.accentFailure', { theme: label, ratio: formatFixed(accentInkRatio, 2) }));
   return failures;
 }
 
 function auditTokenMap(label, tokens) {
   const missing = REQUIRED_TOKENS.filter(name => !tokenOrEmpty(tokens, name).startsWith('#'));
-  if (missing.length) return missing.map(name => `WCAG audit [${label}]: ${name} is missing or not a #rgb / #rrggbb color`);
+  if (missing.length) return missing.map(name => cliText('cli.wcag.notHex', { theme: label, token: name }));
   return [...inkOnSurfaceFailures(label, tokens), ...auditTranslucentBackgrounds(label, tokens)];
 }
 
@@ -233,15 +234,15 @@ export function auditWcagCss(css) {
   const printBlock = PRINT_MEDIA_BLOCK_AT_END.exec(css);
   const screen = printBlock ? css.slice(0, printBlock.index) : css;
   const dark = tokenBlock(screen, DARK_THEME_BLOCK);
-  if (dark === null) return ['WCAG audit: no :root dark theme tokens found'];
+  if (dark === null) return [cliText('cli.wcag.noDark')];
   return [
     ...auditTokenMap('dark', dark),
-    ...auditThemeOverDark('light', tokenBlock(screen, CHOSEN_LIGHT_THEME_BLOCK), dark, 'WCAG audit: no :root[data-theme=light] theme tokens found'),
+    ...auditThemeOverDark('light', tokenBlock(screen, CHOSEN_LIGHT_THEME_BLOCK), dark, cliText('cli.wcag.noLight')),
     ...auditThemeOverDark(
       'light (OS)',
       tokenBlock(screen, OS_LIGHT_THEME_BLOCK),
       dark,
-      'WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))',
+      cliText('cli.wcag.noOsLight'),
     ),
     ...printTokenProblems(printBlock, dark),
   ];

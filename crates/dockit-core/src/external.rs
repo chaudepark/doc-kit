@@ -2,11 +2,9 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-pub const MAX_EXTERNAL_URL_LEN: usize = 2048;
+use crate::i18n::Language;
 
-pub const EXTERNAL_LINK_TITLE: &str = "外部リンクを開きますか？";
-pub const EXTERNAL_LINK_OPEN: &str = "開く";
-pub const EXTERNAL_LINK_CANCEL: &str = "キャンセル";
+pub const MAX_EXTERNAL_URL_LEN: usize = 2048;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExternalUrlError {
@@ -19,17 +17,27 @@ pub enum ExternalUrlError {
     EmptyHost,
 }
 
+impl ExternalUrlError {
+    #[must_use]
+    pub fn message(self, lang: Language) -> String {
+        match self {
+            Self::Empty => lang.text("desktop.error.url.empty"),
+            Self::TooLong => lang.fill(
+                "desktop.error.url.too-long",
+                &[("limit", &MAX_EXTERNAL_URL_LEN.to_string())],
+            ),
+            Self::HiddenCharacter => lang.text("desktop.error.url.hidden-character"),
+            Self::Scheme => lang.text("desktop.error.url.scheme"),
+            Self::Unparseable => lang.text("desktop.error.url.unparseable"),
+            Self::UserInfo => lang.text("desktop.error.url.user-info"),
+            Self::EmptyHost => lang.text("desktop.error.url.empty-host"),
+        }
+    }
+}
+
 impl fmt::Display for ExternalUrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Empty => "URL が空です",
-            Self::TooLong => "URL が長すぎます（2048 文字まで）",
-            Self::HiddenCharacter => "URL に制御文字・空白・見えない文字が含まれています",
-            Self::Scheme => "開けるのは http:// と https:// のリンクだけです",
-            Self::Unparseable => "URL として読めません",
-            Self::UserInfo => "ユーザー名やパスワードを含む URL は開けません",
-            Self::EmptyHost => "URL に接続先がありません",
-        })
+        f.write_str(&self.message(Language::default()))
     }
 }
 
@@ -45,8 +53,8 @@ impl ExternalUrl {
     }
 
     #[must_use]
-    pub fn prompt_message(&self) -> String {
-        format!("次の URL を既定のブラウザで開きます:\n\n{}", self.0)
+    pub fn prompt_message(&self, lang: Language) -> String {
+        lang.fill("desktop.dialog.external.message", &[("url", &self.0)])
     }
 }
 
@@ -367,30 +375,43 @@ mod tests {
     fn prompt_shows_the_whole_normalized_url() {
         let long = format!("https://\u{0430}pple.com/{}", "x".repeat(1900));
         let url = check_external_url(&long).expect("accepted");
-        let message = url.prompt_message();
+        let message = url.prompt_message(Language::named("ja"));
         assert!(message.starts_with("次の URL を既定のブラウザで開きます:\n\n"));
         assert!(message.ends_with(url.as_str()), "never truncated");
         assert!(message.contains("https://xn--pple-43d.com/"));
-        assert_eq!(EXTERNAL_LINK_TITLE, "外部リンクを開きますか？");
-        assert_eq!(
-            (EXTERNAL_LINK_OPEN, EXTERNAL_LINK_CANCEL),
-            ("開く", "キャンセル")
-        );
+        let english = url.prompt_message(Language::named("en"));
+        assert!(english.starts_with("This URL will open in your default browser:\n\n"));
+        assert!(english.ends_with(url.as_str()), "never truncated");
     }
 
+    const EVERY_REFUSAL: [ExternalUrlError; 7] = [
+        ExternalUrlError::Empty,
+        ExternalUrlError::TooLong,
+        ExternalUrlError::HiddenCharacter,
+        ExternalUrlError::Scheme,
+        ExternalUrlError::Unparseable,
+        ExternalUrlError::UserInfo,
+        ExternalUrlError::EmptyHost,
+    ];
+
     #[test]
-    fn every_refusal_has_a_japanese_reason_for_studios_toast() {
-        for e in [
-            ExternalUrlError::Empty,
-            ExternalUrlError::TooLong,
-            ExternalUrlError::HiddenCharacter,
-            ExternalUrlError::Scheme,
-            ExternalUrlError::Unparseable,
-            ExternalUrlError::UserInfo,
-            ExternalUrlError::EmptyHost,
-        ] {
-            assert!(!e.to_string().is_ascii(), "{e:?}");
+    fn every_refusal_has_a_reason_in_each_catalog_language_for_studios_toast() {
+        let ja = Language::named("ja");
+        let en = Language::named("en");
+        for e in EVERY_REFUSAL {
+            assert!(!e.message(ja).is_ascii(), "{e:?}");
+            assert!(e.message(en).is_ascii(), "{e:?}");
+            assert!(!e.message(en).starts_with("desktop."), "{e:?}");
+            assert_eq!(e.to_string(), e.message(en), "{e:?}");
         }
+        assert_eq!(
+            ExternalUrlError::TooLong.message(ja),
+            "URL が長すぎます（2048 文字まで）"
+        );
+        assert_eq!(
+            ExternalUrlError::Scheme.message(ja),
+            "開けるのは http:// と https:// のリンクだけです"
+        );
     }
 
     #[test]

@@ -1,9 +1,9 @@
 function updateCursorStats() {
   const pos = ed.selectionStart;
   const ls = ed.value.slice(0, pos).split('\n');
-  statPos.textContent = `Ln ${ls.length}, Col ${ls[ls.length - 1].length + 1}`;
+  showUiText(statPos, 'status.position', { line: ls.length, col: ls[ls.length - 1].length + 1 });
   const chars = ed.value.replace(/\s+/g, '').length;
-  statCount.textContent = `${chars.toLocaleString()} 文字 · 約 ${readingMinutesThePreviewHeaderShows()} 分`;
+  showUiText(statCount, 'status.count', { chars: chars.toLocaleString(studioLang), mins: readingMinutesThePreviewHeaderShows() });
 }
 
 const READING_DEPTHS = new Set(['simple', 'full']);
@@ -13,29 +13,18 @@ function readingMinutesThePreviewHeaderShows() {
   return READING_DEPTHS.has(depth) ? minutes[depth] : minutes.initial;
 }
 
-const DOCTOR_SAYS_JA = {
-  summary: () => ['冒頭に要約がありません。', 'タイトルの直後に :::tldr（3行まとめ）を置くか、frontmatter に lead: を書くと、読み手が全体像を3秒で掴めます。'],
-  heading: f => [`見出し階層が飛んでいます（h${f.from} → h${f.to}: ${f.text}）。`, `ここは h${f.from + 1} にします。`],
-  section: f => [`「${f.title}」節が長文のまま続いています。`, '小見出し・箇条書き・表で分けると読みやすくなります。'],
-  paragraph: () => ['段落が長すぎます。', '1段落は 1〜3 文・全角 150 字以内が目安です。分けるか箇条書きにします。'],
-  alt: () => ['画像の代替テキスト（alt）が空です。', '![何が写っているか](画像) のように書きます。'],
-  glossary: f => [`頻出する略語・専門語が用語集にありません: ${f.terms.map(t => `${t.term}（${t.count} 回）`).join('、')}`, ':::glossary に「- 用語: やさしい説明」を足すと、使うたびに ? バルーンが付きます。'],
-  depth: f => [`文量が多いのに :::deep がありません${f.title ? `（いちばん長い節:「${f.title}」）` : ''}。`, '仕様や細部を :::deep で囲むと、読み手が「かんたん / くわしく」を選べます。中身は隠れません。'],
-  template: () => ['dockit new のひな形の例文が残っています。', 'この文書の内容に書き換えるか、消します。'],
-  'long-item': f => [`箇条書きの 1 項目が長すぎます（全角換算 ${Math.ceil(f.width / 2)} 字）。`, '短い項目に分けるか、細部を :::deep に移します。'],
-};
-
-const doctorTextJa = finding => DOCTOR_SAYS_JA[finding.code](finding);
+const doctorFindingHtml = f => `<li><button type="button" class="st-pop-line" data-line="${f.line}">${esc(ui('doctor.line', { line: f.line }))}</button> ${esc(findingMessage(studioLang, f))}</li>`;
 
 function updateDoctor(md) {
   const { findings } = diagnoseMd(md);
-  docBtn.textContent = findings.length ? `Doctor · ${findings.length} 件` : 'Doctor ✓';
+  const count = findings.length;
+  showText(docBtn, count ? uiCount('doctor.button', count) : ui('doctor.buttonClean'));
+  showText(docTitle, count ? uiCount('doctor.title', count) : ui('doctor.titleClean'));
   docBtn.classList.toggle('warn', findings.length > 0);
-  docTitle.textContent = findings.length ? `doc-kit Doctor — 指摘 ${findings.length} 件` : 'doc-kit Doctor';
   docBody.innerHTML = findings.length
-    ? `<ul>${findings.map(f => `<li><button type="button" class="st-pop-line" data-line="${f.line}">${f.line} 行目</button> ${esc(doctorTextJa(f).join(' '))}</li>`).join('')}</ul>`
-    : '<p class="st-pop-ok">✓ 認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！</p>';
-  return findings.map(f => ({ line: f.line, message: doctorTextJa(f).join('\n→ ') }));
+    ? `<ul>${findings.map(doctorFindingHtml).join('')}</ul>`
+    : `<p class="st-pop-ok">${esc(ui('doctor.clean'))}</p>`;
+  return findings.map(f => ({ line: f.line, message: ui('doctor.mark', findingText(studioLang, f)) }));
 }
 
 const PV_BRIDGE_JS = document.getElementById('pv-bridge')?.textContent || '';
@@ -65,7 +54,7 @@ function syncPreviewScroll() {
 function onPreviewLink(href) {
   if (/^https?:/i.test(href)) { openExternalLink(href); return; }
   if (typeof workspaceLinkTarget === 'function' && workspaceLinkTarget(href)) { openPreviewLink(href); return; }
-  showToast('プレビュー内リンクの画面遷移をブロックしました');
+  showToast(ui('toast.previewLinkBlocked'));
 }
 
 const PREVIEW_MESSAGE_HANDLERS = new Map([
@@ -166,7 +155,7 @@ function previewParts(c) {
 
 function render() {
   const t0 = performance.now();
-  const c = compileMd(ed.value, appState.currentName, { kitCss: KIT_CSS, kitJs: KIT_JS });
+  const c = compileMd(ed.value, appState.currentName, { kitCss: KIT_CSS, kitJs: KIT_JS, messageLang: studioLang });
   appState.lastHtml = c.fullHtml;
   appState.readingMinutes = c.readingMinutes;
   const { shell, parts } = previewParts(c);
@@ -201,7 +190,7 @@ ed.addEventListener('scroll', () => {
 function toggleSyncScroll() {
   appState.syncScroll = !appState.syncScroll;
   syncBtn.setAttribute('aria-pressed', appState.syncScroll ? 'true' : 'false');
-  syncBtn.textContent = appState.syncScroll ? '連動スクロール ON' : '連動スクロール OFF';
-  showToast(appState.syncScroll ? '連動スクロール ON' : '連動スクロール OFF');
+  showUiText(syncBtn, appState.syncScroll ? 'sync.on' : 'sync.off');
+  showToast(syncBtn.textContent);
 }
 syncBtn.addEventListener('click', toggleSyncScroll);

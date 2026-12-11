@@ -13,6 +13,7 @@ import {
   StudioAssetError,
   StudioFileRefused,
   buildPlaygroundHtml,
+  catalogsDeclaration,
   classicScriptSource,
   closeServer,
   makeStudioServer,
@@ -256,19 +257,20 @@ test('the playground fills a fixed Studio template exactly as frozen, around the
   const out = buildPlaygroundHtml(token, studio);
   assert.equal(out.split(kitCss).length, 2, 'the kit CSS is inlined exactly once');
   assert.equal(out.split(kitJs).length, 2, 'the enhance script is inlined exactly once');
-  assertGolden('servers/playground-fake-studio.html', out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>'));
+  assert.equal(out.split(catalogsDeclaration()).length, 2, 'the catalogs are declared exactly once');
+  assertGolden('servers/playground-fake-studio.html', out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n'));
   const real = buildPlaygroundHtml(token);
   assert.ok(real.includes('<meta name="dk-studio-token" content="tok&quot;en&lt;&amp;&gt;&#x27;">'));
   const markers = studioJsModules(`${REPO}/doc_kit/studio`).map(name => real.indexOf(`// --- ${name} ---`));
   assert.ok(markers.every((at, i) => at > (markers[i - 1] ?? 0)), 'every Studio module is inlined, in manifest order');
 });
 
-test('the repo manifest lists every studio script once, state.js first and app.js last', () => {
+test('the repo manifest lists every studio script once, i18n.js first and app.js last', () => {
   const jsDir = `${REPO}/doc_kit/studio/js`;
   const modules = JSON.parse(fs.readFileSync(`${jsDir}/manifest.json`, 'utf-8')).modules;
   assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir).filter(isJsFile).sort());
   assert.deepEqual(studioJsModules(`${REPO}/doc_kit/studio`), modules);
-  assert.equal(modules[0], 'state.js');
+  assert.deepEqual(modules.slice(0, 2), ['i18n.js', 'state.js']);
   assert.equal(modules.at(-1), 'app.js');
   assert.equal(resolveStudioDir(), `${REPO}/doc_kit/studio`);
   assert.equal(resolveStudioDir(scratchDir()), null);
@@ -277,6 +279,19 @@ test('the repo manifest lists every studio script once, state.js first and app.j
 test('strips only a whole-line export statement', () => {
   const src = 'const a = 1;\nexport { a };\nconst s = "export { b };";\nexport { c,\n d };';
   assert.equal(classicScriptSource(src), 'const a = 1;\nconst s = "export { b };";\n');
+});
+
+test('strips only a whole-line import of another doc-kit module, which the bundle provides', () => {
+  const src = "import { i18nText } from './i18n.js';\nimport { I18N_CATALOGS } from '../../cli/catalogs.js';\nimport fs from 'node:fs';\nconst s = \"import { a } from './a.js';\";\n";
+  assert.equal(classicScriptSource(src), "import fs from 'node:fs';\nconst s = \"import { a } from './a.js';\";\n");
+});
+
+test('the bundle declares every catalog before the first module', () => {
+  const out = buildPlaygroundHtml('tok');
+  const declared = out.indexOf('const I18N_CATALOGS = ');
+  assert.ok(declared > 0 && declared < out.indexOf('// --- i18n.js ---'));
+  assert.ok(out.includes(catalogsDeclaration()));
+  assert.match(catalogsDeclaration(), /^const I18N_CATALOGS = \{"en":\{.*\},"ja":\{.*\}\};\n$/s);
 });
 
 test('follows manifest order and fills placeholders in one pass', () => {

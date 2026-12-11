@@ -1,7 +1,9 @@
 {
   "comment": "Load order of the Studio scripts. dockit concatenates them in this order into one IIFE; tests read the same list.",
   "modules": [
+    "i18n.js",
     "state.js",
+    "language.js",
     "presets.js",
     "compiler.js",
     "history.js",

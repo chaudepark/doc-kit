@@ -2,72 +2,22 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { i18nText } from '../studio/js/i18n.js';
+import { parserUsage } from './help.js';
 import { CliExit } from './io.js';
+import { cliText, isInteractive, uiLang, usesColour } from './lang.js';
 import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.js';
 import { formatFixed, pyStrip } from './text.js';
-
-const TEXT = {
-  ja: {
-    title: 'doc-kit — 何をしますか？（フォルダ: {folder}）',
-    items: ['Studio を開く（エディタで書く）', 'HTML にする', 'PDF にする', '新しい文書を作る', '文章をチェックする'],
-    quit: '終わる',
-    choose: '番号を入れて Enter: ',
-    again: 'その番号はありません。もう一度どうぞ。',
-    pick: 'どのファイルにしますか？（{exts}、新しい順）',
-    typePath: 'パスを入力する（ファイルをここにドラッグしても OK）',
-    back: 'もどる',
-    noneHere: 'このフォルダには {exts} のファイルがありません。',
-    path: 'ファイルのパス（Enter でもどる）: ',
-    notFound: '見つかりません: {path}',
-    wrongKind: 'このファイルは使えません。{exts} のファイルを選んでください。',
-    open: 'できあがった {name} を開きますか？ [Y/n]: ',
-    yesNo: 'y か n で答えてください。',
-    name: 'ファイル名（Enter で doc.md）: ',
-    failed: 'うまくいきませんでした（上のメッセージを見てください）。',
-    studioStop: 'Studio を止めるときは Ctrl+C を押します。',
-    done: 'できました: {name}（{kb} KB）',
-  },
-  en: {
-    title: 'doc-kit — what would you like to do? (folder: {folder})',
-    items: ['Open Studio (write in the editor)', 'Make HTML', 'Make PDF', 'Start a new document', 'Check a document'],
-    quit: 'Quit',
-    choose: 'Type a number and press Enter: ',
-    again: 'There is no such choice. Please try again.',
-    pick: 'Which file? ({exts}, newest first)',
-    typePath: 'Type a path (or drag a file here)',
-    back: 'Back',
-    noneHere: 'There are no {exts} files in this folder.',
-    path: 'Path to the file (Enter to go back): ',
-    notFound: 'Not found: {path}',
-    wrongKind: 'That file cannot be used here. Pick a {exts} file.',
-    open: 'Open {name} now? [Y/n]: ',
-    yesNo: 'Please answer y or n.',
-    name: 'File name (Enter for doc.md): ',
-    failed: 'That did not work (see the message above).',
-    studioStop: 'Press Ctrl+C to stop Studio.',
-    done: 'Done: {name} ({kb} KB)',
-  },
-};
 
 const MD = ['.md', '.markdown'];
 const HTML = ['.html', '.htm'];
 const PICKER_LIMIT = 20;
-const LOCALE_VARIABLES_BY_PRIORITY = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
-const YES_ANSWERS_INCLUDING_ENTER = ['', 'y', 'yes', 'はい'];
-const NO_ANSWERS = ['n', 'no', 'いいえ'];
 const QUIT_ANSWERS_INCLUDING_ENTER = ['', '0', 'q', 'quit', 'exit'];
 const EXIT_CODES_THAT_ARE_NOT_A_FAILURE = [0, 1];
 
-const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+const answersIn = text => text.split(',').map(answer => answer.trim().toLowerCase());
 
-export function isInteractive() {
-  return !('CI' in process.env) && Boolean(process.stdin.isTTY && process.stdout.isTTY);
-}
-
-export function uiLang(env = process.env) {
-  const key = LOCALE_VARIABLES_BY_PRIORITY.find(name => env[name]);
-  return key && env[key].toLowerCase().startsWith('ja') ? 'ja' : 'en';
-}
+export { isInteractive, uiLang };
 
 class EndOfInput extends Error {}
 
@@ -130,8 +80,12 @@ class Terminal {
   constructor(input, output, lang) {
     this.input = input;
     this.output = output;
-    this.t = TEXT[lang];
-    this.color = Boolean(output.isTTY) && !('NO_COLOR' in process.env);
+    this.lang = lang;
+    this.color = usesColour(output);
+  }
+
+  text(key, params) {
+    return i18nText(this.lang, `cli.menu.${key}`, params);
   }
 
   say(text = '', bold = false) {
@@ -184,11 +138,11 @@ function newestVisibleFilesFirst(cwd, exts) {
 function checkTyped(term, answer, cwd, exts) {
   const p = existingFileAtTypedPath(answer, cwd);
   if (p === null) {
-    term.say(fill(term.t.notFound, { path: answer }));
+    term.say(term.text('notFound', { path: answer }));
     return null;
   }
   if (!exts.includes(suffixOf(p).toLowerCase())) {
-    term.say(fill(term.t.wrongKind, { exts: exts.join(' / ') }));
+    term.say(term.text('wrongKind', { exts: exts.join(' / ') }));
     return null;
   }
   return p;
@@ -196,7 +150,7 @@ function checkTyped(term, answer, cwd, exts) {
 
 async function askTypedPathUntilFoundOrBack(term, cwd, exts) {
   for (;;) {
-    const answer = await term.ask(term.t.path);
+    const answer = await term.ask(term.text('path'));
     if (!answer) return null;
     const chosen = checkTyped(term, answer, cwd, exts);
     if (chosen) return chosen;
@@ -204,11 +158,11 @@ async function askTypedPathUntilFoundOrBack(term, cwd, exts) {
 }
 
 async function showNumberedFilesAndAsk(term, files, shownExts) {
-  term.say(fill(term.t.pick, { exts: shownExts }), true);
+  term.say(term.text('pick', { exts: shownExts }), true);
   files.forEach((f, i) => term.say(`  ${i + 1}) ${baseName(f)}`));
-  term.say(`  p) ${term.t.typePath}`);
-  term.say(`  Enter) ${term.t.back}`);
-  return await term.ask(term.t.choose);
+  term.say(`  p) ${term.text('typePath')}`);
+  term.say(`  Enter) ${term.text('back')}`);
+  return await term.ask(term.text('choose'));
 }
 
 async function fileForMenuAnswer(term, answer, files, cwd, exts) {
@@ -217,7 +171,7 @@ async function fileForMenuAnswer(term, answer, files, cwd, exts) {
   if (!/^\d+$/.test(pick)) return checkTyped(term, answer, cwd, exts);
   const n = Number.parseInt(pick, 10);
   if (n >= 1 && n <= files.length) return files[n - 1];
-  term.say(term.t.again);
+  term.say(term.text('again'));
   return null;
 }
 
@@ -225,7 +179,7 @@ async function pickFile(term, cwd, exts) {
   const shownExts = exts.join(' / ');
   const files = newestVisibleFilesFirst(cwd, exts);
   if (!files.length) {
-    term.say(fill(term.t.noneHere, { exts: shownExts }));
+    term.say(term.text('noneHere', { exts: shownExts }));
     return await askTypedPathUntilFoundOrBack(term, cwd, exts);
   }
   for (;;) {
@@ -239,14 +193,14 @@ async function pickFile(term, cwd, exts) {
 async function askYes(term, question) {
   for (;;) {
     const answer = foldFullwidthDigitsAndCase(await term.ask(question));
-    if (YES_ANSWERS_INCLUDING_ENTER.includes(answer)) return true;
-    if (NO_ANSWERS.includes(answer)) return false;
-    term.say(term.t.yesNo);
+    if (answer === '' || answersIn(term.text('yesAnswers')).includes(answer)) return true;
+    if (answersIn(term.text('noAnswers')).includes(answer)) return false;
+    term.say(term.text('yesNo'));
   }
 }
 
 export function tellWritten(plain, p, size) {
-  const line = isInteractive() ? fill(TEXT[uiLang()].done, { name: baseName(p), kb: formatFixed(size / 1024, 1) }) : plain;
+  const line = isInteractive() ? i18nText(uiLang(), 'cli.menu.done', { name: baseName(p), kb: formatFixed(size / 1024, 1) }) : plain;
   process.stdout.write(line + '\n');
 }
 
@@ -261,7 +215,7 @@ async function pickedFileOrNothing(exts) {
 
 export async function needFile(command, exts, example) {
   if (!isInteractive()) {
-    process.stderr.write(`dockit ${command}: which file? e.g. dockit ${command} ${example}\n`);
+    process.stderr.write(cliText('cli.error.whichFile', { command, example }) + '\n');
     throw new CliExit('', 2);
   }
   const chosen = await pickedFileOrNothing(exts);
@@ -302,17 +256,17 @@ class MenuSession {
 
   async runCommand(...argv) {
     const rc = await exitCodeOfRun(this.run, argv);
-    if (!EXIT_CODES_THAT_ARE_NOT_A_FAILURE.includes(rc)) this.term.say(this.term.t.failed);
+    if (!EXIT_CODES_THAT_ARE_NOT_A_FAILURE.includes(rc)) this.term.say(this.term.text('failed'));
     return rc;
   }
 
   async offerToOpen(rc, result) {
     if (!EXIT_CODES_THAT_ARE_NOT_A_FAILURE.includes(rc) || !isFile(result)) return;
-    if (await askYes(this.term, fill(this.term.t.open, { name: baseName(result) }))) this.openFile(result);
+    if (await askYes(this.term, this.term.text('open', { name: baseName(result) }))) this.openFile(result);
   }
 
   async openStudio() {
-    this.term.say(this.term.t.studioStop);
+    this.term.say(this.term.text('studioStop'));
     await this.runCommand('studio', this.cwd);
   }
 
@@ -327,8 +281,12 @@ class MenuSession {
   }
 
   async startNewDocument() {
-    const name = (await this.term.ask(this.term.t.name)) || 'doc.md';
+    const name = (await this.term.ask(this.term.text('name'))) || 'doc.md';
     await this.runCommand('new', joinPath(this.cwd, name));
+  }
+
+  showHelp() {
+    this.term.output.write(i18nText(this.term.lang, 'cli.help.top', { usage: parserUsage('top') }));
   }
 
   async checkDocument() {
@@ -337,25 +295,28 @@ class MenuSession {
   }
 }
 
+const MENU_ITEMS = ['studio', 'html', 'pdf', 'new', 'check'];
 const MENU_ACTIONS_BY_NUMBER = {
   1: session => session.openStudio(),
   2: session => session.makeHtml(),
   3: session => session.makePdf(),
   4: session => session.startNewDocument(),
   5: session => session.checkDocument(),
+  h: session => session.showHelp(),
 };
 
 async function showMenuUntilQuit(session) {
-  const { term } = session, t = term.t;
+  const { term } = session;
   for (;;) {
-    term.say(fill(t.title, { folder: shortFolder(session.cwd) }), true);
-    t.items.forEach((item, i) => term.say(`  ${i + 1}) ${item}`));
-    term.say(`  0) ${t.quit}`);
-    const choice = foldFullwidthDigitsAndCase(await term.ask(t.choose));
+    term.say(term.text('title', { folder: shortFolder(session.cwd) }), true);
+    MENU_ITEMS.forEach((item, i) => term.say(`  ${i + 1}) ${term.text(`item.${item}`)}`));
+    term.say(`  h) ${term.text('item.help')}`);
+    term.say(`  0) ${term.text('quit')}`);
+    const choice = foldFullwidthDigitsAndCase(await term.ask(term.text('choose')));
     if (QUIT_ANSWERS_INCLUDING_ENTER.includes(choice)) return 0;
     const action = Object.hasOwn(MENU_ACTIONS_BY_NUMBER, choice) ? MENU_ACTIONS_BY_NUMBER[choice] : null;
     if (!action) {
-      term.say(t.again);
+      term.say(term.text('again'));
       continue;
     }
     await action(session);

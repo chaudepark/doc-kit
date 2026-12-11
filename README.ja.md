@@ -12,7 +12,7 @@
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
+![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
 **[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
@@ -61,7 +61,7 @@ claude plugin install doc-kit@doc-kit
 - **ブラウザ版 Studio（インストール不要）**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
 - **デスクトップアプリ（macOS / Windows / Linux）**: [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) から `.dmg`・`.exe`・`.deb`・`.rpm` を入手できます。ダウンロード検証と macOS の初回起動は [desktop/README.md](desktop/README.md) をご覧ください。
 
-### コマンドラインで使う（Node.js 26.15.0 以降）
+### コマンドラインで使う（Node.js 22.24.0 以降。LTS の 22・24・26 系）
 
 ```sh
 npm install -g doc-kit-studio
@@ -81,7 +81,7 @@ dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
 - **読む人に合わせた表示**: ダーク・ライトとも WCAG AA（4.5:1 以上）をビルドごとに検証し、OS のテーマに合わせます。`?` 用語バルーンと用語集ドロワー（`g`）、`/` 検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` の文字拡大、読み上げに対応。
 - **行ごとの読みやすさ検査**: 冒頭の要約、用語集、長いページの `:::deep`、短い段落、見出し階層、雛形の消し忘れを指摘します。`dockit check` は直るまで終了コード 1 を返し、Studio は該当行に波線を引きます。
 - **1 枚のオフライン HTML と PDF**: CSS・SVG・画像をすべて内包します（92 KB のサンプルページを Apple M3 で約 70 ms で生成）。`:::flow` の SVG フロー図や進捗バー付きチェックリストも描け、`dockit pdf` で同じ原稿から印刷用 PDF を作れます。
-- **約 1.5 MB のデスクトップ Studio**: Tauri v2 製。開いたファイルはページとして表示され、`⌘E` で横にエディタが開きます。OS ネイティブメニュー、フォルダのドラッグ＆ドロップ、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）。
+- **約 1.5 MB のデスクトップ Studio**: Tauri v2 製。Studio とそのメニュー、ターミナルの `dockit` はシステムの言語（英語か日本語。Studio のステータスバーで切り替え可）で表示し、スクリプト・CI・AI エージェントには英語で出力します。開いたファイルはページとして表示され、`⌘E` で横にエディタが開きます。OS ネイティブメニュー、フォルダのドラッグ＆ドロップ、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）。
 - **オフライン前提のセキュリティ**: 厳格な WebView CSP と、デスクトップ版が触れるファイルを開いたものに限る Rust の `AuthorizedScope`。詳細は [SECURITY.md](SECURITY.md)。
 
 ## コマンド一覧

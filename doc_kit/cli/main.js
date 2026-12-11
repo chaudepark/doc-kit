@@ -1,9 +1,10 @@
 import { UsageExit, commandParser, parseCommandLine, subcommand } from './args.js';
 import { cmdCheck } from './doctor.js';
-import { PARSER_TEXT } from './help.js';
+import { parserHelp, parserUsage } from './help.js';
 import { HTML_EXTS, MD_EXTS, cmdHtml, htmlOutputFor } from './html.js';
 import { isInteractive, runMenu } from './interactive.js';
-import { CliExit, UnicodeDecodeError, isOsError, osErrorMessage } from './io.js';
+import { CliExit, UnicodeDecodeError, decodeReasonText, isOsError, osErrorMessage } from './io.js';
+import { cliText } from './lang.js';
 import { cmdBench, cmdMinify } from './maintainer.js';
 import { cmdNew } from './new.js';
 import { exists, pyPath, suffixOf } from './paths.js';
@@ -15,13 +16,7 @@ import { getVersion } from './version.js';
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
 
-export const SHORT_USAGE = `usage: dockit <file.md>                     make guide.html next to guide.md
-       dockit new [name.md]                 start a new document
-       dockit html <file>  |  dockit pdf <file>  [-o OUT]
-       dockit check <file>                  findings by line (.md) or page check (.html)
-       dockit studio [folder]  |  dockit preview <file.md>
-In a terminal, plain \`dockit\` opens a menu. More: dockit --help
-`;
+export const shortUsage = () => cliText('cli.usage.short');
 
 const RUNS = {
   new: cmdNew,
@@ -51,17 +46,17 @@ const HAS_OUT_OPTION = ['html', 'pdf', 'playground', 'minify'];
 function buildParser() {
   const commands = new Map(Object.keys(RUNS).map(name => [name, subcommand({
     prog: `dockit ${name}`,
-    usage: PARSER_TEXT[name].usage,
-    help: PARSER_TEXT[name].help,
+    usage: parserUsage(name),
+    help: parserHelp(name),
     out: HAS_OUT_OPTION.includes(name),
     positional: POSITIONALS[name],
   })]));
-  return commandParser({ prog: 'dockit', usage: PARSER_TEXT.top.usage, help: PARSER_TEXT.top.help, version: `dockit ${getVersion()}`, commands });
+  return commandParser({ prog: 'dockit', usage: parserUsage('top'), help: parserHelp('top'), version: `dockit ${getVersion()}`, commands });
 }
 
 function failureMessage(command, error) {
   if (error instanceof CliExit) return error.message;
-  if (error instanceof UnicodeDecodeError) return `dockit ${command}: input is not UTF-8 text (${error.reason} at byte ${error.start}); save it as UTF-8`;
+  if (error instanceof UnicodeDecodeError) return cliText('cli.error.notUtf8', { command, reason: decodeReasonText(error.reason), start: error.start });
   if (isOsError(error)) return osErrorMessage(command, error);
   throw error;
 }
@@ -91,7 +86,7 @@ export async function dispatch(argv) {
   const args = parsedOrUsageExit(argv);
   if (typeof args === 'number') return args;
   if (args.cmd === null) {
-    process.stderr.write(SHORT_USAGE);
+    process.stderr.write(shortUsage());
     return 2;
   }
   return runCommand(args);
@@ -103,7 +98,7 @@ function looksLikeAPath(arg) {
 
 function withoutArguments() {
   if (isInteractive()) return runMenu({ run: dispatch, htmlOutputFor });
-  process.stderr.write(SHORT_USAGE);
+  process.stderr.write(shortUsage());
   return 2;
 }
 
@@ -111,12 +106,12 @@ export async function main(argv) {
   if (!argv.length) return withoutArguments();
   const first = argv[0];
   if (first === 'confluence') {
-    process.stderr.write(`dockit: Confluence support was removed in doc-kit ${getVersion()}; doc-kit writes HTML (dockit html) and PDF (dockit pdf)\n`);
+    process.stderr.write(cliText('cli.error.confluenceRemoved', { version: getVersion() }) + '\n');
     return 2;
   }
   const isCommand = first.startsWith('-') || [...USER_COMMANDS, ...MAINTAINER_COMMANDS].includes(first);
   if (isCommand) return dispatch(argv);
   if (looksLikeAPath(first)) return dispatch(['html', ...argv]);
-  process.stderr.write(`dockit: unknown command: ${first}\n${SHORT_USAGE}`);
+  process.stderr.write(`${cliText('cli.error.unknownCommand', { command: first })}\n${shortUsage()}`);
   return 2;
 }

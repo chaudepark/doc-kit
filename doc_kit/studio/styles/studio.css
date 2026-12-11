@@ -243,6 +243,11 @@ button, input, select, textarea { font-family: inherit; }
 }
 .st-foot-btn:hover { background: var(--s2); color: var(--fg); }
 .st-foot-btn[aria-pressed="true"] { color: var(--acc2); }
+.st-foot-sel {
+  height: 20px; padding: 0 .35rem; border-radius: 999px; border: 1px solid var(--bd2);
+  background: var(--s1); color: var(--mut); font: 500 .72rem/1 var(--mono); cursor: pointer;
+}
+.st-foot-sel:hover, .st-foot-sel:focus-visible { background: var(--s2); color: var(--fg); }
 .st-doc-btn {
   display: inline-flex; align-items: center; gap: .3rem; height: 20px; padding: 0 .5rem;
   border-radius: 999px; border: 1px solid var(--bd2); background: var(--s2);

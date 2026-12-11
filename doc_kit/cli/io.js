@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { cliText } from './lang.js';
 
 export class CliExit extends Error {
   constructor(message, code = 1) {
@@ -11,7 +12,7 @@ export const fail = message => new CliExit(message, 1);
 
 export class UnicodeDecodeError extends Error {
   constructor(reason, start) {
-    super(`${reason} at byte ${start}`);
+    super(reason);
     this.reason = reason;
     this.start = start;
   }
@@ -42,9 +43,9 @@ function presentBytesFit(bytes, at, length) {
 function firstUtf8Error(bytes) {
   for (let at = 0; at < bytes.length;) {
     const length = sequenceLength(bytes[at]);
-    if (!length) return new UnicodeDecodeError('invalid start byte', at);
-    if (!presentBytesFit(bytes, at, length)) return new UnicodeDecodeError('invalid continuation byte', at);
-    if (at + length > bytes.length) return new UnicodeDecodeError('unexpected end of data', at);
+    if (!length) return new UnicodeDecodeError('invalid-start-byte', at);
+    if (!presentBytesFit(bytes, at, length)) return new UnicodeDecodeError('invalid-continuation-byte', at);
+    if (at + length > bytes.length) return new UnicodeDecodeError('unexpected-end-of-data', at);
     at += length;
   }
   return null;
@@ -82,25 +83,13 @@ export function writeText(file, text) {
   fs.writeFileSync(file, text, 'utf-8');
 }
 
-const STRERROR = {
-  ENOENT: 'No such file or directory',
-  EACCES: 'Permission denied',
-  EPERM: 'Operation not permitted',
-  EISDIR: 'Is a directory',
-  ENOTDIR: 'Not a directory',
-  EEXIST: 'File exists',
-  ENAMETOOLONG: 'File name too long',
-  ELOOP: 'Too many levels of symbolic links',
-  ENOSPC: 'No space left on device',
-  EROFS: 'Read-only file system',
-  EBUSY: 'Resource busy',
-  EMFILE: 'Too many open files',
-  EINVAL: 'Invalid argument',
-};
+const STRERROR_CODES = ['ENOENT', 'EACCES', 'EPERM', 'EISDIR', 'ENOTDIR', 'EEXIST', 'ENAMETOOLONG', 'ELOOP', 'ENOSPC', 'EROFS', 'EBUSY', 'EMFILE', 'EINVAL'];
+
+export const decodeReasonText = reason => cliText(`cli.utf8.${reason}`);
 
 export const isOsError = error => Boolean(error && typeof error.code === 'string' && error.syscall);
 
 export function osErrorMessage(command, error) {
-  const strerror = STRERROR[error.code] || error.message;
+  const strerror = STRERROR_CODES.includes(error.code) ? cliText(`cli.oserror.${error.code}`) : error.message;
   return error.path ? `dockit ${command}: ${strerror}: ${error.path}` : `dockit ${command}: [Errno ${-error.errno}] ${strerror}`;
 }

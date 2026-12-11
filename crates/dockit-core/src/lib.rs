@@ -1,5 +1,6 @@
 pub mod dirty;
 pub mod external;
+pub mod i18n;
 pub mod launch;
 pub mod navigation;
 pub mod scope;
@@ -8,8 +9,9 @@ pub mod workspace;
 pub use dirty::{CloseDecision, DirtyGuard};
 pub use external::{
     check_external_url, ExternalUrl, ExternalUrlError, PromptGate, PromptTicket,
-    EXTERNAL_LINK_CANCEL, EXTERNAL_LINK_OPEN, EXTERNAL_LINK_TITLE, MAX_EXTERNAL_URL_LEN,
+    MAX_EXTERNAL_URL_LEN,
 };
+pub use i18n::{languages, locale_tags_from_env, Language, LanguageSetting, BASE_LANGUAGE};
 pub use launch::{launch_request_from_args, InitialOpen, OpenQueue, OpenRequest};
 pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
@@ -74,8 +76,16 @@ mod desktop_shell_imports_these_names_from_the_crate_root {
         let ticket: Option<crate::PromptTicket> = gate.try_begin();
         assert!(ticket.is_some() && gate.try_begin().is_none());
         assert_eq!(crate::MAX_EXTERNAL_URL_LEN, 2048);
-        assert_ne!(crate::EXTERNAL_LINK_OPEN, crate::EXTERNAL_LINK_CANCEL);
-        assert_ne!(crate::EXTERNAL_LINK_TITLE, "");
+    }
+
+    #[test]
+    fn crate_root_exposes_the_catalog_lookup() {
+        let ja: crate::Language = crate::Language::negotiate(["ja_JP.UTF-8"]);
+        assert_eq!(ja.text("desktop.dialog.external.open"), "開く");
+        let setting = crate::LanguageSetting::new(ja);
+        assert_eq!(setting.get(), ja);
+        assert_eq!(crate::languages()[0], crate::BASE_LANGUAGE);
+        assert_eq!(crate::locale_tags_from_env(|_| None), Vec::<String>::new());
     }
 }
 

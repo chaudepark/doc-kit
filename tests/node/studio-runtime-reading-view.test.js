@@ -43,6 +43,7 @@ function key(k, props = {}) {
 `;
 
 const BROWSER_HARNESS = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 const windowListeners = new Map();
 window.addEventListener = (ev, fn) => { if (!windowListeners.has(ev)) windowListeners.set(ev, []); windowListeners.get(ev).push(fn); };
@@ -126,6 +127,7 @@ test('browser studio opens dropped and picked files in the reading view and new 
 
 const DESKTOP_HARNESS = String.raw`
 const STUB_TAURI = true;
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 const DOCS = { '/w/README.md': '# Readme\n\nText.\n', '/w/guide.md': '# Guide\n\nText.\n', '/w/empty.md': '' };
 const FILES = [
@@ -219,9 +221,10 @@ test('desktop studio opens existing files in the reading view however they are o
 });
 
 const COMMAND_TABLE_JSON_HARNESS = String.raw`
+const STUB_LANGUAGES = ['ja-JP'];
 __DOM_STUB__
 __MODULES__
-process.stdout.write(JSON.stringify(COMMANDS.map(c => ({ id: c.id, label: c.label, keys: c.keys || [], menu: Boolean(c.menu) }))));
+process.stdout.write(JSON.stringify(COMMANDS.map(c => ({ id: c.id, label: commandLabel(c), keys: c.keys || [], menu: Boolean(c.menu) }))));
 `;
 
 const NATIVE_MODIFIERS = { CmdOrCtrl: 'mod', Shift: 'shift', Alt: 'alt' };
@@ -234,8 +237,9 @@ function shortcutOfAccelerator(accelerator) {
 }
 
 function nativeMenuItems(menuSrc) {
-  const item = /menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*(?:None|Some\("((?:[^"\\]|\\.)*)"\))/g;
-  return [...menuSrc.matchAll(item)].map(([, id, label, accelerator]) => ({ id, label, key: shortcutOfAccelerator(accelerator) }));
+  const ja = JSON.parse(fs.readFileSync(`${REPO}/doc_kit/i18n/ja.json`, 'utf-8'));
+  const item = /\bitem\(\s*app\s*,\s*lang\s*,\s*"([^"]+)"\s*,\s*(?:None|Some\("((?:[^"\\]|\\.)*)"\))/g;
+  return [...menuSrc.matchAll(item)].map(([, id, accelerator]) => ({ id, label: ja[`desktop.menu.${id}`], key: shortcutOfAccelerator(accelerator) }));
 }
 
 function viewMenuSource(menuSrc) {

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { tellWritten, uiLang } from './interactive.js';
+import { tellWritten } from './interactive.js';
+import { cliText, uiLang } from './lang.js';
 import { absolutePath, baseName, parentOf, pyPath, suffixOf, withName } from './paths.js';
 import { freePath } from './files.js';
 import { MD_EXTS } from './html.js';
@@ -28,6 +29,6 @@ export function cmdNew(args) {
   const template = newDocumentTemplate(uiLang());
   fs.mkdirSync(parentOf(out), { recursive: true });
   const written = writeToFirstFreePath(out, template);
-  tellWritten(`created ${written} — preview it while you edit: dockit preview ${written}`, written, Buffer.byteLength(template, 'utf-8'));
+  tellWritten(cliText('cli.new.created', { path: written }), written, Buffer.byteLength(template, 'utf-8'));
   return 0;
 }

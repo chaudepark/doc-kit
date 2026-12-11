@@ -1,4 +1,5 @@
 import { pythonRepr } from '../studio/js/compiler.js';
+import { cliText } from './lang.js';
 import { closeMatch } from './similar.js';
 
 export class UsageExit extends Error {
@@ -12,7 +13,7 @@ export class UsageExit extends Error {
 
 class ArgumentError extends Error {
   constructor(option, message) {
-    super(option ? `argument ${option.names.join('/')}: ${message}` : message);
+    super(option ? cliText('cli.args.argument', { names: option.names.join('/'), message }) : message);
   }
 }
 
@@ -90,7 +91,7 @@ function argPattern(actions, argv) {
 
 function matchArgument(option, pattern) {
   const match = pattern.match(new RegExp('^' + OPTION_NARGS_PATTERN[option.nargs]));
-  if (!match) throw new ArgumentError(option, 'expected one argument');
+  if (!match) throw new ArgumentError(option, cliText('cli.args.expectedOne'));
   return match[1].length;
 }
 
@@ -147,7 +148,7 @@ class ParseRun {
 
   explicitArgumentStep(start, [option, name, sep, explicit]) {
     if (matchArgument(option, 'A') === 1) return { take: [option, [explicit]], stop: start + 1 };
-    if (name[1] === '-' || explicit === '' || sep || explicit[0] === '-') throw new ArgumentError(option, `ignored explicit argument ${pythonRepr(explicit)}`);
+    if (name[1] === '-' || explicit === '' || sep || explicit[0] === '-') throw new ArgumentError(option, cliText('cli.args.ignoredExplicit', { value: pythonRepr(explicit) }));
     const nextName = '-' + explicit[0];
     if (!this.actions.has(nextName)) {
       this.extras.push('-' + explicit);
@@ -164,7 +165,7 @@ class ParseRun {
 
   consumeOptional(start) {
     const tuples = this.optionAt.get(start);
-    if (tuples.length > 1) throw new ArgumentError(null, `ambiguous option: ${this.argv[start]} could match ${tuples.map(t => t[1]).join(', ')}`);
+    if (tuples.length > 1) throw new ArgumentError(null, cliText('cli.args.ambiguous', { option: this.argv[start], matches: tuples.map(t => t[1]).join(', ') }));
     if (!tuples[0][0]) {
       this.extras.push(this.argv[start]);
       return start + 1;
@@ -211,7 +212,7 @@ class ParseRun {
 }
 
 function usageError(parser, error) {
-  return new UsageExit('', `${parser.usage}\n${parser.prog}: error: ${error.message}\n`, 2);
+  return new UsageExit('', `${parser.usage}\n${cliText('cli.args.error', { prog: parser.prog, message: error.message })}\n`, 2);
 }
 
 function parseKnown(parser, argv) {
@@ -226,8 +227,8 @@ function parseKnown(parser, argv) {
 function invalidChoice(parser, name) {
   const choices = [...parser.commands.keys()];
   const closest = closeMatch(name, choices);
-  const maybe = closest === null ? '' : `, maybe you meant ${pythonRepr(closest)}?`;
-  return new ArgumentError({ names: ['<command>'] }, `invalid choice: ${pythonRepr(name)}${maybe} (choose from ${choices.map(pythonRepr).join(', ')})`);
+  const maybe = closest === null ? '' : cliText('cli.args.maybe', { name: pythonRepr(closest) });
+  return new ArgumentError({ names: ['<command>'] }, cliText('cli.args.invalidChoice', { name: pythonRepr(name), maybe, choices: choices.map(pythonRepr).join(', ') }));
 }
 
 export function commandParser({ prog, usage, help, version, commands }) {
@@ -258,6 +259,6 @@ export function subcommand({ prog, usage, help, out = false, positional = null }
 
 export function parseCommandLine(parser, argv) {
   const { values, extras } = parseKnown(parser, argv);
-  if (extras.length) throw usageError(parser, new ArgumentError(null, `unrecognized arguments: ${extras.join(' ')}`));
+  if (extras.length) throw usageError(parser, new ArgumentError(null, cliText('cli.args.unrecognized', { args: extras.join(' ') })));
   return values;
 }
