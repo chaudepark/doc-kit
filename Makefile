@@ -81,6 +81,12 @@ test-py: ## Run the Python tests of the repository tooling (hooks, release, CI, 
 test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/), with the golden outcomes of every corpus document
 	node --test tests/node/
 
+NODE_LTS ?= 22 24
+
+test-node-lts: ## Run the Node tests on the other supported LTS lines ($(NODE_LTS)) through mise; CI's own Node is the newest LTS
+	@command -v mise >/dev/null || { echo "test-node-lts needs mise (https://mise.jdx.dev) to run Node $(NODE_LTS)"; exit 1; }
+	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test tests/node/*.test.js > /dev/null || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test tests/node/*.test.js"; exit 1; }; done
+
 test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
 
 bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (tests/fixtures/bench/) and print them against their budgets
@@ -110,7 +116,7 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
 	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
-ci: check-hooks lint test check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
+ci: check-hooks lint test test-node-lts check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed), and the Node tests on every supported LTS; pre-push runs it
 
 ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
 	$(PYTHON) scripts/ci-plan.py

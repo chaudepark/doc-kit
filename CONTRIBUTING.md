@@ -77,7 +77,7 @@ The one list of the project's rules: each row names the check that holds it, or 
   ```sh
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
   ```
-- **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
+- **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with), and **[mise](https://mise.jdx.dev)**, with which `make test-node-lts` runs the Node tests on the other supported LTS lines (22 and 24; `dockit` supports Node.js 22.24.0 and later) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
 
 ### Local gates
 

@@ -581,8 +581,17 @@ const _optionalFigcaption = alt => (alt ? `<figcaption>${_escText(alt)}</figcapt
 function _inlineSvgImage(svg, alt, block) {
   return block ? `<figure class="dk-fig" role="img" aria-label="${_escAttr(alt)}">${svg}${_optionalFigcaption(alt)}</figure>` : svg;
 }
+const _BASE64_CHUNK_BYTES = 0x8000;
+function _base64Of(bytes) {
+  if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += _BASE64_CHUNK_BYTES) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + _BASE64_CHUNK_BYTES));
+  }
+  return btoa(binary);
+}
 function _dataUriImage(bytes, mime, alt, block) {
-  const img = `<img src="data:${mime};base64,${bytes.toBase64()}" alt="${_escAttr(alt)}">`;
+  const img = `<img src="data:${mime};base64,${_base64Of(bytes)}" alt="${_escAttr(alt)}">`;
   return block ? `<figure class="dk-fig">${img}${_optionalFigcaption(alt)}</figure>` : img;
 }
 function _embeddedImage(page, alt, target, block, file) {

@@ -35,6 +35,6 @@
     "studio/styles/studio.css"
   ],
   "engines": {
-    "node": ">=26.15.0"
+    "node": ">=22.24.0"
   }
 }

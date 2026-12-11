@@ -12,7 +12,7 @@ English | [日本語](README.ja.md)
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
+![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
 **[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
@@ -57,7 +57,7 @@ Installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://git
 
 Open **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
 
-### Command line (Node.js 26.15.0 or later)
+### Command line (Node.js 22.24.0 or later: the 22, 24 and 26 LTS lines)
 
 ```sh
 npm install -g doc-kit-studio

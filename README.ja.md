@@ -12,7 +12,7 @@
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
+![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
 **[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
@@ -57,7 +57,7 @@ AI が書いた設計書、議事録、調査レポート、手順書。どれ�
 
 **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)** を開きます。
 
-### コマンドライン（Node.js 26.15.0 以降）
+### コマンドライン（Node.js 22.24.0 以降。LTS の 22・24・26 系）
 
 ```sh
 npm install -g doc-kit-studio
