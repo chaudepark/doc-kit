@@ -56,6 +56,15 @@ claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
 
+Codex, GitHub Copilot CLI and Gemini CLI install the same skill from this repository, and `gh skill install` copies it into any other agent:
+
+| Agent | Command | Note |
+| --- | --- | --- |
+| Codex | `codex plugin marketplace add chaudepark/doc-kit` | Then type `/plugins` in Codex and install doc-kit |
+| Copilot CLI | `copilot plugin marketplace add chaudepark/doc-kit`, then `copilot plugin install doc-kit@doc-kit` | Reads the same marketplace as Claude Code |
+| Gemini CLI | `gemini extensions install https://github.com/chaudepark/doc-kit --ref=stable` | `stable` is the latest release |
+| Any agent | `gh skill install chaudepark/doc-kit doc-kit --agent cursor` | Needs `gh` 2.90.0 or later; `gh skill install --help` lists the `--agent` names. The skill runs `dockit`, or `npx -y doc-kit-studio` when it is not on PATH |
+
 ### Desktop app & Browser Studio
 
 - **Browser Studio (zero install)**: open [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html).
@@ -116,7 +125,7 @@ desktop/src-tauri/       # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP
 doc_kit/                 # The dockit npm package: the CLI (bin/, cli/) over the Studio compiler
 doc_kit/assets/          # Built kit.css (from src/kit.css) and the page script (enhance.js)
 doc_kit/studio/          # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
-skills/doc-kit/          # Claude Code skill (SKILL.md) and its scripts/dockit launcher
+skills/doc-kit/          # Agent skill (SKILL.md) and the scripts/dockit launcher the Claude Code plugin runs
 src/                     # Design system CSS source (kit.css) and the sample page (sample.md)
 docs/ & showcase/        # Syntax guides (English and Japanese) and example pages
 ```

@@ -11,11 +11,16 @@ from typing import Dict, List, Optional, Tuple
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+VERSIONED_MANIFESTS = (
+    ".claude-plugin/plugin.json",
+    ".cursor-plugin/plugin.json",
+    "gemini-extension.json",
+    "doc_kit/package.json",
+)
 RELEASE_FILES = (
     "Cargo.toml",
     "Cargo.lock",
-    ".claude-plugin/plugin.json",
-    "doc_kit/package.json",
+    *VERSIONED_MANIFESTS,
     "CHANGELOG.md",
 )
 CONV_RE = re.compile(r"^([a-z]+)(?:\(([^)]+)\))?(!)?:\s+(.+)$")
@@ -110,7 +115,7 @@ def update_section_version(text: str, section: str, new_version: str) -> str:
     return "".join(out)
 
 
-def update_plugin_json_text(text: str, new_version: str, label: str = ".claude-plugin/plugin.json") -> str:
+def update_manifest_version(text: str, new_version: str, label: str) -> str:
     data = json.loads(text)
     if not isinstance(data, dict) or "version" not in data:
         raise ValueError(f"missing top-level version in {label}")
@@ -245,8 +250,7 @@ def manifest_versions(repo: pathlib.Path) -> Dict[str, str]:
     read = lambda rel: (repo / rel).read_text(encoding="utf-8")  # noqa: E731
     found = {
         "Cargo.toml": read_section_version(read("Cargo.toml"), "[workspace.package]"),
-        ".claude-plugin/plugin.json": json.loads(read(".claude-plugin/plugin.json"))["version"],
-        "doc_kit/package.json": json.loads(read("doc_kit/package.json"))["version"],
+        **{rel: json.loads(read(rel))["version"] for rel in VERSIONED_MANIFESTS},
     }
     for name, version in re.findall(r'(?m)^name = "([^"]+)"\nversion = "([^"]+)"', read("Cargo.lock")):
         if name in ("dockit-core", "doc-kit-studio"):
@@ -330,8 +334,6 @@ def run_release(
     check_git_preconditions(repo, version, allow_branch=allow_branch, skip_fetch=skip_fetch)
 
     cargo_path = repo / "Cargo.toml"
-    plugin_path = repo / ".claude-plugin" / "plugin.json"
-    npm_package_path = repo / "doc_kit" / "package.json"
     changelog_path = repo / "CHANGELOG.md"
 
     cargo_text = cargo_path.read_text(encoding="utf-8")
@@ -346,8 +348,9 @@ def run_release(
     section = build_changelog_section(version, today, commits, intro=read_release_intro(repo, version))
 
     new_cargo = update_section_version(cargo_text, "[workspace.package]", version)
-    new_plugin = update_plugin_json_text(plugin_path.read_text(encoding="utf-8"), version)
-    new_npm_package = update_plugin_json_text(npm_package_path.read_text(encoding="utf-8"), version, "doc_kit/package.json")
+    new_manifests = {
+        repo / rel: update_manifest_version((repo / rel).read_text(encoding="utf-8"), version, rel) for rel in VERSIONED_MANIFESTS
+    }
     existing_changelog = changelog_path.read_text(encoding="utf-8") if changelog_path.exists() else "# Changelog\n"
     new_changelog = prepend_changelog(existing_changelog, section, version)
 
@@ -359,8 +362,8 @@ def run_release(
     committed = False
     try:
         cargo_path.write_text(new_cargo, encoding="utf-8")
-        plugin_path.write_text(new_plugin, encoding="utf-8")
-        npm_package_path.write_text(new_npm_package, encoding="utf-8")
+        for manifest_path, new_manifest in new_manifests.items():
+            manifest_path.write_text(new_manifest, encoding="utf-8")
         changelog_path.write_text(new_changelog, encoding="utf-8")
 
         refresh_cargo_lock(repo)

@@ -9,11 +9,11 @@
     {
       "name": "doc-kit",
       "source": {
-        "source": "github",
-        "repo": "chaudepark/doc-kit",
+        "source": "url",
+        "url": "https://github.com/chaudepark/doc-kit.git",
         "ref": "stable"
       },
-      "description": "Markdown to one checked, self-contained HTML page (WCAG AA contrast on dark and light) or a PDF.",
+      "description": "Build Markdown into one checked, self-contained HTML page (WCAG AA contrast on dark and light) or a PDF with the dockit CLI.",
       "category": "documentation"
     }
   ]

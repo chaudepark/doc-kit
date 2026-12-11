@@ -56,6 +56,15 @@ claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
 
+Codex・GitHub Copilot CLI・Gemini CLI もこのリポジトリから同じスキルを入れられます。ほかのエージェントには `gh skill install` でスキルをコピーします：
+
+| エージェント | コマンド | 補足 |
+| --- | --- | --- |
+| Codex | `codex plugin marketplace add chaudepark/doc-kit` | 続けて Codex で `/plugins` を開き、doc-kit を入れます |
+| Copilot CLI | `copilot plugin marketplace add chaudepark/doc-kit` のあと `copilot plugin install doc-kit@doc-kit` | Claude Code と同じマーケットプレイスを読みます |
+| Gemini CLI | `gemini extensions install https://github.com/chaudepark/doc-kit --ref=stable` | `stable` は最新のリリースです |
+| ほかのエージェント | `gh skill install chaudepark/doc-kit doc-kit --agent cursor` | `gh` 2.90.0 以降が必要です。`--agent` に渡せる名前は `gh skill install --help` に一覧があります。スキルは `dockit`、PATH になければ `npx -y doc-kit-studio` を使います |
+
 ### ブラウザ・デスクトップアプリで開く
 
 - **ブラウザ版 Studio（インストール不要）**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
@@ -116,7 +125,7 @@ desktop/src-tauri/       # Tauri v2 のデスクトップアプリ（メニュ�
 doc_kit/                 # dockit の npm パッケージ：CLI（bin/・cli/）と、その下で動く Studio のコンパイラ
 doc_kit/assets/          # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
 doc_kit/studio/          # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
-skills/doc-kit/          # Claude Code スキル（SKILL.md）＆ 起動用 scripts/dockit
+skills/doc-kit/          # エージェント用スキル（SKILL.md）＆ Claude Code プラグインの起動用 scripts/dockit
 src/                     # デザインシステム CSS のソース（kit.css）＆ サンプルページ（sample.md）
 docs/ & showcase/        # 日英の書き方ガイド ＆ ジャンル別の例
 ```

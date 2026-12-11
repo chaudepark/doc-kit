@@ -1,0 +1,18 @@
+{
+  "name": "doc-kit",
+  "version": "0.12.0",
+  "description": "Build Markdown into one checked, self-contained HTML page (WCAG AA contrast on dark and light) or a PDF with the dockit CLI.",
+  "author": {
+    "name": "chaudepark"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/chaudepark/doc-kit",
+  "homepage": "https://github.com/chaudepark/doc-kit",
+  "keywords": [
+    "documentation",
+    "markdown",
+    "design-system",
+    "typography",
+    "wcag-aa"
+  ]
+}

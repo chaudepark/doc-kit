@@ -148,6 +148,68 @@ class TestVersionConsistency(unittest.TestCase):
         lock_vers = self._read_cargo_lock_versions({"dockit-core", "doc-kit-studio"})
         self.assertEqual(lock_vers, {"dockit-core": cargo_ver, "doc-kit-studio": cargo_ver})
 
+    def test_every_agent_manifest_names_the_npm_package_version_and_release_py_bumps_it_issue_139(self):
+        release = TestReleaseAutomation._load_release_script()
+        npm_version = json.loads((REPO / "doc_kit" / "package.json").read_text(encoding="utf-8"))["version"]
+        on_disk = {p.relative_to(REPO).as_posix() for p in (*REPO.glob(".*-plugin/plugin.json"), *REPO.glob("*-extension.json"))}
+        self.assertEqual(on_disk, {".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "gemini-extension.json"})
+        self.assertLessEqual(on_disk, set(release.VERSIONED_MANIFESTS), "scripts/release.py bumps every agent manifest")
+        for rel in release.VERSIONED_MANIFESTS:
+            self.assertEqual(json.loads((REPO / rel).read_text(encoding="utf-8"))["version"], npm_version, rel)
+
+    @staticmethod
+    def _agent_manifests() -> dict:
+        read = lambda rel: json.loads((REPO / rel).read_text(encoding="utf-8"))  # noqa: E731
+        marketplace = read(".claude-plugin/marketplace.json")
+        return {
+            ".claude-plugin/plugin.json": read(".claude-plugin/plugin.json"),
+            ".cursor-plugin/plugin.json": read(".cursor-plugin/plugin.json"),
+            "gemini-extension.json": read("gemini-extension.json"),
+            ".claude-plugin/marketplace.json plugins[0]": {**marketplace["plugins"][0], "marketplace": marketplace["name"]},
+        }
+
+    @staticmethod
+    def _skill_name() -> str:
+        skill_md = (REPO / "skills" / "doc-kit" / "SKILL.md").read_text(encoding="utf-8")
+        return re.search(r"(?m)^name: (\S+)$", skill_md.split("\n---\n", 1)[0]).group(1)
+
+    def test_every_agent_manifest_names_the_same_plugin_description_and_skill_folder_issue_139(self):
+        manifests = self._agent_manifests()
+        versioned = {rel: m for rel, m in manifests.items() if "marketplace" not in m}
+        self.assertEqual(len({m["version"] for m in versioned.values()}), 1, versioned)
+        self.assertNotIn("version", manifests[".claude-plugin/marketplace.json plugins[0]"], "plugin.json alone holds the version")
+        self.assertEqual({m["name"] for m in manifests.values()}, {self._skill_name()})
+        self.assertEqual(len({m["description"] for m in manifests.values()}), 1, {rel: m["description"] for rel, m in manifests.items()})
+        skill_dirs = {p.parent.relative_to(REPO).as_posix() for p in REPO.glob("skills/*/SKILL.md")}
+        self.assertEqual(skill_dirs, {f"skills/{self._skill_name()}"})
+        for rel, manifest in manifests.items():
+            self.assertNotIn("skills", manifest, f"{rel}: every agent finds the skill in skills/ by default")
+        cursor = manifests[".cursor-plugin/plugin.json"]
+        self.assertLessEqual(set(cursor), {"name", "version", "description", "author", "license", "repository", "homepage", "keywords"})
+        self.assertEqual(set(cursor["author"]), {"name"}, "Cursor's schema allows only name and email for the author")
+        self.assertRegex(manifests["gemini-extension.json"]["name"], r"^[a-z0-9-]+$")
+
+    def test_the_readme_install_lines_name_what_the_manifests_say_issue_139(self):
+        manifests = self._agent_manifests()
+        entry = manifests[".claude-plugin/marketplace.json plugins[0]"]
+        repo = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)\.git", entry["source"]["url"]).group(1)
+        plugin_id = f"{entry['name']}@{entry['marketplace']}"
+        expected = (
+            f"claude plugin marketplace add {repo}",
+            f"claude plugin install {plugin_id}",
+            f"codex plugin marketplace add {repo}",
+            f"copilot plugin marketplace add {repo}",
+            f"copilot plugin install {plugin_id}",
+            f"gemini extensions install https://github.com/{repo} --ref={entry['source']['ref']}",
+            f"gh skill install {repo} {self._skill_name()} --agent",
+        )
+        for readme in ("README.md", "README.ja.md"):
+            text = (REPO / readme).read_text(encoding="utf-8")
+            for line in expected:
+                self.assertIn(line, text, readme)
+            listed = re.findall(r"(?m)^\| [^|]+ \| `(\w+) ", text[text.index("claude plugin install") :])
+            self.assertEqual(listed[:4], ["codex", "copilot", "gemini", "gh"], f"{readme} has one row per agent")
+
     def test_tauri_conf_omits_version_and_bundle_script_reads_workspace(self):
         tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         self.assertNotIn("version", tauri_conf)
@@ -496,13 +558,7 @@ class TestReleaseAutomation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             dst = pathlib.Path(td) / "repo"
             dst.mkdir()
-            for rel in (
-                "Cargo.toml",
-                "Cargo.lock",
-                ".claude-plugin/plugin.json",
-                "doc_kit/package.json",
-                "CHANGELOG.md",
-            ):
+            for rel in mod.RELEASE_FILES:
                 src = REPO / rel
                 out = dst / rel
                 out.parent.mkdir(parents=True, exist_ok=True)
@@ -550,6 +606,7 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
             self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=dst, text=True).strip(), "")
 
+            bumped_from = mod.manifest_versions(dst)["doc_kit/package.json"]
             index_of_an_outer_pre_commit_hook = pathlib.Path(td) / "outer-git-index"
             with (
                 unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
@@ -560,10 +617,17 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertIn('version = "1.0.0"', (dst / "Cargo.toml").read_text(encoding="utf-8"))
             self.assertIn("# lock-refreshed", (dst / "Cargo.lock").read_text(encoding="utf-8"))
             bumped = mod.manifest_versions(dst)
+            self.assertEqual(set(mod.VERSIONED_MANIFESTS) - set(mod.RELEASE_FILES), set(), "a release commits every manifest it bumps")
             self.assertEqual(
-                {rel: bumped[rel] for rel in ("Cargo.toml", ".claude-plugin/plugin.json", "doc_kit/package.json")},
-                dict.fromkeys(("Cargo.toml", ".claude-plugin/plugin.json", "doc_kit/package.json"), "1.0.0"),
+                {rel: bumped[rel] for rel in ("Cargo.toml", *mod.VERSIONED_MANIFESTS)},
+                dict.fromkeys(("Cargo.toml", *mod.VERSIONED_MANIFESTS), "1.0.0"),
             )
+            for rel in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "gemini-extension.json"):
+                self.assertEqual(
+                    (dst / rel).read_text(encoding="utf-8"),
+                    (REPO / rel).read_text(encoding="utf-8").replace(f'"version": "{bumped_from}"', '"version": "1.0.0"'),
+                    f"only the version of {rel} changes",
+                )
             self.assertFalse(
                 any("pyproject" in rel or "uv.lock" in rel for rel in bumped), "the dev-tools pyproject.toml carries no release version"
             )
@@ -591,7 +655,7 @@ class TestReleaseAutomation(unittest.TestCase):
         mod = self._load_release_script()
         with tempfile.TemporaryDirectory() as td:
             dst = pathlib.Path(td) / "repo"
-            for rel in ("Cargo.toml", "Cargo.lock", ".claude-plugin/plugin.json", "doc_kit/package.json"):
+            for rel in ("Cargo.toml", "Cargo.lock", *mod.VERSIONED_MANIFESTS):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 (dst / rel).write_bytes((REPO / rel).read_bytes())
             version = mod.read_section_version((dst / "Cargo.toml").read_text(encoding="utf-8"), "[workspace.package]")
@@ -601,10 +665,12 @@ class TestReleaseAutomation(unittest.TestCase):
             subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=dst, check=True)
             self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), [])
             problems = mod.check_tag(dst, "9.9.9", skip_fetch=True)
-            self.assertEqual(len(problems), 5, problems)
+            self.assertEqual(len(problems), 7, problems)
             for label in (
                 "Cargo.toml",
-                "plugin.json",
+                ".claude-plugin/plugin.json",
+                ".cursor-plugin/plugin.json",
+                "gemini-extension.json",
                 "doc_kit/package.json",
                 "Cargo.lock (dockit-core)",
                 "Cargo.lock (doc-kit-studio)",
@@ -706,7 +772,8 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertEqual(len(plugins), 1)
         self.assertEqual(
             plugins[0].get("source"),
-            {"source": "github", "repo": "chaudepark/doc-kit", "ref": "stable"},
+            {"source": "url", "url": "https://github.com/chaudepark/doc-kit.git", "ref": "stable"},
+            "Codex skips a github source; Claude Code, Codex and Copilot CLI all read a url source",
         )
 
 
