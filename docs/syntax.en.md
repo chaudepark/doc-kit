@@ -270,6 +270,8 @@ Every heading below the title gets an `id`, and `[text](#id)` links to it. The i
 | `## 会議メモ：第2回` | `#会議メモ-第2回` |
 | `## Step 1 - Install` | `#step-1---install` |
 
+A link to an id the page lacks fails `dockit html` and `dockit check page.html`, and the finding names the closest id the page has (for `#date-2026-12-11`, `#date-2026-12-11-heading`).
+
 ### What differs from CommonMark
 
 doc-kit reads a subset of Markdown plus its own syntax. These are the places where it reads text differently from other Markdown tools:

@@ -270,6 +270,8 @@ dockit pdf guide.md                         # 印刷・配布用の PDF（guide.
 | `## 会議メモ：第2回` | `#会議メモ-第2回` |
 | `## Step 1 - Install` | `#step-1---install` |
 
+ページにない id へのリンクは `dockit html` と `dockit check page.html` が報告し、ページにあるいちばん近い id を挙げます（`#date-2026-12-11` なら `#date-2026-12-11-heading`）。
+
 ### 一般的な Markdown（CommonMark）との違い
 
 doc-kit が読むのは、Markdown の一部と doc-kit 独自の記法です。ほかの Markdown ツールと読み方が違うのは次の点です。

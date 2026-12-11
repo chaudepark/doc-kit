@@ -103,6 +103,7 @@
   "cli.oserror.EROFS": "読み取り専用のファイルシステムです",
   "cli.page.atLine": "{what}（{line} 行目）",
   "cli.page.brokenLink": "ページ内リンク #{target} の行き先がありません（{line} 行目）",
+  "cli.page.brokenLinkClosest": "ページ内リンク #{target} の行き先がありません（{line} 行目）。#{closest} のことですか？",
   "cli.page.cardHeading": "カードの見出し '{card}' がビュー #{target} の見出し '{view}' と違います",
   "cli.page.duplicateId": "id が重複しています: {id}",
   "cli.page.externalFetch": "外部からの読み込みは禁止です（ページは自己完結が必要）: {where}",

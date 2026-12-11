@@ -376,6 +376,30 @@ test('build wrap flags and error paths', () => {
   assert.ok(rWfail.stderr.includes('inline style= forbidden'), rWfail.stderr);
 });
 
+const MISSPELLED_ANCHORS_MD = '# Notes\n\n## Date (2026-12-11) heading\n\nText.\n\n## 会議メモ：第2回\n\nSee [the date](#date-2026-12-11), [the memo](#会議メモ) and [nothing](#zzz).\n';
+
+function assertEachBrokenLinkNamesTheClosestId(stderr, page) {
+  const lines = stderr.split('\n').filter(line => line.includes('broken internal link'));
+  assert.equal(lines.length, 3, stderr);
+  assert.ok(lines.every(line => line.startsWith(`${page}: `)), stderr);
+  const findings = lines.map(line => line.slice(`${page}: `.length));
+  assert.match(findings[0], /^broken internal link #date-2026-12-11 \(line \d+\); did you mean #date-2026-12-11-heading\?$/);
+  assert.match(findings[1], /^broken internal link #会議メモ \(line \d+\); did you mean #会議メモ-第2回\?$/);
+  assert.match(findings[2], /^broken internal link #zzz \(line \d+\)$/, 'no id is close, so the finding names none');
+}
+
+test('a broken anchor names the closest id the page has in dockit html and dockit check issue 143', () => {
+  const dir = tempDir();
+  fs.writeFileSync(`${dir}/notes.md`, MISSPELLED_ANCHORS_MD);
+  const page = `${dir}/notes.html`;
+  const built = dockit(['html', `${dir}/notes.md`, '-o', page]);
+  assert.equal(built.code, 1, built.stderr);
+  assertEachBrokenLinkNamesTheClosestId(built.stderr, page);
+  const checked = dockit(['check', page]);
+  assert.equal(checked.code, 1, checked.stderr);
+  assertEachBrokenLinkNamesTheClosestId(checked.stderr, page);
+});
+
 test('minify cli valid wcag failure and missing input', () => {
   const dir = tempDir();
   const goodCss = `${dir}/good.css`;

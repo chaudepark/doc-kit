@@ -103,6 +103,7 @@
   "cli.oserror.EROFS": "Read-only file system",
   "cli.page.atLine": "{what} (line {line})",
   "cli.page.brokenLink": "broken internal link #{target} (line {line})",
+  "cli.page.brokenLinkClosest": "broken internal link #{target} (line {line}); did you mean #{closest}?",
   "cli.page.cardHeading": "card heading '{card}' != view #{target} heading '{view}'",
   "cli.page.duplicateId": "duplicate id: {id}",
   "cli.page.externalFetch": "external fetch forbidden (page must be self-contained): {where}",

@@ -97,6 +97,20 @@ test('on an english terminal the messages are the english catalog text', () => {
   assert.doesNotMatch(checked.stdout + checked.stderr, JAPANESE);
 });
 
+test('a broken anchor and the id it suggests read japanese on a japanese terminal and english without one issue 143', () => {
+  const cwd = tempDir('dockit-i18n-anchor-');
+  fs.writeFileSync(`${cwd}/notes.md`, '# Notes\n\n## Date (2026-12-11) heading\n\nSee [the date](#date-2026-12-11).\n');
+  const env = { LANG: 'ja_JP.UTF-8' };
+  const onJapanese = onTerminal(['html', 'notes.md'], { cwd, env });
+  const line = onJapanese.stderr.match(/（(\d+) 行目）/)?.[1];
+  const params = { target: 'date-2026-12-11', line, closest: 'date-2026-12-11-heading' };
+  assert.ok(onJapanese.stderr.includes(`notes.html: ${i18nText('ja', 'cli.page.brokenLinkClosest', params)}\n`), onJapanese.stderr);
+  for (const piped of [notOnTerminal(['html', 'notes.md'], { cwd, env }), onTerminal(['html', 'notes.md'], { cwd, env: { ...env, CI: '1' } })]) {
+    assert.ok(piped.stderr.includes(`notes.html: ${i18nText('en', 'cli.page.brokenLinkClosest', params)}\n`), piped.stderr);
+    assert.doesNotMatch(piped.stderr, JAPANESE);
+  }
+});
+
 test('without a terminal, or with CI set, every message stays english', () => {
   const cwd = folderWithFindings();
   const env = { LANG: 'ja_JP.UTF-8' };

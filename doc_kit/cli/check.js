@@ -1,6 +1,7 @@
 import { unescapeHtml } from '../studio/js/compiler.js';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, auditWcagCss, pyCodePointPrefix, pyIgnoreCase, pySplit, purpleColors } from './css.js';
 import { cliText } from './lang.js';
+import { closeMatch } from './similar.js';
 import { PY_SPACE, pyStrip } from './text.js';
 
 const SPACE = `[${PY_SPACE}]`;
@@ -516,10 +517,17 @@ function forbiddenMarkupProblems(inspector) {
   return reports.filter(([, locations]) => locations.length).map(([key, locations]) => cliText(key, { where: locations.slice(0, SHOWN_LOCATIONS_PER_PROBLEM).join(', ') }));
 }
 
+function brokenLinkProblem(target, line, ids) {
+  const closest = closeMatch(target, ids);
+  if (closest === null) return cliText('cli.page.brokenLink', { target, line });
+  return cliText('cli.page.brokenLinkClosest', { target, line, closest });
+}
+
 function anchorProblems(inspector) {
+  const ids = [...inspector.ids];
   return [
     ...inspector.duplicateIds.map(duplicate => cliText('cli.page.duplicateId', { id: duplicate })),
-    ...inspector.internalLinks.filter(([target]) => !inspector.ids.has(target)).map(([target, lineNo]) => cliText('cli.page.brokenLink', { target, line: lineNo })),
+    ...inspector.internalLinks.filter(([target]) => !inspector.ids.has(target)).map(([target, lineNo]) => brokenLinkProblem(target, lineNo, ids)),
     ...inspector.cardLinks
       .filter(([target, cardTitle]) => inspector.viewHeadings.has(target) && cardTitle !== inspector.viewHeadings.get(target))
       .map(([target, cardTitle]) => cliText('cli.page.cardHeading', { card: cardTitle, target, view: inspector.viewHeadings.get(target) })),
