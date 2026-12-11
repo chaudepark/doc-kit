@@ -13,6 +13,16 @@ English | [日本語](README.ja.md)
 
 ![doc-kit header, reader controls, and TL;DR preview](docs/images/01-header-tldr.png)
 
+## When it helps
+
+Documents are scattered across folders, the text is long and hard to read, and there is never enough time. Sound familiar?
+
+LLMs now write documents and Markdown files faster than anyone can read them, and it is hard to keep up. Reading every document in a project yourself is harder still: even the most diligent people wear out.
+
+Then a new developer joins, of any skill level and age, and the project has to be explained in a way they can follow.
+
+doc-kit helps you take the next step. It is a Markdown editor for reading and writing on the spot, it gathers scattered documents into one book, and it turns them into explanations that work for you and for anyone else. You can also have an AI agent read the project and write the onboarding guide with `dockit`.
+
 ## Why doc-kit?
 
 - **One offline HTML file** with its CSS, SVGs and images inside. `dockit html` builds the 92 KB sample page in ~70 ms (Apple M3, measured with `dockit bench`).
