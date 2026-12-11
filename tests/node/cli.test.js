@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../doc_kit/cli/css.js';
-import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
+import { AGENT_BRIEF, GUIDE_POINTER } from '../../doc_kit/cli/findings.js';
 import { shortUsage } from '../../doc_kit/cli/main.js';
 import { buildMarkdownFile } from '../../doc_kit/cli/page.js';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../doc_kit/cli/studio.js';
@@ -335,6 +335,42 @@ test('dockit html lists each finding with a snippet to paste, after a brief for 
   assert.equal(checked.code, 1);
   assert.ok(checked.stdout.startsWith(AGENT_BRIEF + '\n'), 'dockit check starts with the same brief');
   assert.equal(checked.stdout.split('\n').filter(line => /^report\.md:\d+: /.test(line)).join('\n'), findings.join('\n'));
+});
+
+const TOKEN_PARAGRAPH = 'The token settings follow';
+const STRUCTURE = {
+  lead: md => `---\nlead: The portal login moves to SSO by the end of February.\n---\n\n${md}`,
+  glossary: md => `${md}\n:::glossary\n- SSO: one company account signs in everywhere\n- B2B: business customers\n- RBAC: roles decide access\n- CI: tests run on every change\n:::\n`,
+  deep: md => md.replace(/^(The token settings follow.*)$/m, ':::deep Token settings\n$1\n:::'),
+};
+const structured = (md, missing = '') => Object.entries(STRUCTURE).filter(([part]) => part !== missing).reduce((text, [, add]) => add(text), md);
+const stdoutOf = (args, cwd) => runWithoutTerminal(args, { cwd }).stdout;
+
+test('the brief shows while the document lacks its structure, then only a pointer to dockit guide issue 145', async t => {
+  const p = tempDir();
+  const plain = fs.readFileSync(PLAIN_LLM_MD, 'utf-8');
+  assert.ok(plain.includes(TOKEN_PARAGRAPH));
+  write(`${p}/report.md`, structured(plain));
+  for (const command of ['html', 'check']) {
+    await t.test(`full structure: ${command}`, () => {
+      const out = stdoutOf([command, 'report.md'], p);
+      assert.ok(out.startsWith(`${GUIDE_POINTER}\nreport.md:`), out);
+      assert.ok(!out.includes('doc-kit brief'), out);
+      assert.match(out, /^report\.md:\d+: paragraph too long/m, 'the findings stay');
+      assert.match(out, /^report\.md:\d+: frequent terms .*E2E \(2x\)/m, 'a glossary that misses a term is a finding, not a reason for the brief');
+    });
+  }
+  assert.equal(GUIDE_POINTER.split('\n').length, 1);
+  assert.ok(AGENT_BRIEF.includes(`\n${GUIDE_POINTER}\n`), 'the pointer is the brief\'s own line');
+  for (const missing of Object.keys(STRUCTURE)) {
+    await t.test(`without ${missing}`, () => {
+      write(`${p}/${missing}.md`, structured(plain, missing));
+      for (const command of ['html', 'check']) assert.ok(stdoutOf([command, `${missing}.md`], p).startsWith(AGENT_BRIEF + '\n'), `${command} ${missing}.md`);
+    });
+  }
+  write(`${p}/short.md`, '# Short\n\nOne B2B line and one more B2B line.\n\n## A\n\nText.\n');
+  assert.ok(stdoutOf(['check', 'short.md'], p).startsWith(AGENT_BRIEF + '\n'), 'terms with no glossary bring the brief');
+  assert.ok(stdoutOf(['check', 'report.md', 'deep.md'], p).startsWith(AGENT_BRIEF + '\n'), 'one file that lacks the structure is enough');
 });
 
 test('dockit html prints nothing extra when there is no finding issue 134', () => {

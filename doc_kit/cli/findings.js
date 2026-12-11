@@ -4,6 +4,8 @@ import { i18nCount, i18nText } from '../studio/js/i18n.js';
 import { readText } from './io.js';
 import { cliCount, cliLang, cliText, usesColour, writesToAPerson } from './lang.js';
 
+export const GUIDE_POINTER = 'Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.';
+
 export const AGENT_BRIEF = `doc-kit brief (stdout is not a terminal, and the document has findings):
 doc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:
 - a summary first: \`lead:\` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;
@@ -89,8 +91,12 @@ export function printForAPerson(file, findings) {
   if (findings.length) say(cliText('cli.human.studio', { file: shownPath(file) }));
 }
 
+const lacksStructure = finding => finding.code === 'summary' || finding.code === 'depth' || (finding.code === 'glossary' && finding.glossaryLine === null);
+const needsBrief = reports => reports.some(report => report.findings.some(lacksStructure));
+
 export function printAgentBrief(reports) {
-  if (reports.length && !process.stdout.isTTY) say(AGENT_BRIEF);
+  if (!reports.length || process.stdout.isTTY) return;
+  say(needsBrief(reports) ? AGENT_BRIEF : GUIDE_POINTER);
 }
 
 export function printFindings(reports) {

@@ -1,7 +1,7 @@
 {
  "html docs/": {
   "code": 0,
-  "stdout": "sha256:5d22531dbb6fb9529f4143d2c5e9856b7d3028545c960e547585c19ec13b49a4 (2621 bytes)",
+  "stdout": "Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.\n<CORPUS>/docs/syntax.en.md:7: frequent terms a newcomer may not know are not explained: UI (4x), TOC (2x), AAA (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - TOC: <what it is, in one plain sentence>\n  - AAA: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:7: frequent terms a newcomer may not know are not explained: UI (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\nbuilt book/syntax.en.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt book/syntax.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 6 findings in <CORPUS>/docs/syntax.en.md, <CORPUS>/docs/syntax.md (above); the pages are built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "book/syntax.en.html": "sha256:ce5f41fba39e0c0bafe4464a7a701de31dda2c390b3251744afebaa7d6238446 (913497 bytes)",
@@ -24,7 +24,7 @@
  },
  "html showcase": {
   "code": 0,
-  "stdout": "sha256:e06f486f2062df0c11c7c52c0be6f9dfc03d41068230c0d4d27eb54b9ea2a9d0 (2174 bytes)",
+  "stdout": "Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.\n<CORPUS>/showcase/git-rebase.md:61: frequent terms a newcomer may not know are not explained: PR (3x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 100; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - PR: <what it is, in one plain sentence>\n  ```\n<CORPUS>/showcase/ipod-classic.md:32: frequent terms a newcomer may not know are not explained: DAC (3x), MENU (2x), CD (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 90; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - DAC: <what it is, in one plain sentence>\n  - MENU: <what it is, in one plain sentence>\n  - CD: <what it is, in one plain sentence>\n  ```\nbuilt site/index.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt site/git-rebase.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt site/ipod-classic.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 2 findings in <CORPUS>/showcase/git-rebase.md, <CORPUS>/showcase/ipod-classic.md (above); the pages are built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "site/git-rebase.html": "sha256:6f7117778304afa08bb1a4eef4ea919362fdd96e9416df6061d7c8164ccb5e51 (22341 bytes)",
