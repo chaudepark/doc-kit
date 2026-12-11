@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { loadKitCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.js';
+import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
 import { needFile, tellWritten } from './interactive.js';
 import { fail, writeText } from './io.js';
 import { buildMarkdownFile } from './page.js';
@@ -115,6 +116,10 @@ export async function cmdPdf(args) {
   fs.mkdirSync(parentOf(out), { recursive: true });
   printWithBrowser(browser, src, out);
   const size = fs.statSync(out).size;
-  tellWritten(`exported ${out} (${formatFixed(size / 1024, 1)} KB) in ${formatFixed(timer(), 0)}ms`, out, size);
+  const elapsed = timer();
+  const reports = diagnoseFiles([src]);
+  printFindings(reports);
+  tellWritten(`exported ${out} (${formatFixed(size / 1024, 1)} KB) in ${formatFixed(elapsed, 0)}ms`, out, size);
+  printFindingsFooter('pdf', reports, 'the PDF is built');
   return 0;
 }

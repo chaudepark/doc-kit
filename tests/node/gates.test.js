@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../doc_kit/studio/js/compiler.js';
 import { checkPageHtml } from '../../doc_kit/cli/check.js';
 import { loadKitCss, minifyCss } from '../../doc_kit/cli/css.js';
+import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../doc_kit/cli/page.js';
 import { pyStrip } from '../../doc_kit/cli/text.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
@@ -422,6 +423,13 @@ test('pdf cli html input and error paths', () => {
 
   const rMd = dockit(['pdf', mdIn, '-o', `${dir}/from_md.pdf`], { env });
   assert.equal(rMd.code, 0, rMd.stderr);
+  assert.ok(!rMd.stdout.includes('doc-kit brief'), 'no finding, nothing extra: ' + rMd.stdout);
+  fs.copyFileSync(`${REPO}/tests/fixtures/plain_llm.md`, `${dir}/plain.md`);
+  const rPlain = dockit(['pdf', `${dir}/plain.md`, '-o', `${dir}/plain.pdf`], { env });
+  assert.equal(rPlain.code, 0, 'findings never fail the build');
+  assert.ok(rPlain.stdout.startsWith(AGENT_BRIEF), rPlain.stdout);
+  assert.match(rPlain.stdout, /plain\.md:1: no summary at the top/);
+  assert.match(rPlain.stdout, /\nexported \S+plain\.pdf [^\n]+\ndockit pdf: 8 findings in \S*plain\.md \(above\); the PDF is built, but fix them in the \.md and run dockit again\n$/);
   const seenMdArgs = JSON.parse(readUtf8(logFile));
   assert.ok(seenMdArgs.at(-1).endsWith('/print.html'), 'Markdown is compiled to a temporary print.html first');
 

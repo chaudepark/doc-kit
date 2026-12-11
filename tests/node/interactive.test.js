@@ -121,6 +121,14 @@ function dispatchAtATerminal(argv, lang) {
   return child.stdout;
 }
 
+test('at a terminal dockit html lists the findings without the agent brief issue 134', () => {
+  const p = tempDir();
+  fs.copyFileSync(`${REPO}/tests/fixtures/plain_llm.md`, `${p}/report.md`);
+  const printed = dispatchAtATerminal(['html', `${p}/report.md`], 'en_US.UTF-8');
+  assert.match(printed, /report\.md:1: no summary at the top/);
+  assert.ok(!printed.includes('doc-kit brief'), printed);
+});
+
 function runWithoutTerminal(args, cwd) {
   return spawnSync(process.execPath, [DOCKIT_JS, ...args], {
     cwd,

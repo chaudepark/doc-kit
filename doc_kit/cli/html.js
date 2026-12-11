@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.js';
 import { checkPageHtml } from './check.js';
+import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
 import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
 import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutputPath } from './files.js';
 import { needFile, tellWritten } from './interactive.js';
@@ -171,9 +172,12 @@ export async function cmdHtml(args) {
   }
   const rc = printPageProblems(outputs, kitCss);
   const elapsed = timer();
+  const reports = diagnoseFiles(mdInputs);
+  printFindings(reports);
   for (const [outPath, page] of outputs) {
     const size = Buffer.byteLength(page, 'utf-8');
     tellWritten(`built ${outPath} (${formatFixed(size / 1024, 1)} KB) in ${formatFixed(elapsed, 2)}ms`, outPath, size);
   }
+  printFindingsFooter('html', reports, outputs.length > 1 ? 'the pages are built' : 'the page is built');
   return rc;
 }

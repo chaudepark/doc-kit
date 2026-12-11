@@ -143,6 +143,14 @@
    "page.html": "sha256:d433100cbf03799723a62cb4cdd878e38985656221367e2512806bc9dad40cca (14876 bytes)"
   }
  },
+ "check the page of tests/fixtures/plain_llm.md": {
+  "code": 0,
+  "stdout": "ok (1 page(s), dark+light WCAG AA + self-contained verified in <T>ms)\n",
+  "stderr": "",
+  "files": {
+   "page.html": "sha256:e165bf9eb15afc4af29c77338f2399516ca0a75be77925b84e9c2a3d811deb91 (12147 bytes)"
+  }
+ },
  "check the page of tests/spec/01-headings-and-paragraphs.md": {
   "code": 0,
   "stdout": "ok (1 page(s), dark+light WCAG AA + self-contained verified in <T>ms)\n",
@@ -505,7 +513,7 @@
  },
  "html CHANGELOG.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "sha256:a6e3bf91e5d11089eaf85a3e358b931d41188fb4157df6328db914ba83e49252 (2956 bytes)",
   "stderr": "",
   "files": {
    "page.html": "sha256:c35e56764a40b8512f88c87236ed4e448558570c65c8d9fd120663aa37f640ab (41844 bytes)"
@@ -513,7 +521,7 @@
  },
  "html CONTRIBUTING.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "sha256:b71b3bbfb942a86cc4e3575c7742e7c80175056af67ebee150e4fa183b34b35d (2891 bytes)",
   "stderr": "",
   "files": {
    "page.html": "sha256:efec89ed20be0c2defc79a540151dc44c5d7c7223b745cbf54bf835ba173eb11 (24206 bytes)"
@@ -521,7 +529,7 @@
  },
  "html README.ja.md": {
   "code": 1,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "sha256:226dfb1bb55eabf559637cdb486aeb06c75e195b46ac7b0b5382d781aa3f23c7 (2725 bytes)",
   "stderr": "page.html: external fetch forbidden (page must be self-contained): <img src> (line 19), <img src> (line 19), <img src> (line 20), <img src> (line 21)\n",
   "files": {
    "page.html": "sha256:871a9c7aeefb9b610318441a71a803f5261972e3fbb770edfb8a75a20479ca7d (211430 bytes)"
@@ -529,7 +537,7 @@
  },
  "html README.md": {
   "code": 1,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "sha256:b01cda082134fc8c0a337b6021922d47f31bc1276a158cf2a4e105acca055102 (2722 bytes)",
   "stderr": "page.html: external fetch forbidden (page must be self-contained): <img src> (line 19), <img src> (line 19), <img src> (line 20), <img src> (line 21)\n",
   "files": {
    "page.html": "sha256:6b52e7f1ffd21282242d0ea3d5d6795071a06e95dbd103493ce534f13c3af284 (208480 bytes)"
@@ -537,7 +545,7 @@
  },
  "html SECURITY.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "sha256:75a58d37474631a3f48b8a5447854c83e2ef75613351e9fda5f6a1849e44d4b5 (2980 bytes)",
   "stderr": "",
   "files": {
    "page.html": "sha256:c41a9811c79a48900342a9b77cd5becfa8d636a1ea5111b751f6cc5677d81268 (17252 bytes)"
@@ -545,7 +553,7 @@
  },
  "html desktop/README.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/desktop/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\n<CORPUS>/desktop/README.md:39: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x); define them in :::glossary\n  Fix: paste at the end of the document; each use of a term then gets a ? balloon that explains it:\n  ```md\n  :::glossary\n  - CONTRIBUTING: <what it is, in one plain sentence>\n  :::\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 2 findings in <CORPUS>/desktop/README.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:4bab338864ca88f54c079e1acb5eab5489303d3313d44a1d26440d43e884ac2d (10861 bytes)"
@@ -553,7 +561,7 @@
  },
  "html docs/release-notes/0.10.0.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/release-notes/0.10.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/docs/release-notes/0.10.0.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:7b321552d9c17efec4857c3705c1aa1099f973697fa6b0e38713d82bd4ba7c34 (4387 bytes)"
@@ -569,7 +577,7 @@
  },
  "html docs/release-notes/0.11.0.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/release-notes/0.11.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/docs/release-notes/0.11.0.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:84e56502df96455396499ae54ff421683349f802d6ab9cdafe66ddb214189ed7 (3165 bytes)"
@@ -577,7 +585,7 @@
  },
  "html docs/syntax.en.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/syntax.en.md:7: frequent terms a newcomer may not know are not explained: UI (4x), TOC (2x), AAA (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - TOC: <what it is, in one plain sentence>\n  - AAA: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 3 findings in <CORPUS>/docs/syntax.en.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:f3cfec6446240775fca0956164ec031709df195f62b97ada96e2d6d10df76b3d (913111 bytes)"
@@ -585,7 +593,7 @@
  },
  "html docs/syntax.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/syntax.md:7: frequent terms a newcomer may not know are not explained: UI (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 3 findings in <CORPUS>/docs/syntax.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:a09ef6eded3fdbdd13fc18c7421c9dd52031437a71d8a683f4a676d7701285c3 (919677 bytes)"
@@ -601,7 +609,7 @@
  },
  "html showcase/git-rebase.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/showcase/git-rebase.md:61: frequent terms a newcomer may not know are not explained: PR (3x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 100; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - PR: <what it is, in one plain sentence>\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/showcase/git-rebase.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:f6669b5ae6c68acfdad3d9263320765e2c52059b0f588be313513a9c3aca49c1 (21788 bytes)"
@@ -617,7 +625,7 @@
  },
  "html showcase/ipod-classic.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/showcase/ipod-classic.md:32: frequent terms a newcomer may not know are not explained: DAC (3x), MENU (2x), CD (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 90; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - DAC: <what it is, in one plain sentence>\n  - MENU: <what it is, in one plain sentence>\n  - CD: <what it is, in one plain sentence>\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/showcase/ipod-classic.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:efa01465705656f7515c6b9414bcca4185778a3a98e28762015d76a8a33ece87 (22367 bytes)"
@@ -625,7 +633,7 @@
  },
  "html skills/doc-kit/SKILL.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/skills/doc-kit/SKILL.md:6: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/skills/doc-kit/SKILL.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:128265abd76f7ac9a06f35a10a5bfc71d96a86de89bbe9a86985f096a7ef0fcc (11485 bytes)"
@@ -633,7 +641,7 @@
  },
  "html src/sample.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/src/sample.md:101: frequent terms a newcomer may not know are not explained: UI (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 151; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/src/sample.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:2c49be588f5c9f500627e1c9235ca15554cbddeda123ce10a9deab0c41ba42f0 (35640 bytes)"
@@ -645,6 +653,14 @@
   "stderr": "",
   "files": {
    "page.html": "sha256:d433100cbf03799723a62cb4cdd878e38985656221367e2512806bc9dad40cca (14876 bytes)"
+  }
+ },
+ "html tests/fixtures/plain_llm.md": {
+  "code": 0,
+  "stdout": "sha256:0672870868facefd08016226c9abf6dfce53649835a4e12977cda6d4bd967292 (3359 bytes)",
+  "stderr": "",
+  "files": {
+   "page.html": "sha256:e165bf9eb15afc4af29c77338f2399516ca0a75be77925b84e9c2a3d811deb91 (12147 bytes)"
   }
  },
  "html tests/spec/01-headings-and-paragraphs.md": {
@@ -761,7 +777,7 @@
  },
  "html tests/spec/15-image-block.md": {
   "code": 1,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/15-image-block.md:4: image without alt text: write what it shows, as ![what the image shows](file)\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/tests/spec/15-image-block.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "page.html: external fetch forbidden (page must be self-contained): <img src> (line 18), <img src> (line 19)\n",
   "files": {
    "page.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>15-image-block</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>15-image-block</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Text before an image.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/a.png?x=1\" alt=\"A &amp; B &lt;i&gt;caption&lt;/i&gt;\"><figcaption>A &amp; B &lt;i&gt;caption&lt;/i&gt;</figcaption></figure>\n<figure class=\"dk-fig\"><img src=\"https://example.com/empty-alt.png\" alt=\"\"><figcaption></figcaption></figure>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
@@ -857,7 +873,7 @@
  },
  "html tests/spec/27-image-local-confinement.md": {
   "code": 1,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/27-image-local-confinement.md:13: image without alt text: write what it shows, as ![what the image shows](file)\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/tests/spec/27-image-local-confinement.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "dockit: warning: 27-image-local-confinement.md:3: image '/etc/passwd' not embedded: absolute paths are not read; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:5: image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:7: image 'C:\\\\Users\\\\me\\\\secret.png' not embedded: absolute paths are not read; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:9: image '~/.ssh/id_rsa.png' not embedded: absolute paths are not read; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:11: image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:13: image 'img/../../x.png' not embedded: '..' leaves the document's folder; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:13: image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead\npage.html: external fetch forbidden (page must be self-contained): <img src> (line 23)\n",
   "files": {
    "page.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>27-image-local-confinement</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>27-image-local-confinement</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Images outside the document's folder are never read; their alt text stays.</p>\n<p>Absolute path</p>\n<p>Up a level</p>\n<p>Windows drive</p>\n<p>Home</p>\n<p>Not an image</p>\n<p>Inline nested up and <img src=\"img/missing.png\" alt=\"missing in tree\"> and .</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
@@ -889,7 +905,7 @@
  },
  "html tests/spec/31-heading-levels-and-ids.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/31-heading-levels-and-ids.md:7: heading level skips from h2 to h5 (\"Five\"): use h3 here\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/tests/spec/31-heading-levels-and-ids.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:17e28da3d91f7f7045fe25297e1945429e56eaecd7387808f40448672dafd9f9 (4364 bytes)"
@@ -913,7 +929,7 @@
  },
  "html tests/spec/34-common-syntax.md": {
   "code": 1,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/34-common-syntax.md:20: heading level skips from h1 to h5 (\"Five\"): use h2 here\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/tests/spec/34-common-syntax.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "page.html: external fetch forbidden (page must be self-contained): <img src> (line 17), <img src> (line 17)\n",
   "files": {
    "page.html": "sha256:cc51ab25d3c4d726d352053870c112275b2680085ab3e7fe272b11fdefdb7865 (2065 bytes)"
@@ -929,7 +945,7 @@
  },
  "html tests/spec/36-bracket-labels-take-the-innermost.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/36-bracket-labels-take-the-innermost.md:7: frequent terms a newcomer may not know are not explained: CDATA (2x); define them in :::glossary\n  Fix: paste at the end of the document; each use of a term then gets a ? balloon that explains it:\n  ```md\n  :::glossary\n  - CDATA: <what it is, in one plain sentence>\n  :::\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/tests/spec/36-bracket-labels-take-the-innermost.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
    "page.html": "sha256:398b2a30381c1aabd575e7852d6cabd644ff30b8e0f225424f14e3c8594b391a (2287 bytes)"
@@ -945,7 +961,7 @@
  },
  "html tests/spec/37-nesting-depth-cap.md": {
   "code": 0,
-  "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/37-nesting-depth-cap.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\nbuilt page.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 1 finding in <CORPUS>/tests/spec/37-nesting-depth-cap.md (above); the page is built, but fix them in the .md and run dockit again\n",
   "stderr": "dockit: warning: 37-nesting-depth-cap.md:3: lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text\n",
   "files": {
    "page.html": "sha256:049b82c4af93b3bb9753077377c7eb7234577f45615df87e753f37fff78f3809 (6753 bytes)"

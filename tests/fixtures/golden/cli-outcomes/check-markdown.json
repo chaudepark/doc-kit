@@ -1,43 +1,43 @@
 {
  "check CHANGELOG.md": {
   "code": 1,
-  "stdout": "<CORPUS>/CHANGELOG.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CHANGELOG.md:106: frequent terms a newcomer may not know are not explained: CI (11x), JS (5x), CSP (3x), SHA (3x), CONTRIBUTING (2x), CLAUDE (2x), BOM (2x), NUL (2x), OSS (2x); define them in :::glossary\n<CORPUS>/CHANGELOG.md:188: long page without :::deep (the longest section is \"Fixes\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: CHANGELOG.md — 3 findings in <T>ms\n",
+  "stdout": "sha256:7af5e9c803aa0ba344d41aa10fe7bbb56a0f3342cae0a90ecf2c498bbdd86a0c (2836 bytes)",
   "stderr": "",
   "files": {}
  },
  "check CONTRIBUTING.md": {
   "code": 1,
-  "stdout": "<CORPUS>/CONTRIBUTING.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CONTRIBUTING.md:9: long page without :::deep (the longest section is \"Rules\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/CONTRIBUTING.md:19: frequent terms a newcomer may not know are not explained: CI (4x), CSP (2x), JS (2x), AA (2x), SHA (2x), CHANGELOG (2x); define them in :::glossary\n<CORPUS>/CONTRIBUTING.md:87: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: CONTRIBUTING.md — 4 findings in <T>ms\n",
+  "stdout": "sha256:1e36a5aecfb8627b5b6e7591c4a9dad372186bfd931469e1428cf43c2401bbb0 (2771 bytes)",
   "stderr": "",
   "files": {}
  },
  "check README.ja.md": {
   "code": 1,
-  "stdout": "<CORPUS>/README.ja.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.ja.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.ja.md:16: long page without :::deep (the longest section is \"特徴\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/README.ja.md:18: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x), WCAG (2x), AA (2x); define them in :::glossary\ndockit check: README.ja.md — 4 findings in <T>ms\n",
+  "stdout": "sha256:8e90581a3d6f156f0741ca87ab392a098cc502149f9fd79729207a9599473a03 (2605 bytes)",
   "stderr": "",
   "files": {}
  },
  "check README.md": {
   "code": 1,
-  "stdout": "<CORPUS>/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.md:16: long page without :::deep (the longest section is \"Why doc-kit?\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/README.md:18: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x), WCAG (2x), AA (2x); define them in :::glossary\ndockit check: README.md — 4 findings in <T>ms\n",
+  "stdout": "sha256:b5f5217ac9fdb4bc012d17fdd06dfc9f2252f1004b7b70e784f4cdec16262283 (2602 bytes)",
   "stderr": "",
   "files": {}
  },
  "check SECURITY.md": {
   "code": 1,
-  "stdout": "<CORPUS>/SECURITY.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/SECURITY.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/SECURITY.md:7: frequent terms a newcomer may not know are not explained: JS (2x), CSP (2x); define them in :::glossary\n<CORPUS>/SECURITY.md:11: long page without :::deep (the longest section is \"1. No outbound network\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/SECURITY.md:19: list item 612 characters wide: split it into shorter items, or move the detail into :::deep\ndockit check: SECURITY.md — 5 findings in <T>ms\n",
+  "stdout": "sha256:4a7d64dabe4d21a2bfe7a0239fc6cafe46d1824d6b14d37225ab46b4202a0699 (2860 bytes)",
   "stderr": "",
   "files": {}
  },
  "check desktop/README.md": {
   "code": 1,
-  "stdout": "<CORPUS>/desktop/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/desktop/README.md:39: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x); define them in :::glossary\ndockit check: README.md — 2 findings in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/desktop/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\n<CORPUS>/desktop/README.md:39: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x); define them in :::glossary\n  Fix: paste at the end of the document; each use of a term then gets a ? balloon that explains it:\n  ```md\n  :::glossary\n  - CONTRIBUTING: <what it is, in one plain sentence>\n  :::\n  ```\ndockit check: README.md — 2 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/release-notes/0.10.0.md": {
   "code": 1,
-  "stdout": "<CORPUS>/docs/release-notes/0.10.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: 0.10.0.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/release-notes/0.10.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\ndockit check: 0.10.0.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -49,19 +49,19 @@
  },
  "check docs/release-notes/0.11.0.md": {
   "code": 1,
-  "stdout": "<CORPUS>/docs/release-notes/0.11.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: 0.11.0.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/release-notes/0.11.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\ndockit check: 0.11.0.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/syntax.en.md": {
   "code": 1,
-  "stdout": "<CORPUS>/docs/syntax.en.md:7: frequent terms a newcomer may not know are not explained: UI (4x), TOC (2x), AAA (2x), JPEG (2x); define them in :::glossary\n<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.en.md — 3 findings in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/syntax.en.md:7: frequent terms a newcomer may not know are not explained: UI (4x), TOC (2x), AAA (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - TOC: <what it is, in one plain sentence>\n  - AAA: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.en.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/syntax.md": {
   "code": 1,
-  "stdout": "<CORPUS>/docs/syntax.md:7: frequent terms a newcomer may not know are not explained: UI (2x), JPEG (2x); define them in :::glossary\n<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.md — 3 findings in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/docs/syntax.md:7: frequent terms a newcomer may not know are not explained: UI (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -73,7 +73,7 @@
  },
  "check showcase/git-rebase.md": {
   "code": 1,
-  "stdout": "<CORPUS>/showcase/git-rebase.md:61: frequent terms a newcomer may not know are not explained: PR (3x); define them in :::glossary\ndockit check: git-rebase.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/showcase/git-rebase.md:61: frequent terms a newcomer may not know are not explained: PR (3x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 100; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - PR: <what it is, in one plain sentence>\n  ```\ndockit check: git-rebase.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -85,25 +85,31 @@
  },
  "check showcase/ipod-classic.md": {
   "code": 1,
-  "stdout": "<CORPUS>/showcase/ipod-classic.md:32: frequent terms a newcomer may not know are not explained: DAC (3x), MENU (2x), CD (2x); define them in :::glossary\ndockit check: ipod-classic.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/showcase/ipod-classic.md:32: frequent terms a newcomer may not know are not explained: DAC (3x), MENU (2x), CD (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 90; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - DAC: <what it is, in one plain sentence>\n  - MENU: <what it is, in one plain sentence>\n  - CD: <what it is, in one plain sentence>\n  ```\ndockit check: ipod-classic.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check skills/doc-kit/SKILL.md": {
   "code": 1,
-  "stdout": "<CORPUS>/skills/doc-kit/SKILL.md:6: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: SKILL.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/skills/doc-kit/SKILL.md:6: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\ndockit check: SKILL.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check src/sample.md": {
   "code": 1,
-  "stdout": "<CORPUS>/src/sample.md:101: frequent terms a newcomer may not know are not explained: UI (2x); define them in :::glossary\ndockit check: sample.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/src/sample.md:101: frequent terms a newcomer may not know are not explained: UI (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 151; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  ```\ndockit check: sample.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check tests/fixtures/kitchen_sink.md": {
   "code": 0,
   "stdout": "dockit check: kitchen_sink.md — no findings in <T>ms\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/fixtures/plain_llm.md": {
+  "code": 1,
+  "stdout": "sha256:2723c30007ad190ed5f88baaf8ef279dfd41db84a66ce1bf9b00620207e89735 (3224 bytes)",
   "stderr": "",
   "files": {}
  },
@@ -193,7 +199,7 @@
  },
  "check tests/spec/15-image-block.md": {
   "code": 1,
-  "stdout": "<CORPUS>/tests/spec/15-image-block.md:4: image without alt text: write what it shows, as ![what the image shows](file)\ndockit check: 15-image-block.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/15-image-block.md:4: image without alt text: write what it shows, as ![what the image shows](file)\ndockit check: 15-image-block.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -265,7 +271,7 @@
  },
  "check tests/spec/27-image-local-confinement.md": {
   "code": 1,
-  "stdout": "<CORPUS>/tests/spec/27-image-local-confinement.md:13: image without alt text: write what it shows, as ![what the image shows](file)\ndockit check: 27-image-local-confinement.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/27-image-local-confinement.md:13: image without alt text: write what it shows, as ![what the image shows](file)\ndockit check: 27-image-local-confinement.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -289,7 +295,7 @@
  },
  "check tests/spec/31-heading-levels-and-ids.md": {
   "code": 1,
-  "stdout": "<CORPUS>/tests/spec/31-heading-levels-and-ids.md:7: heading level skips from h2 to h5 (\"Five\"): use h3 here\ndockit check: 31-heading-levels-and-ids.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/31-heading-levels-and-ids.md:7: heading level skips from h2 to h5 (\"Five\"): use h3 here\ndockit check: 31-heading-levels-and-ids.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -307,7 +313,7 @@
  },
  "check tests/spec/34-common-syntax.md": {
   "code": 1,
-  "stdout": "<CORPUS>/tests/spec/34-common-syntax.md:20: heading level skips from h1 to h5 (\"Five\"): use h2 here\ndockit check: 34-common-syntax.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/34-common-syntax.md:20: heading level skips from h1 to h5 (\"Five\"): use h2 here\ndockit check: 34-common-syntax.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -319,7 +325,7 @@
  },
  "check tests/spec/36-bracket-labels-take-the-innermost.md": {
   "code": 1,
-  "stdout": "<CORPUS>/tests/spec/36-bracket-labels-take-the-innermost.md:7: frequent terms a newcomer may not know are not explained: CDATA (2x); define them in :::glossary\ndockit check: 36-bracket-labels-take-the-innermost.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/36-bracket-labels-take-the-innermost.md:7: frequent terms a newcomer may not know are not explained: CDATA (2x); define them in :::glossary\n  Fix: paste at the end of the document; each use of a term then gets a ? balloon that explains it:\n  ```md\n  :::glossary\n  - CDATA: <what it is, in one plain sentence>\n  :::\n  ```\ndockit check: 36-bracket-labels-take-the-innermost.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -331,7 +337,7 @@
  },
  "check tests/spec/37-nesting-depth-cap.md": {
   "code": 1,
-  "stdout": "<CORPUS>/tests/spec/37-nesting-depth-cap.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: 37-nesting-depth-cap.md — 1 finding in <T>ms\n",
+  "stdout": "doc-kit brief (stdout is not a terminal, and the document has findings):\ndoc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:\n- a summary first: `lead:` in the frontmatter (one sentence), or a :::tldr block of 3 bullets right under the # title;\n- :::glossary at the end, `- Term: plain explanation` for every term a newcomer may not know; each use of a term gets a ? balloon;\n- :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;\n- short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.\nBelow, each finding is `file:line: what to fix`, then a snippet to paste and fill in, in the document's language.\nFix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.\n<CORPUS>/tests/spec/37-nesting-depth-cap.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n  Fix: paste right under the # title (or put `lead: <the answer in one sentence>` in the frontmatter):\n  ```md\n  :::tldr\n  - <the answer or decision, in one line>\n  - <what it means for the reader>\n  - <what the reader does next, and by when>\n  :::\n  ```\ndockit check: 37-nesting-depth-cap.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },

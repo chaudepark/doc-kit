@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
-import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, pySplit } from '../../doc_kit/cli/css.js';
+import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../doc_kit/cli/css.js';
+import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
 import { SHORT_USAGE } from '../../doc_kit/cli/main.js';
+import { buildMarkdownFile } from '../../doc_kit/cli/page.js';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../doc_kit/cli/studio.js';
 import { PY_SPACE } from '../../doc_kit/cli/text.js';
 import { getVersion } from '../../doc_kit/cli/version.js';
@@ -281,6 +283,42 @@ test('new never overwrites and follows the locale', () => {
   assert.equal(r.code, 0, r.stderr);
   assert.ok(fs.statSync(`${p}/guide.md`).isFile(), 'a name without an extension becomes a .md file');
   assert.equal(runWithoutTerminal(['html', 'guide.md'], { cwd: p }).code, 0);
+});
+
+const PLAIN_LLM_MD = `${REPO}/tests/fixtures/plain_llm.md`;
+const fenceAfter = (text, header) => text.slice(text.indexOf(header)).split('\n  ```md\n')[1].split('\n  ```\n')[0];
+
+test('dockit html lists each finding with a snippet to paste, after a brief for agents, and still builds issue 134', () => {
+  const p = tempDir();
+  fs.copyFileSync(PLAIN_LLM_MD, `${p}/report.md`);
+  const r = runWithoutTerminal(['html', 'report.md'], { cwd: p });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(fs.readFileSync(`${p}/report.html`, 'utf-8'), buildMarkdownFile(PLAIN_LLM_MD, { kitCss: loadKitCss() }), 'the page is the same as without findings');
+  assert.ok(r.stdout.startsWith(AGENT_BRIEF + '\n'), r.stdout);
+  assert.ok(AGENT_BRIEF.split('\n').length <= 10, 'the brief stays short, so repeated runs stay cheap');
+  assert.match(AGENT_BRIEF, /^[\x20-\x7e\n]+$/, 'the brief is English');
+  for (const feature of ['lead:', ':::tldr', ':::glossary', ':::deep', 'Simple | Full', 'hides nothing', ':::simple']) assert.ok(AGENT_BRIEF.includes(feature), feature);
+  const findings = r.stdout.split('\n').filter(line => /^report\.md:\d+: /.test(line));
+  assert.equal(findings.length, 8, r.stdout);
+  for (const line of findings) assert.match(line, /^[\x20-\x7e]+$/, 'findings are English');
+  assert.match(fenceAfter(r.stdout, 'report.md:1: no summary'), /^  :::tldr\n  - <[^>]+>\n  - <[^>]+>\n  - <[^>]+>\n  :::$/);
+  assert.equal(fenceAfter(r.stdout, 'report.md:1: frequent terms'), ['SSO', 'B2B', 'RBAC', 'CI', 'E2E'].map(term => `  - ${term}: <what it is, in one plain sentence>`).join('\n').replace(/^/, '  :::glossary\n') + '\n  :::', 'the glossary snippet names every term');
+  assert.match(fenceAfter(r.stdout, 'long page without :::deep'), /^  :::deep [^\n]+\n  <[^>]+>\n  :::\n  :::simple\n  <[^>]+>\n  :::$/);
+  const [built, footer] = r.stdout.trimEnd().split('\n').slice(-2);
+  assert.match(built, /^built \S+report\.html \([\d.]+ KB\) in [\d.]+ms$/);
+  assert.equal(footer, 'dockit html: 8 findings in report.md (above); the page is built, but fix them in the .md and run dockit again');
+  const checked = runWithoutTerminal(['check', 'report.md'], { cwd: p });
+  assert.equal(checked.code, 1);
+  assert.ok(checked.stdout.startsWith(AGENT_BRIEF + '\n'), 'dockit check starts with the same brief');
+  assert.equal(checked.stdout.split('\n').filter(line => /^report\.md:\d+: /.test(line)).join('\n'), findings.join('\n'));
+});
+
+test('dockit html prints nothing extra when there is no finding issue 134', () => {
+  const p = tempDir();
+  write(`${p}/note.md`, '# Note\n\nShort and clear.\n');
+  const r = runWithoutTerminal(['html', 'note.md'], { cwd: p });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^built \S+note\.html \([\d.]+ KB\) in [\d.]+ms\n$/);
 });
 
 test('check reads markdown as readability and html as the page check', () => {

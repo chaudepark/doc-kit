@@ -1,6 +1,6 @@
 import { diagnoseMd } from '../studio/js/compiler.js';
 import { checkPageHtml } from './check.js';
-import { findingLine } from './findings.js';
+import { diagnoseFiles, findingBlock, printAgentBrief } from './findings.js';
 import { loadKitCss } from './css.js';
 import { HTML_EXTS, MD_EXTS } from './html.js';
 import { needFile } from './interactive.js';
@@ -17,7 +17,7 @@ export function reportMarkdown(file) {
   const src = resolvePath(file);
   if (!exists(src)) throw fail(`dockit check: file not found: ${src}`);
   const { findings } = diagnoseMd(readText(src));
-  for (const finding of findings) say(findingLine(src, finding));
+  for (const finding of findings) findingBlock(src, finding).forEach(say);
   say(`dockit check: ${baseName(src)} — ${countOf(findings.length)} in ${formatFixed(timer(), 2)}ms`);
   return findings.length;
 }
@@ -48,6 +48,7 @@ function checkOne(f, tally) {
 export async function cmdCheck(args) {
   const files = await filesToCheck(args);
   const tally = { kitCss: '', pages: 0, bad: 0, findings: 0 };
+  printAgentBrief(diagnoseFiles(files.map(resolvePath).filter(exists)));
   const timer = startTimer();
   for (const f of files) checkOne(f, tally);
   const elapsed = timer();
