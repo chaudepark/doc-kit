@@ -40,7 +40,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | `doc_kit/assets/kit.css` is built from `src/kit.css` | `tests/node/design.test.js::built css matches src`, `make check-drift` (`test.py::TestMakeTargets.test_check_drift_fails_only_for_what_the_build_changed`) |
 | The npm package's syntax guides (`doc_kit/docs/`) are byte-for-byte copies of `docs/syntax.en.md` and `docs/syntax.md`, made by `make build` | `tests/node/package.test.js::npm pack ships the syntax guides byte for byte as the repository holds them in docs/`, `make check-drift`, `make smoke-installed` |
 | CI only calls make targets; every check runs locally (`make ci`) | `test.py::TestRepositoryContracts.test_ci_only_calls_make_targets_so_every_check_runs_locally` |
-| The npm tarball, installed into a fresh prefix, works outside the checkout | `make smoke-installed`, `test.py::TestMakeTargets.test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships` |
+| The npm tarball, installed into a fresh prefix, works outside the checkout; pnpm, yarn 1 and bun, each when on PATH, install the same tarball into a throwaway home and run `dockit --version` and `dockit html` (the README lists only these) | `make smoke-installed`, `test.py::TestMakeTargets.test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships`, `test.py::TestMakeTargets.test_smoke_installed_also_installs_the_tarball_with_pnpm_yarn_and_bun_into_a_throwaway_home_issue_137` |
 | Make it self-evident from the repository's names and structure | judgment |
 | No comments except `TODO` (tool directives, shebangs and `make help`'s `## ` stay) | `make lint-comments`, `test.py::TestFlatCommentFreeCode.test_lint_comments_keeps_only_todo_and_machine_directives` |
 | Early return: no deep nesting, no `else` after `return` | `make lint-py`, `make lint-js`, `make lint-rust`, `test.py::TestFlatCommentFreeCode.test_nesting_and_else_after_return_are_errors_in_every_language` |
@@ -80,6 +80,7 @@ The one list of the project's rules: each row names the check that holds it, or 
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
   ```
 - **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with), and **[mise](https://mise.jdx.dev)**, with which `make test-node-lts` runs the Node tests on the other supported LTS lines (22 and 24; `dockit` supports Node.js 22.24.0 and later) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
+- **Optional: yarn 1 (through corepack) and [bun](https://bun.sh/)** — `make smoke-installed` also installs the tarball with pnpm, yarn 1 and bun, and skips each one that is not on PATH, saying so.
 
 ### Local gates
 

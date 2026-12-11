@@ -67,6 +67,14 @@ claude plugin install doc-kit@doc-kit
 npm install -g doc-kit-studio
 ```
 
+ほかのパッケージマネージャでも同じパッケージを入れられます（`make smoke-installed` がそれぞれで入れて動かしています）：
+
+| パッケージマネージャ | コマンド | 補足 |
+| --- | --- | --- |
+| pnpm | `pnpm add -g doc-kit-studio` | 先に一度 `pnpm setup` を実行し、pnpm のグローバル bin フォルダを PATH に入れておきます |
+| yarn 1 | `yarn global add doc-kit-studio` | yarn 2 以降にはグローバルインストールがありません |
+| bun | `bun add -g doc-kit-studio` | `dockit` 自体は Node.js で動くため、Node.js も必要です |
+
 `dockit` だけで番号つきメニューが出ます。コマンドなら 4 ステップです：
 
 ```sh

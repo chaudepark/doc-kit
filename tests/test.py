@@ -1061,6 +1061,33 @@ class TestMakeTargets(unittest.TestCase):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^smoke-installed: .*## .+\n\t\$\(PYTHON\) scripts/smoke-installed\.py")
 
+    def test_smoke_installed_also_installs_the_tarball_with_pnpm_yarn_and_bun_into_a_throwaway_home_issue_137(self):
+        mod = self._load("smoke-installed")
+        home, tgz = pathlib.Path("/tmp/h"), pathlib.Path("/tmp/d.tgz")
+        self.assertEqual(mod.OTHER_MANAGERS, ("pnpm", "yarn", "bun"))
+        pnpm = mod.install_plan("pnpm", "/bin/pnpm", tgz, home)
+        self.assertEqual(pnpm.command[:3], ["/bin/pnpm", "add", "--global"])
+        self.assertIn("--offline", pnpm.command)
+        self.assertEqual(pnpm.env["PNPM_HOME"], str(home))
+        self.assertTrue(all(home in d.parents or d == home for d in pnpm.bin_dirs))
+        yarn = mod.install_plan("yarn", "/bin/yarn", tgz, home)
+        self.assertEqual(yarn.command[:4], ["/bin/yarn", "global", "add", "--prefix"])
+        for flag in ("--offline", "--ignore-scripts", "--non-interactive"):
+            self.assertIn(flag, yarn.command)
+        bun = mod.install_plan("bun", "/bin/bun", tgz, home)
+        self.assertEqual(bun.command, ["/bin/bun", "add", "--global", str(tgz)])
+        self.assertEqual((bun.env["BUN_INSTALL"], bun.bin_dirs), (str(home), [home / "bin"]))
+        for plan in (pnpm, yarn, bun):
+            self.assertEqual(plan.command[-1], str(tgz), "each manager installs the packed tarball, not the registry's")
+        self.assertIsNone(mod.skip_reason("yarn", "/bin/yarn", "1.22.22"))
+        self.assertIn("no global install", mod.skip_reason("yarn", "/bin/yarn", "4.19.0"))
+        self.assertIn("not on PATH", mod.skip_reason("bun", None, ""))
+        self.assertIsNone(mod.skip_reason("pnpm", "/bin/pnpm", "12.26.0"))
+        for readme in ("README.md", "README.ja.md"):
+            text = (REPO / readme).read_text(encoding="utf-8")
+            listed = re.findall(r"`(\w+) (?:add -g|global add) doc-kit-studio`", text)
+            self.assertEqual(listed, list(mod.OTHER_MANAGERS), f"{readme} lists only the managers make smoke-installed installs with")
+
     def test_dev_tools_come_from_the_lockfiles(self):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")

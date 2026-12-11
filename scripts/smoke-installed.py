@@ -13,7 +13,7 @@ import sys
 import tarfile
 import tempfile
 import time
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 DESCRIPTION = "Pack the npm package, install the tarball into a fresh prefix and run its `dockit` outside the checkout."
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -30,6 +30,7 @@ TARBALL_HAS = (
 )
 SHIPPED_COPIES = {f"package/docs/{name}": REPO / "docs" / name for name in ("syntax.en.md", "syntax.md")}
 TARBALL_LACKS = (".py", "/tests/", "/__pycache__/", ".map")
+OTHER_MANAGERS = ("pnpm", "yarn", "bun")
 PLACEHOLDERS = ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__")
 
 
@@ -56,6 +57,39 @@ def pack_command(out_dir: pathlib.Path, npm: str | None) -> list[str]:
 
 def install_command(tarball: pathlib.Path, prefix: pathlib.Path, npm: str) -> list[str]:
     return [npm, "install", "--global", "--prefix", str(prefix), "--offline", "--ignore-scripts", "--no-audit", "--no-fund", str(tarball)]
+
+
+class InstallPlan(NamedTuple):
+    command: list[str]
+    env: dict[str, str]
+    bin_dirs: list[pathlib.Path]
+
+
+def install_plan(manager: str, exe: str, tarball: pathlib.Path, home: pathlib.Path) -> InstallPlan:
+    if manager == "pnpm":
+        bin_dirs = [home / "bin", home]
+        env = {"PNPM_HOME": str(home), "PATH": os.pathsep.join([*map(str, bin_dirs), os.environ.get("PATH", "")])}
+        return InstallPlan([exe, "add", "--global", "--offline", f"--config.cache-dir={home / 'cache'}", str(tarball)], env, bin_dirs)
+    if manager == "yarn":
+        folders = ["--prefix", str(home / "prefix"), "--global-folder", str(home / "global"), "--cache-folder", str(home / "cache")]
+        flags = ["--offline", "--ignore-scripts", "--non-interactive", "--no-progress"]
+        return InstallPlan(
+            [exe, "global", "add", *folders, *flags, str(tarball)], {"COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"}, [home / "prefix" / "bin"]
+        )
+    return InstallPlan([exe, "add", "--global", str(tarball)], {"BUN_INSTALL": str(home)}, [home / "bin"])
+
+
+def skip_reason(manager: str, exe: str | None, version: str) -> str | None:
+    if not exe:
+        return f"{manager} is not on PATH"
+    if manager == "yarn" and not version.startswith("1."):
+        return f"yarn {version} has no global install (yarn 1 has)"
+    return None
+
+
+def manager_version(exe: str, cwd: pathlib.Path) -> str:
+    env = {**os.environ, "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"}
+    return run([exe, "--version"], cwd=cwd, env=env).stdout.strip()
 
 
 def tarball_problems(dist: pathlib.Path) -> list[str]:
@@ -123,6 +157,12 @@ def check_lists_the_template_text(dockit: str, work: pathlib.Path, env: dict) ->
         fail(f"dockit check should list the example text dockit new left and exit 1, exited {checked.returncode}\n{checked.stdout}")
 
 
+def guide_prints_the_english_syntax_guide(dockit: str, work: pathlib.Path, env: dict) -> None:
+    guide = must([dockit, "guide"], cwd=work, env=env).stdout
+    if guide != (REPO / "docs" / "syntax.en.md").read_text(encoding="utf-8"):
+        fail("dockit guide, piped, should print docs/syntax.en.md")
+
+
 def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
     env = {k: v for k, v in os.environ.items() if k not in ("NODE_OPTIONS", "NODE_PATH")}
 
@@ -146,12 +186,37 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
     left = [p for p in PLACEHOLDERS if p in (work / "smoke-pg.html").read_text(encoding="utf-8")]
     if left:
         fail(f"dockit playground left placeholders {left}")
+    guide_prints_the_english_syntax_guide(dockit, work, env)
     dockit_ok("bench", "smoke.md")
     studio_serves_its_token_page(dockit, work, env)
     for maintainer_only in ("bench", "minify", "playground"):
         r = run([dockit, maintainer_only], cwd=work, env=env)
         if r.returncode == 0 or "    at " in r.stderr:
             fail(f"dockit {maintainer_only} outside a checkout should fail without a stack trace, exited {r.returncode}\n{r.stderr}")
+
+
+def smoke_with(manager: str, tarball: pathlib.Path, root: pathlib.Path, reference: pathlib.Path, version: str) -> str:
+    exe = shutil.which(manager)
+    home, work = root / manager / "home", root / manager / "work"
+    work.mkdir(parents=True)
+    shown_version = manager_version(exe, work) if exe else ""
+    reason = skip_reason(manager, exe, shown_version)
+    if reason:
+        return f"skipped {manager}: {reason}"
+    plan = install_plan(manager, exe, tarball, home)
+    must(plan.command, cwd=work, env={**os.environ, **plan.env})
+    dockit = shutil.which("dockit", path=os.pathsep.join(map(str, plan.bin_dirs)))
+    if not dockit:
+        fail(f"{manager} installed no dockit into {[str(d) for d in plan.bin_dirs]}")
+    env = {k: v for k, v in os.environ.items() if k not in ("NODE_OPTIONS", "NODE_PATH")}
+    shown = must([dockit, "--version"], cwd=work, env=env).stdout.strip()
+    if shown != f"dockit {version}":
+        fail(f"dockit --version from the {manager} install says {shown!r}, not dockit {version}")
+    must([dockit, "new", "smoke.md"], cwd=work, env=env)
+    must([dockit, "html", "smoke.md"], cwd=work, env=env)
+    if (work / "smoke.html").read_bytes() != (reference / "smoke.html").read_bytes():
+        fail(f"dockit html from the {manager} install wrote another page than the npm install")
+    return f"{manager} {shown_version}"
 
 
 def keep_tarball(dist: pathlib.Path, dist_dir: pathlib.Path | None) -> None:
@@ -179,10 +244,12 @@ def main(argv: list[str] | None = None) -> int:
             fail("\n  ".join(["the packed tarball is wrong:", *problems]))
         must(install_command(next(dist.glob("*.tgz")), prefix, npm), cwd=tmp)
         smoke(str(prefix / "bin" / "dockit"), work, version)
+        others = [smoke_with(m, next(dist.glob("*.tgz")), pathlib.Path(tmp, "managers"), work, version) for m in OTHER_MANAGERS]
         keep_tarball(dist, args.dist_dir)
     print(
         f"ok: dockit {version} packed, installed from its npm tarball into a fresh prefix and run outside the checkout ({time.monotonic() - started:.0f}s)"
     )
+    print(f"ok: the same tarball installed and ran `dockit --version` and `dockit html` with {', '.join(others)}")
     return 0
 
 

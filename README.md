@@ -67,6 +67,14 @@ claude plugin install doc-kit@doc-kit
 npm install -g doc-kit-studio
 ```
 
+Other package managers install the same package (`make smoke-installed` installs it with each and runs it):
+
+| Package manager | Command | Note |
+| --- | --- | --- |
+| pnpm | `pnpm add -g doc-kit-studio` | Run `pnpm setup` once, so pnpm's global bin folder is on PATH |
+| yarn 1 | `yarn global add doc-kit-studio` | yarn 2 and later have no global install |
+| bun | `bun add -g doc-kit-studio` | `dockit` still runs on Node.js, so Node.js must be installed too |
+
 Type `dockit` for a numbered menu, or run four steps:
 
 ```sh
