@@ -168,15 +168,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_catalog_file_in_doc_kit_i18n_is_embedded_with_english_first_as_the_base() {
-        let on_disk: Vec<String> =
-            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../doc_kit/i18n"))
-                .unwrap()
-                .filter_map(|entry| {
-                    let name = entry.unwrap().file_name().into_string().unwrap();
-                    name.strip_suffix(".json").map(str::to_owned)
-                })
-                .collect();
+    fn every_catalog_file_in_packages_cli_i18n_is_embedded_with_english_first_as_the_base() {
+        let on_disk: Vec<String> = std::fs::read_dir(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/cli/i18n"
+        ))
+        .unwrap()
+        .filter_map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            name.strip_suffix(".json").map(str::to_owned)
+        })
+        .collect();
         let mut sorted = on_disk.clone();
         sorted.sort();
         assert_eq!(languages(), sorted);

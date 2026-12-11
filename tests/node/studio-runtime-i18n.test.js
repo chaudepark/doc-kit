@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { diagnoseMd, findingMessage, findingText } from '../../doc_kit/studio/js/compiler.js';
-import { i18nFill } from '../../doc_kit/studio/js/i18n.js';
+import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/studio/js/compiler.js';
+import { i18nFill } from '../../packages/cli/studio/js/i18n.js';
 import { jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { REPO } from './run.js';
 import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, runNodeScript, studioJsSourceInManifestOrder } from './studio-dom.js';
 
-const STUDIO_PAGE = `${REPO}/doc_kit/studio/index.html`;
+const STUDIO_PAGE = `${REPO}/packages/cli/studio/index.html`;
 const MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT = ['resizer.js'];
-const catalog = lang => JSON.parse(fs.readFileSync(`${REPO}/doc_kit/i18n/${lang}.json`, 'utf-8'));
+const catalog = lang => JSON.parse(fs.readFileSync(`${REPO}/packages/cli/i18n/${lang}.json`, 'utf-8'));
 const CATALOGS = { en: catalog('en'), ja: catalog('ja') };
 const studioText = (lang, key, params = {}) => i18nFill(CATALOGS[lang][`studio.${key}`] ?? CATALOGS.en[`studio.${key}`], params);
 const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

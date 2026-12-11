@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { buildMarkdownFile } from '../../doc_kit/cli/page.js';
-import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../doc_kit/studio/js/compiler.js';
+import { buildMarkdownFile } from '../../packages/cli/cli/page.js';
+import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
 import { assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, tempDir } from './run.js';
@@ -1236,7 +1236,7 @@ function sanitizedPageParts(label, htmlOut) {
 test('studio js and the cli share one sanitization', () => {
   const src = `${tempDir()}/parity.md`;
   fs.writeFileSync(src, SHARED_SANITIZATION_MD);
-  const kitCss = fs.readFileSync(`${REPO}/doc_kit/assets/kit.css`, 'utf-8').trim();
+  const kitCss = fs.readFileSync(`${REPO}/packages/cli/assets/kit.css`, 'utf-8').trim();
   const cliHtml = buildMarkdownFile(src, { kitCss });
   const jsHtml = compilerScriptOutput(`\nprocess.stdout.write(compileMd(${JSON.stringify(SHARED_SANITIZATION_MD)}).fullHtml);\n`, 'parity.cjs');
   const cli = sanitizedPageParts('cli', cliHtml);

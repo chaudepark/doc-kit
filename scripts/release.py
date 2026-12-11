@@ -15,7 +15,7 @@ VERSIONED_MANIFESTS = (
     ".claude-plugin/plugin.json",
     ".cursor-plugin/plugin.json",
     "gemini-extension.json",
-    "doc_kit/package.json",
+    "packages/cli/package.json",
 )
 RELEASE_FILES = (
     "Cargo.toml",

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { checkPageHtml } from '../../doc_kit/cli/check.js';
-import { loadKitCss } from '../../doc_kit/cli/css.js';
-import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../doc_kit/cli/page.js';
-import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../doc_kit/studio/js/compiler.js';
+import { checkPageHtml } from '../../packages/cli/cli/check.js';
+import { loadKitCss } from '../../packages/cli/cli/css.js';
+import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
+import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
 import { REPO, dockit, tempDir } from './run.js';
 
-const BUILT_CSS = `${REPO}/doc_kit/assets/kit.css`;
+const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const SRC_SAMPLE = `${REPO}/src/sample.md`;
 
 const countOf = (text, needle) => text.split(needle).length - 1;

@@ -1,7 +1,7 @@
 [project]
 name = "doc-kit-dev-tools"
 version = "0"
-description = "The Python dev tools of the doc-kit repository (ruff, uncomment); doc-kit itself is the Node package in doc_kit/package.json."
+description = "The Python dev tools of the doc-kit repository (ruff, uncomment); doc-kit itself is the Node package in packages/cli/package.json."
 requires-python = ">=3.11"
 
 [dependency-groups]

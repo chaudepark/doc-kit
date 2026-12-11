@@ -154,7 +154,7 @@ test('generated argument lists parse, fail and run the same (160 cases)', () => 
 
 test('maintainer commands: playground and minify', () => withGolden('maintainer', async golden => {
   await golden.same('playground', { argv: ['playground', '-o', 'play.html'] });
-  await golden.same('minify', { argv: ['minify', `${REPO}/src/kit.css`, '-o', 'kit.css'] });
+  await golden.same('minify', { argv: ['minify', `${REPO}/packages/cli/src/kit.css`, '-o', 'kit.css'] });
   await golden.same('minify missing', { argv: ['minify', 'none.css', '-o', 'out.css'] });
   await golden.same('minify low contrast', { argv: ['minify', 'low.css', '-o', 'out/'], setup: placeFile('low.css', ':root{--fg:#777;--bg:#888}\nbody{color:#777;background:#888}\n') });
 }));

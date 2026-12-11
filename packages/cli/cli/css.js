@@ -102,7 +102,7 @@ export function minifyCss(css) {
 }
 
 const KIT_CSS_URL = new URL('../assets/kit.css', import.meta.url);
-const SRC_CSS_URL = new URL('../../src/kit.css', import.meta.url);
+const SRC_CSS_URL = new URL('../src/kit.css', import.meta.url);
 
 export function loadKitCss() {
   if (fs.existsSync(KIT_CSS_URL)) return pyStrip(readText(KIT_CSS_URL));

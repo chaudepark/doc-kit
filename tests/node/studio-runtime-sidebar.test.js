@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { contrastRatio } from '../../doc_kit/cli/css.js';
+import { contrastRatio } from '../../packages/cli/cli/css.js';
 import { REPO } from './run.js';
 import {
   STUDIO_JS_DIR,
@@ -11,7 +11,7 @@ import {
   studioJsSourceInManifestOrder,
 } from './studio-dom.js';
 
-const STUDIO_CSS = fs.readFileSync(`${REPO}/doc_kit/studio/styles/studio.css`, 'utf-8');
+const STUDIO_CSS = fs.readFileSync(`${REPO}/packages/cli/studio/styles/studio.css`, 'utf-8');
 const LONG_NAME = 'a-really-long-runbook-name-for-the-network-failover-drill.md';
 const WORKSPACE_IN_THE_PATH_ORDER_THE_DESKTOP_LISTS = [
   'Design/Spec.md',

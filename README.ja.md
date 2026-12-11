@@ -122,11 +122,12 @@ dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
 ```text
 crates/dockit-core/      # Rust のドメインロジック（フォルダ走査・横断検索・AuthorizedScope）
 desktop/src-tauri/       # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
-doc_kit/                 # dockit の npm パッケージ：CLI（bin/・cli/）と、その下で動く Studio のコンパイラ
-doc_kit/assets/          # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
-doc_kit/studio/          # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
+packages/cli/            # dockit の npm パッケージ：CLI（bin/・cli/）と、その下で動く Studio のコンパイラ
+packages/cli/src/        # デザインシステム CSS のソース（kit.css）
+packages/cli/assets/     # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
+packages/cli/studio/     # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
 skills/doc-kit/          # エージェント用スキル（SKILL.md）＆ Claude Code プラグインの起動用 scripts/dockit
-src/                     # デザインシステム CSS のソース（kit.css）＆ サンプルページ（sample.md）
+src/                     # サンプルページ（sample.md）
 docs/ & showcase/        # 日英の書き方ガイド ＆ ジャンル別の例
 ```
 

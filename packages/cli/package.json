@@ -16,7 +16,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/chaudepark/doc-kit.git",
-    "directory": "doc_kit"
+    "directory": "packages/cli"
   },
   "license": "MIT",
   "author": "chaudepark",

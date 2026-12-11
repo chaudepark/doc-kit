@@ -4,10 +4,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../doc_kit/cli/page.js';
-import { classicScriptSource } from '../../doc_kit/cli/studio.js';
-import { PY_SPACE, pyStrip } from '../../doc_kit/cli/text.js';
-import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../doc_kit/studio/js/compiler.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.js';
+import { classicScriptSource } from '../../packages/cli/cli/studio.js';
+import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.js';
+import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, tempDir } from './run.js';
@@ -500,8 +500,8 @@ assert.strictEqual(pageThatFitsTheWindow.progress(), '0.0000', 'a page with noth
 process.stdout.write('PROGRESS_OK');
 `;
 
-const COMPILER_JS = 'doc_kit/studio/js/compiler.js';
-const STUDIO_JS_DIR = 'doc_kit/studio/js';
+const COMPILER_JS = 'packages/cli/studio/js/compiler.js';
+const STUDIO_JS_DIR = 'packages/cli/studio/js';
 const KITCHEN_SINK = 'tests/fixtures/kitchen_sink.md';
 const SPEC_DIR = 'tests/spec';
 const SPEC_EXPECTATION_SUFFIXES_LONGEST_FIRST = ['.studio.html', '.meta.json', '.html'];
@@ -535,7 +535,7 @@ function runNodeScript(script, fileName) {
 }
 
 function previewBridgeScriptTag() {
-  const page = read('doc_kit/studio/index.html');
+  const page = read('packages/cli/studio/index.html');
   const start = page.indexOf('<script id="pv-bridge"');
   assert.notEqual(start, -1, 'index.html has the preview bridge');
   const end = page.indexOf('</script>', start);
@@ -557,7 +557,7 @@ test('studio preview messages are checked and narrow', () => {
 });
 
 test('the preview bridge patches the reading time for the depth shown issue 52', () => {
-  const bridge = read('doc_kit/studio/index.html').match(/<script id="pv-bridge" type="text\/plain">([\s\S]*?)<\/script>/)[1];
+  const bridge = read('packages/cli/studio/index.html').match(/<script id="pv-bridge" type="text\/plain">([\s\S]*?)<\/script>/)[1];
   const script = "const assert = require('assert');\nconst vm = require('vm');\n" + `const BRIDGE = ${JSON.stringify(bridge)};\n` + HARNESS_THE_BRIDGE_PATCHES_THE_READING_TIME_FOR_THE_DEPTH_SHOWN;
   const r = runNodeScript(script, 'bridge_readtime.js');
   assert.equal(r.code, 0, r.stderr);
@@ -617,8 +617,8 @@ function studioTemplatesOf(lang, catalog) {
 }
 
 function studioTemplatesInEveryCatalog() {
-  const catalogs = fs.readdirSync(`${REPO}/doc_kit/i18n`).filter(name => name.endsWith('.json'));
-  const each = catalogs.map(file => studioTemplatesOf(file.slice(0, -'.json'.length), JSON.parse(read(`doc_kit/i18n/${file}`))));
+  const catalogs = fs.readdirSync(`${REPO}/packages/cli/i18n`).filter(name => name.endsWith('.json'));
+  const each = catalogs.map(file => studioTemplatesOf(file.slice(0, -'.json'.length), JSON.parse(read(`packages/cli/i18n/${file}`))));
   return { presets: Object.fromEntries(each.flatMap(of => of.presets)), snippets: Object.fromEntries(each.flatMap(of => of.snippets)) };
 }
 
@@ -957,13 +957,13 @@ const LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY = [
 
 function assertTheEditorSourcesWireTheMarks() {
   assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(ed\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.c\.warnings, \.\.\.updateDoctor\(ed\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
-  assert.match(read('doc_kit/studio/index.html'), /id="ed-tip" role="tooltip" aria-live="polite" hidden>/, 'a screen reader hears the reason when the caret reaches a marked line');
+  assert.match(read('packages/cli/studio/index.html'), /id="ed-tip" role="tooltip" aria-live="polite" hidden>/, 'a screen reader hears the reason when the caret reaches a marked line');
   assert.ok(!read(`${STUDIO_JS_DIR}/app.js`).includes('markWarningsInEditor'), 'marks follow a compile, not a keystroke');
-  const css = read('doc_kit/studio/styles/studio.css');
+  const css = read('packages/cli/studio/styles/studio.css');
   assert.match(css, /\.st-ed-marks \{[^}]*position: absolute;[^}]*pointer-events: none;/);
   assert.match(css, /\.st-ed-marks-text \{[^}]*color: transparent;/);
   assert.match(css, /\.st-ed-warn \{[^}]*text-decoration: underline wavy var\(--warn\)/);
-  assert.match(read('doc_kit/studio/index.html'), /id="ed-marks" aria-hidden="true" hidden><div class="st-ed-marks-text" id="ed-marks-text"><\/div><\/div>\s*<textarea id="ed"/);
+  assert.match(read('packages/cli/studio/index.html'), /id="ed-marks" aria-hidden="true" hidden><div class="st-ed-marks-text" id="ed-marks-text"><\/div><\/div>\s*<textarea id="ed"/);
 }
 
 function assertTheMarksLayerHtml(out) {
@@ -1122,7 +1122,7 @@ test('every warning names its source line alike in both compilers and the cli pr
 });
 
 function readerScaleFontFactorsOfKitCss() {
-  const css = read('src/kit.css');
+  const css = read('packages/cli/src/kit.css');
   const scaled = [...css.matchAll(/:root\[data-scale="(lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+)%/g)].map(m => [m[1], Number(m[2]) / 100]);
   return { md: 1, ...Object.fromEntries(scaled) };
 }

@@ -133,7 +133,7 @@ jobs:
 
       - name: Build doc-kit Studio static bundle
         shell: bash
-        run: node doc_kit/bin/dockit.js playground -o desktop/dist/index.html
+        run: node packages/cli/bin/dockit.js playground -o desktop/dist/index.html
 
       - name: Install Linux WebKitGTK dependencies
         if: runner.os == 'Linux'

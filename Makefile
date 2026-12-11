@@ -2,8 +2,8 @@
 
 PYTHON ?= python3
 NODE ?= node
-DOCKIT := $(NODE) doc_kit/bin/dockit.js
-STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_kit/studio/js/manifest.json doc_kit/studio/styles/*.css doc_kit/assets/* doc_kit/cli/*.js doc_kit/bin/*.js) src/kit.css
+DOCKIT := $(NODE) packages/cli/bin/dockit.js
+STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/*.js packages/cli/studio/js/manifest.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/cli/*.js packages/cli/bin/*.js) packages/cli/src/kit.css
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
@@ -11,7 +11,7 @@ UV_RUN := uv run --locked --only-group dev
 OXLINT := node_modules/.bin/oxlint
 COMMENT_SCOPE ?=
 PY_FILES ?=
-JS_FILES ?= doc_kit/studio/js doc_kit/assets doc_kit/cli doc_kit/bin tests/node
+JS_FILES ?= packages/cli/studio/js packages/cli/assets packages/cli/cli packages/cli/bin tests/node
 
 desktop/dist/index.html: $(STUDIO_SRCS)
 	$(DOCKIT) playground -o $@
@@ -51,7 +51,7 @@ $(OXLINT): package.json pnpm-lock.yaml
 	@touch $@
 
 lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
-	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js doc_kit/cli/*.js doc_kit/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
+	@for f in packages/cli/studio/js/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
 	$(OXLINT) --deny-warnings $(JS_FILES)
 
 lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
@@ -95,11 +95,11 @@ bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (test
 dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
 	$(DOCKIT) $(ARGS)
 
-build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html), and copy the syntax guides into the npm package (doc_kit/docs/)
+build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
 	$(DOCKIT) minify
 	$(DOCKIT) playground -o desktop/dist/index.html
-	mkdir -p doc_kit/docs
-	cp docs/syntax.en.md docs/syntax.md doc_kit/docs/
+	mkdir -p packages/cli/docs
+	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(PYTHON) scripts/check-drift.py $(MAKE) --no-print-directory build

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { parserUsage } from '../../doc_kit/cli/help.js';
-import { uiLang } from '../../doc_kit/cli/interactive.js';
-import { i18nText } from '../../doc_kit/studio/js/i18n.js';
+import { parserUsage } from '../../packages/cli/cli/help.js';
+import { uiLang } from '../../packages/cli/cli/interactive.js';
+import { i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, tempDir } from './run.js';
 
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
@@ -14,9 +14,9 @@ const isFile = file => fs.existsSync(file) && fs.statSync(file).isFile();
 
 const MENU_CHILD = `
 import fs from 'node:fs';
-import { runMenu } from ${JSON.stringify(`${REPO}/doc_kit/cli/interactive.js`)};
-import { dispatch } from ${JSON.stringify(`${REPO}/doc_kit/cli/main.js`)};
-import { htmlOutputFor } from ${JSON.stringify(`${REPO}/doc_kit/cli/html.js`)};
+import { runMenu } from ${JSON.stringify(`${REPO}/packages/cli/cli/interactive.js`)};
+import { dispatch } from ${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)};
+import { htmlOutputFor } from ${JSON.stringify(`${REPO}/packages/cli/cli/html.js`)};
 const [typed, lang, cwd, resultFile] = process.argv.slice(1);
 const lines = typed.split(/(?<=\\n)/);
 const shown = [], opened = [];
@@ -113,7 +113,7 @@ process.exitCode = await dispatch(JSON.parse(process.argv[2]));
 `;
 
 function dispatchAtATerminal(argv, lang) {
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', DISPATCH_AT_A_TERMINAL, `${REPO}/doc_kit/cli/main.js`, JSON.stringify(argv)], {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', DISPATCH_AT_A_TERMINAL, `${REPO}/packages/cli/cli/main.js`, JSON.stringify(argv)], {
     cwd: REPO,
     stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf-8',

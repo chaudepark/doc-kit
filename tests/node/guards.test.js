@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { compileMd, unescapeHtml } from '../../doc_kit/studio/js/compiler.js';
-import { buildMarkdownFile, localImageReader } from '../../doc_kit/cli/page.js';
+import { compileMd, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
+import { buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
 import { REPO, dockit, tempDir } from './run.js';
 
-const BUILT_CSS = `${REPO}/doc_kit/assets/kit.css`;
+const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const write = (file, text) => fs.writeFileSync(file, text, 'utf-8');
 const exists = file => fs.existsSync(file);

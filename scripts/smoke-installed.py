@@ -17,7 +17,7 @@ from typing import NamedTuple, NoReturn
 
 DESCRIPTION = "Pack the npm package, install the tarball into a fresh prefix and run its `dockit` outside the checkout."
 REPO = pathlib.Path(__file__).resolve().parent.parent
-PACKAGE_DIR = REPO / "doc_kit"
+PACKAGE_DIR = REPO / "packages" / "cli"
 PACKAGE_NAME = "doc-kit-studio"
 TARBALL_HAS = (
     "package/package.json",
@@ -171,7 +171,7 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
 
     shown = dockit_ok("--version").stdout.strip()
     if shown != f"dockit {version}":
-        fail(f"dockit --version says {shown!r}, doc_kit/package.json says {version}")
+        fail(f"dockit --version says {shown!r}, packages/cli/package.json says {version}")
     usage = run([dockit], cwd=work, env=env)
     if usage.returncode != 2 or "dockit html" not in usage.stderr:
         fail(f"dockit with no arguments should print usage and exit 2, exited {usage.returncode}\n{usage.stderr}")

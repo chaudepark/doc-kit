@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { catalogsDeclaration, classicScriptSource } from '../../doc_kit/cli/studio.js';
+import { catalogsDeclaration, classicScriptSource } from '../../packages/cli/cli/studio.js';
 import { REPO, tempDir } from './run.js';
 
-export const STUDIO_JS_DIR = `${REPO}/doc_kit/studio/js`;
+export const STUDIO_JS_DIR = `${REPO}/packages/cli/studio/js`;
 export const STUDIO_COMPILER_JS = `${STUDIO_JS_DIR}/compiler.js`;
 
 export const STUDIO_JS_PREAMBLE = String.raw`const KIT_CSS = ''; const KIT_JS = '';

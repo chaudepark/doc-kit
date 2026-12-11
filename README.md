@@ -122,11 +122,12 @@ dockit html doc.md      # writes doc.html, one offline page
 ```text
 crates/dockit-core/      # Rust domain logic (workspace scan, project search, AuthorizedScope)
 desktop/src-tauri/       # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
-doc_kit/                 # The dockit npm package: the CLI (bin/, cli/) over the Studio compiler
-doc_kit/assets/          # Built kit.css (from src/kit.css) and the page script (enhance.js)
-doc_kit/studio/          # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
+packages/cli/            # The dockit npm package: the CLI (bin/, cli/) over the Studio compiler
+packages/cli/src/        # Design system CSS source (kit.css)
+packages/cli/assets/     # Built kit.css (from src/kit.css) and the page script (enhance.js)
+packages/cli/studio/     # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
 skills/doc-kit/          # Agent skill (SKILL.md) and the scripts/dockit launcher the Claude Code plugin runs
-src/                     # Design system CSS source (kit.css) and the sample page (sample.md)
+src/                     # The sample page (sample.md)
 docs/ & showcase/        # Syntax guides (English and Japanese) and example pages
 ```
 

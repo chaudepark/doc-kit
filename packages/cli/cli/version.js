@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const PKG_DIR = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
-export const REPO_ROOT = PKG_DIR.replace(/\/[^/]+$/, '') || '/';
+export const REPO_ROOT = PKG_DIR.replace(/\/[^/]+\/[^/]+$/, '') || '/';
 export const KIT_CSS_PATH = `${PKG_DIR}/assets/kit.css`;
-export const SRC_CSS_PATH = `${REPO_ROOT}/src/kit.css`;
+export const SRC_CSS_PATH = `${PKG_DIR}/src/kit.css`;
 export const STUDIO_DIR = `${PKG_DIR}/studio`;
 
 const UNKNOWN_VERSION = '0.0.0+unknown';

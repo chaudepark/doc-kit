@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadKitCss } from '../../doc_kit/cli/css.js';
-import { ENHANCE_JS } from '../../doc_kit/cli/page.js';
-import { getVersion } from '../../doc_kit/cli/version.js';
-import { compileMd } from '../../doc_kit/studio/js/compiler.js';
+import { loadKitCss } from '../../packages/cli/cli/css.js';
+import { ENHANCE_JS } from '../../packages/cli/cli/page.js';
+import { getVersion } from '../../packages/cli/cli/version.js';
+import { compileMd } from '../../packages/cli/studio/js/compiler.js';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 export const BENCH_DIR = `${REPO}/tests/fixtures/bench`;
@@ -21,7 +21,7 @@ export const BENCH_INPUTS = [
 const MANY_LINES_REPEATS = 20;
 const LONG_LINES_TARGET_CHARS = 150 * 1024;
 const COMPILE_OPTIONS = { kitCss: loadKitCss(), kitJs: ENHANCE_JS };
-const DOCKIT_JS = `${REPO}/doc_kit/bin/dockit.js`;
+const DOCKIT_JS = `${REPO}/packages/cli/bin/dockit.js`;
 const IMAGES_OF_SMALL = `${REPO}/docs/images`;
 
 function seededRandom(seed) {

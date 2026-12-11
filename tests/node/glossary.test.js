@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compileMd, diagnoseMd, findingMessage } from '../../doc_kit/studio/js/compiler.js';
+import { compileMd, diagnoseMd, findingMessage } from '../../packages/cli/studio/js/compiler.js';
 
 const findingsOf = (md, code) => diagnoseMd(md).findings.filter(finding => finding.code === code);
 const meaningsOf = md => findingsOf(md, 'two-meanings');

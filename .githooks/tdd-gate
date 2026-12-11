@@ -9,11 +9,11 @@ REFACTOR_MARK = "tdd-refactor"
 SUITES = re.compile(r"^tests/(test\.py|spec/.+|fixtures/.+|node/[^/]+\.test\.js)$")
 SUITES_TEXT = "tests/test.py, tests/node/*.test.js, tests/spec/ or tests/fixtures/"
 RULES: List[Tuple[str, re.Pattern, str]] = [
-    ("doc_kit/assets/*.js", re.compile(r"^doc_kit/assets/[^/]+\.js$"), "suites"),
-    ("doc_kit/studio/js/*.js", re.compile(r"^doc_kit/studio/js/[^/]+\.js$"), "suites"),
-    ("doc_kit/cli/*.js", re.compile(r"^doc_kit/cli/[^/]+\.js$"), "suites"),
-    ("doc_kit/bin/*.js", re.compile(r"^doc_kit/bin/[^/]+\.js$"), "suites"),
-    ("doc_kit/studio/index.html", re.compile(r"^doc_kit/studio/index\.html$"), "suites"),
+    ("packages/cli/assets/*.js", re.compile(r"^packages/cli/assets/[^/]+\.js$"), "suites"),
+    ("packages/cli/studio/js/*.js", re.compile(r"^packages/cli/studio/js/[^/]+\.js$"), "suites"),
+    ("packages/cli/cli/*.js", re.compile(r"^packages/cli/cli/[^/]+\.js$"), "suites"),
+    ("packages/cli/bin/*.js", re.compile(r"^packages/cli/bin/[^/]+\.js$"), "suites"),
+    ("packages/cli/studio/index.html", re.compile(r"^packages/cli/studio/index\.html$"), "suites"),
     ("skills/doc-kit/scripts/dockit", re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
     ("scripts/*.py", re.compile(r"^scripts/[^/]+\.py$"), "suites"),
     ("desktop/scripts/*.py", re.compile(r"^desktop/scripts/[^/]+\.py$"), "suites"),

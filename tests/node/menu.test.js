@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { runMenu } from '../../doc_kit/cli/interactive.js';
+import { runMenu } from '../../packages/cli/cli/interactive.js';
 import { REPO, goldenOutcomes, inPool, write } from './harness.js';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
 import fs from 'node:fs';
-import { runMenu } from '${REPO}/doc_kit/cli/interactive.js';
-import { dispatch } from '${REPO}/doc_kit/cli/main.js';
-import { htmlOutputFor } from '${REPO}/doc_kit/cli/html.js';
+import { runMenu } from '${REPO}/packages/cli/cli/interactive.js';
+import { dispatch } from '${REPO}/packages/cli/cli/main.js';
+import { htmlOutputFor } from '${REPO}/packages/cli/cli/html.js';
 const [typed, lang] = process.argv.slice(1);
 const lines = typed.split(/(?<=\\n)/);
 const chunks = [], opened = [];

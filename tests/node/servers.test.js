@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
-import { loadKitCss, minifyCss } from '../../doc_kit/cli/css.js';
-import { readText } from '../../doc_kit/cli/io.js';
-import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../doc_kit/cli/page.js';
-import { buildErrorPage, makeDevServer } from '../../doc_kit/cli/preview.js';
+import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
+import { readText } from '../../packages/cli/cli/io.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.js';
+import { buildErrorPage, makeDevServer } from '../../packages/cli/cli/preview.js';
 import {
   STUDIO_MAX_POST_BYTES,
   StudioAssetError,
@@ -20,8 +20,8 @@ import {
   resolveStudioDir,
   serveOnFreePort,
   studioJsModules,
-} from '../../doc_kit/cli/studio.js';
-import { SRC_CSS_PATH } from '../../doc_kit/cli/version.js';
+} from '../../packages/cli/cli/studio.js';
+import { SRC_CSS_PATH } from '../../packages/cli/cli/version.js';
 import { assertGolden, assertGoldenJson } from './golden.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
@@ -261,18 +261,18 @@ test('the playground fills a fixed Studio template exactly as frozen, around the
   assertGolden('servers/playground-fake-studio.html', out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n'));
   const real = buildPlaygroundHtml(token);
   assert.ok(real.includes('<meta name="dk-studio-token" content="tok&quot;en&lt;&amp;&gt;&#x27;">'));
-  const markers = studioJsModules(`${REPO}/doc_kit/studio`).map(name => real.indexOf(`// --- ${name} ---`));
+  const markers = studioJsModules(`${REPO}/packages/cli/studio`).map(name => real.indexOf(`// --- ${name} ---`));
   assert.ok(markers.every((at, i) => at > (markers[i - 1] ?? 0)), 'every Studio module is inlined, in manifest order');
 });
 
 test('the repo manifest lists every studio script once, i18n.js first and app.js last', () => {
-  const jsDir = `${REPO}/doc_kit/studio/js`;
+  const jsDir = `${REPO}/packages/cli/studio/js`;
   const modules = JSON.parse(fs.readFileSync(`${jsDir}/manifest.json`, 'utf-8')).modules;
   assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir).filter(isJsFile).sort());
-  assert.deepEqual(studioJsModules(`${REPO}/doc_kit/studio`), modules);
+  assert.deepEqual(studioJsModules(`${REPO}/packages/cli/studio`), modules);
   assert.deepEqual(modules.slice(0, 2), ['i18n.js', 'state.js']);
   assert.equal(modules.at(-1), 'app.js');
-  assert.equal(resolveStudioDir(), `${REPO}/doc_kit/studio`);
+  assert.equal(resolveStudioDir(), `${REPO}/packages/cli/studio`);
   assert.equal(resolveStudioDir(scratchDir()), null);
 });
 
@@ -333,14 +333,14 @@ function writeManifest(jsDir, manifest) {
 
 function brokenManifestRun(dir, label) {
   const out = path.join(dir, `${label.replace(' ', '-')}.html`);
-  const run = spawnSync(process.execPath, [path.join(dir, 'doc_kit', 'bin', 'dockit.js'), 'playground', '-o', out], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
+  const run = spawnSync(process.execPath, [path.join(dir, 'packages', 'cli', 'bin', 'dockit.js'), 'playground', '-o', out], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
   return { ...run, wrote: fs.existsSync(out) };
 }
 
 test('a broken manifest makes dockit playground exit 1 with one dockit playground: line and write nothing', () => {
   const dir = scratchDir();
-  fs.cpSync(`${REPO}/doc_kit`, path.join(dir, 'doc_kit'), { recursive: true, filter: isPackageSource });
-  const jsDir = path.join(dir, 'doc_kit', 'studio', 'js');
+  fs.cpSync(`${REPO}/packages/cli`, path.join(dir, 'packages', 'cli'), { recursive: true, filter: isPackageSource });
+  const jsDir = path.join(dir, 'packages', 'cli', 'studio', 'js');
   for (const [label, manifest] of Object.entries(BROKEN_MANIFESTS)) {
     writeManifest(jsDir, manifest);
     const run = brokenManifestRun(dir, label);
@@ -507,7 +507,7 @@ test('when the first port is taken the preview still builds the page once', asyn
   fs.writeFileSync(path.join(dir, 'a.md'), '# A\n');
   const blocker = net.createServer();
   await new Promise(resolve => blocker.listen(4173, '127.0.0.1', resolve).on('error', resolve));
-  const script = `import { cmdPreview } from ${JSON.stringify(`${REPO}/doc_kit/cli/preview.js`)};\nprocess.exitCode = await cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} });`;
+  const script = `import { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.js`)};\nprocess.exitCode = await cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} });`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: CHILD_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', chunk => (out += chunk));
@@ -587,7 +587,7 @@ test('without a terminal the servers print their URL, open nothing, and stop wit
   const fake = path.join(dir, 'fake-browser');
   fs.writeFileSync(fake, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
   for (const [label, call] of [['studio', `cmdStudio({ cmd: 'studio', target: ${JSON.stringify(dir)} })`], ['preview', `cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} })`]]) {
-    const script = `import { cmdStudio } from ${JSON.stringify(`${REPO}/doc_kit/cli/studio.js`)};\nimport { cmdPreview } from ${JSON.stringify(`${REPO}/doc_kit/cli/preview.js`)};\nprocess.exitCode = await ${call};`;
+    const script = `import { cmdStudio } from ${JSON.stringify(`${REPO}/packages/cli/cli/studio.js`)};\nimport { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.js`)};\nprocess.exitCode = await ${call};`;
     const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: { ...CHILD_ENV, DOCKIT_BROWSER: fake, BROWSER: fake }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', chunk => (out += chunk));

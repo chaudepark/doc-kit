@@ -237,7 +237,7 @@ function shortcutOfAccelerator(accelerator) {
 }
 
 function nativeMenuItems(menuSrc) {
-  const ja = JSON.parse(fs.readFileSync(`${REPO}/doc_kit/i18n/ja.json`, 'utf-8'));
+  const ja = JSON.parse(fs.readFileSync(`${REPO}/packages/cli/i18n/ja.json`, 'utf-8'));
   const item = /\bitem\(\s*app\s*,\s*lang\s*,\s*"([^"]+)"\s*,\s*(?:None|Some\("((?:[^"\\]|\\.)*)"\))/g;
   return [...menuSrc.matchAll(item)].map(([, id, accelerator]) => ({ id, label: ja[`desktop.menu.${id}`], key: shortcutOfAccelerator(accelerator) }));
 }
@@ -270,7 +270,7 @@ test('the native menu and the command table agree on every item and the reading 
 });
 
 test('the studio page starts in the reading view so a launched file shows no editor first issue 129', () => {
-  const page = fs.readFileSync(`${REPO}/doc_kit/studio/index.html`, 'utf-8');
+  const page = fs.readFileSync(`${REPO}/packages/cli/studio/index.html`, 'utf-8');
   assert.match(page, /<div class="st-split" id="st-split" data-mode="preview">/);
   const pressed = [...page.matchAll(/<button type="button" data-view="(\w+)" data-cmd="[^"]+" aria-pressed="(true|false)">/g)];
   assert.deepEqual(pressed.map(([, view, on]) => [view, on]), [['edit', 'false'], ['split', 'false'], ['preview', 'true']]);

@@ -4,21 +4,21 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
-import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../doc_kit/cli/css.js';
-import { AGENT_BRIEF, GUIDE_POINTER } from '../../doc_kit/cli/findings.js';
-import { shortUsage } from '../../doc_kit/cli/main.js';
-import { buildMarkdownFile } from '../../doc_kit/cli/page.js';
-import { closeServer, makeStudioServer, serveOnFreePort } from '../../doc_kit/cli/studio.js';
-import { PY_SPACE } from '../../doc_kit/cli/text.js';
-import { getVersion } from '../../doc_kit/cli/version.js';
-import { compileMd } from '../../doc_kit/studio/js/compiler.js';
+import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
+import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.js';
+import { shortUsage } from '../../packages/cli/cli/main.js';
+import { buildMarkdownFile } from '../../packages/cli/cli/page.js';
+import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/cli/cli/studio.js';
+import { PY_SPACE } from '../../packages/cli/cli/text.js';
+import { getVersion } from '../../packages/cli/cli/version.js';
+import { compileMd } from '../../packages/cli/studio/js/compiler.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
-const PACKAGE_DIR = `${REPO}/doc_kit`;
+const PACKAGE_DIR = `${REPO}/packages/cli`;
 const KNOWN_DIRECTIVES_GOLDEN = 'cli/known-directives.json';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -496,9 +496,9 @@ process.stdout.write(JSON.stringify({ isRepoCheckout: isRepoCheckout(), studioDi
 test('installed package is not a checkout and finds its packaged studio', () => {
   const { home, pkg } = installedPackage();
   const seen = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', INSTALLED_PATHS_PROBE, pkg], { cwd: home, encoding: 'utf-8' }));
-  assert.equal(seen.REPO_ROOT, `${home}/node_modules`, 'the folder that holds the package stands where a checkout root would');
-  assert.equal(seen.SRC_CSS_PATH, `${home}/node_modules/src/kit.css`);
-  assert.ok(!fs.existsSync(seen.SRC_CSS_PATH), 'no src/ beside the installed package');
+  assert.equal(seen.REPO_ROOT, home, 'two folders up from the package stands where a checkout root would (packages/cli/)');
+  assert.equal(seen.SRC_CSS_PATH, `${pkg}/src/kit.css`);
+  assert.ok(!fs.existsSync(seen.SRC_CSS_PATH), 'the package ships no src/');
   assert.equal(seen.isRepoCheckout, false);
   assert.equal(seen.STUDIO_DIR, `${pkg}/studio`);
   assert.equal(seen.studioDir, `${pkg}/studio`);
@@ -566,10 +566,10 @@ test('cli version flags', () => {
 
 function packageLayout({ pyproject = null, packageJson = null, pluginJson = null }) {
   const root = tempDir('dockit-version-');
-  fs.cpSync(`${PACKAGE_DIR}/cli`, `${root}/doc_kit/cli`, { recursive: true });
-  write(`${root}/doc_kit/cli/package.json`, '{"type": "module"}\n');
+  fs.cpSync(`${PACKAGE_DIR}/cli`, `${root}/packages/cli/cli`, { recursive: true });
+  write(`${root}/packages/cli/cli/package.json`, '{"type": "module"}\n');
   if (pyproject !== null) write(`${root}/pyproject.toml`, pyproject);
-  if (packageJson !== null) write(`${root}/doc_kit/package.json`, JSON.stringify(packageJson));
+  if (packageJson !== null) write(`${root}/packages/cli/package.json`, JSON.stringify(packageJson));
   if (pluginJson !== null) {
     fs.mkdirSync(`${root}/.claude-plugin`);
     write(`${root}/.claude-plugin/plugin.json`, JSON.stringify(pluginJson));
@@ -579,7 +579,7 @@ function packageLayout({ pyproject = null, packageJson = null, pluginJson = null
 
 function versionIn(root) {
   const code = `const { getVersion } = await import(process.argv[1]); process.stdout.write(getVersion());`;
-  return execFileSync(process.execPath, ['--input-type=module', '-e', code, `${root}/doc_kit/cli/version.js`], { cwd: root, encoding: 'utf-8' });
+  return execFileSync(process.execPath, ['--input-type=module', '-e', code, `${root}/packages/cli/cli/version.js`], { cwd: root, encoding: 'utf-8' });
 }
 
 const OUR_PYPROJECT = '[build-system]\nrequires = ["setuptools"]\n\n[project]\nname = "doc-kit-studio"\nversion = "1.0.1"\n\n[tool.other]\nversion = "6.6.6"\n';
@@ -590,7 +590,7 @@ test('get version precedence', async t => {
   await t.test('the checkout reports the release version', () => {
     assert.equal(getVersion(), cargoWorkspaceVersion());
   });
-  await t.test('1. doc_kit/package.json comes first', () => {
+  await t.test('1. packages/cli/package.json comes first', () => {
     assert.equal(versionIn(packageLayout({ packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '2.0.2');
   });
   await t.test('1b. the pyproject.toml of the retired Python package is not read', () => {

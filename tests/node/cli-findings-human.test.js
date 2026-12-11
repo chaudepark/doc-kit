@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../doc_kit/cli/findings.js';
-import { diagnoseMd } from '../../doc_kit/studio/js/compiler.js';
-import { i18nText } from '../../doc_kit/studio/js/i18n.js';
+import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../packages/cli/cli/findings.js';
+import { diagnoseMd } from '../../packages/cli/studio/js/compiler.js';
+import { i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
 const ANSI = /\x1b\[/;
@@ -32,7 +32,7 @@ const baseEnv = () => Object.fromEntries(Object.entries(process.env).filter(([ke
 const ON_A_TERMINAL = `
 process.stdout.isTTY = true;
 process.stdin.isTTY = true;
-const { main } = await import(${JSON.stringify(`${REPO}/doc_kit/cli/main.js`)});
+const { main } = await import(${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)});
 process.exitCode = await main(process.argv.slice(1));
 `;
 

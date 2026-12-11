@@ -7,12 +7,13 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
-const PACKAGE_DIR = `${REPO}/doc_kit`;
+const PACKAGE_DIR = `${REPO}/packages/cli`;
 const MANIFEST = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/package.json`, 'utf-8'));
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'prepack', 'postpack', 'prepublishOnly', 'publish', 'postpublish'];
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
 const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/styles/studio.css'];
 const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
+const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css']);
 const RELATIVE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|\bnew URL\(\s*)'(\.{1,2}\/[^']+)'/g;
 
 function packedFiles() {
@@ -30,7 +31,7 @@ function filesTheCliLoads(start) {
     if (!rel.endsWith('.js')) continue;
     const source = fs.readFileSync(`${PACKAGE_DIR}/${rel}`, 'utf-8');
     const targets = [...source.matchAll(RELATIVE_IMPORT)].map(m => path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
-    queue.push(...targets.filter(target => !target.startsWith('..') && path.posix.extname(target)));
+    queue.push(...targets.filter(target => !target.startsWith('..') && !CHECKOUT_ONLY_SOURCES.has(target) && path.posix.extname(target)));
   }
   return seen;
 }
@@ -74,7 +75,7 @@ test('npm pack ships the syntax guides byte for byte as the repository holds the
   const packed = packedFiles().map(file => file.path);
   for (const guide of SYNTAX_GUIDES) {
     assert.ok(packed.includes(guide), `npm pack ships ${guide}`);
-    assert.ok(fs.readFileSync(`${PACKAGE_DIR}/${guide}`).equals(fs.readFileSync(`${REPO}/${guide}`)), `doc_kit/${guide} differs from ${guide}: run make build`);
+    assert.ok(fs.readFileSync(`${PACKAGE_DIR}/${guide}`).equals(fs.readFileSync(`${REPO}/${guide}`)), `packages/cli/${guide} differs from ${guide}: run make build`);
   }
 });
 

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { AGENT_BRIEF, GUIDE_POINTER } from '../../doc_kit/cli/findings.js';
-import { PARSER_USAGES } from '../../doc_kit/cli/help.js';
-import { PYTHON_ERROR_PAGE } from '../../doc_kit/cli/studio.js';
-import { cliLang, uiLang } from '../../doc_kit/cli/lang.js';
-import { compileMd } from '../../doc_kit/studio/js/compiler.js';
-import { i18nText } from '../../doc_kit/studio/js/i18n.js';
+import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.js';
+import { PARSER_USAGES } from '../../packages/cli/cli/help.js';
+import { PYTHON_ERROR_PAGE } from '../../packages/cli/cli/studio.js';
+import { cliLang, uiLang } from '../../packages/cli/cli/lang.js';
+import { compileMd } from '../../packages/cli/studio/js/compiler.js';
+import { i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { userFacingLiterals } from './i18n-scan.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
@@ -18,7 +18,7 @@ const baseEnv = () => Object.fromEntries(Object.entries(process.env).filter(([ke
 const ON_A_TERMINAL = `
 process.stdout.isTTY = true;
 process.stdin.isTTY = true;
-const { main } = await import(${JSON.stringify(`${REPO}/doc_kit/cli/main.js`)});
+const { main } = await import(${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)});
 process.exitCode = await main(process.argv.slice(1));
 `;
 
@@ -42,7 +42,7 @@ function folderWithFindings() {
   return dir;
 }
 
-const CLI_SOURCES = () => fs.readdirSync(`${REPO}/doc_kit/cli`).filter(name => name.endsWith('.js')).map(name => `doc_kit/cli/${name}`);
+const CLI_SOURCES = () => fs.readdirSync(`${REPO}/packages/cli/cli`).filter(name => name.endsWith('.js')).map(name => `packages/cli/cli/${name}`);
 const HTTP_PROTOCOL_TEXT = ['Not found', PYTHON_ERROR_PAGE('{}', '{}', '{}'), 'Unsupported method ({})', 'Server does not support this operation'];
 
 test('the terminal language follows the gettext order like the desktop app: LANGUAGE as a list, then LC_ALL, LC_MESSAGES, LANG', () => {
@@ -136,9 +136,9 @@ test('compile warnings read in the language the caller asks for, english by defa
 
 test('the cli holds no hard-coded user-facing text: it comes from the catalogs', () => {
   const allowed = [AGENT_BRIEF, GUIDE_POINTER, ...HTTP_PROTOCOL_TEXT, ...PARSER_USAGES];
-  for (const file of [...CLI_SOURCES(), 'doc_kit/bin/dockit.js', 'doc_kit/studio/js/compiler.js']) {
+  for (const file of [...CLI_SOURCES(), 'packages/cli/bin/dockit.js', 'packages/cli/studio/js/compiler.js']) {
     const found = userFacingLiterals(fs.readFileSync(`${REPO}/${file}`, 'utf-8'), allowed);
-    assert.deepEqual(found, [], `${file}: move these into doc_kit/i18n/en.json and ja.json`);
+    assert.deepEqual(found, [], `${file}: move these into packages/cli/i18n/en.json and ja.json`);
   }
 });
 

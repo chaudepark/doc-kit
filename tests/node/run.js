@@ -6,7 +6,7 @@ import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
-export const DOCKIT_JS = `${REPO}/doc_kit/bin/dockit.js`;
+export const DOCKIT_JS = `${REPO}/packages/cli/bin/dockit.js`;
 export const NO_BROWSER = `${REPO}/tests/no-browser-in-tests`;
 
 const made = [];

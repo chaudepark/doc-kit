@@ -4,9 +4,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { REPO } from './run.js';
 
-const SOURCES = ['doc_kit/bin', 'doc_kit/cli'].flatMap(dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.js')).map(name => `${dir}/${name}`));
+const SOURCES = ['packages/cli/bin', 'packages/cli/cli'].flatMap(dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.js')).map(name => `${dir}/${name}`));
 const ALLOWED_BUILT_INS = new Set(['node:child_process', 'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:url']);
-const LOOPBACK_SERVERS = new Set(['doc_kit/cli/studio.js', 'doc_kit/cli/preview.js']);
+const LOOPBACK_SERVERS = new Set(['packages/cli/cli/studio.js', 'packages/cli/cli/preview.js']);
 const IMPORT = /^import\s[^'"]*['"]([^'"]+)['"];?$/gm;
 const NETWORK_CLIENTS = /\bfetch\(|\bnew (?:XMLHttpRequest|WebSocket)\b|\bhttps?\.(?:request|get)\(|\bnet\.connect\(/;
 
@@ -97,11 +97,11 @@ function assertLinted(rel, linted) {
 }
 
 test('cli imports nothing that reaches the network', () => {
-  const packageModules = [...scriptsUnder('doc_kit/bin'), ...scriptsUnder('doc_kit/cli')].sort();
+  const packageModules = [...scriptsUnder('packages/cli/bin'), ...scriptsUnder('packages/cli/cli')].sort();
   assert.ok(SOURCES.length >= 14, SOURCES.join(', '));
   assert.deepEqual(packageModules.filter(rel => !SOURCES.includes(rel)), [], 'every CLI module must be linted and import-checked');
   const checked = moduleClosure(SOURCES);
-  assert.ok(checked.includes('doc_kit/studio/js/compiler.js'), checked.join(', '));
+  assert.ok(checked.includes('packages/cli/studio/js/compiler.js'), checked.join(', '));
   const linted = lintedDirectories();
   for (const rel of checked) assertLinted(rel, linted);
   for (const rel of checked) assertTheShippedCliModuleReachesNoNetwork(rel);

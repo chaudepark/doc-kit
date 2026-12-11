@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { compileMd, pageAroundFragment } from '../../doc_kit/studio/js/compiler.js';
-import { checkPageHtml } from '../../doc_kit/cli/check.js';
-import { auditWcagCss, minifyCss, purpleColors } from '../../doc_kit/cli/css.js';
-import { ENHANCE_JS, localImageReader } from '../../doc_kit/cli/page.js';
+import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/compiler.js';
+import { checkPageHtml } from '../../packages/cli/cli/check.js';
+import { auditWcagCss, minifyCss, purpleColors } from '../../packages/cli/cli/css.js';
+import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.js';
 import { REPO } from './run.js';
 
-const SRC_CSS = `${REPO}/src/kit.css`;
-const BUILT_CSS = `${REPO}/doc_kit/assets/kit.css`;
+const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
+const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const jsFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.js')).sort().map(name => `${REPO}/${dir}/${name}`);
@@ -23,7 +23,7 @@ const pySplit = text => text.split(/\s+/u).filter(part => part !== '');
 
 test('built css matches src', () => {
   const expected = minifyCss(read(SRC_CSS)) + '\n';
-  assert.equal(read(BUILT_CSS), expected, 'doc_kit/assets/kit.css is behind src/kit.css — run dockit minify');
+  assert.equal(read(BUILT_CSS), expected, 'packages/cli/assets/kit.css is behind packages/cli/src/kit.css — run dockit minify');
 });
 
 test('zero purple and zero framework bloat', () => {
@@ -62,10 +62,10 @@ test('wcag aa contrast all pairs', () => {
   const noPrint = css.replace(/@media\s+print\s*\{[\s\S]*\}\s*$/, '');
   const darkM = noPrint.match(/:root\s*\{([^}]+)\}/);
   const lightM = noPrint.match(/:root\[data-theme=["']?light["']?\]\s*\{([^}]+)\}/);
-  assert.ok(darkM, 'missing :root dark theme block in src/kit.css');
-  assert.ok(lightM, "missing :root[data-theme='light'] block in src/kit.css");
-  assert.deepEqual(missingTokens(hexTokens(darkM[1])), [], 'missing required dark WCAG tokens in src/kit.css');
-  assert.deepEqual(missingTokens(hexTokens(lightM[1])), [], 'missing required light WCAG tokens in src/kit.css');
+  assert.ok(darkM, 'missing :root dark theme block in packages/cli/src/kit.css');
+  assert.ok(lightM, "missing :root[data-theme='light'] block in packages/cli/src/kit.css");
+  assert.deepEqual(missingTokens(hexTokens(darkM[1])), [], 'missing required dark WCAG tokens in packages/cli/src/kit.css');
+  assert.deepEqual(missingTokens(hexTokens(lightM[1])), [], 'missing required light WCAG tokens in packages/cli/src/kit.css');
   const errors = auditWcagCss(css);
   assert.deepEqual(errors, [], `WCAG AA contrast errors: ${errors}`);
   const built = read(BUILT_CSS);
@@ -120,11 +120,11 @@ test('wcag audit composites translucent backgrounds on every surface issue 122',
 
 function hookProducers() {
   return [
-    ...jsFilesIn('doc_kit/cli'),
-    ...jsFilesIn('doc_kit/bin'),
-    `${REPO}/doc_kit/assets/enhance.js`,
-    ...jsFilesIn('doc_kit/studio/js'),
-    `${REPO}/doc_kit/studio/index.html`,
+    ...jsFilesIn('packages/cli/cli'),
+    ...jsFilesIn('packages/cli/bin'),
+    `${REPO}/packages/cli/assets/enhance.js`,
+    ...jsFilesIn('packages/cli/studio/js'),
+    `${REPO}/packages/cli/studio/index.html`,
     `${REPO}/src/sample.md`,
     ...mdFilesIn('showcase'),
     ...mdFilesIn('docs'),
@@ -148,13 +148,13 @@ function kitCssHooks(css) {
 test('every kit css hook is one something emits', () => {
   const css = read(SRC_CSS).replace(/\/\*[\s\S]*?\*\//g, '');
   const emitted = emittedBy(hookProducers().map(read).join('\n'));
-  assert.deepEqual([...kitCssHooks(css)].sort().filter(hook => !emitted(hook)), [], 'src/kit.css styles hooks nothing emits');
+  assert.deepEqual([...kitCssHooks(css)].sort().filter(hook => !emitted(hook)), [], 'packages/cli/src/kit.css styles hooks nothing emits');
   assert.doesNotMatch(css, /\.is-active\b/, 'the current tab is marked with aria-current');
   const readerFontScales = [...css.matchAll(/:root\[data-scale="(?:lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+%)/g)].map(m => m[1]);
   assert.deepEqual(readerFontScales, ['112.5%', '125%'], 'the reader font scales are 100% / 112.5% / 125%');
 });
 
-const PRODUCT_JS_DIRS = ['doc_kit/cli', 'doc_kit/bin', 'doc_kit/studio/js', 'doc_kit/assets'];
+const PRODUCT_JS_DIRS = ['packages/cli/cli', 'packages/cli/bin', 'packages/cli/studio/js', 'packages/cli/assets'];
 
 test('product keeps no leftovers of removed features issue 50', () => {
   const sources = PRODUCT_JS_DIRS.flatMap(jsFilesIn);
@@ -175,7 +175,7 @@ test('os light scheme without a reader choice reuses the light block word for wo
   const light = screen.match(/:root\[data-theme="light"\]\s*\{([^}]+)\}/);
   const osLight = screen.match(OS_LIGHT_BLOCK);
   assert.ok(light);
-  assert.ok(osLight, 'src/kit.css needs @media (prefers-color-scheme: light) { :root:not([data-theme]) {...} }');
+  assert.ok(osLight, 'packages/cli/src/kit.css needs @media (prefers-color-scheme: light) { :root:not([data-theme]) {...} }');
   assert.deepEqual(pySplit(osLight[1]), pySplit(light[1]));
   assert.ok(osLight[1].includes('color-scheme: light'));
   const built = read(BUILT_CSS);
@@ -205,7 +205,7 @@ test('typography optical and motion rules', () => {
   assert.ok(parseInt(tFast[1], 10) <= 300);
   assert.match(css, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/);
   const h1Block = css.match(/\.dk-header h1,\s*\.dk-main h1\s*\{([^}]+)\}/);
-  assert.ok(h1Block, 'missing .dk-header h1, .dk-main h1 rule in src/kit.css');
+  assert.ok(h1Block, 'missing .dk-header h1, .dk-main h1 rule in packages/cli/src/kit.css');
   assert.match(h1Block[1], /margin-inline-start\s*:\s*-[0-9.]+em/, 'optical h1 alignment');
   assert.ok(css.includes('font-feature-settings: "palt" 1'));
   const codeBlock = css.match(/\.dk-main code\s*\{([^}]+)\}/);
@@ -224,7 +224,7 @@ test('minifier preserves critical selectors', () => {
 
 function declarations(css, selector) {
   const blocks = [...css.matchAll(new RegExp(String.raw`^${escapeRegExp(selector)}\s*\{([^}]*)\}`, 'gm'))].map(m => m[1]);
-  assert.ok(blocks.length > 0, `missing ${selector} rule in src/kit.css`);
+  assert.ok(blocks.length > 0, `missing ${selector} rule in packages/cli/src/kit.css`);
   return Object.fromEntries([...blocks.join('').matchAll(/([\p{L}\p{N}_-]+)\s*:\s*([^;]+);/gu)].map(m => [m[1], m[2]]));
 }
 

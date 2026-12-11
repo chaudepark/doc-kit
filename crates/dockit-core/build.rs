@@ -5,10 +5,15 @@ use std::path::PathBuf;
 
 fn main() {
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let catalog_dir = manifest.join("..").join("..").join("doc_kit").join("i18n");
+    let catalog_dir = manifest
+        .join("..")
+        .join("..")
+        .join("packages")
+        .join("cli")
+        .join("i18n");
     println!("cargo:rerun-if-changed={}", catalog_dir.display());
     let mut catalogs: Vec<(String, PathBuf)> = fs::read_dir(&catalog_dir)
-        .expect("doc_kit/i18n holds the catalogs")
+        .expect("packages/cli/i18n holds the catalogs")
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter_map(|path| {

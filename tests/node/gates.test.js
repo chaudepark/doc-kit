@@ -3,17 +3,17 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../doc_kit/studio/js/compiler.js';
-import { checkPageHtml } from '../../doc_kit/cli/check.js';
-import { loadKitCss, minifyCss } from '../../doc_kit/cli/css.js';
-import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
-import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../doc_kit/cli/page.js';
-import { pyStrip } from '../../doc_kit/cli/text.js';
+import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.js';
+import { checkPageHtml } from '../../packages/cli/cli/check.js';
+import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
+import { AGENT_BRIEF } from '../../packages/cli/cli/findings.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.js';
+import { pyStrip } from '../../packages/cli/cli/text.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, REPO, dockit, tempDir } from './run.js';
 
-const SRC_CSS = `${REPO}/src/kit.css`;
-const BUILT_CSS = `${REPO}/doc_kit/assets/kit.css`;
+const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
+const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const SRC_SAMPLE = `${REPO}/src/sample.md`;
 
 const RUNBOOK_MD = `---
@@ -300,7 +300,7 @@ test('playground bundle substitutions and ui hooks', () => {
   for (const hook of hooks) assert.ok(pgHtml.includes(hook), hook);
   const pvTag = pgHtml.match(/<iframe id="pv"[^>]*>/)[0];
   assert.ok(!pvTag.includes('allow-same-origin'), "the preview has an opaque origin, never the app's origin, storage or bridge");
-  const studioTpl = readUtf8(`${REPO}/doc_kit/studio/index.html`);
+  const studioTpl = readUtf8(`${REPO}/packages/cli/studio/index.html`);
   assert.ok(!studioTpl.includes('style='));
 });
 

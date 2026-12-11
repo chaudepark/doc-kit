@@ -16,9 +16,8 @@ RUST_BUILD_INPUT_FILES = {
     "rustfmt.toml",
     "clippy.toml",
     ".gitattributes",
-    "src/kit.css",
 }
-RUST_BUILD_INPUT_FOLDERS = ("crates/", "desktop/", "doc_kit/")
+RUST_BUILD_INPUT_FOLDERS = ("crates/", "desktop/", "packages/cli/")
 CI_PLUMBING_FILES = {"Makefile", ".github/workflows/test.yml", "scripts/ci-plan.py"}
 ZERO_SHA = "0" * 40
 

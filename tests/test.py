@@ -17,7 +17,7 @@ import unittest.mock
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")
-DIST_NAME = json.loads((REPO / "doc_kit" / "package.json").read_text(encoding="utf-8"))["name"]
+DIST_NAME = json.loads((REPO / "packages" / "cli" / "package.json").read_text(encoding="utf-8"))["name"]
 
 
 def end_of_quoted_string(text: str, opening_quote_at: int) -> int:
@@ -137,12 +137,14 @@ class TestVersionConsistency(unittest.TestCase):
         cargo_ver = self._read_cargo_workspace_version()
         self.assertRegex(cargo_ver, r"^\d+\.\d+\.\d+$")
 
-        self.assertFalse((REPO / "doc_kit" / "version.py").exists(), "the Python package is retired; doc_kit/package.json is the package")
+        self.assertFalse(
+            (REPO / "packages" / "cli" / "version.py").exists(), "the Python package is retired; packages/cli/package.json is the package"
+        )
 
         plugin_data = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin_data.get("version"), cargo_ver)
 
-        npm_package = json.loads((REPO / "doc_kit" / "package.json").read_text(encoding="utf-8"))
+        npm_package = json.loads((REPO / "packages" / "cli" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(npm_package.get("version"), cargo_ver)
 
         lock_vers = self._read_cargo_lock_versions({"dockit-core", "doc-kit-studio"})
@@ -150,7 +152,7 @@ class TestVersionConsistency(unittest.TestCase):
 
     def test_every_agent_manifest_names_the_npm_package_version_and_release_py_bumps_it_issue_139(self):
         release = TestReleaseAutomation._load_release_script()
-        npm_version = json.loads((REPO / "doc_kit" / "package.json").read_text(encoding="utf-8"))["version"]
+        npm_version = json.loads((REPO / "packages" / "cli" / "package.json").read_text(encoding="utf-8"))["version"]
         on_disk = {p.relative_to(REPO).as_posix() for p in (*REPO.glob(".*-plugin/plugin.json"), *REPO.glob("*-extension.json"))}
         self.assertEqual(on_disk, {".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "gemini-extension.json"})
         self.assertLessEqual(on_disk, set(release.VERSIONED_MANIFESTS), "scripts/release.py bumps every agent manifest")
@@ -607,7 +609,7 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
             self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=dst, text=True).strip(), "")
 
-            bumped_from = mod.manifest_versions(dst)["doc_kit/package.json"]
+            bumped_from = mod.manifest_versions(dst)["packages/cli/package.json"]
             index_of_an_outer_pre_commit_hook = pathlib.Path(td) / "outer-git-index"
             with (
                 unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
@@ -633,11 +635,11 @@ class TestReleaseAutomation(unittest.TestCase):
                 any("pyproject" in rel or "uv.lock" in rel for rel in bumped), "the dev-tools pyproject.toml carries no release version"
             )
             self.assertEqual(json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"], "1.0.0")
-            npm_package = (dst / "doc_kit" / "package.json").read_text(encoding="utf-8")
+            npm_package = (dst / "packages" / "cli" / "package.json").read_text(encoding="utf-8")
             self.assertEqual(json.loads(npm_package)["version"], "1.0.0")
             self.assertEqual(
                 npm_package,
-                (REPO / "doc_kit" / "package.json")
+                (REPO / "packages" / "cli" / "package.json")
                 .read_text(encoding="utf-8")
                 .replace(
                     f'"version": "{mod.read_section_version((REPO / "Cargo.toml").read_text(encoding="utf-8"), "[workspace.package]")}"',
@@ -672,7 +674,7 @@ class TestReleaseAutomation(unittest.TestCase):
                 ".claude-plugin/plugin.json",
                 ".cursor-plugin/plugin.json",
                 "gemini-extension.json",
-                "doc_kit/package.json",
+                "packages/cli/package.json",
                 "Cargo.lock (dockit-core)",
                 "Cargo.lock (doc-kit-studio)",
             ):
@@ -681,7 +683,7 @@ class TestReleaseAutomation(unittest.TestCase):
             [sys.executable, str(REPO / "scripts" / "release.py"), "9.9.9", "--check-tag", "--skip-fetch"], capture_output=True, text=True
         )
         self.assertEqual(r.returncode, 1)
-        self.assertIn("doc_kit/package.json", r.stderr)
+        self.assertIn("packages/cli/package.json", r.stderr)
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertIn('scripts/release.py "$(V)" --check-tag', make)
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
@@ -779,6 +781,14 @@ class TestReleaseAutomation(unittest.TestCase):
 
 
 class TestRepositoryContracts(unittest.TestCase):
+    def test_the_repository_is_laid_out_in_apps_and_packages_issue_150(self):
+        tracked = set(subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\0"))
+        retired = sorted({rel.split("/")[0] for rel in tracked} & {"doc_kit"})
+        self.assertEqual(retired, [], "these moved: doc_kit/ to packages/cli/")
+        self.assertNotIn("src/kit.css", tracked, "the kit.css source lives in the npm package: packages/cli/src/kit.css")
+        for rel in ("packages/cli/package.json", "packages/cli/bin/dockit.js", "packages/cli/src/kit.css", "packages/cli/assets/kit.css"):
+            self.assertIn(rel, tracked)
+
     def test_release_workflow_pins_every_action_by_sha_and_scopes_permissions(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         uses = re.findall(r"(?m)^\s*-?\s*uses:\s*([^\s#]+)", wf)
@@ -924,7 +934,7 @@ class TestRepositoryContracts(unittest.TestCase):
             {t for t in cited if not re.search(rf"\b(?:def|class) {t}\(", suites)}, set(), "SECURITY.md cites a test that does not exist"
         )
         self.assertEqual([ref for ref in node_cited if not node_test_exists(*ref)], [], "SECURITY.md cites a node test that does not exist")
-        for path in re.findall(r"`((?:crates|desktop|doc_kit|tests)/[\w./-]+)`", sec):
+        for path in re.findall(r"`((?:crates|desktop|packages|tests)/[\w./-]+)`", sec):
             self.assertTrue((REPO / path).exists(), f"SECURITY.md names {path}, which does not exist")
 
     def test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand(self):
@@ -1012,7 +1022,7 @@ class TestCiPlan(unittest.TestCase):
         everywhere = ["ubuntu-22.04", "macos-latest", "windows-latest"]
         self.assertEqual(plan.rust_runner_oses("pull_request", ["crates/dockit-core/src/lib.rs"]), everywhere)
         self.assertEqual(plan.rust_runner_oses("push", ["desktop/src-tauri/src/commands.rs"]), ["ubuntu-22.04", "windows-latest"])
-        self.assertEqual(plan.rust_runner_oses("push", ["doc_kit/studio/js/app.js", "README.md"]), ["ubuntu-22.04", "windows-latest"])
+        self.assertEqual(plan.rust_runner_oses("push", ["packages/cli/studio/js/app.js", "README.md"]), ["ubuntu-22.04", "windows-latest"])
 
     def test_a_change_to_the_ci_plumbing_alone_lints_rust_on_linux_only(self):
         plan = self._plan()
@@ -1331,13 +1341,13 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^test: [^#]*\btest-node\b", "make test, so make ci, runs the Node CLI tests")
         self.assertRegex(make, r"(?m)^test-node: .*## .+\n\t.*node --test tests/node/$")
-        self.assertRegex(make, r"(?m)^JS_FILES \?= .*\bdoc_kit/cli doc_kit/bin tests/node$")
+        self.assertRegex(make, r"(?m)^JS_FILES \?= .*\bpackages/cli/cli packages/cli/bin tests/node$")
         self.assertTrue((REPO / "tests" / "node" / "parity.test.js").is_file(), "the golden outcomes of the CLI")
         runs = {s["run"].strip() for s in TestRepositoryContracts._workflow_steps(".github/workflows/test.yml") if s["run"]}
         self.assertIn("make test-node", runs)
         pre = (REPO / ".githooks" / "pre-commit").read_text(encoding="utf-8")
         self.assertIn("make test-node", pre)
-        self.assertIn("doc_kit/(studio/js|assets|cli|bin)|tests/node", pre)
+        self.assertIn("packages/cli/(studio/js|assets|cli|bin)|tests/node", pre)
 
 
 class TestTddGate(unittest.TestCase):
@@ -1377,12 +1387,12 @@ class TestTddGate(unittest.TestCase):
         repo = pathlib.Path(td).resolve()
         files = {
             "skills/doc-kit/scripts/dockit": "#!/usr/bin/env node\n",
-            "doc_kit/assets/enhance.js": "// enhance\n",
-            "doc_kit/studio/js/app.js": "// app\n",
-            "doc_kit/studio/index.html": "<!doctype html>\n",
-            "doc_kit/studio/styles/studio.css": "body {}\n",
-            "doc_kit/cli/main.js": "// main\n",
-            "doc_kit/bin/dockit.js": "// bin\n",
+            "packages/cli/assets/enhance.js": "// enhance\n",
+            "packages/cli/studio/js/app.js": "// app\n",
+            "packages/cli/studio/index.html": "<!doctype html>\n",
+            "packages/cli/studio/styles/studio.css": "body {}\n",
+            "packages/cli/cli/main.js": "// main\n",
+            "packages/cli/bin/dockit.js": "// bin\n",
             "tests/node/cli.test.js": "// node tests\n",
             "tests/node/fixture.json": "{}\n",
             "scripts/release.py": "# release\n",
@@ -1404,11 +1414,11 @@ class TestTddGate(unittest.TestCase):
     def test_implementation_without_its_test_is_stopped_and_with_it_committed(self):
         for impl in (
             "skills/doc-kit/scripts/dockit",
-            "doc_kit/assets/enhance.js",
-            "doc_kit/studio/js/app.js",
-            "doc_kit/studio/index.html",
-            "doc_kit/cli/main.js",
-            "doc_kit/bin/dockit.js",
+            "packages/cli/assets/enhance.js",
+            "packages/cli/studio/js/app.js",
+            "packages/cli/studio/index.html",
+            "packages/cli/cli/main.js",
+            "packages/cli/bin/dockit.js",
             "scripts/release.py",
         ):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
@@ -1427,26 +1437,26 @@ class TestTddGate(unittest.TestCase):
         for test in ("tests/fixtures/golden/x.json", "tests/spec/01-x.md", "tests/node/cli.test.js"):
             with self.subTest(test), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
-                self._touch(repo, "doc_kit/studio/js/app.js", test)
-                r = self._sh(repo, f"git commit -q -m x -- doc_kit/studio/js/app.js {test}")
+                self._touch(repo, "packages/cli/studio/js/app.js", test)
+                r = self._sh(repo, f"git commit -q -m x -- packages/cli/studio/js/app.js {test}")
                 self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_a_node_test_counts_for_the_node_cli_but_another_file_under_tests_node_does_not(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            self._touch(repo, "doc_kit/cli/main.js", "tests/node/fixture.json")
-            r = self._sh(repo, "git commit -q -m x -- doc_kit/cli/main.js tests/node/fixture.json")
+            self._touch(repo, "packages/cli/cli/main.js", "tests/node/fixture.json")
+            r = self._sh(repo, "git commit -q -m x -- packages/cli/cli/main.js tests/node/fixture.json")
             self.assertEqual(r.returncode, 1, r.stderr)
             self.assertIn("tests/node/*.test.js", r.stderr)
             self._touch(repo, "tests/node/cli.test.js")
-            r = self._sh(repo, "git commit -q -m x -- doc_kit/cli/main.js tests/node/cli.test.js")
+            r = self._sh(repo, "git commit -q -m x -- packages/cli/cli/main.js tests/node/cli.test.js")
             self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_only_the_named_paths_are_judged(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            self._touch(repo, "doc_kit/studio/js/app.js", "tests/test.py")
-            r = self._sh(repo, "git add -- tests/test.py && git commit -q -m x -- doc_kit/studio/js/app.js")
+            self._touch(repo, "packages/cli/studio/js/app.js", "tests/test.py")
+            r = self._sh(repo, "git add -- tests/test.py && git commit -q -m x -- packages/cli/studio/js/app.js")
             self.assertEqual(r.returncode, 1, "a test staged but left out of the commit is not the commit's test")
             self.assertEqual(self._subject(repo), "start")
 
@@ -1454,16 +1464,16 @@ class TestTddGate(unittest.TestCase):
         for var in ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT"):
             with self.subTest(unset=var), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
-                self._touch(repo, "doc_kit/studio/js/app.js")
-                r = self._sh(repo, f"unset {var}; git commit -q -m x -- doc_kit/studio/js/app.js")
+                self._touch(repo, "packages/cli/studio/js/app.js")
+                r = self._sh(repo, f"unset {var}; git commit -q -m x -- packages/cli/studio/js/app.js")
                 self.assertEqual(r.returncode, 1, r.stderr)
                 self.assertFalse(var in self.GATE.read_text(encoding="utf-8"), f"{var}: the gate knows nothing of one contributor's tools")
 
     def test_docs_styles_and_deletions_pass(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
-            self._touch(repo, "docs/syntax.md", "doc_kit/studio/styles/studio.css")
-            self.assertEqual(self._sh(repo, "git commit -q -m docs -- docs/syntax.md doc_kit/studio/styles/studio.css").returncode, 0)
+            self._touch(repo, "docs/syntax.md", "packages/cli/studio/styles/studio.css")
+            self.assertEqual(self._sh(repo, "git commit -q -m docs -- docs/syntax.md packages/cli/studio/styles/studio.css").returncode, 0)
             r = self._sh(repo, "git rm -q scripts/release.py && git commit -q -m gone -- scripts/release.py")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(self._subject(repo), "gone")
@@ -1486,30 +1496,32 @@ class TestTddGate(unittest.TestCase):
             mark = repo / ".git" / "tdd-refactor"
             self.assertTrue(mark.exists(), "the mark lives in .git/, never in the work tree or a commit")
             self.assertEqual(self._sh(repo, "git status --porcelain").stdout, "")
-            self._touch(repo, "doc_kit/studio/js/app.js", "tests/test.py")
-            r = self._sh(repo, "git commit -q -m x -- doc_kit/studio/js/app.js tests/test.py")
+            self._touch(repo, "packages/cli/studio/js/app.js", "tests/test.py")
+            r = self._sh(repo, "git commit -q -m x -- packages/cli/studio/js/app.js tests/test.py")
             self.assertEqual(r.returncode, 1)
             self.assertIn("refactoring", r.stderr)
             self.assertIn("tests/test.py", r.stderr)
-            r = self._sh(repo, "git commit -q -m refactor -- doc_kit/studio/js/app.js")
+            r = self._sh(repo, "git commit -q -m refactor -- packages/cli/studio/js/app.js")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertFalse(mark.exists(), "post-commit must clear the mark so the next change starts with a test")
-            self._touch(repo, "doc_kit/studio/js/app.js")
-            self.assertEqual(self._sh(repo, "git commit -q -m x -- doc_kit/studio/js/app.js").returncode, 1)
+            self._touch(repo, "packages/cli/studio/js/app.js")
+            self.assertEqual(self._sh(repo, "git commit -q -m x -- packages/cli/studio/js/app.js").returncode, 1)
 
     def test_concluding_a_merge_is_not_judged(self):
         with tempfile.TemporaryDirectory() as td:
             repo = self._repo(td)
             steps = [
                 "git checkout -q -b side",
-                "printf 'side\\n' > doc_kit/studio/js/app.js && git commit -q --no-verify -am side",
+                "printf 'side\\n' > packages/cli/studio/js/app.js && git commit -q --no-verify -am side",
                 "git checkout -q main",
-                "printf 'main\\n' > doc_kit/studio/js/app.js && git commit -q --no-verify -am main",
+                "printf 'main\\n' > packages/cli/studio/js/app.js && git commit -q --no-verify -am main",
             ]
             for step in steps:
                 self.assertEqual(self._sh(repo, step).returncode, 0, step)
             self.assertNotEqual(self._sh(repo, "git merge -q side").returncode, 0, "expected a conflict")
-            r = self._sh(repo, "printf 'both\\n' > doc_kit/studio/js/app.js && git add doc_kit/studio/js/app.js && git commit -q --no-edit")
+            r = self._sh(
+                repo, "printf 'both\\n' > packages/cli/studio/js/app.js && git add packages/cli/studio/js/app.js && git commit -q --no-edit"
+            )
             self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_repository_hooks_run_the_gate(self):
@@ -1708,7 +1720,7 @@ def user_facing_rust_literals(source: str) -> list:
 
 
 def i18n_catalogs() -> dict:
-    return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted((REPO / "doc_kit" / "i18n").glob("*.json"))}
+    return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted((REPO / "packages" / "cli" / "i18n").glob("*.json"))}
 
 
 BROWSER_LAUNCH_MARKERS = tuple("-" + "-" + flag for flag in ("headless", "remote-debugging")) + (
@@ -1842,7 +1854,10 @@ class TestArchitectureInvariants(unittest.TestCase):
 
     def test_studio_js_airgap_network_and_storage_static_contract(self):
         allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft", "dk-studio-lang"}
-        studio_sources = [REPO / "doc_kit" / "studio" / "index.html", *sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js"))]
+        studio_sources = [
+            REPO / "packages" / "cli" / "studio" / "index.html",
+            *sorted((REPO / "packages" / "cli" / "studio" / "js").glob("*.js")),
+        ]
         for src_file in studio_sources:
             text = src_file.read_text(encoding="utf-8")
             rel = src_file.relative_to(REPO).as_posix()
@@ -2063,7 +2078,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         )
 
         js_calls: dict = {}
-        for js_file in sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js")):
+        for js_file in sorted((REPO / "packages" / "cli" / "studio" / "js").glob("*.js")):
             for cmd_name, arg_keys in self._tauri_invoke_calls_with_a_literal_command_name(js_file.read_text(encoding="utf-8")):
                 js_calls.setdefault(cmd_name, []).append((js_file.name, arg_keys))
         self.assertEqual(
@@ -2081,8 +2096,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
                 )
 
     def test_studio_speaks_one_language_in_its_page_and_native_menus_issue_90(self):
-        page = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
-        commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
+        page = (REPO / "packages" / "cli" / "studio" / "index.html").read_text(encoding="utf-8")
+        commands_js = (REPO / "packages" / "cli" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
         self.assertRegex(page, r'<html lang="en"', "the page starts in the base language; Studio sets <html lang> to the catalog it shows")
         self.assertIn("const commandLabel = c => ui(`command.${c.id}`);", commands_js, "Studio labels each command from the catalog")
         native = self._native_menu()["items"]
@@ -2100,8 +2115,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
 
     def test_native_menu_ids_and_dk_native_bridge_match_studio_js(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
-        commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
+        app_js = (REPO / "packages" / "cli" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        commands_js = (REPO / "packages" / "cli" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
 
         accels = self._native_menu()["items"]
         menu_ids = set(accels)
@@ -2123,7 +2138,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         )
 
         nm = re.search(r"window\.__dkNative\s*=\s*\{", app_js)
-        self.assertIsNotNone(nm, "missing window.__dkNative definition in doc_kit/studio/js/app.js")
+        self.assertIsNotNone(nm, "missing window.__dkNative definition in packages/cli/studio/js/app.js")
         bridge_body = self._extract_balanced(app_js, nm.end() - 1, "{", "}")
 
         am = re.search(r"\baction\s*\(([^)]*)\)\s*\{", bridge_body)
@@ -2164,7 +2179,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
     def test_non_unicode_launch_arguments_and_os_open_requests_reach_studio_once_and_report_extra_paths_issue_104(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
-        app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        app_js = (REPO / "packages" / "cli" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         desktop_src = lib_src + cmd_src
         self.assertNotRegex(desktop_src, r"\benv::args\(\)", "std::env::args() panics on a non-UTF-8 argument; use args_os()")
         self.assertIn("launch_request_from_args(std::env::args_os())", cmd_src)
@@ -2185,8 +2200,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
     def test_file_work_runs_off_the_main_thread_and_studio_shows_limits_issue_98(self):
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
-        workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
-        app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
+        workspace_js = (REPO / "packages" / "cli" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
+        app_js = (REPO / "packages" / "cli" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         commands = re.findall(r"#\[tauri::command\]\s*pub\s+(async\s+)?fn\s+([a-z_][a-z0-9_]*)", cmd_src)
         self.assertTrue(commands)
         commands_that_only_store_a_bool = {"set_dirty_state"}
@@ -2231,7 +2246,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
 
     def test_project_search_outside_the_grant_is_an_error_toast_not_an_empty_no_matches_result_issue_87(self):
         cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
-        workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
+        workspace_js = (REPO / "packages" / "cli" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         m = re.search(r"pub async fn search_in_folder\([^)]*\) -> Result<Vec<SearchHit>, String> \{", cmd_src)
         self.assertIsNotNone(m)
         body = self._extract_balanced(cmd_src, m.end() - 1, "{", "}")
@@ -2257,7 +2272,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn("discard_prompt(language(&app), kind.as_deref())", cmd_src)
         self.assertIn("ScopeError::RefusedRoot", cmd_src, "a refused drive, volume or home folder is reported as such")
         self.assertIn("is_refused_root(", cmd_src)
-        workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
+        workspace_js = (REPO / "packages" / "cli" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         fm = re.search(r"async function applyOpenedFolder\([^)]*\) \{", workspace_js)
         folder_body = self._extract_balanced(workspace_js, fm.end() - 1, "{", "}")
         self.assertRegex(folder_body, r"if \(pick && \(await openByPath\(")
@@ -2291,7 +2306,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
             for path in sources
             for line, text in user_facing_rust_literals(path.read_text(encoding="utf-8"))
         ]
-        self.assertEqual(found, [], "menus, dialogs and errors take their text from doc_kit/i18n/*.json")
+        self.assertEqual(found, [], "menus, dialogs and errors take their text from packages/cli/i18n/*.json")
 
     def test_every_desktop_catalog_key_the_rust_code_names_exists_in_every_catalog_issue_114(self):
         catalogs = i18n_catalogs()
@@ -2380,7 +2395,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
             True,
             "AppKit's own menu items (Close All, Start Dictation, Emoji & Symbols) and panels follow the OS language",
         )
-        self.assertNotIn("CFBundleLocalizations", plist, "a new catalog in doc_kit/i18n needs no Info.plist edit")
+        self.assertNotIn("CFBundleLocalizations", plist, "a new catalog in packages/cli/i18n needs no Info.plist edit")
 
     def test_desktop_crate_builds_no_mobile_scaffolding_no_library_and_only_the_icons_it_uses_issue_103(self):
         src_tauri = REPO / "desktop" / "src-tauri"

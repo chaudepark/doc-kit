@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { ENHANCE_JS, readerTextByPageLanguage } from '../../doc_kit/cli/page.js';
-import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../doc_kit/studio/js/compiler.js';
-import { i18nLanguageFor, i18nLanguages, i18nText } from '../../doc_kit/studio/js/i18n.js';
+import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/page.js';
+import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.js';
+import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { isUserFacingText, jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { REPO, tempDir } from './run.js';
 
-const I18N_DIR = `${REPO}/doc_kit/i18n`;
+const I18N_DIR = `${REPO}/packages/cli/i18n`;
 const PLACEHOLDER = /\{(\w+)\}/g;
 const readCatalog = lang => JSON.parse(fs.readFileSync(`${I18N_DIR}/${lang}.json`, 'utf-8'));
 const catalogLanguages = () => fs.readdirSync(I18N_DIR).filter(name => name.endsWith('.json')).map(name => name.slice(0, -'.json'.length)).sort();
@@ -33,7 +33,7 @@ const EVERY_FINDING = [
 
 test('english is the base catalog and japanese ships with it', () => {
   assert.deepEqual(catalogLanguages(), ['en', 'ja']);
-  assert.deepEqual(i18nLanguages(), catalogLanguages(), 'the lookup loads every catalog file in doc_kit/i18n');
+  assert.deepEqual(i18nLanguages(), catalogLanguages(), 'the lookup loads every catalog file in packages/cli/i18n');
   assert.equal(readCatalog('en')['language.name'], 'English');
   assert.equal(readCatalog('ja')['language.name'], '日本語');
 });
@@ -134,11 +134,11 @@ test('every finding reads in every catalog from the same structured object', () 
 
 test('adding a language is a new catalog file and nothing else', () => {
   const copy = tempDir('dockit-i18n-');
-  fs.cpSync(`${REPO}/doc_kit`, `${copy}/doc_kit`, { recursive: true });
+  fs.cpSync(`${REPO}/packages/cli`, `${copy}/packages/cli`, { recursive: true });
   const german = { ...readCatalog('en'), 'language.name': 'Deutsch', 'page.chrome.searchPage': 'Seite durchsuchen (/)', 'page.reader.copied': 'Kopiert' };
-  fs.writeFileSync(`${copy}/doc_kit/i18n/de.json`, JSON.stringify(german, null, 2));
+  fs.writeFileSync(`${copy}/packages/cli/i18n/de.json`, JSON.stringify(german, null, 2));
   fs.writeFileSync(`${copy}/guide.md`, '---\nlang: de\n---\n# Anleitung\n\n## Vorbereitung\n\nText.\n\n## Nutzung\n\nText.\n');
-  const result = spawnSync(process.execPath, [`${copy}/doc_kit/bin/dockit.js`, 'html', `${copy}/guide.md`], { cwd: copy, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
+  const result = spawnSync(process.execPath, [`${copy}/packages/cli/bin/dockit.js`, 'html', `${copy}/guide.md`], { cwd: copy, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
   assert.equal(result.status, 0, result.stderr);
   const page = fs.readFileSync(`${copy}/guide.html`, 'utf-8');
   assert.ok(page.includes('placeholder="Seite durchsuchen (/)"'), 'the page chrome reads the new catalog');
@@ -154,9 +154,9 @@ test('the string scanner finds japanese and english sentences but not markup', (
 });
 
 test('generated-page text lives in the catalogs, not in the page code', () => {
-  for (const file of ['doc_kit/assets/enhance.js', 'doc_kit/cli/page.js', 'doc_kit/cli/html.js', 'doc_kit/studio/js/compiler.js', 'doc_kit/studio/js/i18n.js']) {
+  for (const file of ['packages/cli/assets/enhance.js', 'packages/cli/cli/page.js', 'packages/cli/cli/html.js', 'packages/cli/studio/js/compiler.js', 'packages/cli/studio/js/i18n.js']) {
     const source = fs.readFileSync(`${REPO}/${file}`, 'utf-8');
     assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
   }
-  assert.deepEqual(userFacingLiterals(fs.readFileSync(`${REPO}/doc_kit/assets/enhance.js`, 'utf-8')), []);
+  assert.deepEqual(userFacingLiterals(fs.readFileSync(`${REPO}/packages/cli/assets/enhance.js`, 'utf-8')), []);
 });
