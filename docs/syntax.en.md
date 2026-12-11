@@ -254,6 +254,22 @@ Use the same words for the card heading and the `##` heading of the screen it op
 
 Aliases are read too: `:::note` / `:::tip` (= `info`), `:::warning` (= `warn`), `:::summary` (= `tldr`), `:::abstract` (= `lead`).
 
+### How a heading becomes its anchor
+
+Every heading below the title gets an `id`, and `[text](#id)` links to it. The id is made from the heading's text, without its markup:
+
+1. Letters become lower case.
+2. Each run of other characters (spaces, punctuation, symbols, full-width `：` and `（）` too) becomes one `-`. Letters of any script, digits, `_` and `-` stay, and so do Japanese kana (`ー` and `・` included) and kanji.
+3. A `-` at the start or the end is dropped. A `-` typed in the heading stays, so `A - B` gives `a---b`.
+4. A heading with nothing left gets `section`.
+5. A repeated heading gets `-2`, then `-3`. So does a heading that would take an id the page uses itself: `home`, `all`, `dk-search` and the reader's other `dk-` ids.
+
+| Heading | Anchor |
+|---|---|
+| `## Date (2026-12-11) heading` | `#date-2026-12-11-heading` |
+| `## 会議メモ：第2回` | `#会議メモ-第2回` |
+| `## Step 1 - Install` | `#step-1---install` |
+
 ### What differs from CommonMark
 
 doc-kit reads a subset of Markdown plus its own syntax. These are the places where it reads text differently from other Markdown tools:

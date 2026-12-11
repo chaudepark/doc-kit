@@ -1189,6 +1189,21 @@ test('the syntax guides show every flow feature and their example draws alike in
   assertGoldenJson('compiler-spec/flow-examples.json', Object.fromEntries(collapsed));
 });
 
+const HEADING_ANCHOR_EXAMPLE = /^\| `(#{2,6} [^`|]+)` \| `#([^`|]+)` \|$/gm;
+const headingAnchorExamplesOf = doc => [...read(doc).matchAll(HEADING_ANCHOR_EXAMPLE)].map(m => ({ heading: m[1], anchor: m[2] }));
+const idOfTheHeading = heading => compileMd(`# Page\n\n${heading}\n`).bodyHtml.match(/<h[2-6] id="([^"]*)"/)[1];
+
+test('the syntax guides say how a heading becomes its anchor and the compiler gives those anchors issue 143', () => {
+  for (const doc of ['docs/syntax.en.md', 'docs/syntax.md']) {
+    const examples = headingAnchorExamplesOf(doc);
+    assert.equal(examples.length, 3, `${doc} shows three heading → anchor examples`);
+    assert.ok(examples.some(({ heading }) => /\(\d{4}-\d{2}-\d{2}\)/.test(heading)), `${doc} shows a heading with a date in parentheses`);
+    assert.ok(examples.some(({ heading }) => /[぀-ヿ一-鿿]/.test(heading)), `${doc} shows a Japanese heading`);
+    const untrue = examples.filter(({ heading, anchor }) => idOfTheHeading(heading) !== anchor).map(({ heading, anchor }) => `${heading} → #${anchor}, but the compiler gives #${idOfTheHeading(heading)}`);
+    assert.deepEqual(untrue, [], `${doc} states anchors the compiler does not give`);
+  }
+});
+
 const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from(range(0, 40))]);
 const PAGE_OPTION_IMAGES = {
   'pic.png': PNG,
