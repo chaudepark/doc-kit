@@ -783,10 +783,18 @@ class TestReleaseAutomation(unittest.TestCase):
 class TestRepositoryContracts(unittest.TestCase):
     def test_the_repository_is_laid_out_in_apps_and_packages_issue_150(self):
         tracked = set(subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\0"))
-        retired = sorted({rel.split("/")[0] for rel in tracked} & {"doc_kit"})
-        self.assertEqual(retired, [], "these moved: doc_kit/ to packages/cli/")
-        self.assertNotIn("src/kit.css", tracked, "the kit.css source lives in the npm package: packages/cli/src/kit.css")
-        for rel in ("packages/cli/package.json", "packages/cli/bin/dockit.js", "packages/cli/src/kit.css", "packages/cli/assets/kit.css"):
+        retired = sorted({rel.split("/")[0] for rel in tracked} & {"doc_kit", "src", "showcase"})
+        self.assertEqual(
+            retired, [], "these moved: doc_kit/ to packages/cli/, src/ to packages/cli/src/ and apps/web/, showcase/ to apps/web/"
+        )
+        for rel in (
+            "packages/cli/package.json",
+            "packages/cli/bin/dockit.js",
+            "packages/cli/src/kit.css",
+            "packages/cli/assets/kit.css",
+            "apps/web/sample.md",
+            "apps/web/showcase/index.md",
+        ):
             self.assertIn(rel, tracked)
 
     def test_release_workflow_pins_every_action_by_sha_and_scopes_permissions(self):

@@ -5,5 +5,5 @@ dist/
 target/
 desktop/src-tauri/gen/
 _site/
-showcase/local/
+apps/web/showcase/local/
 node_modules/

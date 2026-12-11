@@ -89,8 +89,8 @@ test('the packed files run on their own, outside the checkout', () => {
     }
     const run = (bin, ...argv) => execFileSync(process.execPath, [bin, ...argv], { cwd: home, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
     assert.equal(run(`${installed}/bin/dockit.js`, '--version'), `dockit ${MANIFEST.version}\n`);
-    run(`${installed}/bin/dockit.js`, 'html', `${REPO}/src/sample.md`, '-o', 'installed.html');
-    run(`${PACKAGE_DIR}/bin/dockit.js`, 'html', `${REPO}/src/sample.md`, '-o', 'checkout.html');
+    run(`${installed}/bin/dockit.js`, 'html', `${REPO}/apps/web/sample.md`, '-o', 'installed.html');
+    run(`${PACKAGE_DIR}/bin/dockit.js`, 'html', `${REPO}/apps/web/sample.md`, '-o', 'checkout.html');
     assert.equal(fs.readFileSync(`${home}/installed.html`, 'utf-8'), fs.readFileSync(`${home}/checkout.html`, 'utf-8'));
   } finally {
     fs.rmSync(home, { recursive: true, force: true });

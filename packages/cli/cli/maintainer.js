@@ -51,7 +51,7 @@ const DOCKIT_BIN = fileURLToPath(new URL('../bin/dockit.js', import.meta.url));
 
 function benchInput(inputArg) {
   if (inputArg) return resolvePath(inputArg);
-  const defaultSrc = `${REPO_ROOT}/src/sample.md`;
+  const defaultSrc = `${REPO_ROOT}/apps/web/sample.md`;
   if (!isFile(defaultSrc)) throw fail(cliText('cli.bench.noInput'));
   return defaultSrc;
 }

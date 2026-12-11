@@ -690,7 +690,7 @@ function assertDockitHtmlLeavesTheBomSourceBytesOnDiskUntouched(bomCrlfText) {
 
 test('bom crlf and cr normalization parity without mutating source', () => {
   const variants = lineEndingVariants(BOM_BASE_MD);
-  const diagVariants = lineEndingVariants(read('src/sample.md').replaceAll('\r\n', '\n'));
+  const diagVariants = lineEndingVariants(read('apps/web/sample.md').replaceAll('\r\n', '\n'));
   assertEveryEntrypointNormalizesBomCrlfAndCrAlike(variants, diagVariants);
   assertStripsANulBeforeABomAndRepeatedLeadingBoms();
   assertDockitHtmlLeavesTheBomSourceBytesOnDiskUntouched(variants.bom_crlf);

@@ -37,12 +37,12 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|src/sample.md|packages/cli/*|skills/doc-kit/scripts/dockit|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md|showcase/*.md)
+    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
       HAS_CORE=1
       ;;
   esac
   case "$f" in
-    src/sample.md|packages/cli/*|docs/*.md|showcase/*.md)
+    apps/web/*|packages/cli/*|docs/*.md)
       HAS_SITE=1
       ;;
   esac

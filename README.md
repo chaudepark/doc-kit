@@ -127,8 +127,8 @@ packages/cli/src/        # Design system CSS source (kit.css)
 packages/cli/assets/     # Built kit.css (from src/kit.css) and the page script (enhance.js)
 packages/cli/studio/     # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
 skills/doc-kit/          # Agent skill (SKILL.md) and the scripts/dockit launcher the Claude Code plugin runs
-src/                     # The sample page (sample.md)
-docs/ & showcase/        # Syntax guides (English and Japanese) and example pages
+apps/web/                # The Pages site's own sources (make site): the sample page (sample.md) and example pages (showcase/)
+docs/                    # Syntax guides (English and Japanese)
 ```
 
 ## Contributing & License

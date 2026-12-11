@@ -147,8 +147,8 @@ function cardsArgumentsNobodyReads(doc) {
 }
 
 test('no document gives cards an argument the compilers do not read issue 122', () => {
-  const showcase = fs.readdirSync(`${REPO}/showcase`).filter(name => name.endsWith('.md')).sort().map(name => `showcase/${name}`);
-  const documents = ['README.md', 'README.ja.md', 'skills/doc-kit/SKILL.md', 'src/sample.md', 'docs/syntax.en.md', 'docs/syntax.md', ...showcase];
+  const showcase = fs.readdirSync(`${REPO}/apps/web/showcase`).filter(name => name.endsWith('.md')).sort().map(name => `apps/web/showcase/${name}`);
+  const documents = ['README.md', 'README.ja.md', 'skills/doc-kit/SKILL.md', 'apps/web/sample.md', 'docs/syntax.en.md', 'docs/syntax.md', ...showcase];
   assert.deepEqual(documents.flatMap(cardsArgumentsNobodyReads), [], 'filter chips come from two or more different [Tag]s, not from an argument');
 });
 

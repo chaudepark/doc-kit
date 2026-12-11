@@ -4,8 +4,9 @@ PYTHON ?= python3
 NODE ?= node
 DOCKIT := $(NODE) packages/cli/bin/dockit.js
 STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/*.js packages/cli/studio/js/manifest.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/cli/*.js packages/cli/bin/*.js) packages/cli/src/kit.css
-SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
-SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
+WEB := apps/web
+SHOWCASE_SRCS := $(WEB)/showcase/index.md $(sort $(filter-out $(WEB)/showcase/index.md,$(wildcard $(WEB)/showcase/*.md)))
+SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
 UV_RUN := uv run --locked --only-group dev
 OXLINT := node_modules/.bin/oxlint
@@ -107,7 +108,7 @@ check-drift: ## Verify make build changes no file in the working tree (your own 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
 	mkdir -p _site/showcase
-	$(DOCKIT) html src/sample.md -o _site/index.html
+	$(DOCKIT) html $(WEB)/sample.md -o _site/index.html
 	$(DOCKIT) html docs/syntax.en.md -o _site/syntax.en.html
 	$(DOCKIT) html docs/syntax.md -o _site/syntax.html
 	$(DOCKIT) playground -o _site/playground.html

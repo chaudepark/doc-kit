@@ -8,7 +8,7 @@ import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../p
 import { REPO, dockit, tempDir } from './run.js';
 
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
-const SRC_SAMPLE = `${REPO}/src/sample.md`;
+const SRC_SAMPLE = `${REPO}/apps/web/sample.md`;
 
 const countOf = (text, needle) => text.split(needle).length - 1;
 const readUtf8 = file => fs.readFileSync(file, 'utf-8');
@@ -377,7 +377,7 @@ test('single build into another directory links sibling markdown as html', () =>
 });
 
 test('no table row in the repository docs splits into more cells than its header', () => {
-  const docs = [...markdownIn('docs'), ...markdownIn('showcase'), SRC_SAMPLE, `${REPO}/README.md`, `${REPO}/README.ja.md`];
+  const docs = [...markdownIn('docs'), ...markdownIn('apps/web/showcase'), SRC_SAMPLE, `${REPO}/README.md`, `${REPO}/README.ja.md`];
   const split = [];
   for (const doc of docs) {
     const name = doc.split('/').pop();

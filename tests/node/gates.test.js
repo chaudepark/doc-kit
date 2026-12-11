@@ -14,7 +14,7 @@ import { DOCKIT_JS, REPO, dockit, tempDir } from './run.js';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
-const SRC_SAMPLE = `${REPO}/src/sample.md`;
+const SRC_SAMPLE = `${REPO}/apps/web/sample.md`;
 
 const RUNBOOK_MD = `---
 badge: v1.0
@@ -108,7 +108,7 @@ function dockitWithNoBrowserInstalled(dir, args) {
 
 function buildAndCheckSample(kit, raw) {
   const t0 = performance.now();
-  const page = compileMd(raw, 'sample.md', { kitCss: kit, kitJs: ENHANCE_JS, readLocalImage: localImageReader(`${REPO}/src`) }).fullHtml;
+  const page = compileMd(raw, 'sample.md', { kitCss: kit, kitJs: ENHANCE_JS, readLocalImage: localImageReader(`${REPO}/apps/web`) }).fullHtml;
   const probs = checkPageHtml(page, kit);
   const elapsed = performance.now() - t0;
   assert.deepEqual(probs, []);
@@ -515,7 +515,7 @@ test('bench reports in process time and a whole run with node start up separatel
   assert.ok(Number.parseFloat(run[1]) > Number.parseFloat(inproc[1]), 'a whole run also pays for Node start-up and imports');
   assert.ok(Number.parseInt(run[2], 10) >= 3);
   const staleClaimsThatARunCostsTheInProcessFigure = /~3ms|約 3ms|< 5ms|5ms 未満/;
-  const docs = ['README.md', 'README.ja.md', 'pyproject.toml', 'docs/syntax.md', 'docs/syntax.en.md', 'skills/doc-kit/SKILL.md', 'src/sample.md', 'showcase/index.md'];
+  const docs = ['README.md', 'README.ja.md', 'pyproject.toml', 'docs/syntax.md', 'docs/syntax.en.md', 'skills/doc-kit/SKILL.md', 'apps/web/sample.md', 'apps/web/showcase/index.md'];
   for (const doc of docs) assert.doesNotMatch(readUtf8(`${REPO}/${doc}`), staleClaimsThatARunCostsTheInProcessFigure, doc);
 });
 

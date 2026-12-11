@@ -127,8 +127,8 @@ packages/cli/src/        # デザインシステム CSS のソース（kit.css�
 packages/cli/assets/     # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
 packages/cli/studio/     # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
 skills/doc-kit/          # エージェント用スキル（SKILL.md）＆ Claude Code プラグインの起動用 scripts/dockit
-src/                     # サンプルページ（sample.md）
-docs/ & showcase/        # 日英の書き方ガイド ＆ ジャンル別の例
+apps/web/                # Pages サイト専用のソース（make site）：サンプルページ（sample.md）＆ ジャンル別の例（showcase/）
+docs/                    # 日英の書き方ガイド
 ```
 
 ## コントリビュート・ライセンス

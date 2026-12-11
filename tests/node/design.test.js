@@ -125,8 +125,8 @@ function hookProducers() {
     `${REPO}/packages/cli/assets/enhance.js`,
     ...jsFilesIn('packages/cli/studio/js'),
     `${REPO}/packages/cli/studio/index.html`,
-    `${REPO}/src/sample.md`,
-    ...mdFilesIn('showcase'),
+    `${REPO}/apps/web/sample.md`,
+    ...mdFilesIn('apps/web/showcase'),
     ...mdFilesIn('docs'),
   ];
 }
