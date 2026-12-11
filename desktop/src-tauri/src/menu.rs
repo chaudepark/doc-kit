@@ -1,245 +1,184 @@
+use dockit_core::Language;
 use tauri::menu::{
     Menu, MenuBuilder, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder,
 };
+use tauri::{AppHandle, Wry};
 
-fn menu_item(
-    app: &tauri::App,
+pub fn app_name(app: &AppHandle) -> String {
+    app.package_info().name.clone()
+}
+
+fn title(lang: Language, name: &str) -> String {
+    lang.text(&format!("desktop.menu.title.{name}"))
+}
+
+fn predefined(app: &AppHandle, lang: Language, name: &str) -> String {
+    lang.fill(
+        &format!("desktop.menu.predefined.{name}"),
+        &[("app", &app_name(app))],
+    )
+}
+
+fn item(
+    app: &AppHandle,
+    lang: Language,
     id: &str,
-    title: &str,
     acc: Option<&str>,
-) -> tauri::Result<MenuItem<tauri::Wry>> {
-    let mut b = MenuItemBuilder::with_id(id, title);
+) -> tauri::Result<MenuItem<Wry>> {
+    let label = lang.fill(&format!("desktop.menu.{id}"), &[("app", &app_name(app))]);
+    let mut b = MenuItemBuilder::with_id(id, label);
     if let Some(a) = acc {
         b = b.accelerator(a);
     }
     b.build(app)
 }
 
-fn build_file_menu(app: &tauri::App) -> tauri::Result<Submenu<tauri::Wry>> {
-    SubmenuBuilder::new(app, "ファイル")
-        .item(&menu_item(
-            app,
-            "file-new",
-            "白紙ドキュメントを新規作成",
-            Some("CmdOrCtrl+N"),
-        )?)
+fn build_file_menu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, title(lang, "file"))
+        .item(&item(app, lang, "file-new", Some("CmdOrCtrl+N"))?)
         .separator()
-        .item(&menu_item(
+        .item(&item(app, lang, "file-open", Some("CmdOrCtrl+O"))?)
+        .item(&item(
             app,
-            "file-open",
-            "ローカルファイルを開く…",
-            Some("CmdOrCtrl+O"),
-        )?)
-        .item(&menu_item(
-            app,
+            lang,
             "file-open-folder",
-            "プロジェクトフォルダを開く…",
             Some("CmdOrCtrl+Shift+O"),
         )?)
         .separator()
-        .item(&menu_item(
-            app,
-            "file-save",
-            "Markdown を保存",
-            Some("CmdOrCtrl+S"),
-        )?)
-        .item(&menu_item(
-            app,
-            "file-save-as",
-            "名前を付けて保存…",
-            Some("CmdOrCtrl+Shift+S"),
-        )?)
+        .item(&item(app, lang, "file-save", Some("CmdOrCtrl+S"))?)
+        .item(&item(app, lang, "file-save-as", Some("CmdOrCtrl+Shift+S"))?)
         .separator()
-        .item(&menu_item(
+        .item(&item(
             app,
+            lang,
             "file-export-html",
-            "単一 HTML として書き出す",
             Some("CmdOrCtrl+Shift+E"),
         )?)
-        .item(&menu_item(
-            app,
-            "file-export-pdf",
-            "PDF として印刷・保存",
-            Some("CmdOrCtrl+P"),
-        )?)
+        .item(&item(app, lang, "file-export-pdf", Some("CmdOrCtrl+P"))?)
         .separator()
         .item(&PredefinedMenuItem::close_window(
             app,
-            Some("ウインドウを閉じる"),
+            Some(&predefined(app, lang, "close-window")),
         )?)
         .build()
 }
 
-fn build_edit_menu(app: &tauri::App) -> tauri::Result<Submenu<tauri::Wry>> {
-    SubmenuBuilder::new(app, "編集")
-        .item(&menu_item(
+fn build_edit_menu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, title(lang, "edit"))
+        .item(&item(app, lang, "edit-undo", Some("CmdOrCtrl+Z"))?)
+        .item(&item(app, lang, "edit-redo", Some("CmdOrCtrl+Shift+Z"))?)
+        .separator()
+        .item(&PredefinedMenuItem::cut(
             app,
-            "edit-undo",
-            "元に戻す (Undo)",
-            Some("CmdOrCtrl+Z"),
+            Some(&predefined(app, lang, "cut")),
         )?)
-        .item(&menu_item(
+        .item(&PredefinedMenuItem::copy(
             app,
-            "edit-redo",
-            "やり直す (Redo)",
-            Some("CmdOrCtrl+Shift+Z"),
+            Some(&predefined(app, lang, "copy")),
+        )?)
+        .item(&PredefinedMenuItem::paste(
+            app,
+            Some(&predefined(app, lang, "paste")),
+        )?)
+        .item(&PredefinedMenuItem::select_all(
+            app,
+            Some(&predefined(app, lang, "select-all")),
         )?)
         .separator()
-        .item(&PredefinedMenuItem::cut(app, Some("切り取り"))?)
-        .item(&PredefinedMenuItem::copy(app, Some("コピー"))?)
-        .item(&PredefinedMenuItem::paste(app, Some("ペースト"))?)
-        .item(&PredefinedMenuItem::select_all(app, Some("すべてを選択"))?)
-        .separator()
-        .item(&menu_item(
+        .item(&item(app, lang, "edit-find", Some("CmdOrCtrl+F"))?)
+        .item(&item(app, lang, "edit-replace", Some("CmdOrCtrl+Alt+F"))?)
+        .item(&item(
             app,
-            "edit-find",
-            "ファイル内を検索…",
-            Some("CmdOrCtrl+F"),
-        )?)
-        .item(&menu_item(
-            app,
-            "edit-replace",
-            "ファイル内を検索して置換…",
-            Some("CmdOrCtrl+Alt+F"),
-        )?)
-        .item(&menu_item(
-            app,
+            lang,
             "edit-find-project",
-            "プロジェクト内を横断検索…",
             Some("CmdOrCtrl+Shift+F"),
         )?)
         .build()
 }
 
-fn build_view_menu(app: &tauri::App) -> tauri::Result<Submenu<tauri::Wry>> {
-    SubmenuBuilder::new(app, "表示")
-        .item(&menu_item(
-            app,
-            "view-cmd",
-            "コマンドパレット",
-            Some("CmdOrCtrl+K"),
-        )?)
+fn build_view_menu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, title(lang, "view"))
+        .item(&item(app, lang, "view-cmd", Some("CmdOrCtrl+K"))?)
         .separator()
-        .item(&menu_item(
-            app,
-            "view-zoom-in",
-            "文字サイズを拡大",
-            Some("CmdOrCtrl+="),
-        )?)
-        .item(&menu_item(
-            app,
-            "view-zoom-out",
-            "文字サイズを縮小",
-            Some("CmdOrCtrl+-"),
-        )?)
-        .item(&menu_item(
-            app,
-            "view-zoom-reset",
-            "文字サイズをリセット",
-            Some("CmdOrCtrl+0"),
-        )?)
+        .item(&item(app, lang, "view-zoom-in", Some("CmdOrCtrl+="))?)
+        .item(&item(app, lang, "view-zoom-out", Some("CmdOrCtrl+-"))?)
+        .item(&item(app, lang, "view-zoom-reset", Some("CmdOrCtrl+0"))?)
         .separator()
-        .item(&menu_item(
-            app,
-            "view-sidebar",
-            "サイドバーを開閉",
-            Some("CmdOrCtrl+\\"),
-        )?)
-        .item(&menu_item(
-            app,
-            "view-mode-split",
-            "表示：分割モード",
-            Some("CmdOrCtrl+1"),
-        )?)
-        .item(&menu_item(
-            app,
-            "view-mode-edit",
-            "表示：編集に集中",
-            Some("CmdOrCtrl+2"),
-        )?)
-        .item(&menu_item(
-            app,
-            "view-mode-preview",
-            "表示：プレビュー全画面",
-            Some("CmdOrCtrl+3"),
-        )?)
-        .item(&menu_item(
-            app,
-            "view-mode-toggle",
-            "表示：プレビューと分割を切替",
-            Some("CmdOrCtrl+E"),
-        )?)
+        .item(&item(app, lang, "view-sidebar", Some("CmdOrCtrl+\\"))?)
+        .item(&item(app, lang, "view-mode-split", Some("CmdOrCtrl+1"))?)
+        .item(&item(app, lang, "view-mode-edit", Some("CmdOrCtrl+2"))?)
+        .item(&item(app, lang, "view-mode-preview", Some("CmdOrCtrl+3"))?)
+        .item(&item(app, lang, "view-mode-toggle", Some("CmdOrCtrl+E"))?)
         .separator()
-        .item(&menu_item(
-            app,
-            "view-sync-scroll",
-            "連動スクロールを切替",
-            None,
-        )?)
-        .item(&menu_item(
-            app,
-            "view-doctor",
-            "可読性診断 (Doctor) を開閉",
-            Some("CmdOrCtrl+Shift+M"),
-        )?)
+        .item(&item(app, lang, "view-sync-scroll", None)?)
+        .item(&item(app, lang, "view-doctor", Some("CmdOrCtrl+Shift+M"))?)
         .separator()
         .item(&PredefinedMenuItem::fullscreen(
             app,
-            Some("フルスクリーンにする"),
+            Some(&predefined(app, lang, "fullscreen")),
         )?)
         .build()
 }
 
-pub fn build_app_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
-    let file_sub = build_file_menu(app)?;
-    let edit_sub = build_edit_menu(app)?;
-    let view_sub = build_view_menu(app)?;
-    let window_sub = SubmenuBuilder::new(app, "ウインドウ")
-        .item(&PredefinedMenuItem::minimize(app, Some("しまう"))?)
-        .item(&PredefinedMenuItem::maximize(app, Some("拡大/縮小"))?)
-        .build()?;
-    let help_sub = SubmenuBuilder::new(app, "ヘルプ")
-        .item(&menu_item(
+fn build_window_menu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, title(lang, "window"))
+        .item(&PredefinedMenuItem::minimize(
             app,
-            "help-welcome",
-            "雛形：日本語ガイドを読み込む",
-            None,
+            Some(&predefined(app, lang, "minimize")),
         )?)
-        .item(&menu_item(
+        .item(&PredefinedMenuItem::maximize(
             app,
-            "help-runbook",
-            "雛形：障害対応 Runbook を読み込む",
-            None,
+            Some(&predefined(app, lang, "maximize")),
         )?)
-        .build()?;
+        .build()
+}
 
+fn build_help_menu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, title(lang, "help"))
+        .item(&item(app, lang, "help-welcome", None)?)
+        .item(&item(app, lang, "help-runbook", None)?)
+        .build()
+}
+
+#[cfg(target_os = "macos")]
+fn build_app_submenu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, app_name(app))
+        .item(&PredefinedMenuItem::about(
+            app,
+            Some(&predefined(app, lang, "about")),
+            None,
+        )?)
+        .separator()
+        .item(&PredefinedMenuItem::services(
+            app,
+            Some(&predefined(app, lang, "services")),
+        )?)
+        .separator()
+        .item(&PredefinedMenuItem::hide(
+            app,
+            Some(&predefined(app, lang, "hide")),
+        )?)
+        .item(&PredefinedMenuItem::hide_others(
+            app,
+            Some(&predefined(app, lang, "hide-others")),
+        )?)
+        .item(&PredefinedMenuItem::show_all(
+            app,
+            Some(&predefined(app, lang, "show-all")),
+        )?)
+        .separator()
+        .item(&item(app, lang, "app-quit", Some("CmdOrCtrl+Q"))?)
+        .build()
+}
+
+pub fn build_app_menu(app: &AppHandle, lang: Language) -> tauri::Result<Menu<Wry>> {
+    let file_sub = build_file_menu(app, lang)?;
+    let edit_sub = build_edit_menu(app, lang)?;
+    let view_sub = build_view_menu(app, lang)?;
+    let window_sub = build_window_menu(app, lang)?;
+    let help_sub = build_help_menu(app, lang)?;
     #[cfg(target_os = "macos")]
-    let builder = {
-        let app_sub = SubmenuBuilder::new(app, "doc-kit Studio")
-            .item(&PredefinedMenuItem::about(
-                app,
-                Some("doc-kit Studio について"),
-                None,
-            )?)
-            .separator()
-            .item(&PredefinedMenuItem::services(app, Some("サービス"))?)
-            .separator()
-            .item(&PredefinedMenuItem::hide(
-                app,
-                Some("doc-kit Studio を隠す"),
-            )?)
-            .item(&PredefinedMenuItem::hide_others(app, Some("ほかを隠す"))?)
-            .item(&PredefinedMenuItem::show_all(app, Some("すべてを表示"))?)
-            .separator()
-            .item(&menu_item(
-                app,
-                "app-quit",
-                "doc-kit Studio を終了",
-                Some("CmdOrCtrl+Q"),
-            )?)
-            .build()?;
-        MenuBuilder::new(app).item(&app_sub)
-    };
+    let builder = MenuBuilder::new(app).item(&build_app_submenu(app, lang)?);
     #[cfg(not(target_os = "macos"))]
     let builder = MenuBuilder::new(app);
     builder

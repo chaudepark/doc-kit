@@ -172,6 +172,16 @@ test('the language picker lists every catalog by its own name, saves the choice 
   assert.deepEqual(picked[2].invoked, [], 'the browser host asks no desktop command');
 });
 
+test('the desktop host hears the studio language at boot and whenever it changes', () => {
+  const { boot, picked } = runStudio({ languages: ['en-US'], tauri: true, choices: ['ja', ''] });
+  assertStudioSpeaks('en', boot, 'desktop');
+  assert.equal(boot.env, studioText('en', 'env.desktop'));
+  assert.deepEqual(boot.invoked, [['set_language', { lang: 'en' }]]);
+  assert.deepEqual(picked[0].invoked.at(-1), ['set_language', { lang: 'ja' }]);
+  assert.equal(picked[0].env, studioText('ja', 'env.desktop'));
+  assert.deepEqual(picked[1].invoked.at(-1), ['set_language', { lang: 'en' }]);
+});
+
 test('a new studio language is a new catalog and nothing else', () => {
   const german = { ...CATALOGS.en, 'language.name': 'Deutsch', 'studio.toast.newDocument': 'Neues Dokument erstellt', 'studio.save.button': 'Speichern' };
   const { boot } = runStudio({ languages: ['de-DE'], catalogs: { de: german, ...CATALOGS } });

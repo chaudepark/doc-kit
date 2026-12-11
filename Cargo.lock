@@ -766,6 +766,7 @@ name = "doc-kit-studio"
 version = "0.12.0"
 dependencies = [
  "dockit-core",
+ "objc2-foundation",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

@@ -237,8 +237,9 @@ function shortcutOfAccelerator(accelerator) {
 }
 
 function nativeMenuItems(menuSrc) {
-  const item = /menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*(?:None|Some\("((?:[^"\\]|\\.)*)"\))/g;
-  return [...menuSrc.matchAll(item)].map(([, id, label, accelerator]) => ({ id, label, key: shortcutOfAccelerator(accelerator) }));
+  const ja = JSON.parse(fs.readFileSync(`${REPO}/doc_kit/i18n/ja.json`, 'utf-8'));
+  const item = /\bitem\(\s*app\s*,\s*lang\s*,\s*"([^"]+)"\s*,\s*(?:None|Some\("((?:[^"\\]|\\.)*)"\))/g;
+  return [...menuSrc.matchAll(item)].map(([, id, accelerator]) => ({ id, label: ja[`desktop.menu.${id}`], key: shortcutOfAccelerator(accelerator) }));
 }
 
 function viewMenuSource(menuSrc) {

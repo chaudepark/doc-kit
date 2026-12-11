@@ -1531,6 +1531,71 @@ class TestLocalGates(unittest.TestCase):
         self.assertIn("make lint-commit", step)
 
 
+RUST_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r'|(?P<raw>b?r(?P<hashes>#*)"(?P<raw_text>.*?)"(?P=hashes))'
+    r'|(?P<str>b?"(?P<str_text>(?:[^"\\]|\\.)*)")'
+    r"|(?P<char>b?'(?:[^'\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))')"
+    r"|(?P<lifetime>'[A-Za-z_]\w*)"
+    r"|(?P<brace>[{}])",
+    re.S,
+)
+RUST_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}
+RUST_TEST_MODULE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{")
+JAPANESE_TEXT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
+ENGLISH_PROSE = re.compile(r"(?<![\w$.#-])[A-Za-z][a-z']+ [a-z']{2,}(?![\w-])")
+PANIC_MESSAGE_CALLS = (".expect(", "panic!(", "unreachable!(")
+
+
+def unescape_rust(text: str) -> str:
+    def one(m: re.Match) -> str:
+        if m.group(2):
+            return chr(int(m.group(2), 16))
+        if m.group(3):
+            return chr(int(m.group(3), 16))
+        return RUST_ESCAPES.get(m.group(1), m.group(1))
+
+    return re.sub(r"\\(u\{([0-9a-fA-F]+)\}|x([0-9a-fA-F]{2})|.)", one, re.sub(r"\\\n\s*", "", text), flags=re.S)
+
+
+def rust_brace_closing(braces: list, open_at: int) -> int:
+    depth = 0
+    for at, ch in (b for b in braces if b[0] >= open_at):
+        depth += 1 if ch == "{" else -1
+        if depth == 0:
+            return at
+    return braces[-1][0] if braces else open_at
+
+
+def rust_string_literals(source: str) -> list:
+    tokens = list(RUST_TOKEN.finditer(source))
+    braces = [(m.start(), m.group()) for m in tokens if m.lastgroup == "brace"]
+    tests = [(m.end() - 1, rust_brace_closing(braces, m.end() - 1)) for m in RUST_TEST_MODULE.finditer(source)]
+    literals = []
+    for m in tokens:
+        text = m.group("raw_text") if m.lastgroup == "raw" else unescape_rust(m.group("str_text") or "")
+        in_test = any(start <= m.start() <= end for start, end in tests)
+        if m.lastgroup in ("raw", "str") and not in_test:
+            literals.append((source.count("\n", 0, m.start()) + 1, text, source[: m.start()].rstrip()))
+    return literals
+
+
+def is_user_facing_text(text: str) -> bool:
+    return bool(JAPANESE_TEXT.search(text) or ENGLISH_PROSE.search(text))
+
+
+def user_facing_rust_literals(source: str) -> list:
+    return [
+        (line, text)
+        for line, text, before in rust_string_literals(source)
+        if is_user_facing_text(text) and not before.endswith(PANIC_MESSAGE_CALLS)
+    ]
+
+
+def i18n_catalogs() -> dict:
+    return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted((REPO / "doc_kit" / "i18n").glob("*.json"))}
+
+
 BROWSER_LAUNCH_MARKERS = tuple("-" + "-" + flag for flag in ("headless", "remote-debugging")) + (
     "_find_browser" + "()",
     "findBrowser" + "()",
@@ -1597,8 +1662,14 @@ class TestArchitectureInvariants(unittest.TestCase):
             {
                 "[build-dependencies]": {"tauri-build"},
                 "[dependencies]": {"dockit-core", "tauri", "tauri-plugin-dialog", "tauri-plugin-opener"},
+                "[target.'cfg(target_os = \"macos\")'.dependencies]": {"objc2-foundation"},
             },
-            "tauri-plugin-opener hands a checked http(s) URL to the OS browser after a native confirm (#109)",
+            "tauri-plugin-opener hands a checked http(s) URL to the OS browser after a native confirm (#109); "
+            "objc2-foundation, already in the tree through tauri, reads the macOS preferred languages safely (#114)",
+        )
+        self.assertRegex(
+            studio_text,
+            r'(?m)^objc2-foundation = \{ version = "0\.3", default-features = false, features = \["std", "NSArray", "NSLocale", "NSString"\] \}$',
         )
         self.assertRegex(studio_text, r'(?m)^tauri\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
         self.assertRegex(
@@ -1633,17 +1704,21 @@ class TestArchitectureInvariants(unittest.TestCase):
             "check_external_url(&url)",
             ".try_begin()",
             "spawn_blocking(",
-            ".message(url.prompt_message())",
-            ".title(EXTERNAL_LINK_TITLE)",
-            "OkCancelCustom(\n                EXTERNAL_LINK_CANCEL.to_string(),\n                EXTERNAL_LINK_OPEN.to_string(),",
+            ".message(url.prompt_message(lang))",
+            '.title(lang.text("desktop.dialog.external.title"))',
+            'OkCancelCustom(\n                lang.text("desktop.dialog.cancel"),\n                open_label.clone(),',
             ".blocking_show_with_result()",
-            "if label == EXTERNAL_LINK_OPEN",
-            "tauri_plugin_opener::open_url(url.as_str(), None::<&str>)",
+            "if label == open_label",
+            "open_in_browser(&url, lang)",
         ]
         at = [body.find(step) for step in steps]
         self.assertNotIn(-1, at, dict(zip(steps, at)))
-        self.assertEqual(at, sorted(at), "check, then one dialog at a time, then ask, then open only on 「開く」")
-        self.assertEqual(body.count("open_url("), 1)
+        self.assertEqual(at, sorted(at), "check, then one dialog at a time, then ask, then open only on the open button")
+        self.assertIn('let open_label = lang.text("desktop.dialog.external.open");', body)
+        self.assertEqual(body.count("open_in_browser("), 1)
+        opener = cmd_src[cmd_src.index("fn open_in_browser(") :]
+        self.assertIn("tauri_plugin_opener::open_url(url.as_str(), None::<&str>)", opener[: opener.index("\n}\n")])
+        self.assertEqual(cmd_src.count("open_url("), 1)
         self.assertRegex(lib_src, r"\.manage\(ExternalLinkState::default\(\)\)")
         cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
         self.assertEqual(
@@ -1892,36 +1967,29 @@ class TestDesktopIpcContracts(unittest.TestCase):
 
     def test_studio_speaks_one_language_in_its_page_and_native_menus_issue_90(self):
         page = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
-        menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
-        ja_catalog = json.loads((REPO / "doc_kit" / "i18n" / "ja.json").read_text(encoding="utf-8"))
         self.assertRegex(page, r'<html lang="en"', "the page starts in the base language; Studio sets <html lang> to the catalog it shows")
         self.assertIn("const commandLabel = c => ui(`command.${c.id}`);", commands_js, "Studio labels each command from the catalog")
-        js_labels = {key.removeprefix("studio.command."): text for key, text in ja_catalog.items() if key.startswith("studio.command.")}
-        native = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"', menu_src))
-        self.assertTrue(native)
-        japanese = re.compile(r"[぀-ヿ一-鿿]")
-        for cid, label in native.items():
-            if cid == "app-quit":
-                self.assertRegex(label, japanese)
-            else:
+        native = self._native_menu()["items"]
+        self.assertIn("app-quit", native)
+        catalogs = i18n_catalogs()
+        for cid in sorted(set(native) - {"app-quit"}):
+            for lang, catalog in catalogs.items():
+                studio_text = catalog.get(f"studio.command.{cid}")
                 self.assertEqual(
-                    label, js_labels.get(cid), f"native menu item {cid!r} reads differently from Studio's own menu and palette"
+                    catalogs[lang][f"desktop.menu.{cid}"],
+                    studio_text,
+                    f"{lang}: native menu item {cid!r} reads differently from Studio's own menu and palette",
                 )
-        submenus = re.findall(r'SubmenuBuilder::new\(app,\s*"([^"]+)"\)', menu_src)
-        self.assertEqual(len(submenus), 6)
-        self.assertEqual([t for t in submenus if t != "doc-kit Studio" and not japanese.search(t)], [], "submenus get Japanese titles")
-        self.assertNotRegex(menu_src, r"PredefinedMenuItem::\w+\(\s*app\s*,\s*None", "OS-provided items need a Japanese title")
-        for text in re.findall(r'PredefinedMenuItem::\w+\(\s*app\s*,\s*Some\("([^"]+)"\)', menu_src):
-            self.assertRegex(text, japanese)
+        self.assertNotRegex(self._native_menu()["flat"], r"PredefinedMenuItem::\w+\(app,None", "OS-provided items need catalog text")
 
     def test_native_menu_ids_and_dk_native_bridge_match_studio_js(self):
-        menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         app_js = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
 
-        menu_ids = set(re.findall(r'menu_item\s*\(\s*app\s*,\s*"([^"]+)"', menu_src))
+        accels = self._native_menu()["items"]
+        menu_ids = set(accels)
         self.assertIn("app-quit", menu_ids)
         self.assertIsNotNone(re.search(r'id\s*==\s*"app-quit"', lib_src), "lib.rs must handle app-quit natively")
         expected_js_menu_ids = menu_ids - {"app-quit"}
@@ -1949,8 +2017,6 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertRegex(
             action_body, r"\brunCommand\(\s*" + re.escape(am.group(1).strip()) + r"\s*\)", "action(id) must dispatch through runCommand"
         )
-
-        accels = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"[^"]*"\s*,\s*(None|Some\("[^"]*"\))', menu_src))
 
         def to_spec(acc: str) -> str:
             if acc == "None":
@@ -2035,7 +2101,9 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertNotIn("build_folder_payload(", lib_src)
         self.assertNotIn("read_verified(", lib_src)
         self.assertIn("window.__dkNative.notice(", lib_src, "a failed OS open reaches the user")
-        self.assertIn('format!("{}: {e}", request.path.display())', cmd_src, "a drive root or / has no file name: name the whole path")
+        self.assertIn(
+            'format!("{}: {}", request.path.display(), e.message(lang))', cmd_src, "a drive root or / has no file name: name the whole path"
+        )
         self.assertRegex(app_js, r"notice\(message\)\s*\{\s*showToast\(")
         self.assertRegex(
             app_js,
@@ -2054,7 +2122,9 @@ class TestDesktopIpcContracts(unittest.TestCase):
         body = self._extract_balanced(cmd_src, m.end() - 1, "{", "}")
         grant = body.index(".authorize_dir(&p)")
         self.assertNotIn("return Ok(Vec::new())", body[: body.index("query.trim().is_empty()")])
-        self.assertRegex(body[grant:], r"^\.authorize_dir\(&p\)\)\s*\.ok_or_else\(\|\| ScopeError::AccessDenied\.to_string\(\)\)\?;")
+        self.assertRegex(
+            body[grant:], r"^\.authorize_dir\(&p\)\)\s*\.ok_or_else\(\|\| ScopeError::AccessDenied\.message\(setting\.get\(\)\)\)\?;"
+        )
         self.assertRegex(workspace_js, r"catch \(e\) \{\s*hits = \[\];\s*if \(seq === projSeq\) showToast\(")
 
     def test_os_opens_ask_about_unsaved_edits_in_rust_once_before_replacing_the_workspace_grant_issue_96(self):
@@ -2069,7 +2139,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertEqual(lib_src.count("dispatch_request("), 1 + body.count("dispatch_request("), "only open_after_confirm dispatches")
         self.assertIn('\\"skipConfirm\\":{}', lib_src, "Studio does not ask a second time")
         self.assertIn("fn discard_prompt(", cmd_src)
-        self.assertIn("discard_prompt(kind.as_deref())", cmd_src)
+        self.assertIn("discard_prompt(language(&app), kind.as_deref())", cmd_src)
         self.assertIn("ScopeError::RefusedRoot", cmd_src, "a refused drive, volume or home folder is reported as such")
         self.assertIn("is_refused_root(", cmd_src)
         workspace_js = (REPO / "doc_kit" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
@@ -2081,6 +2151,121 @@ class TestDesktopIpcContracts(unittest.TestCase):
             r"setDocument\(\{ name: 'untitled\.md', text: presetText\('blank'\) \}\)",
             "a new folder that opens no document starts a blank one, not the replaced workspace's unsaveable path",
         )
+
+    def test_the_rust_literal_scan_finds_japanese_and_english_prose_outside_test_modules_issue_114(self):
+        source = (
+            "fn a() -> &'static str { let q = '\"'; let c = '{'; \"ファイル\" }\n"
+            'fn b() { let _ = r#"Raw text with "quotes" inside"#; let _ = "CmdOrCtrl+Shift+O"; }\n'
+            'fn c() { let _ = "Line one \\\n    and more"; let _ = "{}: {e}"; let _ = "doc-kit"; }\n'
+            'fn d() { x.expect("error while building"); let _ = "desktop.menu.file-new"; }\n'
+            '#[cfg(test)]\nmod tests {\n    fn t() { let _ = "未保存"; if x { let _ = "no such key"; } }\n}\n'
+            'fn e() { let _ = "Access denied: outside"; }\n'
+        )
+        self.assertEqual(
+            user_facing_rust_literals(source),
+            [(1, "ファイル"), (2, 'Raw text with "quotes" inside'), (3, "Line one and more"), (10, "Access denied: outside")],
+        )
+
+    def test_desktop_rust_ui_has_no_hard_coded_user_facing_text_issue_114(self):
+        sources = [
+            *sorted((REPO / "desktop" / "src-tauri" / "src").glob("*.rs")),
+            *sorted((REPO / "crates" / "dockit-core" / "src").glob("*.rs")),
+        ]
+        found = [
+            f"{path.relative_to(REPO)}:{line}: {text!r}"
+            for path in sources
+            for line, text in user_facing_rust_literals(path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(found, [], "menus, dialogs and errors take their text from doc_kit/i18n/*.json")
+
+    def test_every_desktop_catalog_key_the_rust_code_names_exists_in_every_catalog_issue_114(self):
+        catalogs = i18n_catalogs()
+        rust = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in [*(REPO / "desktop" / "src-tauri" / "src").glob("*.rs"), *(REPO / "crates" / "dockit-core" / "src").glob("*.rs")]
+        )
+        named = set(re.findall(r'"(desktop\.[a-z0-9.-]+)"', rust))
+        self.assertGreater(len(named), 20)
+        named |= set(self._native_menu()["keys"])
+        for lang, catalog in catalogs.items():
+            self.assertEqual(sorted(named - set(catalog)), [], f"{lang}.json lacks keys the desktop names")
+        unused = sorted(k for k in catalogs["en"] if k.startswith("desktop.") and k not in named)
+        self.assertEqual(unused, [], "a desktop.* key nobody reads")
+
+    @staticmethod
+    def _native_menu() -> dict:
+        menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
+        flat = re.sub(r"\s+", "", menu_src)
+        items = dict(re.findall(r'\bitem\(app,lang,"([^"]+)",(None|Some\("[^"]*"\)),?\)', flat))
+        predefined = re.findall(r'PredefinedMenuItem::(\w+)\(app,Some\(&predefined\(app,lang,"([\w-]+)"\)\)', flat)
+        titles = re.findall(r'SubmenuBuilder::new\(app,title\(lang,"([\w-]+)"\)\)', flat)
+        keys = (
+            [f"desktop.menu.{cid}" for cid in items]
+            + [f"desktop.menu.predefined.{key}" for _, key in predefined]
+            + [f"desktop.menu.title.{key}" for key in titles]
+        )
+        return {"flat": flat, "items": items, "predefined": predefined, "titles": titles, "keys": keys}
+
+    def test_every_native_menu_item_title_and_os_item_reads_from_the_catalogs_in_every_language_issue_114(self):
+        menu = self._native_menu()
+        src = menu["flat"]
+        self.assertGreaterEqual(len(menu["items"]), 25)
+        self.assertEqual(len(menu["predefined"]), src.count("PredefinedMenuItem::"), "every OS-provided item gets catalog text")
+        self.assertGreaterEqual(len(menu["predefined"]), 13)
+        self.assertEqual(sorted(menu["titles"]), ["edit", "file", "help", "view", "window"])
+        self.assertEqual(src.count("SubmenuBuilder::new("), len(menu["titles"]) + 1, "the app menu alone carries the app's own name")
+        self.assertIn("SubmenuBuilder::new(app,app_name(app))", src)
+        for function, key in menu["predefined"]:
+            self.assertEqual(key, function.replace("_", "-"), f"PredefinedMenuItem::{function} reads its own key")
+        keys = menu["keys"]
+        catalogs = i18n_catalogs()
+        self.assertEqual(sorted(catalogs), ["en", "ja"])
+        for lang, catalog in catalogs.items():
+            self.assertEqual([k for k in keys if not catalog.get(k, "").strip()], [], f"{lang}.json lacks native menu text")
+        for key in keys:
+            self.assertRegex(catalogs["ja"][key], JAPANESE_TEXT, f"ja.json {key} is Japanese")
+            self.assertIsNone(JAPANESE_TEXT.search(catalogs["en"][key]), f"en.json {key} is English")
+        self.assertIn(
+            'letlabel=lang.fill(&format!("desktop.menu.{id}"),&[("app",&app_name(app))]);letmutb=MenuItemBuilder::with_id(id,label);', src
+        )
+        self.assertIn('lang.fill(&format!("desktop.menu.predefined.{name}"),&[("app",&app_name(app))],)', src)
+        self.assertIn('lang.text(&format!("desktop.menu.title.{name}"))', src)
+
+    def test_the_desktop_language_follows_the_os_locale_and_studio_set_language_rebuilds_the_menus_issue_114(self):
+        src_dir = REPO / "desktop" / "src-tauri" / "src"
+        lib_src = (src_dir / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (src_dir / "commands.rs").read_text(encoding="utf-8")
+        locale_src = re.sub(r"\s+", " ", (src_dir / "locale.rs").read_text(encoding="utf-8"))
+        self.assertIn(".manage(LanguageSetting::new(locale::os_language()))", lib_src)
+        self.assertIn("menu::build_app_menu(app.handle(),app.state::<LanguageSetting>().get())?", re.sub(r"\s+", "", lib_src))
+        self.assertIn(
+            '#[cfg(target_os = "macos")] fn os_locale_tags() -> Vec<String> { objc2_foundation::NSLocale::preferredLanguages() .iter()',
+            locale_src,
+        )
+        self.assertIn('#[cfg(not(target_os = "macos"))] fn os_locale_tags() -> Vec<String> { Vec::new() }', locale_src)
+        self.assertIn(
+            "Language::negotiate( os_locale_tags() .into_iter() .chain(locale_tags_from_env(|name| std::env::var(name).ok())), )",
+            locale_src,
+        )
+        m = re.search(r"pub async fn set_language\(([^)]*)\) -> Result<\(\), String> \{", cmd_src)
+        self.assertIsNotNone(m, "Studio tells Rust its language through set_language")
+        self.assertEqual(self._ipc_argument_keys("set_language", m.group(1)), {"lang"})
+        body = self._extract_balanced(cmd_src, m.end() - 1, "{", "}")
+        steps = ["Language::named(&lang)", ".set(language)", "build_app_menu(&app, language)", ".set_menu("]
+        at = [body.find(step) for step in steps]
+        self.assertNotIn(-1, at, dict(zip(steps, at)))
+        self.assertEqual(at, sorted(at))
+        for call in ("discard_prompt(", "handle_quit_request", "handle_close_request"):
+            self.assertIn(call, lib_src + cmd_src)
+        self.assertNotIn('"doc-kit Studio"', lib_src + cmd_src, "dialog titles read the product name from tauri.conf.json")
+        with (REPO / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
+            plist = plistlib.load(f)
+        self.assertIs(
+            plist.get("CFBundleAllowMixedLocalizations"),
+            True,
+            "AppKit's own menu items (Close All, Start Dictation, Emoji & Symbols) and panels follow the OS language",
+        )
+        self.assertNotIn("CFBundleLocalizations", plist, "a new catalog in doc_kit/i18n needs no Info.plist edit")
 
     def test_desktop_crate_builds_no_mobile_scaffolding_no_library_and_only_the_icons_it_uses_issue_103(self):
         src_tauri = REPO / "desktop" / "src-tauri"

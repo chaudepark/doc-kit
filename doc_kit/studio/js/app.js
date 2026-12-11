@@ -198,6 +198,7 @@ function fillLanguagePicker() {
 function showStudioInItsLanguage() {
   translateStudioPage();
   fillLanguagePicker();
+  tellDesktopTheStudioLanguage();
 }
 
 function rewriteTextBuiltFromTheCatalog() {

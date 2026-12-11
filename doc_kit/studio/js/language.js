@@ -62,3 +62,10 @@ function translateStudioPage() {
   document.documentElement.lang = studioLang;
   document.querySelectorAll(I18N_SELECTOR).forEach(translateElement);
 }
+
+function tellDesktopTheStudioLanguage() {
+  if (!IS_TAURI) return;
+  try {
+    Promise.resolve(tauriInvoke('set_language', { lang: studioLang })).catch(() => {});
+  } catch (_) {}
+}

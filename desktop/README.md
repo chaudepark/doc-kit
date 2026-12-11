@@ -4,7 +4,7 @@ A Markdown / PDF editor built with **Tauri v2** and the **doc-kit** engine. The 
 
 ## Features
 - **Uses the OS WebView** (WKWebView / WebView2 / WebKitGTK) with a Rust backend.
-- **Editor**: native menu bar (`ファイル / 編集 / 表示 / ウインドウ / ヘルプ`; the Studio UI and its menus are Japanese, and each menu item does what the same command does in Studio), 200-step undo (`⌘Z` / `⌘⇧Z`), command palette (`⌘K`), `/` block menu, find and replace (`⌘F` / `⌥⌘F`), project search (`⇧⌘F`), editor zoom (`⌘=` / `⌘-` / `⌘0`), list continuation, and resizable sidebar and split panes.
+- **Editor**: native menu bar (File / Edit / View / Window / Help; each menu item does what the same command does in Studio), whose menus, dialogs and error messages follow the OS language (English or Japanese, from `doc_kit/i18n/`) and the language chosen in Studio, 200-step undo (`⌘Z` / `⌘⇧Z`), command palette (`⌘K`), `/` block menu, find and replace (`⌘F` / `⌥⌘F`), project search (`⇧⌘F`), editor zoom (`⌘=` / `⌘-` / `⌘0`), list continuation, and resizable sidebar and split panes.
 - **Live preview** patched in place, with scroll sync; readability findings are underlined on their lines.
 - **Open a folder** by dropping it from Finder, Windows Explorer or Linux Files onto the window, or onto the macOS Dock icon.
 - **Offline**: the WebView CSP limits `connect-src` to the app's own IPC, and a link in the preview opens in your browser after a confirmation that shows the whole URL. The app reads and writes the files you pick and the visible `.md` / `.markdown` / `.txt` files in a folder you open; its `localStorage` holds panel sizes, the editor text size and the language choice only. See [SECURITY.md](../SECURITY.md).
