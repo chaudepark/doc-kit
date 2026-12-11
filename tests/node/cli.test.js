@@ -15,7 +15,7 @@ import { compileMd } from '../../doc_kit/studio/js/compiler.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
-const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview'];
+const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
 const PACKAGE_DIR = `${REPO}/doc_kit`;
@@ -220,6 +220,18 @@ test('docs name every user command and no removed one', t => {
   }
   const found = listed.filter(rel => !keepsHistoryOfOrProvesRemovalOfOldSpellings(rel)).flatMap(linesNamingARemovedSpelling);
   assert.deepEqual(found, [], 'a removed command or flag is still named');
+});
+
+test('agent-facing text points to dockit guide and to the zero-install form issue 137', () => {
+  assert.ok(AGENT_BRIEF.includes('dockit guide'), 'the brief names dockit guide');
+  assert.ok(AGENT_BRIEF.includes('npx -y doc-kit-studio guide'), 'the brief names the zero-install form');
+  const skill = readRepo('skills/doc-kit/SKILL.md');
+  assert.ok(skill.includes('npx -y doc-kit-studio <command>'), 'SKILL.md falls back to npx when dockit is not on PATH');
+  assert.ok(skill.includes('dockit guide'), 'SKILL.md names dockit guide');
+  for (const doc of ['README.md', 'README.ja.md']) {
+    const prompt = readRepo(doc).split('```text\n')[1].split('```')[0];
+    assert.ok(prompt.includes('`npx -y doc-kit-studio guide`'), `${doc}: the agent prompt reads the guide through npx`);
+  }
 });
 
 test('the removed confluence command says so in one line and writes nothing', async t => {

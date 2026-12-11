@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { i18nText } from '../studio/js/i18n.js';
+import { guideText } from './guide.js';
 import { parserUsage } from './help.js';
 import { CliExit } from './io.js';
 import { cliText, isInteractive, uiLang, usesColour } from './lang.js';
@@ -285,6 +286,10 @@ class MenuSession {
     await this.runCommand('new', joinPath(this.cwd, name));
   }
 
+  showGuide() {
+    this.term.output.write(guideText(this.term.lang));
+  }
+
   showHelp() {
     this.term.output.write(i18nText(this.term.lang, 'cli.help.top', { usage: parserUsage('top') }));
   }
@@ -302,6 +307,7 @@ const MENU_ACTIONS_BY_NUMBER = {
   3: session => session.makePdf(),
   4: session => session.startNewDocument(),
   5: session => session.checkDocument(),
+  g: session => session.showGuide(),
   h: session => session.showHelp(),
 };
 
@@ -310,6 +316,7 @@ async function showMenuUntilQuit(session) {
   for (;;) {
     term.say(term.text('title', { folder: shortFolder(session.cwd) }), true);
     MENU_ITEMS.forEach((item, i) => term.say(`  ${i + 1}) ${term.text(`item.${item}`)}`));
+    term.say(`  g) ${term.text('item.guide')}`);
     term.say(`  h) ${term.text('item.help')}`);
     term.say(`  0) ${term.text('quit')}`);
     const choice = foldFullwidthDigitsAndCase(await term.ask(term.text('choose')));

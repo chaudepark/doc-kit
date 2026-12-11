@@ -1,5 +1,7 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { runMenu } from '../../doc_kit/cli/interactive.js';
 import { REPO, goldenOutcomes, inPool, write } from './harness.js';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
@@ -54,4 +56,21 @@ test('a folder without documents offers to type a path', async () => {
   const golden = goldenOutcomes('menu-empty-folder');
   await golden.same('menu in an empty folder', { argv: ['2\n\n0\n', 'en'], cli: NODE_MENU });
   golden.finish();
+});
+
+async function menuSession(typed, lang) {
+  const lines = typed.split(/(?<=\n)/);
+  const chunks = [];
+  const output = { isTTY: false, write: text => chunks.push(text) };
+  const rc = await runMenu({ input: { readLine: async () => lines.shift() ?? '' }, output, run: async () => 0, cwd: REPO, lang, openFile: () => {}, htmlOutputFor: p => p });
+  return { rc, menu: chunks.join('') };
+}
+
+test('the menu offers the writing guide as g and prints it in the menu language issue 137', async () => {
+  for (const [lang, source] of [['en', 'docs/syntax.en.md'], ['ja', 'docs/syntax.md']]) {
+    const { rc, menu } = await menuSession('g\n0\n', lang);
+    assert.equal(rc, 0);
+    assert.match(menu, /^ {2}g\) \S/m, `${lang}: the menu lists g`);
+    assert.ok(menu.includes(fs.readFileSync(`${REPO}/${source}`, 'utf-8')), `${lang}: g prints ${source}`);
+  }
 });

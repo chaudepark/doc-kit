@@ -1,5 +1,6 @@
 import { UsageExit, commandParser, parseCommandLine, subcommand } from './args.js';
 import { cmdCheck } from './doctor.js';
+import { cmdGuide } from './guide.js';
 import { parserHelp, parserUsage } from './help.js';
 import { HTML_EXTS, MD_EXTS, cmdHtml, htmlOutputFor } from './html.js';
 import { isInteractive, runMenu } from './interactive.js';
@@ -13,7 +14,7 @@ import { cmdPreview } from './preview.js';
 import { cmdPlayground, cmdStudio } from './studio.js';
 import { getVersion } from './version.js';
 
-const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview'];
+const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
 
 export const shortUsage = () => cliText('cli.usage.short');
@@ -25,6 +26,7 @@ const RUNS = {
   check: cmdCheck,
   studio: cmdStudio,
   preview: cmdPreview,
+  guide: cmdGuide,
   playground: cmdPlayground,
   minify: cmdMinify,
   bench: cmdBench,
@@ -37,6 +39,7 @@ const POSITIONALS = {
   check: { dest: 'files', nargs: '*' },
   studio: { dest: 'target', nargs: '?' },
   preview: { dest: 'input', nargs: '?' },
+  guide: null,
   playground: null,
   minify: { dest: 'src', nargs: '?' },
   bench: { dest: 'input', nargs: '?' },

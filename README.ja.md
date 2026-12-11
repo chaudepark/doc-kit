@@ -43,8 +43,8 @@ AI が書いた設計書、議事録、調査レポート、手順書。どれ�
 
 ```text
 Read this project's README, docs/ and source, and write an onboarding guide
-for a new developer as docs/onboarding.md, following
-https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+for a new developer as docs/onboarding.md, following the syntax guide
+that `npx -y doc-kit-studio guide` prints.
 Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
 until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
 ```
@@ -96,6 +96,7 @@ dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
 | `dockit check guide.md` | `.md` は直すところを行ごとに（残っていれば終了コード 1）、`.html` はページ検査 |
 | `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
 | `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
+| `dockit guide` | 書き方ガイド（すべてのディレクティブと frontmatter）を表示。ターミナルの言語で、スクリプトやエージェントには英語 |
 
 `-o OUT` で出力先を指定できます（省略時は元のファイルの隣）。すべてのオプションと終了コードは `dockit --help` で確認できます。
 

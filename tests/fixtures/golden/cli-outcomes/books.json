@@ -1,7 +1,7 @@
 {
  "html docs/": {
   "code": 0,
-  "stdout": "sha256:389117a1a25f1d072c3449e832f95e6c123df8ed7d9c8a1bf447a7ad30fead04 (2505 bytes)",
+  "stdout": "sha256:5d22531dbb6fb9529f4143d2c5e9856b7d3028545c960e547585c19ec13b49a4 (2621 bytes)",
   "stderr": "",
   "files": {
    "book/syntax.en.html": "sha256:988c0e4e78cd08269068b380b1dc63d6c29a5ff9592ada24c916c58c880d4bca (913444 bytes)",
@@ -10,7 +10,7 @@
  },
  "html folder next to sources": {
   "code": 1,
-  "stdout": "sha256:8bbdc6c38d1e94e17bf5775dcf75b85caea83cec0302d609f3d53dec7d952fca (4070 bytes)",
+  "stdout": "sha256:2409c2d4e88e53ac08858a428ae95f43a8bbece04ca0231f2f5e5b94359389ec (4186 bytes)",
   "stderr": "<CWD>/book/index.html: external fetch forbidden (page must be self-contained): <img src> (line 19), <img src> (line 19), <img src> (line 20), <img src> (line 21), <img src> (line 23)\n<CWD>/book/syntax.en.html: external fetch forbidden (page must be self-contained): <img src> (line 35), <img src> (line 42), <img src> (line 67), <img src> (line 95), <img src> (line 111)\n<CWD>/book/syntax.html: external fetch forbidden (page must be self-contained): <img src> (line 35), <img src> (line 42), <img src> (line 67), <img src> (line 95), <img src> (line 111)\n",
   "files": {
    "book/.hidden.md": "# hidden\n",
@@ -24,7 +24,7 @@
  },
  "html showcase": {
   "code": 0,
-  "stdout": "sha256:ae492e477e95c3f6ef649d33b44054e35e9aac9b1610c0496914ae85d9e9e949 (2058 bytes)",
+  "stdout": "sha256:e06f486f2062df0c11c7c52c0be6f9dfc03d41068230c0d4d27eb54b9ea2a9d0 (2174 bytes)",
   "stderr": "",
   "files": {
    "site/git-rebase.html": "sha256:61509ce6d9ed2c741a0b95b8a50f3d02de318b254921d022dd1bc9c5536ac373 (22327 bytes)",

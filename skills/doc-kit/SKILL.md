@@ -15,7 +15,7 @@ Write plain Markdown plus the `:::directives` below for any reader, then build i
 
 ## Commands
 
-Run `dockit`, the CLI from `npm install -g doc-kit-studio`. When `dockit` is not on PATH, run `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` instead; it is the same program. `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Pass the file every time: outside a terminal, a command missing its file exits 2.
+Run `dockit`, the CLI from `npm install -g doc-kit-studio`. When `dockit` is not on PATH, run `npx -y doc-kit-studio <command>` instead (no install), or `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` offline; both are the same CLI. `--help` lists the options and exit codes, and `dockit guide` prints the full syntax guide. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`, `dockit guide`. Pass the file every time: outside a terminal, a command missing its file exits 2.
 
 Save the `.md` and its page inside the user's project, where its documents live (for example `docs/`); ask when there is no such place.
 
@@ -41,6 +41,9 @@ dockit pdf <doc.md|page.html> -o <out.pdf>
 
 # Starter document: name-2.md when name.md exists; Japanese when the locale is ja
 dockit new <name.md>
+
+# The full syntax guide as Markdown: every directive and frontmatter key (English outside a terminal)
+dockit guide
 
 # Servers that run until stopped: start them only when the user asks, and hand over the URL they print.
 dockit studio [file_or_dir]

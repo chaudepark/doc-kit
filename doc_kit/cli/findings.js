@@ -10,6 +10,7 @@ doc-kit makes pages anyone can read, people new to the topic included. A documen
 - :::glossary at the end, \`- Term: plain explanation\` for every term a newcomer may not know; each use of a term gets a ? balloon;
 - :::deep around detail a first-time reader can skip (specs, edge cases, long tables or code). It hides nothing: the page gets a Simple | Full switch and each reader picks; :::simple holds a plain version shown in Simple;
 - short paragraphs (1-3 sentences), lists, tables and :::steps instead of walls of text; :::note, :::warn and :::analogy where they help.
+Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.
 Below, each finding is \`file:line: what to fix\`, then a snippet to paste and fill in, in the document's language.
 Fix them in the .md and run dockit again; dockit check <file.md> exits 1 until none remain.`;
 

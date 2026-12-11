@@ -43,8 +43,8 @@ An AI coding agent such as Claude Code can write that onboarding guide for you. 
 
 ```text
 Read this project's README, docs/ and source, and write an onboarding guide
-for a new developer as docs/onboarding.md, following
-https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+for a new developer as docs/onboarding.md, following the syntax guide
+that `npx -y doc-kit-studio guide` prints.
 Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
 until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
 ```
@@ -96,6 +96,7 @@ dockit html doc.md      # writes doc.html, one offline page
 | `dockit check guide.md` | What to fix, by line, for `.md` (exit 1 while any remain); page check for `.html` |
 | `dockit studio .` | Studio in your browser, saving to your files |
 | `dockit preview guide.md` | Live preview that reloads when you save |
+| `dockit guide` | Print the syntax guide (every directive and frontmatter key) in your language; English for scripts and agents |
 
 `-o OUT` sets the output path (defaults to next to the input). Run `dockit --help` for all options and exit codes.
 

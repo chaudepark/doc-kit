@@ -8,6 +8,7 @@ const USAGE = {
   check: "usage: dockit check [-h] [file ...]",
   studio: "usage: dockit studio [-h] [file|folder]",
   preview: "usage: dockit preview [-h] [file.md]",
+  guide: "usage: dockit guide [-h]",
   playground: "usage: dockit playground [-h] [-o OUT]",
   minify: "usage: dockit minify [-h] [-o OUT] [src]",
   bench: "usage: dockit bench [-h] [input]",
