@@ -198,9 +198,10 @@ class TestVersionConsistency(unittest.TestCase):
             f"claude plugin marketplace add {repo}",
             f"claude plugin install {plugin_id}",
             f"codex plugin marketplace add {repo}",
+            f"codex plugin add {plugin_id}",
             f"copilot plugin marketplace add {repo}",
             f"copilot plugin install {plugin_id}",
-            f"gemini extensions install https://github.com/{repo} --ref={entry['source']['ref']}",
+            f"gemini extensions install https://github.com/{repo}`",
             f"gh skill install {repo} {self._skill_name()} --agent",
         )
         for readme in ("README.md", "README.ja.md"):

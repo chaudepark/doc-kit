@@ -60,9 +60,9 @@ Codex, GitHub Copilot CLI and Gemini CLI install the same skill from this reposi
 
 | Agent | Command | Note |
 | --- | --- | --- |
-| Codex | `codex plugin marketplace add chaudepark/doc-kit` | Then type `/plugins` in Codex and install doc-kit |
+| Codex | `codex plugin marketplace add chaudepark/doc-kit`, then `codex plugin add doc-kit@doc-kit` | Or pick doc-kit under `/plugins` in Codex |
 | Copilot CLI | `copilot plugin marketplace add chaudepark/doc-kit`, then `copilot plugin install doc-kit@doc-kit` | Reads the same marketplace as Claude Code |
-| Gemini CLI | `gemini extensions install https://github.com/chaudepark/doc-kit --ref=stable` | `stable` is the latest release |
+| Gemini CLI | `gemini extensions install https://github.com/chaudepark/doc-kit` | Installs the latest release |
 | Any agent | `gh skill install chaudepark/doc-kit doc-kit --agent cursor` | Needs `gh` 2.90.0 or later; `gh skill install --help` lists the `--agent` names. The skill runs `dockit`, or `npx -y doc-kit-studio` when it is not on PATH |
 
 ### Desktop app & Browser Studio

@@ -60,9 +60,9 @@ Codex・GitHub Copilot CLI・Gemini CLI もこのリポジトリから同じス�
 
 | エージェント | コマンド | 補足 |
 | --- | --- | --- |
-| Codex | `codex plugin marketplace add chaudepark/doc-kit` | 続けて Codex で `/plugins` を開き、doc-kit を入れます |
+| Codex | `codex plugin marketplace add chaudepark/doc-kit` のあと `codex plugin add doc-kit@doc-kit` | Codex の `/plugins` から選んでも入ります |
 | Copilot CLI | `copilot plugin marketplace add chaudepark/doc-kit` のあと `copilot plugin install doc-kit@doc-kit` | Claude Code と同じマーケットプレイスを読みます |
-| Gemini CLI | `gemini extensions install https://github.com/chaudepark/doc-kit --ref=stable` | `stable` は最新のリリースです |
+| Gemini CLI | `gemini extensions install https://github.com/chaudepark/doc-kit` | 最新のリリースが入ります |
 | ほかのエージェント | `gh skill install chaudepark/doc-kit doc-kit --agent cursor` | `gh` 2.90.0 以降が必要です。`--agent` に渡せる名前は `gh skill install --help` に一覧があります。スキルは `dockit`、PATH になければ `npx -y doc-kit-studio` を使います |
 
 ### ブラウザ・デスクトップアプリで開く
