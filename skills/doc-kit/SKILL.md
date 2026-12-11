@@ -15,34 +15,36 @@ Write plain Markdown plus the `:::directives` below for any reader, then build i
 
 ## Commands
 
-Run `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Pass the file every time: outside a terminal, a command missing its file exits 2.
+Run `dockit`, the CLI from `npm install -g doc-kit-studio`. When `dockit` is not on PATH, run `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` instead; it is the same program. `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Pass the file every time: outside a terminal, a command missing its file exits 2.
+
+Save the `.md` and its page inside the user's project, where its documents live (for example `docs/`); ask when there is no such place.
 
 ```sh
 # Markdown -> one self-contained HTML page next to it (README.md -> index.html), checked for WCAG AA,
 # self-containment and anchors. The page is written even when the check fails (exit 1).
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <doc.md> -o <out.html>
+dockit html <doc.md> -o <out.html>
 
 # A book (prev/next/contents, .md links -> .html): a folder, or several files.
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <folder> -o dist/
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" html README.md 01-intro.md 02-guide.md -o dist/
+dockit html <folder> -o dist/
+dockit html README.md 01-intro.md 02-guide.md -o dist/
 
 # An HTML fragment -> a full page: frag.html -> frag.page.html
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <frag.html>
+dockit html <frag.html>
 
 # .md -> readability findings as file.md:LINE: message, each with a snippet to paste (exit 1 while any remain);
 # .html -> the page check (exit 1 on problems). dockit html and pdf print the same findings but exit 0.
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <doc.md>
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
+dockit check <doc.md>
+dockit check <page.html>
 
 # PDF through a local Chrome / Edge / Brave / Chromium (or DOCKIT_BROWSER)
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md|page.html> -o <out.pdf>
+dockit pdf <doc.md|page.html> -o <out.pdf>
 
 # Starter document: name-2.md when name.md exists; Japanese when the locale is ja
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" new <name.md>
+dockit new <name.md>
 
 # Servers that run until stopped: start them only when the user asks, and hand over the URL they print.
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
-node "${CLAUDE_SKILL_DIR}/scripts/dockit" preview <doc.md>
+dockit studio [file_or_dir]
+dockit preview <doc.md>
 ```
 
 ## Authoring Syntax
