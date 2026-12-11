@@ -3753,6 +3753,10 @@ class TestTddGate(unittest.TestCase):
             "doc_kit/studio/js/app.js": "// app\n",
             "doc_kit/studio/index.html": "<!doctype html>\n",
             "doc_kit/studio/styles/studio.css": "body {}\n",
+            "doc_kit/cli/main.js": "// main\n",
+            "doc_kit/bin/dockit.js": "// bin\n",
+            "tests/node/cli.test.js": "// node tests\n",
+            "tests/node/fixture.json": "{}\n",
             "scripts/release.py": "# release\n",
             "tests/test.py": "# tests\n",
             "tests/test_formats.py": "# format tests\n",
@@ -3776,6 +3780,8 @@ class TestTddGate(unittest.TestCase):
             "doc_kit/assets/enhance.js",
             "doc_kit/studio/js/app.js",
             "doc_kit/studio/index.html",
+            "doc_kit/cli/main.js",
+            "doc_kit/bin/dockit.js",
             "scripts/release.py",
         ):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
@@ -3791,12 +3797,23 @@ class TestTddGate(unittest.TestCase):
                 self.assertEqual(self._subject(repo), "x")
 
     def test_any_test_suite_spec_or_fixture_counts_as_the_test_of_the_compilers(self):
-        for test in ("tests/test_formats.py", "tests/spec/01-x.md"):
+        for test in ("tests/test_formats.py", "tests/spec/01-x.md", "tests/node/cli.test.js"):
             with self.subTest(test), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
                 self._touch(repo, "doc_kit/studio/js/app.js", test)
                 r = self._sh(repo, f"git commit -q -m x -- doc_kit/studio/js/app.js {test}")
                 self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_node_test_counts_for_the_node_cli_but_another_file_under_tests_node_does_not(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td)
+            self._touch(repo, "doc_kit/cli/main.js", "tests/node/fixture.json")
+            r = self._sh(repo, "git commit -q -m x -- doc_kit/cli/main.js tests/node/fixture.json")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn("tests/node/*.test.js", r.stderr)
+            self._touch(repo, "tests/node/cli.test.js")
+            r = self._sh(repo, "git commit -q -m x -- doc_kit/cli/main.js tests/node/cli.test.js")
+            self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_only_the_named_paths_are_judged(self):
         with tempfile.TemporaryDirectory() as td:
