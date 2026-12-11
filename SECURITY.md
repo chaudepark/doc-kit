@@ -26,7 +26,7 @@ doc-kit never connects to Confluence and never asks for, stores or sends a token
 ### 3. Desktop file access (`AuthorizedScope`)
 
 - Every desktop command that takes a path from the WebView authorizes it through `AuthorizedScope` (`crates/dockit-core/src/scope.rs`) before any I/O: `test_every_desktop_command_that_takes_a_webview_path_authorizes_it_through_authorized_scope`. Grants come only from paths the user gave the OS: a native dialog, a drop, a Dock or file-association open, or a launch argument.
-- A workspace grants the document files (`.md`, `.markdown`, `.txt`, `.html`, `.htm`, `.xml`) below its root, except inside hidden files and folders (`.env`, `.ssh`, `.git`, …); a hidden file or folder the user picks directly is granted. A filesystem, drive or volume root, the home folder and any folder containing it are refused as a workspace. Opening another folder replaces every earlier grant.
+- A workspace grants the document files (`.md`, `.markdown`, `.txt`) below its root, except inside hidden files and folders (`.env`, `.ssh`, `.git`, …); a hidden file or folder the user picks directly is granted. A filesystem, drive or volume root, the home folder and any folder containing it are refused as a workspace. Opening another folder replaces every earlier grant.
 - Writes refuse a symlinked target and replace the file atomically; scans skip symlinks and are bounded in depth, entries, time and size.
 - **Residual risk**: without `unsafe` directory-descriptor APIs, a concurrent local attacker who swaps a parent directory for a symlink between the check and the write can race a save; a temporary file may briefly be written before the post-write check refuses the save and removes it.
 

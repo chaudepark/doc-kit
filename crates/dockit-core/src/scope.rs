@@ -89,8 +89,8 @@ pub(crate) fn is_hidden_name(name: &OsStr) -> bool {
     name.as_encoded_bytes().first() == Some(&b'.')
 }
 
-const EXTENSIONS_A_WORKSPACE_ROOT_GRANTS_WITHOUT_AN_EXPLICIT_PICK: [&str; 6] =
-    ["md", "markdown", "txt", "html", "htm", "xml"];
+const EXTENSIONS_A_WORKSPACE_ROOT_GRANTS_WITHOUT_AN_EXPLICIT_PICK: [&str; 3] =
+    ["md", "markdown", "txt"];
 
 fn has_document_extension(p: &Path) -> bool {
     p.extension().and_then(OsStr::to_str).is_some_and(|ext| {
@@ -1348,21 +1348,17 @@ mod tests {
         );
     }
 
-    const DOCUMENT_NAMES: [&str; 6] = [
-        "a.md",
-        "B.MARKDOWN",
-        "notes.txt",
-        "page.html",
-        "p.HTM",
-        "c.xml",
-    ];
+    const DOCUMENT_NAMES: [&str; 3] = ["a.md", "B.MARKDOWN", "notes.txt"];
 
-    const NON_DOCUMENT_NAMES: [&str; 5] = [
+    const NON_DOCUMENT_NAMES: [&str; 8] = [
         "Makefile",
         "package.json",
         "run.sh",
         "script.js",
         "x.md.bak",
+        "page.html",
+        "p.HTM",
+        "c.xml",
     ];
 
     fn root_with_documents_and_other_files() -> TempDirGuard {
