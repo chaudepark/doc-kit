@@ -502,6 +502,27 @@ test('rebuilds only when the file content changes, not when only its timestamp d
   }
 });
 
+test('when the first port is taken the preview still builds the page once', async () => {
+  const dir = scratchDir();
+  fs.writeFileSync(path.join(dir, 'a.md'), '# A\n');
+  const blocker = net.createServer();
+  await new Promise(resolve => blocker.listen(4173, '127.0.0.1', resolve).on('error', resolve));
+  const script = `import { cmdPreview } from ${JSON.stringify(`${REPO}/doc_kit/cli/preview.js`)};\nprocess.exitCode = await cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} });`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: CHILD_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', chunk => (out += chunk));
+  const exited = exitCodeOf(child);
+  try {
+    while (!/\(Ctrl\+C to stop\)\n/.test(out)) await sleep(20);
+    assert.doesNotMatch(out, /:4173 /, 'the taken port is skipped');
+    assert.equal(out.match(/\] rebuilt a\.md /g).length, 1, out);
+  } finally {
+    child.kill('SIGINT');
+    await exited;
+    blocker.close();
+  }
+});
+
 const ERROR_PAGE_BYTES = ['# Broken \xff\xfe start\n', '# Broken again \xff\n', '# x \xe3\x81\x41 \n', '# x \xe3\x81', '# x \xe3\x41'].map(text => Buffer.from(text, 'latin1'));
 
 async function servedErrorPage(dir, bytes) {

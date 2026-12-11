@@ -230,9 +230,15 @@ function handlePreviewExchange(livePreview, port, ex) {
   }
 }
 
-export async function makeDevServer(src, { port = 0, pollInterval = 0.12, quiet = false } = {}) {
+function builtLivePreview(src, { pollInterval = 0.12, quiet = false } = {}) {
   const livePreview = new LivePreview(resolvePath(src), pollInterval, quiet);
   livePreview.rebuildAndRecordSignatures();
+  return livePreview;
+}
+
+export const makeDevServer = (src, { port = 0, ...options } = {}) => serveLivePreview(builtLivePreview(src, options), port);
+
+async function serveLivePreview(livePreview, port) {
   const server = createLoopbackServer(ex => handlePreviewExchange(livePreview, server.address().port, ex));
   await listenOnLoopback(server, port);
   livePreview.watchUntilStopped();
@@ -247,7 +253,8 @@ export async function cmdPreview(args) {
   const rawIn = args.input || await needFile('preview', ['.md', '.markdown'], 'guide.md');
   const src = resolvePath(rawIn);
   if (!exists(src)) throw fail(cliText('cli.error.fileNotFound', { command: 'preview', path: src }));
-  const { server, stop } = await serveOnFreePort(port => makeDevServer(src, { port }), 4173);
+  const livePreview = builtLivePreview(src);
+  const { server, stop } = await serveOnFreePort(port => serveLivePreview(livePreview, port), 4173);
   const url = `http://127.0.0.1:${server.address().port}`;
   process.stdout.write(cliText('cli.preview.serving', { file: baseName(src), url }) + '\n');
   try {
