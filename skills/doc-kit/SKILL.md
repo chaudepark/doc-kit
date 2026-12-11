@@ -15,7 +15,7 @@ Write plain Markdown plus the `:::directives` below for any reader, then build i
 
 ## Commands
 
-Run `dockit`, the CLI from `npm install -g doc-kit-studio`. When `dockit` is not on PATH, run `npx -y doc-kit-studio <command>` instead (no install), or `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` offline; both are the same CLI. `--help` lists the options and exit codes, and `dockit guide` prints the full syntax guide. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`, `dockit guide`. Pass the file every time: outside a terminal, a command missing its file exits 2.
+Run `dockit`, the CLI from `npm install -g doc-kit-studio`. When `dockit` is not on PATH, run `npx -y doc-kit-studio <command>` instead (no install); it is the same CLI. In Claude Code, the plugin also bundles it: `node "${CLAUDE_SKILL_DIR}/scripts/dockit" <command>` runs it offline. `--help` lists the options and exit codes, and `dockit guide` prints the full syntax guide. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`, `dockit guide`. Pass the file every time: outside a terminal, a command missing its file exits 2.
 
 Save the `.md` and its page inside the user's project, where its documents live (for example `docs/`); ask when there is no such place.
 
