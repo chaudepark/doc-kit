@@ -1002,8 +1002,8 @@ function dockitCheckFindingLines(docs) {
     return `${dir}/${i}.md`;
   });
   const r = dockit(['check', ...files]);
-  assert.equal(r.code, 0, r.stderr);
   const reports = r.stdout.split('\n').reduce(addCheckLine, { done: [], pending: [] }).done;
+  assert.equal(r.code, reports.some(lines => lines.length) ? 1 : 0, r.stderr);
   assert.equal(reports.length, files.length, r.stdout);
   return Object.fromEntries(Object.keys(docs).map((name, i) => [name, reports[i]]));
 }

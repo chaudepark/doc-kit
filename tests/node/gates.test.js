@@ -192,6 +192,8 @@ test('check cli on markdown and all readability rules', () => {
   const badFile = `${dir}/bad.md`;
   fs.writeFileSync(badFile, '# Bad\n\n#### Skipped\n\n![](img.png)\n');
   const rBad = dockit(['check', badFile]);
+  assert.equal(rBad.code, 1, 'dockit check fails while any finding remains');
+  assert.equal(dockit(['check', src, badFile]).code, 1, 'one file with findings fails the whole check');
   const printed = rBad.stdout.split('\n').map(line => line.match(/^\S*bad\.md:(\d+): \S/)).filter(Boolean);
   assert.deepEqual(printed.map(match => match[1]), ['3', '5'], rBad.stdout);
   assert.ok(!/Score|\/100/.test(rBad.stdout), rBad.stdout);

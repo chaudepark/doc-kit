@@ -1,42 +1,42 @@
 {
  "check CHANGELOG.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/CHANGELOG.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CHANGELOG.md:163: frequent terms a newcomer may not know are not explained: CSP (3x), SHA (3x); define them in :::glossary\n<CORPUS>/CHANGELOG.md:188: long page without :::deep (the longest section is \"Fixes\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: CHANGELOG.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check CONTRIBUTING.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/CONTRIBUTING.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CONTRIBUTING.md:9: long page without :::deep (the longest section is \"Rules\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/CONTRIBUTING.md:87: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: CONTRIBUTING.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check README.ja.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/README.ja.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.ja.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.ja.md:12: frequent terms a newcomer may not know are not explained: CONTRIBUTING (4x), SECURITY (3x); define them in :::glossary\n<CORPUS>/README.ja.md:16: long page without :::deep (the longest section is \"特徴\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: README.ja.md — 4 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check README.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.md:12: frequent terms a newcomer may not know are not explained: CONTRIBUTING (4x), SECURITY (3x); define them in :::glossary\n<CORPUS>/README.md:16: long page without :::deep (the longest section is \"Why doc-kit?\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: README.md — 4 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check SECURITY.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/SECURITY.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/SECURITY.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/SECURITY.md:11: long page without :::deep (the longest section is \"1. No outbound network\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: SECURITY.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check desktop/README.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/desktop/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/desktop/README.md:39: frequent terms a newcomer may not know are not explained: CONTRIBUTING (4x); define them in :::glossary\ndockit check: README.md — 2 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/release-notes/0.10.0.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/docs/release-notes/0.10.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: 0.10.0.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -48,19 +48,19 @@
   "files": {}
  },
  "check docs/release-notes/0.11.0.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/docs/release-notes/0.11.0.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: 0.11.0.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/syntax.en.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.en.md — 2 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/syntax.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.md — 2 findings in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -84,13 +84,13 @@
   "files": {}
  },
  "check showcase/ipod-classic.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/showcase/ipod-classic.md:81: frequent terms a newcomer may not know are not explained: DAC (3x); define them in :::glossary\ndockit check: ipod-classic.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check skills/doc-kit/SKILL.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/skills/doc-kit/SKILL.md:6: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: SKILL.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -192,7 +192,7 @@
   "files": {}
  },
  "check tests/spec/15-image-block.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/tests/spec/15-image-block.md:4: image without alt text: write what it shows, as ![what the image shows](file)\ndockit check: 15-image-block.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -264,7 +264,7 @@
   "files": {}
  },
  "check tests/spec/27-image-local-confinement.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/tests/spec/27-image-local-confinement.md:13: image without alt text: write what it shows, as ![what the image shows](file)\ndockit check: 27-image-local-confinement.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -288,7 +288,7 @@
   "files": {}
  },
  "check tests/spec/31-heading-levels-and-ids.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/tests/spec/31-heading-levels-and-ids.md:7: heading level skips from h2 to h5 (\"Five\"): use h3 here\ndockit check: 31-heading-levels-and-ids.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -306,7 +306,7 @@
   "files": {}
  },
  "check tests/spec/34-common-syntax.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/tests/spec/34-common-syntax.md:20: heading level skips from h1 to h5 (\"Five\"): use h2 here\ndockit check: 34-common-syntax.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
@@ -330,7 +330,7 @@
   "files": {}
  },
  "check tests/spec/37-nesting-depth-cap.md": {
-  "code": 0,
+  "code": 1,
   "stdout": "<CORPUS>/tests/spec/37-nesting-depth-cap.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\ndockit check: 37-nesting-depth-cap.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}

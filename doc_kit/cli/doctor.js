@@ -19,7 +19,7 @@ export function reportMarkdown(file) {
   const { findings } = diagnoseMd(readText(src));
   for (const finding of findings) say(findingLine(src, finding));
   say(`dockit check: ${baseName(src)} — ${countOf(findings.length)} in ${formatFixed(timer(), 2)}ms`);
-  return 0;
+  return findings.length;
 }
 
 function checkPageFile(file, kitCss) {
@@ -34,21 +34,23 @@ async function filesToCheck(args) {
   return args.files.length ? args.files : [await needFile('check', [...MD_EXTS, ...HTML_EXTS], 'guide.md')];
 }
 
+function checkOne(f, tally) {
+  const file = pyPath(f);
+  if (!isHtmlFile(file)) {
+    tally.findings += reportMarkdown(f);
+    return;
+  }
+  tally.kitCss = tally.kitCss || loadKitCss();
+  tally.pages += 1;
+  tally.bad += checkPageFile(file, tally.kitCss) ? 1 : 0;
+}
+
 export async function cmdCheck(args) {
   const files = await filesToCheck(args);
-  const tally = { kitCss: '', pages: 0, bad: 0 };
+  const tally = { kitCss: '', pages: 0, bad: 0, findings: 0 };
   const timer = startTimer();
-  for (const f of files) {
-    const file = pyPath(f);
-    if (!isHtmlFile(file)) {
-      reportMarkdown(f);
-      continue;
-    }
-    tally.kitCss = tally.kitCss || loadKitCss();
-    tally.pages += 1;
-    tally.bad += checkPageFile(file, tally.kitCss) ? 1 : 0;
-  }
+  for (const f of files) checkOne(f, tally);
   const elapsed = timer();
   if (tally.pages && !tally.bad) say(`ok (${tally.pages} page(s), dark+light WCAG AA + self-contained verified in ${formatFixed(elapsed, 2)}ms)`);
-  return tally.bad ? 1 : 0;
+  return tally.bad || tally.findings ? 1 : 0;
 }
