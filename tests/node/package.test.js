@@ -35,13 +35,13 @@ function filesTheCliLoads(start) {
 }
 
 test('the npm package declares a bin, an engine and a files allowlist, and nothing that runs on install', () => {
-  assert.deepEqual(Object.keys(MANIFEST).sort(), ['author', 'bin', 'bugs', 'description', 'engines', 'files', 'homepage', 'keywords', 'license', 'name', 'private', 'repository', 'type', 'version'].sort());
+  assert.deepEqual(Object.keys(MANIFEST).sort(), ['author', 'bin', 'bugs', 'description', 'engines', 'files', 'homepage', 'keywords', 'license', 'name', 'repository', 'type', 'version'].sort());
   assert.equal(MANIFEST.name, 'doc-kit-studio');
   assert.equal(MANIFEST.type, 'module');
   assert.equal(MANIFEST.license, 'MIT');
   assert.deepEqual(MANIFEST.bin, { dockit: 'bin/dockit.js' });
   assert.deepEqual(MANIFEST.engines, { node: '>=26.15.0' });
-  assert.equal(MANIFEST.private, true, 'publishing stays off until the trusted-publishing workflow of #133 exists');
+  assert.equal(MANIFEST.private, undefined, 'release.yml publishes this package to npm through trusted publishing');
   assert.ok(Array.isArray(MANIFEST.files) && MANIFEST.files.length > 0);
   assert.equal(MANIFEST.scripts, undefined, 'no scripts at all, so no lifecycle script can run on install or pack');
   for (const field of DEPENDENCY_FIELDS) assert.equal(MANIFEST[field], undefined, `${field}: the CLI has zero dependencies`);

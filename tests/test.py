@@ -87,6 +87,12 @@ def write_an_npm_tarball_holding(path: pathlib.Path, manifest: dict, names):
             tf.addfile(info, io.BytesIO(data))
 
 
+def release_jobs() -> dict:
+    wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    parts = re.split(r"(?m)^  ([a-z][\w-]*):\n", wf[wf.index("\njobs:\n") :])[1:]
+    return dict(zip(parts[::2], parts[1::2]))
+
+
 def node_test_exists(rel: str, title: str) -> bool:
     path = REPO / rel
     if not path.is_file():
@@ -422,7 +428,64 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertIn("make smoke-installed DIST_DIR=dist", build, "the release ships the tarball the smoke test installed and ran")
         self.assertIn("path: dist/*.tgz", build)
         self.assertIn("needs: [build-npm, build-desktop]", draft)
-        self.assertNotRegex(wf, r"(?i)pypi|npm publish|pnpm publish", "PyPI publishing stopped; npm publishing waits for #133")
+        self.assertNotRegex(wf, r"(?i)pypi|pnpm publish", "PyPI publishing stopped; the CLI is published to npm only")
+        self.assertEqual([job for job, body in release_jobs().items() if "npm publish" in body], ["publish-npm"])
+
+    def test_publish_npm_installs_nothing_and_publishes_only_the_checksummed_tarball(self):
+        jobs = release_jobs()
+        verify, publish = jobs["verify-published-release"], jobs["publish-npm"]
+        self.assertLess(
+            verify.index("gh attestation verify"),
+            verify.index("name: verified-npm-dist"),
+            "only a tarball whose provenance verified is handed on",
+        )
+        head = publish[: publish.index("    steps:")]
+        self.assertIn("needs: [verify-published-release]", head)
+        self.assertIn("environment: npm", head, "the npm environment waits for the maintainer and is what the trusted publisher matches")
+        self.assertIn("    permissions:\n      contents: read\n      id-token: write\n", head)
+        self.assertIn("name: verified-npm-dist", publish, "the job publishes the tarball verify-published-release checked")
+        self.assertNotRegex(publish, r"actions/(?:checkout|cache)@", "the publish job reads no repository code and restores no cache")
+        self.assertNotRegex(
+            publish, r"(?m)^\s*(?:cache|cache-dependency-path|registry-url):", "setup-node restores no cache and writes no .npmrc"
+        )
+        self.assertIn("package-manager-cache: false", publish, "setup-node's automatic package cache stays off")
+        self.assertNotRegex(
+            publish,
+            r"\b(?:npm (?:ci|install|i|add|run|run-script|exec|rebuild|pack|test|start|link)|pnpm|yarn|npx|corepack|make)\b",
+            "nothing in the publish job installs a package or runs a lifecycle script",
+        )
+        publishes = re.findall(r"(?m)^\s*run: (npm publish [^\n]+)$", publish)
+        self.assertEqual(len(publishes), 1, publish)
+        for flag in ("--ignore-scripts", "--provenance", "--access public"):
+            self.assertIn(flag, publishes[0])
+        self.assertIn('"./doc-kit-studio-${TAG_NAME#v}.tgz"', publishes[0], "the tarball published is the one named by the release tag")
+        self.assertLess(publish.index("sha256sum -c"), publish.index("npm publish"), "the checksum is checked before anything is published")
+        self.assertIn("SHA256SUMS.txt", publish)
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertEqual(
+            set(re.findall(r"secrets\.(\w+)", wf)), {"GITHUB_TOKEN"}, "trusted publishing needs no npm token, so none is stored"
+        )
+
+    def test_smoke_npm_installs_the_published_version_from_the_registry_and_runs_it(self):
+        smoke = release_jobs()["smoke-npm"]
+        self.assertIn("needs: [publish-npm]", smoke)
+        self.assertIn("    permissions:\n      contents: read\n    steps:", smoke)
+        install = re.search(r"(?m)^\s*(npm install [^\n]+)$", smoke).group(1)
+        for part in ("--global --prefix", "--ignore-scripts", '"doc-kit-studio@${VERSION}"'):
+            self.assertIn(part, install)
+        self.assertIn("for i in 1 2 3 4 5 6 7 8 9 10; do", smoke, "the registry may take a while to serve a new version")
+        self.assertIn("sleep 30", smoke)
+        for command in (
+            'test "$(dockit --version)" = "dockit ${VERSION}"',
+            "dockit html smoke.md -o smoke.html",
+            "dockit check smoke.html",
+        ):
+            self.assertIn(command, smoke)
+        self.assertIn("dist.attestations.provenance.predicateType", smoke, "the published version carries npm provenance")
+        self.assertIn("https://slsa.dev/provenance/v1", smoke)
+        self.assertIn(
+            'grep -F "  doc-kit-studio-${VERSION}.tgz" SHA256SUMS.txt | sha256sum -c -', smoke, "the registry serves the released bytes"
+        )
 
     def test_the_package_name_is_written_once(self):
         self.assertEqual(DIST_NAME, "doc-kit-studio", "the npm name follows the PyPI name: doc-kit reads as the unrelated dockit")
@@ -652,7 +715,7 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertEqual(loose, [], "release.yml runs with write access: pin every action to a full commit SHA")
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\n", "default token is read-only; jobs widen it themselves")
 
-    def test_only_publish_draft_gets_a_write_scope_in_release_yml(self):
+    def test_only_publish_draft_and_publish_npm_get_a_write_scope_in_release_yml(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         jobs = re.split(r"(?m)^  ([a-z][\w-]*):\n", wf[wf.index("\njobs:\n") :])[1:]
         self.assertGreater(len(jobs) // 2, 5)
@@ -665,6 +728,7 @@ class TestRepositoryContracts(unittest.TestCase):
             writes,
             {
                 "publish-draft": {"contents": "write", "id-token": "write", "attestations": "write"},
+                "publish-npm": {"contents": "read", "id-token": "write"},
             },
             "a new write scope in release.yml is a security change: say so in SECURITY.md section 7",
         )

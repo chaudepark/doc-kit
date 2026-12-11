@@ -332,3 +332,98 @@ jobs:
             grep -F "  ${tarballs[0]}" SHA256SUMS.txt | sha256sum -c -
             gh attestation verify "${tarballs[0]}" --repo "$GH_REPO"
           )
+
+      - name: Upload the verified npm tarball for publishing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-npm-dist
+          path: verified-npm/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-npm:
+    needs: [verify-published-release]
+    if: github.event_name == 'release'
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the verified npm tarball only
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-npm-dist
+          path: npm-dist
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+          package-manager-cache: false
+
+      - name: Check the tarball against the release's SHA256SUMS.txt and the tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        working-directory: npm-dist
+        run: |
+          tarballs=(*.tgz)
+          test "${#tarballs[@]}" -eq 1
+          test "${tarballs[0]}" = "doc-kit-studio-${TAG_NAME#v}.tgz"
+          gh release download "$TAG_NAME" -p 'SHA256SUMS.txt' -O "$RUNNER_TEMP/SHA256SUMS.txt"
+          grep -F "  ${tarballs[0]}" "$RUNNER_TEMP/SHA256SUMS.txt" | sha256sum -c -
+          tar -xzOf "${tarballs[0]}" package/package.json > "$RUNNER_TEMP/package.json"
+          node -e '
+          const m = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+          const want = { name: "doc-kit-studio", version: process.argv[2] };
+          const bad = [...Object.entries(want).filter(([k, v]) => m[k] !== v).map(([k]) => k), ...["scripts", "dependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"].filter(k => k in m)];
+          if (bad.length) { console.error(`package.json: ${bad.join(", ")}`); process.exit(1); }
+          ' "$RUNNER_TEMP/package.json" "${TAG_NAME#v}"
+
+      - name: Publish to npm via Trusted Publishing (OIDC) with provenance
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        working-directory: npm-dist
+        run: npm publish "./doc-kit-studio-${TAG_NAME#v}.tgz" --access public --provenance --ignore-scripts
+
+  smoke-npm:
+    needs: [publish-npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+          package-manager-cache: false
+
+      - name: Install the published version from npm and run it
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          PREFIX="$RUNNER_TEMP/dockit-prefix"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            npm install --global --prefix "$PREFIX" --prefer-online --ignore-scripts --no-audit --no-fund "doc-kit-studio@${VERSION}" && break
+            echo "npm has not served ${VERSION} yet (try $i); waiting" >&2
+            sleep 30
+          done
+          export PATH="$PREFIX/bin:$PATH"
+          test "$(dockit --version)" = "dockit ${VERSION}" || { dockit --version; exit 1; }
+          printf '# Smoke\n\nReleased.\n' > smoke.md
+          dockit html smoke.md -o smoke.html
+          dockit check smoke.html
+
+      - name: Check the registry serves the released tarball with provenance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          test "$(npm view "doc-kit-studio@${VERSION}" dist.attestations.provenance.predicateType)" = "https://slsa.dev/provenance/v1"
+          mkdir -p registry
+          npm pack "doc-kit-studio@${VERSION}" --ignore-scripts --pack-destination registry
+          gh release download "$TAG_NAME" -p 'SHA256SUMS.txt' -D registry
+          (cd registry && grep -F "  doc-kit-studio-${VERSION}.tgz" SHA256SUMS.txt | sha256sum -c -)

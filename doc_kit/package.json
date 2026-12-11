@@ -1,7 +1,6 @@
 {
   "name": "doc-kit-studio",
   "version": "0.11.0",
-  "private": true,
   "description": "dockit: Markdown to a self-contained, accessible HTML page or a PDF, with the compiler doc-kit Studio runs",
   "keywords": [
     "markdown",
