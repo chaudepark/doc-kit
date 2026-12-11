@@ -163,6 +163,12 @@ fn build_view_menu(app: &tauri::App) -> tauri::Result<Submenu<tauri::Wry>> {
             "表示：プレビュー全画面",
             Some("CmdOrCtrl+3"),
         )?)
+        .item(&menu_item(
+            app,
+            "view-mode-toggle",
+            "表示：プレビューと分割を切替",
+            Some("CmdOrCtrl+E"),
+        )?)
         .separator()
         .item(&menu_item(
             app,

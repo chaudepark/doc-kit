@@ -179,7 +179,7 @@ function readmeOrFirstFile(files) {
   return files.find(f => /^readme\.md$/i.test(f.name)) || files[0];
 }
 
-function setDocument({ name, path, handle, text = '', dirty, toast, keepHistory } = {}) {
+function setDocument({ name, path, handle, text = '', dirty, toast, keepHistory, existingFile = false } = {}) {
   if (keepHistory) pushHistory(true);
   appState.docSeq++;
   appState.fileHandle = handle || null;
@@ -187,6 +187,7 @@ function setDocument({ name, path, handle, text = '', dirty, toast, keepHistory 
   ed.selectionStart = 0;
   ed.selectionEnd = 0;
   setFileMeta(name || 'untitled.md', path || null, Boolean(dirty));
+  setViewMode(viewForDocument(text, existingFile));
   recordDocumentInHistory(text, keepHistory);
   render();
   announceDocument(toast, keepHistory);
@@ -241,6 +242,7 @@ async function openByPath(path, name, { skipConfirm = false } = {}) {
       handle: null,
       text,
       dirty: false,
+      existingFile: true,
     });
     return true;
   } catch (e) {
@@ -484,5 +486,6 @@ function markdownFileDocument(name, txt, handle) {
     dirty: false,
     toast: name + ' を開きました',
     keepHistory: false,
+    existingFile: true,
   };
 }

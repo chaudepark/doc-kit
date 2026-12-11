@@ -123,6 +123,7 @@ async function openMarkdownFilePayload(payload, opts) {
     text: payload.content,
     dirty: false,
     toast: payload.name + ' を開きました',
+    existingFile: true,
   });
   noteIgnoredPaths(opts.ignored);
 }

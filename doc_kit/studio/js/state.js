@@ -142,4 +142,19 @@ function setEditorZoom(delta) {
 function setViewMode(mode) {
   splitEl.dataset.mode = mode;
   document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x.dataset.view === mode ? 'true' : 'false'));
+  if (mode === 'preview' && document.activeElement === ed) ed.blur();
 }
+
+const inReadingView = () => splitEl.dataset.mode === 'preview';
+
+function toggleReadingView() {
+  const leavingReadingView = inReadingView();
+  setViewMode(leavingReadingView ? 'split' : 'preview');
+  if (leavingReadingView) ed.focus();
+}
+
+function showEditorIfReading() {
+  if (inReadingView()) setViewMode('split');
+}
+
+const viewForDocument = (text, existingFile) => (existingFile && text.trim() ? 'preview' : 'split');

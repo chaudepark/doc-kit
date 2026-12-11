@@ -44,6 +44,7 @@ const COMMANDS = [
   { id: 'view-mode-split', label: '表示：分割モード', group: '表示', keys: ['mod+1'], menu: true, run: () => setViewMode('split') },
   { id: 'view-mode-edit', label: '表示：編集に集中', group: '表示', keys: ['mod+2'], menu: true, run: () => setViewMode('edit') },
   { id: 'view-mode-preview', label: '表示：プレビュー全画面', group: '表示', keys: ['mod+3'], menu: true, run: () => setViewMode('preview') },
+  { id: 'view-mode-toggle', label: '表示：プレビューと分割を切替', group: '表示', keys: ['mod+e'], menu: true, run: toggleReadingView },
   { id: 'view-sidebar', label: 'サイドバーを開閉', group: '表示', keys: ['mod+\\'], menu: true, run: () => bodyEl.classList.toggle('no-side') },
   { id: 'view-doctor', label: '可読性診断 (Doctor) を開閉', group: '表示', keys: ['mod+shift+m'], menu: true, run: toggleDoctor },
   { id: 'view-cmd', label: 'コマンドパレット', group: '表示', keys: ['mod+k'], menu: true, palette: false, run: () => (cmdBg.classList.contains('open') ? closeCmd() : openCmd()) },

@@ -49,6 +49,7 @@ function jumpToLine(lineNo) {
   const clamped = Math.max(1, Math.min(lineNo, lines.length));
   let offset = 0;
   for (let i = 0; i < clamped - 1; i++) offset += lines[i].length + 1;
+  showEditorIfReading();
   ed.focus();
   ed.setSelectionRange(offset, offset + lines[clamped - 1].length);
   scrollTextareaToOffset(offset);
@@ -96,6 +97,7 @@ function selectFindMatch(i, focusEd = true) {
 function openFind(withReplace = false) {
   closeMenus();
   closeSlash();
+  showEditorIfReading();
   findBar.classList.add('open');
   findBar.classList.toggle('with-rep', withReplace);
   findTogRep.textContent = withReplace ? '▾' : '▸';
