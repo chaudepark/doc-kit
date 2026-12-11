@@ -1,0 +1,455 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { compileMd, diagnoseMd, pageAroundFragment, splitFrontmatter } from '../../doc_kit/studio/js/compiler.js';
+import { checkPageHtml } from '../../doc_kit/cli/check.js';
+import { loadKitCss, minifyCss } from '../../doc_kit/cli/css.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../doc_kit/cli/page.js';
+import { pyStrip } from '../../doc_kit/cli/text.js';
+import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
+import { DOCKIT_JS, REPO, dockit, tempDir } from './run.js';
+
+const SRC_CSS = `${REPO}/src/kit.css`;
+const BUILT_CSS = `${REPO}/doc_kit/assets/kit.css`;
+const SRC_SAMPLE = `${REPO}/src/sample.md`;
+
+const RUNBOOK_MD = `---
+badge: v1.0
+lead: Quick runbook with flow and checklist.
+---
+
+# Release Runbook
+
+:::flow Release Pipeline
+Write Markdown -> Run doctor -> Publish HTML & PDF
+:::
+
+## Checklist
+
+- [x] Verify tests pass
+- [ ] Send the release note
+
+:::warn Caution
+Double-check staging before release.
+:::
+
+\`\`\`sh
+dockit html release.md
+\`\`\`
+`;
+
+const NO_BROWSER_ANYWHERE = `import fs from 'node:fs';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+const hidden = p => typeof p === 'string' && (p.startsWith('/Applications/') || p.startsWith('C:\\\\'));
+const missing = p => Object.assign(new Error('ENOENT: ' + p), { code: 'ENOENT', syscall: 'stat', path: p });
+const { existsSync, statSync, accessSync } = fs;
+fs.existsSync = p => !hidden(p) && existsSync(p);
+fs.statSync = (p, options) => { if (hidden(p)) throw missing(p); return statSync(p, options); };
+fs.accessSync = (p, mode) => { if (hidden(p)) throw missing(p); return accessSync(p, mode); };
+const refuse = () => { throw new Error('a test must never start a browser'); };
+childProcess.spawnSync = refuse;
+childProcess.spawn = refuse;
+childProcess.execFileSync = refuse;
+childProcess.execFile = refuse;
+syncBuiltinESMExports();
+`;
+
+const readUtf8 = file => fs.readFileSync(file, 'utf-8');
+const builtKit = () => pyStrip(readUtf8(BUILT_CSS));
+const withoutAssets = text => text.replaceAll(loadKitCss(), '<KIT CSS>').replaceAll(ENHANCE_JS, '<ENHANCE JS>');
+const categories = raw => diagnoseMd(raw).categories;
+const headingIds = bodyHtml => [...bodyHtml.matchAll(/<h2 id="([^"]*)"/g)].map(match => match[1]);
+
+function writeExecutable(file, text) {
+  fs.writeFileSync(file, text, { mode: 0o755 });
+  return file;
+}
+
+function assertDockitFailsWithOneLineError(args, env, needle) {
+  const r = dockit(args, { env });
+  assert.notEqual(r.code, 0, r.stdout);
+  assert.ok(!r.stderr.includes('Traceback'), r.stderr);
+  assert.equal(r.stderr.trim().split(/\r\n|\r|\n/).length, 1, r.stderr);
+  assert.ok(r.stderr.startsWith('dockit'), r.stderr);
+  assert.ok(r.stderr.includes(needle), r.stderr);
+}
+
+function cspDirectives(page) {
+  const csp = page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+  assert.ok(csp);
+  const pairs = csp[1].split(';').map(d => d.trim()).filter(Boolean).map(d => [d.slice(0, d.indexOf(' ')), d.slice(d.indexOf(' ') + 1)]);
+  return Object.fromEntries(pairs);
+}
+
+function stubBrowser(dir, logFile) {
+  return writeExecutable(`${dir}/stub-browser.mjs`, `#!${process.execPath}
+import fs from 'node:fs';
+const argv = process.argv.slice(2);
+fs.writeFileSync(${JSON.stringify(logFile)}, JSON.stringify(argv));
+for (const a of argv) if (a.startsWith('--print-to-pdf=')) fs.writeFileSync(a.slice('--print-to-pdf='.length), '%PDF-1.4\\n%%EOF\\n');
+`);
+}
+
+function dockitWithNoBrowserInstalled(dir, args) {
+  const preload = `${dir}/no-browser-anywhere.mjs`;
+  fs.writeFileSync(preload, NO_BROWSER_ANYWHERE);
+  fs.mkdirSync(`${dir}/empty-path`);
+  const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, DOCKIT_JS, ...args], {
+    cwd: REPO,
+    env: { ...process.env, PATH: `${dir}/empty-path`, DOCKIT_BROWSER: '' },
+    encoding: 'utf-8',
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+function buildAndCheckSample(kit, raw) {
+  const t0 = performance.now();
+  const page = compileMd(raw, 'sample.md', { kitCss: kit, kitJs: ENHANCE_JS, readLocalImage: localImageReader(`${REPO}/src`) }).fullHtml;
+  const probs = checkPageHtml(page, kit);
+  const elapsed = performance.now() - t0;
+  assert.deepEqual(probs, []);
+  return elapsed;
+}
+
+test('cli errors for missing or non utf8 input or missing browser are one line messages not tracebacks issue 76', async t => {
+  const dir = tempDir();
+  const bad = `${dir}/bad.md`;
+  fs.writeFileSync(bad, Buffer.from('# Bad \xff bytes\n', 'latin1'));
+  fs.writeFileSync(`${dir}/bad.html`, Buffer.from('<p>\xff</p>', 'latin1'));
+  const stale = `${dir}/stale.pdf`;
+  fs.writeFileSync(stale, '%PDF-old');
+  const fake = writeExecutable(`${dir}/fake-browser`, '#!/bin/sh\nexit 0\n');
+  const cases = [
+    [['check', `${dir}/nope.html`], {}, 'nope.html'],
+    [['check', `${dir}/bad.html`], {}, 'UTF-8'],
+    [['html', bad, '-o', `${dir}/o.html`], {}, 'UTF-8'],
+    [['check', bad], {}, 'UTF-8'],
+    [['html', `${dir}/bad.html`, '-o', `${dir}/w.html`], {}, 'UTF-8'],
+    [['pdf', SRC_SAMPLE, '-o', `${dir}/x.pdf`], { DOCKIT_BROWSER: `${dir}/no-such-browser` }, 'DOCKIT_BROWSER'],
+    [['pdf', SRC_SAMPLE, '-o', stale], { DOCKIT_BROWSER: fake }, 'no PDF'],
+  ];
+  for (const [args, env, needle] of cases) {
+    await t.test(`${args[0]} ${needle}`, () => assertDockitFailsWithOneLineError(args, env, needle));
+  }
+  assert.equal(readUtf8(stale), '%PDF-old', 'a failed run leaves the earlier PDF alone');
+});
+
+test('minify tokenizes strings first so comment lookalikes inside strings stay issue 76', () => {
+  const css = "a{content:\"/* not a comment */\"}/* real */b{d:'x /* y */'} /* c */ e{f:g}";
+  assert.equal(minifyCss(css), "a{content:\"/* not a comment */\"}b{d:'x /* y */'}e{f:g}");
+});
+
+test('built pages carry an offline content security policy and dev pages may reach their event stream issue 73', () => {
+  const kit = builtKit();
+  const page = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+  const directives = cspDirectives(page);
+  assert.ok(page.indexOf('Content-Security-Policy') < page.indexOf('<style'), 'the policy comes before anything it governs');
+  assert.equal(directives['default-src'], "'none'");
+  assert.equal(directives['img-src'], 'data:');
+  assert.equal(directives['base-uri'], "'none'");
+  assert.equal(directives['form-action'], "'none'");
+  assert.ok(!('connect-src' in directives));
+  const dev = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
+  assert.ok(dev.includes("connect-src 'self'"));
+  assert.deepEqual(checkPageHtml(page, kit), []);
+  assertGoldenJson('gates/assemble-document.json', { page: withoutAssets(page), dev: withoutAssets(dev) });
+});
+
+test('flow svg and interactive checklist rendering', () => {
+  const dir = tempDir();
+  const src = `${dir}/rel.md`;
+  const outHtml = `${dir}/rel.html`;
+  fs.writeFileSync(src, RUNBOOK_MD);
+  const rBuild = dockit(['html', src, '-o', outHtml]);
+  assert.equal(rBuild.code, 0, rBuild.stderr);
+  const built = readUtf8(outHtml);
+  for (const piece of ['class="dk-flow"', '<svg ', 'Write Markdown', 'Publish HTML &amp; PDF', 'class="dk-check-wrap"', 'class="dk-checklist"', '1 / 2 done', 'class="dk-callout dk-callout-warn"', 'dockit html release.md']) {
+    assert.ok(built.includes(piece), piece);
+  }
+});
+
+test('check cli on markdown and all readability rules', () => {
+  const dir = tempDir();
+  const src = `${dir}/good.md`;
+  fs.writeFileSync(src, RUNBOOK_MD);
+  const rDoc = dockit(['check', src]);
+  assert.equal(rDoc.code, 0, rDoc.stderr);
+  assert.ok(rDoc.stdout.includes('100/100 (A)'), rDoc.stdout);
+
+  const rMissing = dockit(['check', `${dir}/missing.md`]);
+  assert.notEqual(rMissing.code, 0);
+  assert.ok(rMissing.stderr.includes('file not found'), rMissing.stderr);
+
+  const bad = diagnoseMd('# Bad\n\n#### Skipped\n\n' + 'Very long unformatted sentence without breaks. '.repeat(25) + '\n\n![](img.png)\n');
+  assert.ok(bad.score < 80, 'penalties of several rules accumulate');
+  assert.ok(bad.findings.length >= 3, 'several rules trigger together');
+
+  const longLines = Array.from({ length: 30 }, (_, i) => `- Short bullet item number ${i} with clear text.`).join('\n');
+  const summary = diagnoseMd(`# Doc\n\n## Details\n\n${longLines}\n`);
+  assert.ok(summary.categories.includes('summary'), 'over 900 weighted chars without a lead or :::tldr');
+  assert.ok(summary.score < 100);
+  assert.ok(!categories(`---\nlead: Clear summary.\n---\n\n# Doc\n\n## Details\n\n${longLines}\n`).includes('summary'));
+
+  assert.deepEqual(categories('# Title\n\n### Skipped\n'), ['heading'], 'h1 followed by h3 skips a level');
+  const ui = categories('# Title\n\n:::picker Choose\n### Option A\nBody\n:::\n\n:::cards 2\n### Card A\nBody\n:::\n');
+  assert.ok(!ui.includes('heading'), '### inside :::picker / :::cards is not a skipped level');
+
+  const unstructured = Array.from({ length: 55 }, (_, i) => `Short paragraph ${i} with plain prose text here.`).join('\n\n');
+  const sec = categories(`---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n${unstructured}\n\n## Next\n`);
+  assert.ok(sec.includes('section'), 'over 1800 weighted chars before the next heading with no list, table or directive');
+
+  const wall = 'One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here.';
+  assert.deepEqual(categories(`# Title\n\n${wall}\n`), ['paragraph'], 'a paragraph of 5 sentences is a wall of text');
+
+  assert.deepEqual(categories('# Title\n\n![](img.png)\n'), ['a11y'], 'an image needs alt text');
+  assert.deepEqual(diagnoseMd('# Title\n\n![Architecture diagram](img.png)\n').findings, []);
+
+  assert.deepEqual(categories('# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n'), ['glossary'], 'an acronym used 3 times needs a definition');
+  assert.deepEqual(diagnoseMd('# Title\n\nUse HTML first, HTML second, and HTML third.\n').findings, [], 'a common acronym needs no definition');
+  const defined = diagnoseMd('# Title\n\nUse XYZQ first, XYZQ second, and XYZQ third.\n\n:::glossary\n- XYZQ: Custom term.\n:::\n');
+  assert.deepEqual(defined.findings, [], 'an acronym in :::glossary is defined');
+
+  const bigBullets = Array.from({ length: 80 }, (_, i) => `- Structured item ${String(i).padStart(2, '0')} describing a clear step in the workflow.`).join('\n');
+  assert.ok(categories(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n`).includes('depth'), 'over 3600 weighted chars without :::deep');
+  assert.ok(!categories(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n\n:::deep Spec\nDetail.\n:::\n`).includes('depth'));
+});
+
+test('cli build neutralizes javascript url in page', () => {
+  const dir = tempDir();
+  const badMd = `${dir}/xss.md`;
+  const badOut = `${dir}/xss.html`;
+  fs.writeFileSync(badMd, '# XSS Test\n\n[Click](javascript:alert(1))\n');
+  const r = dockit(['html', badMd, '-o', badOut]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!readUtf8(badOut).includes('javascript:'));
+});
+
+test('playground bundle substitutions and ui hooks', () => {
+  const outPg = `${tempDir()}/playground.html`;
+  const rPg = dockit(['playground', '-o', outPg]);
+  assert.equal(rPg.code, 0, rPg.stderr);
+  const pgHtml = readUtf8(outPg);
+  for (const placeholder of ['__KIT_CSS__', '__KIT_JS__', '__STUDIO_CSS__', '__STUDIO_JS__', '__STUDIO_TOKEN__']) {
+    assert.ok(!pgHtml.includes(placeholder), placeholder);
+  }
+  assert.ok(pgHtml.includes('<meta name="dk-studio-token" content="">'));
+  const hooks = [
+    'dk-flow',
+    'data-checklist',
+    'id="btn-doctor"',
+    'id="btn-undo"',
+    'id="btn-redo"',
+    'id="cmd-palette"',
+    'id="slash-menu"',
+    'id="side-handle"',
+    'id="split-handle"',
+    'id="find-bar"',
+    'id="proj-search-in"',
+    'data-preview-calm',
+    'data-ins="tldr"',
+    'pick_open_file',
+    'sandbox="allow-scripts allow-modals"',
+    'id="pv-bridge"',
+    'referrerpolicy="no-referrer"',
+  ];
+  for (const hook of hooks) assert.ok(pgHtml.includes(hook), hook);
+  const pvTag = pgHtml.match(/<iframe id="pv"[^>]*>/)[0];
+  assert.ok(!pvTag.includes('allow-same-origin'), "the preview has an opaque origin, never the app's origin, storage or bridge");
+  const studioTpl = readUtf8(`${REPO}/doc_kit/studio/index.html`);
+  assert.ok(!studioTpl.includes('style='));
+});
+
+test('slugger and frontmatter units', () => {
+  const sequence = compileMd('# Doc\n\n## 日本語 見出し\n\n## `foo` & Bar\n\n## !!!\n\n## Setup\n\n## Setup\n\n## Setup\n').bodyHtml;
+  assert.deepEqual(headingIds(sequence), ['日本語-見出し', 'foo-bar', 'section', 'setup', 'setup-2', 'setup-3']);
+  assert.deepEqual(headingIds(compileMd('# Doc\n\n## <code>foo</code> &amp; Bar\n').bodyHtml), ['foo-bar']);
+
+  const { meta, body } = splitFrontmatter(
+    '\ufeff---\r\n'
+    + '# comment line\r\n'
+    + 'title: "Quoted: Title"\r\n'
+    + "lead: 'Single quoted'\r\n"
+    + 'url: https://example.com:8080/docs\r\n'
+    + '---\r\n'
+    + '# Body\r\n',
+  );
+  assert.deepEqual(meta, {
+    title: 'Quoted: Title',
+    lead: 'Single quoted',
+    url: 'https://example.com:8080/docs',
+  });
+  assert.equal(body, '# Body\n');
+
+  const unclosed = '---\ntitle: Unclosed\n# Heading\n';
+  const split = splitFrontmatter(unclosed);
+  assert.deepEqual([split.meta, split.body], [{}, unclosed]);
+});
+
+test('build wrap flags and error paths', () => {
+  const dir = tempDir();
+  const doc = `${dir}/doc.md`;
+  fs.writeFileSync(doc, '# Main\n\n## Sec 1\n\nText.\n\n## Sec 2\n\nMore.\n');
+
+  const outToc = `${dir}/toc.html`;
+  const rToc = dockit(['html', doc, '-o', outToc]);
+  assert.equal(rToc.code, 0, rToc.stderr);
+  assert.equal(rToc.stdout.trim().split(/\r\n|\r|\n/).length, 1, 'a build prints one line for the page');
+  const htmlToc = readUtf8(outToc);
+  assert.ok(htmlToc.includes('class="dk-toc"'));
+  assert.ok(htmlToc.includes('class="dk-shell dk-shell-toc"'));
+
+  const notoc = `${dir}/notoc.md`;
+  fs.writeFileSync(notoc, '---\ntoc: false\n---\n' + readUtf8(doc));
+  const outNotoc = `${dir}/notoc.html`;
+  const rNotoc = dockit(['html', notoc, '-o', outNotoc]);
+  assert.equal(rNotoc.code, 0, rNotoc.stderr);
+  const htmlNotoc = readUtf8(outNotoc);
+  assert.ok(!htmlNotoc.includes('class="dk-toc"'), 'frontmatter `toc: false` omits the TOC');
+  assert.ok(!htmlNotoc.includes('class="dk-shell dk-shell-toc"'));
+
+  const broken = `${dir}/broken.md`;
+  fs.writeFileSync(broken, '# Broken\n\nSee [missing](#no-such-anchor).\n');
+  const rFail = dockit(['html', broken, '-o', `${dir}/b1.html`]);
+  assert.equal(rFail.code, 1, 'a broken internal link fails the page check');
+  assert.ok(rFail.stderr.includes('broken internal link #no-such-anchor'), rFail.stderr);
+  assert.ok(fs.statSync(`${dir}/b1.html`).isFile(), 'a page that fails the check is still written');
+
+  const rMissing = dockit(['html', `${dir}/nope.md`]);
+  assert.notEqual(rMissing.code, 0);
+  assert.ok(rMissing.stderr.includes('file not found'), rMissing.stderr);
+
+  const noH1 = `${dir}/noh1.html`;
+  fs.writeFileSync(noH1, '<p>No heading</p>');
+  const rNoh1 = dockit(['html', noH1, '-o', `${dir}/noh1-out.html`]);
+  assert.notEqual(rNoh1.code, 0);
+  assert.ok(rNoh1.stderr.includes('has no <h1>'), rNoh1.stderr);
+
+  const styled = `${dir}/styled.html`;
+  fs.writeFileSync(styled, '<h1>Styled</h1><p style="color:red">hi</p>');
+  const rWfail = dockit(['html', styled, '-o', `${dir}/w1.html`]);
+  assert.equal(rWfail.code, 1);
+  assert.ok(rWfail.stderr.includes('inline style= forbidden'), rWfail.stderr);
+});
+
+test('minify cli valid wcag failure and missing input', () => {
+  const dir = tempDir();
+  const goodCss = `${dir}/good.css`;
+  fs.writeFileSync(goodCss, readUtf8(SRC_CSS) + '\n/* comment */\nbody { color: var(--ink-primary); }\n');
+  const outOk = `${dir}/good.min.css`;
+  const rOk = dockit(['minify', goodCss, '-o', outOk]);
+  assert.equal(rOk.code, 0, rOk.stderr);
+  assert.equal(readUtf8(outOk), minifyCss(readUtf8(goodCss)) + '\n');
+  const frozen = JSON.parse(readUtf8(`${GOLDEN_DIR}/gates/minify-css.json`)).input;
+  assertGoldenJson('gates/minify-css.json', { input: frozen, output: minifyCss(frozen) });
+
+  const badCss = `${dir}/bad.css`;
+  fs.writeFileSync(badCss, readUtf8(SRC_CSS).replace(/--ink-primary: #[0-9a-f]{6}/, '--ink-primary: #444444'));
+  const partialCss = `${dir}/partial.css`;
+  fs.writeFileSync(partialCss, ':root { --bg-canvas: #111214; --ink-primary: #f5f5f5; }\n');
+  const rPartial = dockit(['minify', partialCss, '-o', `${dir}/partial.min.css`]);
+  assert.equal(rPartial.code, 1, 'a stylesheet without the theme tokens is not a pass (#73)');
+  assert.ok(rPartial.stderr.includes('WCAG audit [dark]: --bg-surface is missing'), rPartial.stderr);
+  const outBad = `${dir}/bad.min.css`;
+  const rBad = dockit(['minify', badCss, '-o', outBad]);
+  assert.equal(rBad.code, 1);
+  assert.ok(rBad.stderr.includes('WCAG AA contrast failure'), rBad.stderr);
+  assert.ok(!fs.existsSync(outBad), 'failed minify must not write output CSS');
+
+  const rMiss = dockit(['minify', `${dir}/missing.css`, '-o', `${dir}/m.css`]);
+  assert.notEqual(rMiss.code, 0);
+  assert.ok(rMiss.stderr.includes('source CSS not found'), rMiss.stderr);
+});
+
+test('pdf cli html input and error paths', () => {
+  const dir = tempDir();
+  const htmlIn = `${dir}/page.html`;
+  fs.writeFileSync(htmlIn, '<!doctype html><html><body><h1>From HTML</h1></body></html>');
+  const mdIn = `${dir}/doc.md`;
+  fs.writeFileSync(mdIn, '# From MD\n\nBody.\n');
+  const logFile = `${dir}/browser_args.json`;
+  const env = { DOCKIT_BROWSER: stubBrowser(dir, logFile) };
+
+  const outHtmlPdf = `${dir}/from_html.pdf`;
+  const rHtml = dockit(['pdf', htmlIn, '-o', outHtmlPdf], { env });
+  assert.equal(rHtml.code, 0, rHtml.stderr);
+  assert.ok(fs.readFileSync(outHtmlPdf).subarray(0, 8).equals(Buffer.from('%PDF-1.4')));
+  const seenArgs = JSON.parse(readUtf8(logFile));
+  assert.equal(seenArgs.at(-1), pathToFileURL(fs.realpathSync(htmlIn)).href, 'an .html input goes to the browser as its own file URI');
+
+  const rMd = dockit(['pdf', mdIn, '-o', `${dir}/from_md.pdf`], { env });
+  assert.equal(rMd.code, 0, rMd.stderr);
+  const seenMdArgs = JSON.parse(readUtf8(logFile));
+  assert.ok(seenMdArgs.at(-1).endsWith('/print.html'), 'Markdown is compiled to a temporary print.html first');
+
+  const rMiss = dockit(['pdf', `${dir}/missing.html`]);
+  assert.notEqual(rMiss.code, 0);
+  assert.ok(rMiss.stderr.includes('file not found'), rMiss.stderr);
+
+  const rNob = dockitWithNoBrowserInstalled(dir, ['pdf', htmlIn, '-o', `${dir}/nob.pdf`]);
+  assert.notEqual(rNob.code, 0);
+  assert.ok(rNob.stderr.includes('no Chromium-family browser found'), rNob.stderr);
+});
+
+test('list and inline escape edge cases', () => {
+  const md = '# Edges\n\n'
+    + '- outer\n'
+    + '  - mid\n'
+    + '    - leaf\n'
+    + '1. ordered one\n'
+    + '2. ordered two\n\n'
+    + 'Use `<b>literal</b> *raw*` and A & B < C > D.\n\n'
+    + '~~~md\n'
+    + ':::info Not a directive\n'
+    + 'inside tilde fence\n'
+    + ':::\n'
+    + '~~~\n';
+  const body = compileMd(md).bodyHtml;
+  assert.ok(body.includes('<ul><li>outer<ul><li>mid<ul><li>leaf</li></ul></li></ul></li></ul>'), body);
+  assert.ok(body.includes('<ol><li>ordered one</li><li>ordered two</li></ol>'), body);
+  assert.ok(body.includes('<code>&lt;b&gt;literal&lt;/b&gt; *raw*</code>'), body);
+  assert.ok(body.includes('A &amp; B &lt; C &gt; D.'), body);
+  assert.ok(!body.includes('dk-callout'), body);
+  assert.ok(body.includes(':::info Not a directive'), body);
+});
+
+test('html wraps an html fragment', () => {
+  const dir = tempDir();
+  const body = `${dir}/body.html`;
+  const out = `${dir}/page.html`;
+  fs.writeFileSync(body, '<h1>Wrapped Title</h1><p>Clean body.</p>');
+  const rOut = dockit(['html', body, '-o', out]);
+  assert.equal(rOut.code, 0, rOut.stderr);
+  assert.ok(readUtf8(out).includes('<title>Wrapped Title</title>'));
+  const rNext = dockit(['html', body]);
+  assert.equal(rNext.code, 0, rNext.stderr);
+  assert.ok(readUtf8(`${dir}/body.page.html`).includes('<title>Wrapped Title</title>'));
+  assert.equal(readUtf8(body), '<h1>Wrapped Title</h1><p>Clean body.</p>', 'without -o the page goes next to the fragment');
+  const rPage = dockit(['html', out]);
+  assert.notEqual(rPage.code, 0, 'a whole page is not a fragment: it is refused');
+  assert.ok(rPage.stderr.includes('dockit check'), rPage.stderr);
+});
+
+test('bench reports in process time and a whole run with node start up separately issue 58', () => {
+  const r = dockit(['bench', SRC_SAMPLE]);
+  assert.equal(r.code, 0, r.stderr);
+  const inproc = r.stdout.match(/in-process build \+ WCAG check : mean ([0-9.]+)ms/);
+  const run = r.stdout.match(/one `dockit html` process\s*: median ([0-9.]+)ms over (\d+) runs/);
+  assert.ok(inproc, r.stdout);
+  assert.ok(run, r.stdout);
+  assert.ok(Number.parseFloat(run[1]) > Number.parseFloat(inproc[1]), 'a whole run also pays for Node start-up and imports');
+  assert.ok(Number.parseInt(run[2], 10) >= 3);
+  const staleClaimsThatARunCostsTheInProcessFigure = /~3ms|約 3ms|< 5ms|5ms 未満/;
+  const docs = ['README.md', 'README.ja.md', 'pyproject.toml', 'docs/syntax.md', 'docs/syntax.en.md', 'skills/doc-kit/SKILL.md', 'src/sample.md', 'showcase/index.md'];
+  for (const doc of docs) assert.doesNotMatch(readUtf8(`${REPO}/${doc}`), staleClaimsThatARunCostsTheInProcessFigure, doc);
+});
+
+test('performance under 50ms', () => {
+  const kit = builtKit();
+  const raw = readUtf8(SRC_SAMPLE);
+  const samples = Array.from({ length: 3 }, () => buildAndCheckSample(kit, raw));
+  const bestMs = Math.min(...samples);
+  assert.ok(bestMs < 50, `Best of 3 build+check took ${bestMs.toFixed(2)}ms (budget: < 50ms)`);
+});

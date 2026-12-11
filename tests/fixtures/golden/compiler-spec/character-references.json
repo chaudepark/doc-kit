@@ -1,0 +1,86 @@
+{
+ "groups": {
+  "a&NAMEb": {
+   "samples": 2231,
+   "sha256": "a0f779b6b200ae9fedfb3fa68425f21ab93a15102ff9e81717276899c35bbf38",
+   "bytes": 17583
+  },
+  "&NAME without its semicolon": {
+   "samples": 2231,
+   "sha256": "2c392f520d796b41c73126de82e945a69cd5742efd541fa2d4b456789eff70a2",
+   "bytes": 22525
+  },
+  "&LEGACYxyz;": {
+   "samples": 106,
+   "sha256": "6553128312f72d2cc81813b15e3c62e761fd6fd1e58330f77a7668a94eec7d3c",
+   "bytes": 949
+  },
+  "&LEGACY9=1": {
+   "samples": 106,
+   "sha256": "6d65e815e8002e40663cdb5a4bcdcb3baf8f84843516aea2587d0eb7e4e68107",
+   "bytes": 843
+  },
+  "&#DECIMAL;": {
+   "samples": 2655,
+   "sha256": "47e9cf7793f3884f07baaf1dc14eb91761222d0de7952436aa1f955593518c0f",
+   "bytes": 15105
+  },
+  "&#DECIMAL": {
+   "samples": 2655,
+   "sha256": "47e9cf7793f3884f07baaf1dc14eb91761222d0de7952436aa1f955593518c0f",
+   "bytes": 15105
+  },
+  "&#xhex;": {
+   "samples": 2655,
+   "sha256": "47e9cf7793f3884f07baaf1dc14eb91761222d0de7952436aa1f955593518c0f",
+   "bytes": 15105
+  },
+  "&#XHEXz": {
+   "samples": 2655,
+   "sha256": "45f3cbd01b6fba87f8290845d409d14547e2ccf11f17f2754ea6224edfd1eef6",
+   "bytes": 17760
+  }
+ },
+ "others": [
+  [
+   "&#;",
+   "&#;"
+  ],
+  [
+   "&#x;",
+   "&#x;"
+  ],
+  [
+   "&;",
+   "&;"
+  ],
+  [
+   "& amp;",
+   "& amp;"
+  ],
+  [
+   "&amp;amp;",
+   "&amp;"
+  ],
+  [
+   "&&lt;;",
+   "&<;"
+  ],
+  [
+   "&aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;",
+   "&aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;"
+  ],
+  [
+   "&notin; &notit; &notin &ampx &AMPx; &copy2",
+   "∉ ¬it; ¬in &x &x; ©2"
+  ],
+  [
+   "&𝔄;",
+   "&𝔄;"
+  ],
+  [
+   "&𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄;",
+   "&𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄𝔄;"
+  ]
+ ]
+}

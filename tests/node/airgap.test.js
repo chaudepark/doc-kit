@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
-import { REPO } from './harness.js';
+import { REPO } from './run.js';
 
 const SOURCES = ['doc_kit/bin', 'doc_kit/cli'].flatMap(dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.js')).map(name => `${dir}/${name}`));
 const ALLOWED_BUILT_INS = new Set(['node:child_process', 'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:url']);
@@ -28,4 +29,80 @@ test('the loopback servers listen on 127.0.0.1 only', () => {
   assert.ok(listens.length > 0, 'the servers listen somewhere');
   for (const call of listens) assert.match(call, /\(\w+, (?:LOOPBACK_ADDRESS|'127\.0\.0\.1')/, call);
   for (const rel of SOURCES.filter(rel => !LOOPBACK_SERVERS.has(rel))) assert.doesNotMatch(fs.readFileSync(`${REPO}/${rel}`, 'utf-8'), /\.listen\(/, rel);
+});
+
+const SCRIPT_SUFFIX = /\.[cm]?js$/;
+const NETWORK_MODULES = ['http', 'https', 'http2', 'net', 'tls', 'dgram', 'dns', 'inspector', 'undici'];
+const SCRIPT_LOADER_MODULES = ['module', 'vm', 'worker_threads', 'wasi'];
+const FORBIDDEN_IN_THE_SHIPPED_CLI = new Set([...NETWORK_MODULES, ...SCRIPT_LOADER_MODULES]);
+const WILDCARD_BANNED_PARENTS = new Set([...NETWORK_MODULES, 'module', 'vm']);
+const FROM_SPECIFIER = /\bfrom\s*['"]([^'"]+)['"]/g;
+const BARE_IMPORT = /^\s*import\s*['"]([^'"]+)['"]/gm;
+const WILDCARD_IMPORT = /\b(?:import|export)\s*\*\s*(?:as\s+[\w$]+\s*)?from\s*['"]([^'"]+)['"]/g;
+const DYNAMIC_IMPORT = /\bimport\s*\(|\b(?:require|createRequire|dlopen|_linkedBinding)\b|\bprocess\s*\.\s*binding\b/;
+
+function scriptsUnder(dir) {
+  return fs.readdirSync(`${REPO}/${dir}`, { recursive: true }).map(String).filter(name => SCRIPT_SUFFIX.test(name)).map(name => `${dir}/${name}`);
+}
+
+const moduleName = spec => spec.replace(/^node:/, '');
+const topModule = spec => moduleName(spec).split('/')[0];
+const specifiersOf = source => [...source.matchAll(FROM_SPECIFIER), ...source.matchAll(BARE_IMPORT)].map(m => m[1]);
+const relativeTargets = (rel, source) => specifiersOf(source).filter(spec => spec.startsWith('.')).map(spec => path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec)));
+
+function moduleClosure(roots) {
+  const seen = new Set(roots);
+  const queue = [...roots];
+  while (queue.length) {
+    const rel = queue.shift();
+    const fresh = relativeTargets(rel, fs.readFileSync(`${REPO}/${rel}`, 'utf-8')).filter(target => !seen.has(target));
+    for (const target of fresh) seen.add(target);
+    queue.push(...fresh);
+  }
+  return [...seen].sort();
+}
+
+function isAllowedNetworkImport(rel, spec) {
+  return LOOPBACK_SERVERS.has(rel) && moduleName(spec) === 'http';
+}
+
+function assertImportReachesNoNetwork(rel, spec) {
+  if (spec.startsWith('.') || isAllowedNetworkImport(rel, spec)) return;
+  assert.notEqual(moduleName(spec), 'module', `bare node:module import in ${rel}`);
+  assert.ok(!FORBIDDEN_IN_THE_SHIPPED_CLI.has(moduleName(spec)), `outbound net import ${JSON.stringify(spec)} in ${rel}`);
+  assert.ok(!FORBIDDEN_IN_THE_SHIPPED_CLI.has(topModule(spec)), `outbound net import ${JSON.stringify(spec)} in ${rel}`);
+}
+
+function assertTheShippedCliModuleReachesNoNetwork(rel) {
+  const source = fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
+  for (const spec of specifiersOf(source)) assertImportReachesNoNetwork(rel, spec);
+  for (const [, spec] of source.matchAll(WILDCARD_IMPORT)) assert.ok(!WILDCARD_BANNED_PARENTS.has(topModule(spec)), `wildcard import from ${JSON.stringify(spec)} in ${rel}`);
+  assert.doesNotMatch(source, DYNAMIC_IMPORT, `dynamic import in ${rel}`);
+  assert.doesNotMatch(source, NETWORK_CLIENTS, `${rel} must not make network requests`);
+}
+
+function lintedDirectories() {
+  const makefile = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
+  const jsFiles = makefile.match(/^JS_FILES \?=(.*)$/m);
+  const syntaxChecked = makefile.match(/^lint-js:[^\n]*\n\t@for f in ([^;]*);/m);
+  assert.ok(jsFiles, 'missing JS_FILES ?= in the Makefile');
+  assert.ok(syntaxChecked, 'missing the node --check loop of lint-js in the Makefile');
+  return { oxlint: jsFiles[1].trim().split(/\s+/), nodeCheck: syntaxChecked[1].trim().split(/\s+/) };
+}
+
+function assertLinted(rel, linted) {
+  const dir = path.posix.dirname(rel);
+  assert.ok(linted.oxlint.includes(dir), `${rel} is not held flat by oxlint (Makefile JS_FILES)`);
+  assert.ok(linted.nodeCheck.includes(`${dir}/*.js`) && rel.endsWith('.js'), `${rel} is not syntax-checked by lint-js`);
+}
+
+test('cli imports nothing that reaches the network', () => {
+  const packageModules = [...scriptsUnder('doc_kit/bin'), ...scriptsUnder('doc_kit/cli')].sort();
+  assert.ok(SOURCES.length >= 14, SOURCES.join(', '));
+  assert.deepEqual(packageModules.filter(rel => !SOURCES.includes(rel)), [], 'every CLI module must be linted and import-checked');
+  const checked = moduleClosure(SOURCES);
+  assert.ok(checked.includes('doc_kit/studio/js/compiler.js'), checked.join(', '));
+  const linted = lintedDirectories();
+  for (const rel of checked) assertLinted(rel, linted);
+  for (const rel of checked) assertTheShippedCliModuleReachesNoNetwork(rel);
 });

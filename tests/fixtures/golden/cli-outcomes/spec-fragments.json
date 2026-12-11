@@ -1,0 +1,641 @@
+{
+ "check tests/spec/01-headings-and-paragraphs.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/01-headings-and-paragraphs.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/02-inline-formatting-and-escapes.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/02-inline-formatting-and-escapes.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/03-lists-and-checklists.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/03-lists-and-checklists.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/04-code-blocks-and-tables.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/04-code-blocks-and-tables.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/05-directives-basic.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/05-directives-basic.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/06-bom-and-crlf.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/06-bom-and-crlf.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/07-links-and-uri-sanitization.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/07-links-and-uri-sanitization.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/07-links-and-uri-sanitization.html: broken internal link #sec (line 1)\n",
+  "files": {}
+ },
+ "check tests/spec/08-stray-colons.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/08-stray-colons.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/09-frontmatter-title.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/09-frontmatter-title.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/10-image-external.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/10-image-external.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/10-image-external.html: external fetch forbidden (page must be self-contained): <img src> (line 1)\n",
+  "files": {}
+ },
+ "check tests/spec/11-heading-anchors.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/11-heading-anchors.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/12-directive-chrome.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/12-directive-chrome.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/13-directive-chrome-ja.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/13-directive-chrome-ja.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/14-inline-extras.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/14-inline-extras.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/14-inline-extras.html: external fetch forbidden (page must be self-contained): <img src> (line 6)\n",
+  "files": {}
+ },
+ "check tests/spec/15-image-block.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/15-image-block.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/15-image-block.html: external fetch forbidden (page must be self-contained): <img src> (line 2), <img src> (line 3)\n",
+  "files": {}
+ },
+ "check tests/spec/16-image-unsafe-src.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/16-image-unsafe-src.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/17-rules-and-quotes.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/17-rules-and-quotes.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/18-fences.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/18-fences.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/19-nested-lists.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/19-nested-lists.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/20-table-layout.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/20-table-layout.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/21-ui-directives.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/21-ui-directives.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/22-raw-html-blocks.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/22-raw-html-blocks.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/23-raw-html-unsafe.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/23-raw-html-unsafe.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/24-directive-nesting.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/24-directive-nesting.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/25-language-and-frontmatter.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/25-language-and-frontmatter.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/25-language-and-frontmatter.html: purple colour in <style> (keep to the neutral palette): rebeccapurple\n",
+  "files": {}
+ },
+ "check tests/spec/26-link-query-strings.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/26-link-query-strings.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/26-link-query-strings.html: external fetch forbidden (page must be self-contained): <img src> (line 1)\n",
+  "files": {}
+ },
+ "check tests/spec/27-image-local-confinement.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/27-image-local-confinement.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/27-image-local-confinement.html: external fetch forbidden (page must be self-contained): <img src> (line 7)\n",
+  "files": {}
+ },
+ "check tests/spec/28-escape-once.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/28-escape-once.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/28-escape-once.html: external fetch forbidden (page must be self-contained): <img src> (line 5)\n",
+  "files": {}
+ },
+ "check tests/spec/29-list-continuation.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/29-list-continuation.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/30-directive-fences.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/30-directive-fences.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/31-heading-levels-and-ids.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/31-heading-levels-and-ids.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/32-glossary-colons.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/32-glossary-colons.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/33-steps-cards-picker-keep-content.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/33-steps-cards-picker-keep-content.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/34-common-syntax.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/34-common-syntax.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/34-common-syntax.html: external fetch forbidden (page must be self-contained): <img src> (line 2), <img src> (line 2)\n",
+  "files": {}
+ },
+ "check tests/spec/35-markdown-subset-cheap-fixes.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/35-markdown-subset-cheap-fixes.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/35-markdown-subset-cheap-fixes.html: external fetch forbidden (page must be self-contained): <img src> (line 3)\n",
+  "files": {}
+ },
+ "check tests/spec/36-bracket-labels-take-the-innermost.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/36-bracket-labels-take-the-innermost.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/36-directive-aliases.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/36-directive-aliases.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/37-nesting-depth-cap.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/37-nesting-depth-cap.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/38-card-filter-chips.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/38-card-filter-chips.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/39-named-character-references.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/39-named-character-references.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/39-named-character-references.html: external fetch forbidden (page must be self-contained): <img src> (line 5)\n",
+  "files": {}
+ },
+ "check tests/spec/40-block-image-keeps-unterminated-references.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/40-block-image-keeps-unterminated-references.html: missing <style data-doc-kit>: build with dockit html\n<REPO>/tests/spec/40-block-image-keeps-unterminated-references.html: external fetch forbidden (page must be self-contained): <img src> (line 3), <img src> (line 4), <img src> (line 5)\n",
+  "files": {}
+ },
+ "check tests/spec/41-first-h1-without-text.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/41-first-h1-without-text.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/42-list-nesting-depth-cap.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/42-list-nesting-depth-cap.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/43-directive-layouts-keep-fences.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/43-directive-layouts-keep-fences.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "check tests/spec/44-long-toc-headings.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "<REPO>/tests/spec/44-long-toc-headings.html: missing <style data-doc-kit>: build with dockit html\n",
+  "files": {}
+ },
+ "html tests/spec/01-headings-and-paragraphs.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<h2 id=\"日本語の見出し\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>日本語の見出し<a class=\"dk-anchor\" href=\"#日本語の見出し\" aria-label=\"日本語の見出しへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"日本語の見出しを読み上げる\">聴く</button></h2>\n<p>最初の段落です。</p>\n<h2 id=\"setup\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Setup<a class=\"dk-anchor\" href=\"#setup\" aria-label=\"Setupへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Setupを読み上げる\">聴く</button></h2>\n<p>First setup section.</p>\n<h2 id=\"setup-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">03</span>Setup<a class=\"dk-anchor\" href=\"#setup-2\" aria-label=\"Setupへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Setupを読み上げる\">聴く</button></h2>\n<p>Second setup section.</p>\n<h3 id=\"section\">!!!<a class=\"dk-anchor\" href=\"#section\" aria-label=\"!!!へのリンク\">#</a></h3>\n<p>Symbol-only heading body.</p>\n"
+  }
+ },
+ "html tests/spec/02-inline-formatting-and-escapes.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Use <strong>bold</strong>, <em>italic</em>, <code>&lt;code&gt; &amp; raw</code>, <mark class=\"dk-mark\">highlight</mark>, <ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>, <kbd class=\"dk-kbd\">⌘</kbd>, and A &amp; B &lt; C &gt; D.</p>\n"
+  }
+ },
+ "html tests/spec/03-lists-and-checklists.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<ul><li>alpha</li><li>beta</li></ul>\n<ol><li>first</li><li>second</li></ol>\n<div class=\"dk-check-wrap\" data-checklist=\"cl-1\"><div class=\"dk-check-head\"><span data-chk-count>1 / 2 done</span><span class=\"dk-check-bar\" aria-hidden=\"true\"><i></i></span></div><ul class=\"dk-checklist\"><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-0\" checked><span>done item</span></label></li><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-1\"><span>open item</span></label></li></ul></div>\n"
+  }
+ },
+ "html tests/spec/04-code-blocks-and-tables.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">py</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>x = 1 &lt; 2 and 3 &gt; 0</code></pre></div>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><th>mode</th><td>fast</td></tr><tr><th>level</th><td>strict</td></tr></tbody></table></div>\n"
+  }
+ },
+ "html tests/spec/05-directives-basic.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<section class=\"dk-tldr\" aria-label=\"Key Points\"><p class=\"dk-tldr-title\">Key Points</p><ul><li>Point one</li><li>Point two</li></ul></section>\n<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">Note</p><p>Helpful context.</p></div>\n<div class=\"dk-callout dk-callout-warn\" role=\"note\"><p class=\"dk-callout-title\">Warning</p><p>Careful here.</p></div>\n<ol class=\"dk-steps\"><li>Step one</li><li>Step two</li></ol>\n<div class=\"dk-deep\" data-deep><div class=\"dk-deep-bar\"><span class=\"dk-deep-label\">Internals</span><button type=\"button\" class=\"dk-deep-toggle\" data-deep-peek aria-expanded=\"false\">Show</button></div><div class=\"dk-deep-body\"><p>Hidden by default in simple mode.</p></div></div>\n"
+  }
+ },
+ "html tests/spec/06-bom-and-crlf.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Line one.</p>\n<p>Line two.</p>\n"
+  }
+ },
+ "html tests/spec/07-links-and-uri-sanitization.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p><a href=\"https://example.com/docs/page\">Safe</a> <a href=\"#sec\">Hash</a> <a href=\"#\">JS</a> <a href=\"#\">VB</a> <a href=\"#\">Data</a> <a href=\"#\">File</a></p>\n"
+  }
+ },
+ "html tests/spec/08-stray-colons.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>para ::: para</p>\n<p>:::日本語 body line :::</p>\n"
+  }
+ },
+ "html tests/spec/09-frontmatter-title.html": {
+  "code": 0,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "frag.html": "<h1>Heading Title</h1>\n<p>Body text.</p>\n",
+   "frag.page.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Heading Title</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Heading Title</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Body text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "html tests/spec/10-image-external.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<figure class=\"dk-fig\"><img src=\"https://example.com/diagram.png\" alt=\"Diagram\"><figcaption>Diagram</figcaption></figure>\n"
+  }
+ },
+ "html tests/spec/11-heading-anchors.html": {
+  "code": 0,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "frag.html": "<h1>Page <em>Title</em> &amp; more</h1>\n<h2 id=\"1-numbered-sections-keep-their-own-number\">1. Numbered sections keep their own number<a class=\"dk-anchor\" href=\"#1-numbered-sections-keep-their-own-number\" aria-label=\"Link to 1. Numbered sections keep their own number\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read 1. Numbered sections keep their own number aloud\">Listen</button></h2>\n<p>Body.</p>\n<h2 id=\"closing-hashes\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>Closing hashes<a class=\"dk-anchor\" href=\"#closing-hashes\" aria-label=\"Link to Closing hashes\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Closing hashes aloud\">Listen</button></h2>\n<h3 id=\"q-a-code\">Q&amp;A <code>code</code><a class=\"dk-anchor\" href=\"#q-a-code\" aria-label=\"Link to Q&amp;A code\">#</a></h3>\n<h4 id=\"small-heading\">Small heading</h4>\n<h2 id=\"q-a-code-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Q&amp;A <code>code</code><a class=\"dk-anchor\" href=\"#q-a-code-2\" aria-label=\"Link to Q&amp;A code\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Q&amp;A code aloud\">Listen</button></h2>\n<h2 id=\"ünïcødé-größe\"><span class=\"dk-sec-num\" aria-hidden=\"true\">03</span>Ünïcødé Größe<a class=\"dk-anchor\" href=\"#ünïcødé-größe\" aria-label=\"Link to Ünïcødé Größe\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Ünïcødé Größe aloud\">Listen</button></h2>\n",
+   "frag.page.html": "sha256:b8a6e900a32c74e733864d08db885f7f2616e4f68fb7514e2c256b36ce39fef3 (2991 bytes)"
+  }
+ },
+ "html tests/spec/12-directive-chrome.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "sha256:6360a3784cd29a416179ceadc4398d619d36d881288955e00054c05fcab639cb (3238 bytes)"
+  }
+ },
+ "html tests/spec/13-directive-chrome-ja.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">補足</p><p>既定の見出しです。</p></div>\n<div class=\"dk-callout dk-callout-warn\" role=\"note\"><p class=\"dk-callout-title\">注意</p><p>既定の見出しです。</p></div>\n<div class=\"dk-callout dk-callout-danger\" role=\"note\"><p class=\"dk-callout-title\">警告</p><p>既定の見出しです。</p></div>\n<div class=\"dk-callout dk-callout-ok\" role=\"note\"><p class=\"dk-callout-title\">ポイント</p><p>既定の見出しです。</p></div>\n<details><summary>詳細を見る</summary><div class=\"dk-details-body\"><p>既定の見出しです。</p></div></details>\n<div class=\"dk-deep\" data-deep><div class=\"dk-deep-bar\"><span class=\"dk-deep-label\">くわしい技術解説</span><button type=\"button\" class=\"dk-deep-toggle\" data-deep-peek aria-expanded=\"false\">開く</button></div><div class=\"dk-deep-body\"><p>既定の見出しです。</p></div></div>\n<figure class=\"dk-flow\" role=\"img\" aria-label=\"フロー図\"><svg viewBox=\"0 0 312 86\" width=\"312\" height=\"86\"><rect class=\"dk-flow-box\" x=\"16\" y=\"16\" width=\"116\" height=\"54\" rx=\"8\"/><text class=\"dk-flow-label\" x=\"74.0\" y=\"48\" text-anchor=\"middle\">書く</text><line class=\"dk-flow-edge\" x1=\"132\" y1=\"43.0\" x2=\"172\" y2=\"43.0\"/><polygon class=\"dk-flow-arrow\" points=\"172,38.5 180,43.0 172,47.5\"/><rect class=\"dk-flow-box\" x=\"180\" y=\"16\" width=\"116\" height=\"54\" rx=\"8\"/><text class=\"dk-flow-label\" x=\"238.0\" y=\"48\" text-anchor=\"middle\">読む</text></svg></figure>\n"
+  }
+ },
+ "html tests/spec/14-inline-extras.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<dl class=\"dk-glossary\"><div class=\"dk-glossary-item\" id=\"glossary-api\"><dt>API</dt><dd>An interface.</dd></div><div class=\"dk-glossary-item\" id=\"glossary-ui\"><dt>UI <span class=\"dk-note\">(GUI)</span></dt><dd>What you click.</dd></div></dl>\n<h2 id=\"terms\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>Terms<a class=\"dk-anchor\" href=\"#terms\" aria-label=\"Link to Terms\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Terms aloud\">Listen</button></h2>\n<p>An <button type=\"button\" class=\"dk-term\" data-term=\"glossary-api\" aria-label=\"Explain API\" aria-expanded=\"false\">API<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> call, not an APIary; the <button type=\"button\" class=\"dk-term\" data-term=\"glossary-ui\" aria-label=\"Explain GUI\" aria-expanded=\"false\">GUI<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> and the UI. [Hover me]{tip=\"It's a \"tip\" &amp; more\"} and <button type=\"button\" class=\"dk-term\" data-term=\"tip-1\" aria-label=\"Explain single\" aria-expanded=\"false\">single<span class=\"dk-help\" aria-hidden=\"true\">?</span></button>.</p>\n<p>Dashes<span class=\"dk-dash\" aria-hidden=\"true\">—</span>spaced, also<span class=\"dk-dash\" aria-hidden=\"true\">—</span>em, 1–2 en, and a – b. Some <del>deleted</del> text and it's \"quoted\".</p>\n<p>Inline HTML stays: <kbd>Ctrl</kbd>, <span class=\"dk-badge\">new</span>, <ruby>漢<rt>かん</rt></ruby>, line<br>break, <svg viewBox=\"0 0 4 4\" width=\"4\"><circle cx=\"2\" cy=\"2\" r=\"2\"/></svg> and &lt;b&gt;other tags&lt;/b&gt; are escaped.</p>\n<p>An inline image <img src=\"https://example.com/logo.png\" alt=\"logo\"> and a <a class=\"dk-btn dk-btn-primary\" href=\"https://example.com\">button</a>.</p>\n"
+  }
+ },
+ "html tests/spec/15-image-block.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Text before an image.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/a.png?x=1\" alt=\"A &amp; B &lt;i&gt;caption&lt;/i&gt;\"><figcaption>A &amp; B &lt;i&gt;caption&lt;/i&gt;</figcaption></figure>\n<figure class=\"dk-fig\"><img src=\"https://example.com/empty-alt.png\" alt=\"\"><figcaption></figcaption></figure>\n"
+  }
+ },
+ "html tests/spec/16-image-unsafe-src.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<figure class=\"dk-fig\"><img src=\"#\" alt=\"Unsafe block\"><figcaption>Unsafe block</figcaption></figure>\n<p>Inline <img src=\"#\" alt=\"unsafe\"> and <img src=\"#\" alt=\"page\"> images.</p>\n"
+  }
+ },
+ "html tests/spec/17-rules-and-quotes.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Above the rule.</p>\n<hr>\n<p>Between rules.</p>\n<hr>\n<hr>\n<blockquote><p>A quote with <strong>bold</strong> continues here.</p>\n<ul><li>and a list</li></ul>\n<blockquote><p>nested quote</p></blockquote></blockquote>\n<p>Paragraph after.</p>\n<blockquote><p>joined quote</p></blockquote>\n"
+  }
+ },
+ "html tests/spec/18-fences.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Text right before a fence.</p>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">python</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>print(&#x27;it\\&#x27;s &quot;q&quot;&#x27;)</code></pre></div>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">md</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>```js\ninner fence stays code\n```</code></pre></div>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">code</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>no language</code></pre></div>\n<p>after an indented closing fence</p>\n"
+  }
+ },
+ "html tests/spec/19-nested-lists.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Paragraph then a list</p>\n<ul><li>first item continues on the next line<ul><li>nested bullet<ol><li>nested number</li></ol></li><li class=\"dk-task-li\"><label class=\"dk-check-item\"><input type=\"checkbox\" checked><span>nested task</span></label></li></ul></li><li>second item</li></ul>\n<ol><li>ordered after bullets</li><li>two</li></ol>\n<div class=\"dk-check-wrap\" data-checklist=\"cl-1\"><div class=\"dk-check-head\"><span data-chk-count>1 / 2 done</span><span class=\"dk-check-bar\" aria-hidden=\"true\"><i></i></span></div><ul class=\"dk-checklist\"><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-0\"><span>top task</span></label><ul><li>plain child</li></ul></li><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-1\" checked><span>done task</span></label></li></ul></div>\n"
+  }
+ },
+ "html tests/spec/20-table-layout.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div class=\"dk-table-wrap\"><table class=\"dk-table-prose\"><colgroup><col class=\"dk-col-xs\"><col class=\"dk-col-xs\"><col class=\"dk-col-fill\"></colgroup><thead><tr><th>Command</th><th>Flag</th><th>What it does in practice, explained at some length for the reader</th></tr></thead><tbody><tr><th><code>git rebase</code></th><td><code>-i</code></td><td>Rewrites the commits of a branch on top of another one, one by one, in order</td></tr><tr><th><code>a | b</code></th><td>x</td><td>Escaped pipes stay inside the cell instead of splitting it</td></tr><tr><td>only one cell</td></tr></tbody></table></div>\n<p>Paragraph right after the table.</p>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>One column</th></tr></thead><tbody><tr><td>single</td></tr></tbody></table></div>\n"
+  }
+ },
+ "html tests/spec/21-ui-directives.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "sha256:476435326363fce7eeba6661d4204bb96b6e7e31adc2108ac801eaaea8466579 (2166 bytes)"
+  }
+ },
+ "html tests/spec/22-raw-html-blocks.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Text right before raw HTML.</p>\n<figure class=\"dk-fig\" role=\"img\" aria-label=\"A & B\">\n  <svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>\n  <figcaption>Caption with <b>markup</b> & an ampersand.</figcaption>\n</figure>\n<div class=\"note\">One line div.</div>\n<details><summary>More</summary>\n<p>Inside details.</p>\n</details>\n<style>.x { color: red; }</style>\n<table><tr><td><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"dot\"></td></tr></table>\n"
+  }
+ },
+ "html tests/spec/23-raw-html-unsafe.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>&lt;div onclick=\"alert(1)\"&gt;Click me&lt;/div&gt;</p>\n<p>&lt;svg&gt;&lt;a href=\"jav&amp;#x61;script:alert(1)\"&gt;&lt;text&gt;link&lt;/text&gt;&lt;/a&gt;&lt;/svg&gt;</p>\n<p>&lt;section&gt;\n&lt;script&gt;alert(1)&lt;/script&gt;\n&lt;/section&gt;</p>\n<p>&lt;div&gt;&lt;iframe src=\"https://example.com\"&gt;&lt;/iframe&gt;&lt;/div&gt;</p>\n<p>&lt;aside&gt;&lt;a href=\"data:text/html,hi\"&gt;data link&lt;/a&gt;&lt;/aside&gt;</p>\n<p>Inline &lt;span onmouseover=\"alert(1)\"&gt;hover&lt;/span&gt; and &lt;svg/onload=alert(1)&gt;&lt;/svg&gt; stay text.</p>\n"
+  }
+ },
+ "html tests/spec/24-directive-nesting.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">Note</p><p>:::tldr: is not a directive opener Still inside the callout.</p></div>\n<p>After the callout.</p>\n<details><summary>Outer</summary><div class=\"dk-details-body\"><div class=\"dk-callout dk-callout-warn\" role=\"note\"><p class=\"dk-callout-title\">Inner</p><p>Nested callout.</p></div>\n<p>Back in the outer block.</p></div></details>\n"
+  }
+ },
+ "html tests/spec/25-language-and-frontmatter.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>日本語の文書です。</p>\n<style>.dk-main .example-selector { color: rebeccapurple; background: transparent; border: none; }</style>\n<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">補足</p><p>既定の見出しは日本語になります。</p></div>\n"
+  }
+ },
+ "html tests/spec/26-link-query-strings.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>A <a href=\"https://example.com/s?a=1&amp;b=2\">query link</a>, a <a class=\"dk-btn\" href=\"https://example.com/?x=1&amp;y=2\">button</a> and an inline <img src=\"https://example.com/c.png?w=1&amp;h=2\" alt=\"chart\"> image.</p>\n<p><a href=\"#\">Encoded scheme</a> stays inert.</p>\n"
+  }
+ },
+ "html tests/spec/27-image-local-confinement.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Images outside the document's folder are never read; their alt text stays.</p>\n<p>Absolute path</p>\n<p>Up a level</p>\n<p>Windows drive</p>\n<p>Home</p>\n<p>Not an image</p>\n<p>Inline nested up and <img src=\"img/missing.png\" alt=\"missing in tree\"> and .</p>\n"
+  }
+ },
+ "html tests/spec/28-escape-once.html": {
+  "code": 1,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "<CWD>/frag.page.html: external fetch forbidden (page must be self-contained): <img src> (line 20)\n",
+  "files": {
+   "frag.html": "<h1>Q&amp;A &lt;Guide&gt; &amp; more</h1>\n<h2 id=\"r-d-plans\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>R&amp;D plans<a class=\"dk-anchor\" href=\"#r-d-plans\" aria-label=\"Link to R&amp;D plans\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read R&amp;D plans aloud\">Listen</button></h2>\n<p>Text AT&amp;T &copy; &#169; &#x2014; and a bare &amp; ampersand, 1 &lt; 2 &gt; 0, &amp;bogus stays.</p>\n<p><a href=\"https://example.com/s?a=1&amp;b=2\">q</a> and <button type=\"button\" class=\"dk-term\" data-term=\"tip-1\" aria-label=\"Explain R&amp;D\" aria-expanded=\"false\">R&amp;D<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> and <code>&amp;amp; in code</code>.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/x.png\" alt=\"A &amp; B\"><figcaption>A &amp; B</figcaption></figure>\n<h2 id=\"second-last\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Second &amp; last<a class=\"dk-anchor\" href=\"#second-last\" aria-label=\"Link to Second &amp; last\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Second &amp; last aloud\">Listen</button></h2>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>Col &amp; co</th><th>B</th></tr></thead><tbody><tr><th>x &lt; y</th><td>&check;</td></tr></tbody></table></div>\n",
+   "frag.page.html": "sha256:280ea371f7971244d39144ead5378ae64d0434ee9a59fde79d31907b4e582536 (2711 bytes)"
+  }
+ },
+ "html tests/spec/29-list-continuation.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<ol><li>first</li><li>second</li><li>third</li></ol>\n<p>Paragraph.</p>\n<ol start=\"3\"><li>three</li><li>four</li></ol>\n<ul><li>a</li><li>b</li></ul>\n<ol><li>Install:<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">sh</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>pip install doc-kit</code></pre></div></li><li>Run it with a continuation line.<p>A second paragraph in the item.</p>\n<ul><li>nested after a blank</li></ul></li><li>Done</li></ol>\n"
+  }
+ },
+ "html tests/spec/30-directive-fences.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">How to close</p><p>Close a block with a line of three colons:</p>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">markdown</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>:::tip\nbody\n:::</code></pre></div>\n<p>Still inside the note.</p></div>\n<p>body</p>\n<p>After.</p>\n"
+  }
+ },
+ "html tests/spec/31-heading-levels-and-ids.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<h2 id=\"about-c\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>About C#<a class=\"dk-anchor\" href=\"#about-c\" aria-label=\"Link to About C#\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read About C# aloud\">Listen</button></h2>\n<h3 id=\"f\">F#<a class=\"dk-anchor\" href=\"#f\" aria-label=\"Link to F#\">#</a></h3>\n<h2 id=\"closing-hashes\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Closing hashes<a class=\"dk-anchor\" href=\"#closing-hashes\" aria-label=\"Link to Closing hashes\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Closing hashes aloud\">Listen</button></h2>\n<h5 id=\"five\">Five</h5>\n<h6 id=\"six\">Six</h6>\n<p>####### Seven is text</p>\n<h2 id=\"all-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">03</span>All<a class=\"dk-anchor\" href=\"#all-2\" aria-label=\"Link to All\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read All aloud\">Listen</button></h2>\n<h2 id=\"home-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">04</span>Home<a class=\"dk-anchor\" href=\"#home-2\" aria-label=\"Link to Home\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Home aloud\">Listen</button></h2>\n<h2 id=\"dk-search-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">05</span>dk-search<a class=\"dk-anchor\" href=\"#dk-search-2\" aria-label=\"Link to dk-search\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read dk-search aloud\">Listen</button></h2>\n"
+  }
+ },
+ "html tests/spec/32-glossary-colons.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<dl class=\"dk-glossary\"><div class=\"dk-glossary-item\" id=\"glossary-用語\"><dt>用語</dt><dd>説明です (例: foo)</dd></div><div class=\"dk-glossary-item\" id=\"glossary-url\"><dt>URL</dt><dd>https://example.com を指す</dd></div><div class=\"dk-glossary-item\" id=\"glossary-api\"><dt>API</dt><dd>Application Programming Interface（例：REST）</dd></div><div class=\"dk-glossary-item\" id=\"glossary-amp\"><dt>amp</dt><dd>a word, not part of an entity</dd></div></dl>\n<p><button type=\"button\" class=\"dk-term\" data-term=\"glossary-用語\" aria-label=\"用語の説明を見る\" aria-expanded=\"false\">用語<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> と <button type=\"button\" class=\"dk-term\" data-term=\"glossary-url\" aria-label=\"URLの説明を見る\" aria-expanded=\"false\">URL<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> と <button type=\"button\" class=\"dk-term\" data-term=\"glossary-api\" aria-label=\"APIの説明を見る\" aria-expanded=\"false\">API<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> を使います。AT&amp;T and <button type=\"button\" class=\"dk-term\" data-term=\"glossary-amp\" aria-label=\"ampの説明を見る\" aria-expanded=\"false\">amp<span class=\"dk-help\" aria-hidden=\"true\">?</span></button> here.</p>\n"
+  }
+ },
+ "html tests/spec/33-steps-cards-picker-keep-content.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>Before you start, open a terminal.</p><ol class=\"dk-steps\"><li>Do A detail for A</li><li>Do B<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">sh</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>run b</code></pre></div></li><li>Do C<ul><li>with a sub-point</li></ul></li></ol>\n<p>Intro text before the first card.</p><div class=\"dk-cards\"><div class=\"dk-card\"><h3 class=\"dk-card-title\">A</h3><p>a</p></div></div>\n<section class=\"dk-picker\" data-picker aria-label=\"Choose\"><p class=\"dk-picker-title\">Choose</p><p>Pick the case that fits.</p><div class=\"dk-picker-tabs\" role=\"tablist\"><button type=\"button\" class=\"dk-picker-btn\" role=\"tab\" data-pick=\"0\" aria-selected=\"true\">One</button><button type=\"button\" class=\"dk-picker-btn\" role=\"tab\" data-pick=\"1\" aria-selected=\"false\">Two</button></div><div class=\"dk-picker-panel\" role=\"tabpanel\" data-panel=\"0\"><p>one</p></div><div class=\"dk-picker-panel\" role=\"tabpanel\" data-panel=\"1\" hidden><p>two</p></div></section>\n"
+  }
+ },
+ "html tests/spec/34-common-syntax.html": {
+  "code": 1,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "<CWD>/frag.page.html: external fetch forbidden (page must be self-contained): <img src> (line 17), <img src> (line 17)\n",
+  "files": {
+   "frag.html": "<h1>Export check</h1>\n<p><img src=\"https://example.com/d.png\" alt=\"Diagram\"> and <img src=\"img/shot.png\" alt=\"Local\"> and <img src=\"#\" alt=\"bad\"></p>\n<ol><li>one<ul><li>sub a</li><li>sub b</li></ul></li><li>two continued line</li><li>three after a blank</li></ol>\n<p>A paragraph right before a table.</p>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><th>1</th><td>2</td></tr></tbody></table></div>\n<p><del>gone</del> and <a href=\"https://example.com\">**bold** link</a> and a control\u000bchar.</p>\n<h5 id=\"five\">Five</h5>\n<section class=\"dk-tldr\" aria-label=\"Key takeaways\"><p class=\"dk-tldr-title\">Key takeaways</p><ul><li>point</li></ul></section>\n",
+   "frag.page.html": "sha256:cc51ab25d3c4d726d352053870c112275b2680085ab3e7fe272b11fdefdb7865 (2065 bytes)"
+  }
+ },
+ "html tests/spec/35-markdown-subset-cheap-fixes.html": {
+  "code": 1,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "<CWD>/frag.page.html: external fetch forbidden (page must be self-contained): <img src> (line 18)\n",
+  "files": {
+   "frag.html": "<h1>Markdown subset edges</h1>\n<p><a href=\"https://example.com/a\" title=\"The title\">Titled</a> and <a href=\"https://en.wikipedia.org/wiki/Foo_(bar)\">wiki</a> and <a href=\"https://example.com/b_(c)\" title=\"T &amp; co\">both</a>.</p>\n<p><a class=\"dk-btn dk-btn-primary\" href=\"https://example.com/start\" title=\"Start here\">Go</a> and <img src=\"https://example.com/logo.png\" alt=\"Logo\"></p>\n<p><strong><em>both</em></strong> and <strong>bold</strong> and <em>em</em>.</p>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>Expression</th><th>Meaning</th></tr></thead><tbody><tr><th><code>a | b</code></th><td>either</td></tr><tr><th>a | b</th><td>pipe in text</td></tr></tbody></table></div>\n<h2 id=\"code\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>Code<a class=\"dk-anchor\" href=\"#code\" aria-label=\"Link to Code\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Code aloud\">Listen</button></h2>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">text</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>日本語のコードブロックはページの言語を決めない。日本語のコードブロックはページの言語を決めない。日本語のコードブロックはページの言語を決めない。</code></pre></div>\n<p>Short note with <code>日本語のインラインコードも数えない日本語のインラインコードも数えない</code>.</p>\n",
+   "frag.page.html": "sha256:f11a0c72193b57c9368f8637770d35913f2ab97b1ef02cd064b45997c723953b (2886 bytes)"
+  }
+ },
+ "html tests/spec/36-bracket-labels-take-the-innermost.html": {
+  "code": 0,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "frag.html": "<h1>Bracket labels</h1>\n<p>A label holds no bracket: in [a<a href=\"https://example.com/b\">b</a> only b is the link, as in CommonMark.</p>\n<p>Keys <kbd class=\"dk-kbd\">Ctrl</kbd>+<kbd class=\"dk-kbd\">C</kbd>, a stray [[ before <kbd class=\"dk-kbd\">V</kbd>, and [x<span class=\"dk-badge\">y</span> with <button type=\"button\" class=\"dk-term\" data-term=\"tip-1\" aria-label=\"Explain z\" aria-expanded=\"false\">z<span class=\"dk-help\" aria-hidden=\"true\">?</span></button>.</p>\n<p>Long runs stay text: [[[[[[ &lt;![CDATA[&lt;![CDATA[ [^[^[^ ![![![</p>\n",
+   "frag.page.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Bracket labels</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Bracket labels</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>A label holds no bracket: in [a<a href=\"https://example.com/b\">b</a> only b is the link, as in CommonMark.</p>\n<p>Keys <kbd class=\"dk-kbd\">Ctrl</kbd>+<kbd class=\"dk-kbd\">C</kbd>, a stray [[ before <kbd class=\"dk-kbd\">V</kbd>, and [x<span class=\"dk-badge\">y</span> with <button type=\"button\" class=\"dk-term\" data-term=\"tip-1\" aria-label=\"Explain z\" aria-expanded=\"false\">z<span class=\"dk-help\" aria-hidden=\"true\">?</span></button>.</p>\n<p>Long runs stay text: [[[[[[ &lt;![CDATA[&lt;![CDATA[ [^[^[^ ![![![</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "html tests/spec/36-directive-aliases.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div class=\"dk-callout dk-callout-warn\" role=\"note\"><p class=\"dk-callout-title\">Warning</p><p>Default title of the warn alias.</p></div>\n<div class=\"dk-callout dk-callout-warn\" role=\"note\"><p class=\"dk-callout-title\">Mind the gap</p><p>A warning with its own title.</p></div>\n<section class=\"dk-tldr\" aria-label=\"Key takeaways\"><p class=\"dk-tldr-title\">Key takeaways</p><ul><li>Default title of the tldr alias</li></ul></section>\n<section class=\"dk-tldr\" aria-label=\"Three points\"><p class=\"dk-tldr-title\">Three points</p><ul><li>One</li><li>Two</li><li>Three</li></ul></section>\n<p class=\"dk-lead\">A lead paragraph written with the lead alias.</p>\n<div class=\"dk-simple\"><p class=\"dk-simple-title\">In plain words</p><p>Shown only in Simple mode, default title.</p></div>\n<div class=\"dk-simple\"><p class=\"dk-simple-title\">The short version</p><p>Shown only in Simple mode, with a title.</p></div>\n"
+  }
+ },
+ "html tests/spec/37-nesting-depth-cap.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "sha256:bbf76703f6f4d801c9191e20d69585723c8ad03032511eb77ccfc2c2d60d48d3 (5339 bytes)"
+  }
+ },
+ "html tests/spec/38-card-filter-chips.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<div data-filter-scope><div class=\"dk-filters\" role=\"group\" aria-label=\"Filter\"><button type=\"button\" class=\"dk-filter-btn\" data-filter=\"all\" aria-pressed=\"true\">All</button><button type=\"button\" class=\"dk-filter-btn\" data-filter=\"Basics\" aria-pressed=\"false\">Basics</button><button type=\"button\" class=\"dk-filter-btn\" data-filter=\"Advanced\" aria-pressed=\"false\">Advanced</button></div><div class=\"dk-cards\"><div class=\"dk-card\" data-group=\"Basics\"><h3 class=\"dk-card-title\">Plan</h3><span class=\"dk-badge\">Basics</span><p>Two different tags add filter chips; no argument is needed.</p></div><div class=\"dk-card\" data-group=\"Advanced\"><h3 class=\"dk-card-title\">Ship</h3><span class=\"dk-badge\">Advanced</span><p>Second tag.</p></div></div></div>\n<div class=\"dk-cards dk-cards-2\"><div class=\"dk-card\" data-group=\"Basics\"><h3 class=\"dk-card-title\">Write</h3><span class=\"dk-badge\">Basics</span><p>One tag, used twice, adds no chips.</p></div><div class=\"dk-card\" data-group=\"Basics\"><h3 class=\"dk-card-title\">Check</h3><span class=\"dk-badge\">Basics</span><p>Same tag.</p></div></div>\n"
+  }
+ },
+ "html tests/spec/39-named-character-references.html": {
+  "code": 1,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "<CWD>/frag.page.html: external fetch forbidden (page must be self-contained): <img src> (line 20)\n",
+  "files": {
+   "frag.html": "<h1>Caf&eacute; &frac12; &ampx; &#128; &#x110000;</h1>\n<h2 id=\"grüße-it\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>Gr&uuml;&szlig;e &NotEqualTilde; &notit;<a class=\"dk-anchor\" href=\"#grüße-it\" aria-label=\"Link to Grüße ≂̸ ¬it;\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Grüße ≂̸ ¬it; aloud\">Listen</button></h2>\n<p>Body text keeps &eacute;, &amp;copy2, &notin; and &#1; as written.</p>\n<h2 id=\"control-ÿ-end\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Control &#1; &#0; &#xD800; &#x9F; end<a class=\"dk-anchor\" href=\"#control-ÿ-end\" aria-label=\"Link to Control  � � Ÿ end\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Read Control  � � Ÿ end aloud\">Listen</button></h2>\n<p>A <a href=\"https://example.com/?q=é&amp;x=½\">link</a> and an inline <img src=\"https://example.com/é.png\" alt=\"Café ♥\"> image.</p>\n<h3 id=\"𝔄-sub\">&Afr; &zwj; &lang;sub&rang;<a class=\"dk-anchor\" href=\"#𝔄-sub\" aria-label=\"Link to 𝔄 ‍ ⟨sub⟩\">#</a></h3>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>Caf&eacute;</th><th>&check;</th></tr></thead><tbody><tr><th>&DoubleLongLeftRightArrow;</th><td>x</td></tr></tbody></table></div>\n",
+   "frag.page.html": "sha256:9b1493f7ef8f8ced07e0a7e3ad4560d38ca6bb4839f03f6fca67fbc7bf06cccb (2675 bytes)"
+  }
+ },
+ "html tests/spec/40-block-image-keeps-unterminated-references.html": {
+  "code": 1,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "<CWD>/frag.page.html: external fetch forbidden (page must be self-contained): <img src> (line 18), <img src> (line 19), <img src> (line 20)\n",
+  "files": {
+   "frag.html": "<h1>Block images</h1>\n<p>A block image decodes only the references the page text keeps, as an inline image does.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/chart.png?w=1&amp;deg=90&amp;copy=2&amp;h=3\" alt=\"Café &amp;copy 2026 &amp; co\"><figcaption>Café &amp;copy 2026 &amp; co</figcaption></figure>\n<figure class=\"dk-fig\"><img src=\"https://example.com/x.png?para=1&amp;sect=2&amp;not=3\" alt=\"a &lt;b&gt; &amp;para\"><figcaption>a &lt;b&gt; &amp;para</figcaption></figure>\n<p>Inline: <img src=\"https://example.com/chart.png?w=1&amp;deg=90&amp;copy=2&amp;h=3\" alt=\"Café &amp;copy 2026 &amp; co\"></p>\n",
+   "frag.page.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Block images</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Block images</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>A block image decodes only the references the page text keeps, as an inline image does.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/chart.png?w=1&amp;deg=90&amp;copy=2&amp;h=3\" alt=\"Café &amp;copy 2026 &amp; co\"><figcaption>Café &amp;copy 2026 &amp; co</figcaption></figure>\n<figure class=\"dk-fig\"><img src=\"https://example.com/x.png?para=1&amp;sect=2&amp;not=3\" alt=\"a &lt;b&gt; &amp;para\"><figcaption>a &lt;b&gt; &amp;para</figcaption></figure>\n<p>Inline: <img src=\"https://example.com/chart.png?w=1&amp;deg=90&amp;copy=2&amp;h=3\" alt=\"Café &amp;copy 2026 &amp; co\"></p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "html tests/spec/41-first-h1-without-text.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<h1><span></span></h1>\n<h1 id=\"second-title\">Second title</h1>\n<p>Only the first level-one heading is the page title, even when it shows no text.</p>\n"
+  }
+ },
+ "html tests/spec/42-list-nesting-depth-cap.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>A list nested deeper than 50 levels is shown as its Markdown text.</p>\n<ul><li>Level 1<ul><li>Level 2<ul><li>Level 3<ul><li>Level 4<ul><li>Level 5<ul><li>Level 6<ul><li>Level 7<ul><li>Level 8<ul><li>Level 9<ul><li>Level 10<ul><li>Level 11<ul><li>Level 12<ul><li>Level 13<ul><li>Level 14<ul><li>Level 15<ul><li>Level 16<ul><li>Level 17<ul><li>Level 18<ul><li>Level 19<ul><li>Level 20<ul><li>Level 21<ul><li>Level 22<ul><li>Level 23<ul><li>Level 24<ul><li>Level 25<ul><li>Level 26<ul><li>Level 27<ul><li>Level 28<ul><li>Level 29<ul><li>Level 30<ul><li>Level 31<ul><li>Level 32<ul><li>Level 33<ul><li>Level 34<ul><li>Level 35<ul><li>Level 36<ul><li>Level 37<ul><li>Level 38<ul><li>Level 39<ul><li>Level 40<ul><li>Level 41<ul><li>Level 42<ul><li>Level 43<ul><li>Level 44<ul><li>Level 45<ul><li>Level 46<ul><li>Level 47<ul><li>Level 48<ul><li>Level 49<ul><li>Level 50<p>- Level 51\n- Level 52</p></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul>\n<p>After the list.</p>\n"
+  }
+ },
+ "html tests/spec/43-directive-layouts-keep-fences.html": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: frag.html has no <h1> with text\n",
+  "files": {
+   "frag.html": "<p>A code fence inside a card, a tab, the steps or a before/after side stays one whole code block.</p>\n<div class=\"dk-cards\"><div class=\"dk-card\"><h3 class=\"dk-card-title\">A</h3><div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">md</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>### not a card</code></pre></div></div><div class=\"dk-card\"><h3 class=\"dk-card-title\">B</h3><p>b</p></div></div>\n<section class=\"dk-picker\" data-picker aria-label=\"Choose\"><p class=\"dk-picker-title\">Choose</p><div class=\"dk-picker-tabs\" role=\"tablist\"><button type=\"button\" class=\"dk-picker-btn\" role=\"tab\" data-pick=\"0\" aria-selected=\"true\">One</button><button type=\"button\" class=\"dk-picker-btn\" role=\"tab\" data-pick=\"1\" aria-selected=\"false\">Two</button></div><div class=\"dk-picker-panel\" role=\"tabpanel\" data-panel=\"0\"><div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">code</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>### not a tab</code></pre></div></div><div class=\"dk-picker-panel\" role=\"tabpanel\" data-panel=\"1\" hidden><p>two</p></div></section>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">text</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>1. not a step</code></pre></div><ol class=\"dk-steps\"><li>Real step</li></ol>\n<div class=\"dk-ba\"><div class=\"dk-ba-side\"><span class=\"dk-ba-label\">Before</span><div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">code</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>---\n```\n---</code></pre></div></div><span class=\"dk-ba-to\" aria-hidden=\"true\">→</span><div class=\"dk-ba-side\"><span class=\"dk-ba-label\">After</span><p>after</p></div></div>\n"
+  }
+ },
+ "html tests/spec/44-long-toc-headings.html": {
+  "code": 0,
+  "stdout": "built <CWD>/frag.page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "frag.html": "<h1>出典一覧</h1>\n<h2 id=\"出典-5-公開日-2026-02-23-arxiv-v1-last-revised-2026-07-03-v5-accepted-to-dafx26-質-primary\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>出典 5（公開日: 2026-02-23 (arXiv v1); last revised 2026-07-03 (v5); accepted to DAFx26、質: primary）<a class=\"dk-anchor\" href=\"#出典-5-公開日-2026-02-23-arxiv-v1-last-revised-2026-07-03-v5-accepted-to-dafx26-質-primary\" aria-label=\"出典 5（公開日: 2026-02-23 (arXiv v1); last revised 2026-07-03 (v5); accepted to DAFx26、質: primary）へのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"出典 5（公開日: 2026-02-23 (arXiv v1); last revised 2026-07-03 (v5); accepted to DAFx26、質: primary）を読み上げる\">聴く</button></h2>\n<p>本文。</p>\n<h2 id=\"https-example-com-research-2026-deep-research-report-sources-arxiv-2602-12345v5-supplementary-material\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>https://example.com/research/2026/deep-research-report/sources/arXiv-2602.12345v5-supplementary-material<a class=\"dk-anchor\" href=\"#https-example-com-research-2026-deep-research-report-sources-arxiv-2602-12345v5-supplementary-material\" aria-label=\"https://example.com/research/2026/deep-research-report/sources/arXiv-2602.12345v5-supplementary-materialへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"https://example.com/research/2026/deep-research-report/sources/arXiv-2602.12345v5-supplementary-materialを読み上げる\">聴く</button></h2>\n<p>本文。</p>\n<h3 id=\"補足-10-48550-arxiv-2602-12345_supplementary_dataset_identifier_0123456789abcdef\">補足: 10.48550/arXiv.2602.12345_supplementary_dataset_identifier_0123456789abcdef<a class=\"dk-anchor\" href=\"#補足-10-48550-arxiv-2602-12345_supplementary_dataset_identifier_0123456789abcdef\" aria-label=\"補足: 10.48550/arXiv.2602.12345_supplementary_dataset_identifier_0123456789abcdefへのリンク\">#</a></h3>\n<p>本文。</p>\n",
+   "frag.page.html": "sha256:c72c5ecebf1a756f2194bc54ac72cd99346b0e63ad1d7946bbde6a95ca11af8a (3470 bytes)"
+  }
+ }
+}

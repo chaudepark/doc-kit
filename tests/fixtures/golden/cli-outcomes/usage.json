@@ -1,0 +1,590 @@
+{
+ "[\"-\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: '-' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--\",\"a b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'a b' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--\",\"htm\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'htm', maybe you meant 'html'? (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: which file? e.g. dockit html guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--=x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: ambiguous option: --=x could match --help, --version\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--bogus\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --bogus\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--bogus\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --bogus\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--he\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--help=1\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument -h/--help: ignored explicit argument '1'\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ver\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--version\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-Vh\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-Vx\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"html\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-hV\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-hx\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -x\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: a b\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a\\\\b\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/a\\b\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"bench\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit bench [-h] [input]\n\npositional arguments:\n  input\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"bench\",\"a\",\"b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"bogus\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: bogus\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"check\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit check [-h] [file ...]\n\nreadability (.md) or page check (.html)\n\npositional arguments:\n  file\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"check\",\"-o\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -o\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"check\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit check: which file? e.g. dockit check guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"confluence\",\"x.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: Confluence support was removed in doc-kit <VERSION>; doc-kit writes HTML (dockit html) and PDF (dockit pdf)\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"confluence\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: Confluence support was removed in doc-kit <VERSION>; doc-kit writes HTML (dockit html) and PDF (dockit pdf)\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"dir/x\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/dir/x\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"htm\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: htm\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/-\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--\",\"-o\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/-o\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--bogus\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --bogus\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--o\",\"x\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "built x (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n",
+   "x": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "[\"html\",\"--ou=x\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "built x (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n",
+   "x": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "[\"html\",\"--out\",\"--\",\"a.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--out\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-1\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/-1\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-ho\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-o\",\"--\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-o\",\"-1\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "built -1 (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "-1": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-o\",\"-x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-o\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-o=x\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "built x (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n",
+   "x": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "[\"html\",\"-oh\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: which file? e.g. dockit html guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-oo\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: which file? e.g. dockit html guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -x\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"a.md\",\"-o\",\"x\",\"b.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: which file? e.g. dockit html guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"minify\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit minify [-h] [-o OUT] [src]\n\npositional arguments:\n  src\n\noptions:\n  -h, --help     show this help message and exit\n  -o, --out OUT\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"minify\",\"a\",\"b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit new [-h] [name.md]\n\nstart a new document (never overwrites)\n\npositional arguments:\n  name.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"a\",\"b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"notes.markdown\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/notes.markdown\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"page.HTM\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/page.HTM\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"pdf\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit pdf [-h] [-o OUT] [file.md|page.html]\n\nmake a PDF (uses a local Chrome or Edge)\n\npositional arguments:\n  file.md|page.html\n\noptions:\n  -h, --help         show this help message and exit\n  -o, --out OUT      output file (default: next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"pdf\",\"a.md\",\"b.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"pdf\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit pdf: which file? e.g. dockit pdf guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"playground\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit playground [-h] [-o OUT]\n\noptions:\n  -h, --help     show this help message and exit\n  -o, --out OUT\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"playground\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: x\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"preview\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit preview [-h] [file.md]\n\nlive preview while you edit a .md file\n\npositional arguments:\n  file.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"preview\",\"a\",\"b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"preview\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit preview: which file? e.g. dockit preview guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"studio\",\"--help\"]": {
+  "code": 0,
+  "stdout": "usage: dockit studio [-h] [file|folder]\n\nwrite in the Studio editor (in the browser)\n\npositional arguments:\n  file|folder\n\noptions:\n  -h, --help   show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"studio\",\"a\",\"b\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: b\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/x.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ }
+}

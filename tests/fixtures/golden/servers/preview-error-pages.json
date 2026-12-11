@@ -1,0 +1,22 @@
+[
+ {
+  "bytes": "232042726f6b656e20fffe2073746172740a",
+  "page": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode byte 0xff in position 9: invalid start byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>\n"
+ },
+ {
+  "bytes": "232042726f6b656e20616761696e20ff0a",
+  "page": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode byte 0xff in position 15: invalid start byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>\n"
+ },
+ {
+  "bytes": "23207820e38141200a",
+  "page": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode bytes in position 4-5: invalid continuation byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>\n"
+ },
+ {
+  "bytes": "23207820e381",
+  "page": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode bytes in position 4-5: unexpected end of data</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>\n"
+ },
+ {
+  "bytes": "23207820e341",
+  "page": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode byte 0xe3 in position 4: invalid continuation byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>\n"
+ }
+]

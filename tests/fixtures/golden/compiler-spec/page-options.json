@@ -1,0 +1,23 @@
+{
+ "book": {
+  "page": {
+   "sha256": "143ba895f57d835e00e08503af5779e83d2e3de1d649974a62c6db80ccf0aecc",
+   "bytes": 4198
+  },
+  "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead\n"
+ },
+ "print": {
+  "page": {
+   "sha256": "b0a8653330948a4ab326c1c21ab0f5bdfbd84e967a26b2131bf839c62d149719",
+   "bytes": 3278
+  },
+  "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead\n"
+ },
+ "preview": {
+  "page": {
+   "sha256": "190b22197198872c5999c486f19cbac3460443915932d0b1e37c32ba6642bf76",
+   "bytes": 4082
+  },
+  "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead\n"
+ }
+}

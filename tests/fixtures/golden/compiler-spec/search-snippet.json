@@ -1,0 +1,14 @@
+[
+ {
+  "title": "Query",
+  "sub": "Open ?w=1&deg=90&copy=2 and Café &copy 2026 & co.",
+  "href": "#query",
+  "q": "query open ?w=1&deg=90&copy=2 and café &copy 2026 & co."
+ },
+ {
+  "title": "Next",
+  "sub": "x",
+  "href": "#next",
+  "q": "next x"
+ }
+]

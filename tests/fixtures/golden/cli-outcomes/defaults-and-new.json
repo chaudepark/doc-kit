@@ -1,0 +1,68 @@
+{
+ "dockit guide.md": {
+  "code": 0,
+  "stdout": "built <CWD>/guide.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "guide.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Guide</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Guide</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>See <a href=\"other.md#part\">the other</a> and <a href=\"gone.md\">missing</a>.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "guide.md": "# Guide\n\nSee [the other](other.md#part) and [missing](gone.md).\n",
+   "other.md": "# Other\n\n## Part\n\nText.\n"
+  }
+ },
+ "html -o elsewhere": {
+  "code": 0,
+  "stdout": "built out/guide.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "guide.md": "# Guide\n\nSee [the other](other.md#part) and [missing](gone.md).\n",
+   "other.md": "# Other\n\n## Part\n\nText.\n",
+   "out/guide.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Guide</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Guide</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>See <a href=\"other.html#part\">the other</a> and <a href=\"gone.md\">missing</a>.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "html two files": {
+  "code": 0,
+  "stdout": "built <CWD>/guide.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt <CWD>/other.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "guide.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Guide</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n<nav class=\"dk-book dk-book-top\" aria-label=\"Chapters\"><span></span><a href=\"other.html\">Other →</a></nav>\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Guide</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>See <a href=\"other.html#part\">the other</a> and <a href=\"gone.md\">missing</a>.</p>\n</main>\n<nav class=\"dk-book dk-book-bottom\" aria-label=\"Chapters\"><span></span><a href=\"other.html\">Other →</a></nav>\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "guide.md": "# Guide\n\nSee [the other](other.md#part) and [missing](gone.md).\n",
+   "other.html": "sha256:e99210d61015f3c1cf8ebd7cffe1670e4a55db7294d557d3d6597e0b4d2a6f61 (2106 bytes)",
+   "other.md": "# Other\n\n## Part\n\nText.\n"
+  }
+ },
+ "new": {
+  "code": 0,
+  "stdout": "created doc.md — preview it while you edit: dockit preview doc.md\n",
+  "stderr": "",
+  "files": {
+   "doc.md": "---\nbadge: v1.0\nlead: State the main takeaway in one or two crisp sentences right under the title.\ntoc: auto\n---\n\n# Document Title\n\n:::tldr Key takeaways\n- **Lead with the answer** --- readers decide in seconds whether this page helps them.\n- **Zero-memory jargon** --- define terms once in `:::glossary` to auto-attach `?` speech balloons.\n- **Layered depth** --- wrap specs in `:::deep` to enable the `Simple | Full` toggle.\n:::\n\n## Getting Started\n\n:::analogy Think of it like a map before a hike\nShowing the route first makes every detail along the trail effortless to follow.\n:::\n\n:::steps\n1. **Write clean Markdown** --- use plain headings, lists, tables, and `:::directives`.\n2. **Preview live** --- run `dockit preview` and press [[⌘]] [[S]] to see instant updates.\n:::\n\n:::deep Technical details\nIn `Simple` mode this block folds into a clean one-line bar; readers can still peek anytime.\n:::\n\n## Glossary\n\n:::glossary\n- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.\n:::\n"
+  }
+ },
+ "new ja": {
+  "code": 0,
+  "stdout": "created sub/dir/ja.markdown — preview it while you edit: dockit preview sub/dir/ja.markdown\n",
+  "stderr": "",
+  "files": {
+   "sub/dir/ja.markdown": "---\nbadge: v1.0\nlead: このドキュメントで伝えたい結論を 1〜2 文で書きます。\ntoc: auto\n---\n\n# ドキュメントのタイトル\n\n:::tldr このページでわかること（3行まとめ）\n- **結論 1** --- 最初に要点を示すと読む負荷が下がります。\n- **結論 2** --- 専門用語は末尾の `:::glossary` に書くと `?` バルーンが自動で付きます。\n- **結論 3** --- 細かい仕様は `:::deep` に入れると `かんたん / くわしく` で切り替えられます。\n:::\n\n## はじめに\n\n:::analogy たとえるなら「地図つきのガイドブック」\n全体像を先に見せてから細部に入ると、読み手は迷わずに進めます。\n:::\n\n:::steps\n1. **手順 1** --- まず行う操作を短く書きます。\n2. **手順 2** --- 次のステップを書きます（例：[[⌘]] [[S]] で保存）。\n:::\n\n:::deep くわしい仕様・技術詳細\nここは「かんたん」モードでは 1 行に折りたたまれます。\n:::\n\n## 用語集\n\n:::glossary\n- 用語例: 専門知識がない人にも伝わるやさしい説明を 1〜2 文で書きます。\n:::\n"
+  }
+ },
+ "new twice": {
+  "code": 0,
+  "stdout": "created notes-2.md — preview it while you edit: dockit preview notes-2.md\n",
+  "stderr": "",
+  "files": {
+   "notes-2.md": "---\nbadge: v1.0\nlead: State the main takeaway in one or two crisp sentences right under the title.\ntoc: auto\n---\n\n# Document Title\n\n:::tldr Key takeaways\n- **Lead with the answer** --- readers decide in seconds whether this page helps them.\n- **Zero-memory jargon** --- define terms once in `:::glossary` to auto-attach `?` speech balloons.\n- **Layered depth** --- wrap specs in `:::deep` to enable the `Simple | Full` toggle.\n:::\n\n## Getting Started\n\n:::analogy Think of it like a map before a hike\nShowing the route first makes every detail along the trail effortless to follow.\n:::\n\n:::steps\n1. **Write clean Markdown** --- use plain headings, lists, tables, and `:::directives`.\n2. **Preview live** --- run `dockit preview` and press [[⌘]] [[S]] to see instant updates.\n:::\n\n:::deep Technical details\nIn `Simple` mode this block folds into a clean one-line bar; readers can still peek anytime.\n:::\n\n## Glossary\n\n:::glossary\n- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.\n:::\n",
+   "notes.md": "mine\n"
+  }
+ },
+ "pdf of a page": {
+  "code": 0,
+  "stdout": "exported <CWD>/page.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<CWD>/page.html\"\n]",
+   "page.html": "<h2 id=\"日本語の見出し\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>日本語の見出し<a class=\"dk-anchor\" href=\"#日本語の見出し\" aria-label=\"日本語の見出しへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"日本語の見出しを読み上げる\">聴く</button></h2>\n<p>最初の段落です。</p>\n<h2 id=\"setup\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Setup<a class=\"dk-anchor\" href=\"#setup\" aria-label=\"Setupへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Setupを読み上げる\">聴く</button></h2>\n<p>First setup section.</p>\n<h2 id=\"setup-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">03</span>Setup<a class=\"dk-anchor\" href=\"#setup-2\" aria-label=\"Setupへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Setupを読み上げる\">聴く</button></h2>\n<p>Second setup section.</p>\n<h3 id=\"section\">!!!<a class=\"dk-anchor\" href=\"#section\" aria-label=\"!!!へのリンク\">#</a></h3>\n<p>Symbol-only heading body.</p>\n",
+   "page.pdf": "<h2 id=\"日本語の見出し\"><span class=\"dk-sec-num\" aria-hidden=\"true\">01</span>日本語の見出し<a class=\"dk-anchor\" href=\"#日本語の見出し\" aria-label=\"日本語の見出しへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"日本語の見出しを読み上げる\">聴く</button></h2>\n<p>最初の段落です。</p>\n<h2 id=\"setup\"><span class=\"dk-sec-num\" aria-hidden=\"true\">02</span>Setup<a class=\"dk-anchor\" href=\"#setup\" aria-label=\"Setupへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Setupを読み上げる\">聴く</button></h2>\n<p>First setup section.</p>\n<h2 id=\"setup-2\"><span class=\"dk-sec-num\" aria-hidden=\"true\">03</span>Setup<a class=\"dk-anchor\" href=\"#setup-2\" aria-label=\"Setupへのリンク\">#</a><button type=\"button\" class=\"dk-speak-sec\" data-speak-section aria-pressed=\"false\" aria-label=\"Setupを読み上げる\">聴く</button></h2>\n<p>Second setup section.</p>\n<h3 id=\"section\">!!!<a class=\"dk-anchor\" href=\"#section\" aria-label=\"!!!へのリンク\">#</a></h3>\n<p>Symbol-only heading body.</p>\n"
+  }
+ }
+}

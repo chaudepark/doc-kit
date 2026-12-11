@@ -1,0 +1,32 @@
+{
+ "minify": {
+  "code": 0,
+  "stdout": "minified kit.css -> kit.css (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "kit.css": "<KIT CSS>\n"
+  }
+ },
+ "minify low contrast": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "low.css: WCAG audit [dark]: --bg-canvas is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --bg-surface is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --bg-elevated is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --bg-subtle is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --ink-primary is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --ink-body is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --ink-secondary is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --ink-muted is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --accent is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --accent-hover is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --status-info is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --status-warn is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --status-danger is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --status-ok is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --status-analogy is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit [dark]: --accent-ink is missing or not a #rgb / #rrggbb color\nlow.css: WCAG audit: no :root[data-theme=light] theme tokens found\nlow.css: WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))\n",
+  "files": {
+   "low.css": ":root{--fg:#777;--bg:#888}\nbody{color:#777;background:#888}\n"
+  }
+ },
+ "minify missing": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit minify: source CSS not found: none.css\n",
+  "files": {}
+ },
+ "playground": {
+  "code": 0,
+  "stdout": "built playground play.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "play.html": "<STUDIO PLAYGROUND BUNDLE>"
+  }
+ }
+}

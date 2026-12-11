@@ -1,0 +1,569 @@
+{
+ "pdf CHANGELOG.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:1185b102fa918a3d670ef96572f24e1959897e42822a9bb540757ddf6f4ce971 (39229 bytes)"
+  }
+ },
+ "pdf CONTRIBUTING.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:af103e52466824670d171e545202cf17f566f786646bf0d66a76d96a90305866 (23145 bytes)"
+  }
+ },
+ "pdf README.ja.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:04c766f5e9d84a99e65b36d5bd6dbd3c83bd26239354eeb41824dccbbde61d02 (209998 bytes)"
+  }
+ },
+ "pdf README.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:bdec8948000e6dc720f78f181e61c2d3e51cb675f6edc8a139240537d9455206 (207233 bytes)"
+  }
+ },
+ "pdf SECURITY.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:2ab9fbc2332000270e2ae806446c497943ce2095d60599b877869b984a4d8823 (15809 bytes)"
+  }
+ },
+ "pdf desktop/README.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:79091c6b832fceb349466961101bb9bcfbab3a19288448e36216ebe68c8166bf (9878 bytes)"
+  }
+ },
+ "pdf docs/release-notes/0.10.0.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:7b321552d9c17efec4857c3705c1aa1099f973697fa6b0e38713d82bd4ba7c34 (4387 bytes)"
+  }
+ },
+ "pdf docs/release-notes/0.10.1.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>0.10.1</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>0.10.1</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>The command line is now on PyPI, as <strong><code>doc-kit-studio</code></strong> (PyPI refuses <code>doc-kit</code>, which it reads as the unrelated <code>dockit</code>). The command is still <code>dockit</code>:</p>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">sh</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>uv tool install doc-kit-studio</code></pre></div>\n<p>Nothing else changes for people using doc-kit. v0.10.0 never reached PyPI: the step that checks a published release's tag failed in the release's own checkout.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf docs/release-notes/0.11.0.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:84e56502df96455396499ae54ff421683349f802d6ab9cdafe66ddb214189ed7 (3165 bytes)"
+  }
+ },
+ "pdf docs/syntax.en.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:c3bf54465b962f6cdf2fd6bf04c773b9479d0a94dc823cc703ad676e6a07b9fd (910763 bytes)"
+  }
+ },
+ "pdf docs/syntax.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:d3b862db895f6cf81cd24626c8622aa6c13387deb74e21bdff2c4f7a332fe210 (917049 bytes)"
+  }
+ },
+ "pdf showcase/dashi-miso-soup.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:96a3dd2053187b37510957fb4acef8a5fd14cde3632ecda360767ad452d5f6d6 (16267 bytes)"
+  }
+ },
+ "pdf showcase/git-rebase.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:0aad04c85d03ac6a9c68716e2d73e7071e91fa017153bec504ed93ecc5b8bff4 (20708 bytes)"
+  }
+ },
+ "pdf showcase/index.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:73998803f3f12df5ef5b2d2065d01852da1df1a7e5661df9db0bbb086d4ccbc9 (4015 bytes)"
+  }
+ },
+ "pdf showcase/ipod-classic.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:18a4914383036bf9bc87357469b50e17159549306669cb5d7120ed374fc3a195 (21086 bytes)"
+  }
+ },
+ "pdf skills/doc-kit/SKILL.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:5270223b435b79faa71fd41cc36ab2e4a85d76ed162b02d9640d4a73ccc270d8 (10465 bytes)"
+  }
+ },
+ "pdf src/sample.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:f8d2670e1c5b5bb1c24c6238561dcb11801ad54e6eba842c37fb03c903fa03ae (34089 bytes)"
+  }
+ },
+ "pdf tests/fixtures/kitchen_sink.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:641e860e73964b106f0689944174b647a7e8fa4aa5c3adaddb07b462e96f9cea (13741 bytes)"
+  }
+ },
+ "pdf tests/spec/01-headings-and-paragraphs.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:a134574abfe232d749beeec255cb6dde75765f218d36e2850f029bb62ff9e594 (3184 bytes)"
+  }
+ },
+ "pdf tests/spec/02-inline-formatting-and-escapes.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>02-inline-formatting-and-escapes</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">約 1 分で読めます</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"文字サイズ\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"ページ全体を読み上げる\">聴く</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"明るいテーマに切替\">明</button></div></div></div><h1>02-inline-formatting-and-escapes</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Use <strong>bold</strong>, <em>italic</em>, <code>&lt;code&gt; &amp; raw</code>, <mark class=\"dk-mark\">highlight</mark>, <ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>, <kbd class=\"dk-kbd\">⌘</kbd>, and A &amp; B &lt; C &gt; D.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/03-lists-and-checklists.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>03-lists-and-checklists</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>03-lists-and-checklists</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<ul><li>alpha</li><li>beta</li></ul>\n<ol><li>first</li><li>second</li></ol>\n<div class=\"dk-check-wrap\" data-checklist=\"cl-1\"><div class=\"dk-check-head\"><span data-chk-count>1 / 2 done</span><span class=\"dk-check-bar\" aria-hidden=\"true\"><i></i></span></div><ul class=\"dk-checklist\"><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-0\" checked><span>done item</span></label></li><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-1\"><span>open item</span></label></li></ul></div>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/04-code-blocks-and-tables.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>04-code-blocks-and-tables</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>04-code-blocks-and-tables</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">py</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>x = 1 &lt; 2 and 3 &gt; 0</code></pre></div>\n<div class=\"dk-table-wrap\"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><th>mode</th><td>fast</td></tr><tr><th>level</th><td>strict</td></tr></tbody></table></div>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/05-directives-basic.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:e56fccba0041b9f77d2a09042d5ab8a74e37c3de9039f85723ba70c0432ef85a (2358 bytes)"
+  }
+ },
+ "pdf tests/spec/06-bom-and-crlf.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>06-bom-and-crlf</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>06-bom-and-crlf</h1><p class=\"dk-lead\">Normalized summary.</p></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Line one.</p>\n<p>Line two.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/07-links-and-uri-sanitization.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>07-links-and-uri-sanitization</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>07-links-and-uri-sanitization</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p><a href=\"https://example.com/docs/page\">Safe</a> <a href=\"#sec\">Hash</a> <a href=\"#\">JS</a> <a href=\"#\">VB</a> <a href=\"#\">Data</a> <a href=\"#\">File</a></p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/08-stray-colons.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "dockit: warning: 08-stray-colons.md:2: a ':::' line closes no directive: it is shown as text\ndockit: warning: 08-stray-colons.md:7: a ':::' line closes no directive: it is shown as text\n",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>08-stray-colons</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">約 1 分で読めます</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"文字サイズ\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"ページ全体を読み上げる\">聴く</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"明るいテーマに切替\">明</button></div></div></div><h1>08-stray-colons</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>para ::: para</p>\n<p>:::日本語 body line :::</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/09-frontmatter-title.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Frontmatter Title</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Heading Title</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Body text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/10-image-external.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>10-image-external</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>10-image-external</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<figure class=\"dk-fig\"><img src=\"https://example.com/diagram.png\" alt=\"Diagram\"><figcaption>Diagram</figcaption></figure>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/11-heading-anchors.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:594ee515eb82a62c60abb451ce9c656d258b7dc55a96ab37c57452e6e94d6723 (3568 bytes)"
+  }
+ },
+ "pdf tests/spec/12-directive-chrome.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:fa96a867440c0ec9ada585266a08053af498784407f32351df0550e44f991b5e (6350 bytes)"
+  }
+ },
+ "pdf tests/spec/13-directive-chrome-ja.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:aef9f2f2d6ade282b97ced1fcccae507e4f333a22b6f3e897238f4b450fbb5c2 (3213 bytes)"
+  }
+ },
+ "pdf tests/spec/14-inline-extras.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:d69aea715fb2943d1169c9c085398b2dc77747181aa04077ab4b3fa830bbbe6a (5136 bytes)"
+  }
+ },
+ "pdf tests/spec/15-image-block.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>15-image-block</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>15-image-block</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Text before an image.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/a.png?x=1\" alt=\"A &amp; B &lt;i&gt;caption&lt;/i&gt;\"><figcaption>A &amp; B &lt;i&gt;caption&lt;/i&gt;</figcaption></figure>\n<figure class=\"dk-fig\"><img src=\"https://example.com/empty-alt.png\" alt=\"\"><figcaption></figcaption></figure>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/16-image-unsafe-src.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>16-image-unsafe-src</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>16-image-unsafe-src</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<figure class=\"dk-fig\"><img src=\"#\" alt=\"Unsafe block\"><figcaption>Unsafe block</figcaption></figure>\n<p>Inline <img src=\"#\" alt=\"unsafe\"> and <img src=\"#\" alt=\"page\"> images.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/17-rules-and-quotes.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>17-rules-and-quotes</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>17-rules-and-quotes</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Above the rule.</p>\n<hr>\n<p>Between rules.</p>\n<hr>\n<hr>\n<blockquote><p>A quote with <strong>bold</strong> continues here.</p>\n<ul><li>and a list</li></ul>\n<blockquote><p>nested quote</p></blockquote></blockquote>\n<p>Paragraph after.</p>\n<blockquote><p>joined quote</p></blockquote>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/18-fences.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:cf063772355e689c397c8db621d82beacef60830e8abc6e5e42eb1f8e6836cad (2124 bytes)"
+  }
+ },
+ "pdf tests/spec/19-nested-lists.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:cf9b6f82fe55c0fbf9b42c4d29523b4b176a33369159c8d39ccfeb9681de211b (2214 bytes)"
+  }
+ },
+ "pdf tests/spec/20-table-layout.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:442c470f8a6067cfe968756e09b1ef7b90910b645bf9dddb58ac7f18b5b08500 (2175 bytes)"
+  }
+ },
+ "pdf tests/spec/21-ui-directives.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:d64a3d9bed0d558cbb6d5cb233f1d5a975ae84803536824f3a9c031d397c369c (3766 bytes)"
+  }
+ },
+ "pdf tests/spec/22-raw-html-blocks.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>22-raw-html-blocks</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>22-raw-html-blocks</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Text right before raw HTML.</p>\n<figure class=\"dk-fig\" role=\"img\" aria-label=\"A & B\">\n  <svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>\n  <figcaption>Caption with <b>markup</b> & an ampersand.</figcaption>\n</figure>\n<div class=\"note\">One line div.</div>\n<details><summary>More</summary>\n<p>Inside details.</p>\n</details>\n<style>.x { color: red; }</style>\n<table><tr><td><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"dot\"></td></tr></table>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/23-raw-html-unsafe.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>23-raw-html-unsafe</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>23-raw-html-unsafe</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>&lt;div onclick=\"alert(1)\"&gt;Click me&lt;/div&gt;</p>\n<p>&lt;svg&gt;&lt;a href=\"jav&amp;#x61;script:alert(1)\"&gt;&lt;text&gt;link&lt;/text&gt;&lt;/a&gt;&lt;/svg&gt;</p>\n<p>&lt;section&gt;\n&lt;script&gt;alert(1)&lt;/script&gt;\n&lt;/section&gt;</p>\n<p>&lt;div&gt;&lt;iframe src=\"https://example.com\"&gt;&lt;/iframe&gt;&lt;/div&gt;</p>\n<p>&lt;aside&gt;&lt;a href=\"data:text/html,hi\"&gt;data link&lt;/a&gt;&lt;/aside&gt;</p>\n<p>Inline &lt;span onmouseover=\"alert(1)\"&gt;hover&lt;/span&gt; and &lt;svg/onload=alert(1)&gt;&lt;/svg&gt; stay text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/24-directive-nesting.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>24-directive-nesting</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>24-directive-nesting</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">Note</p><p>:::tldr: is not a directive opener Still inside the callout.</p></div>\n<p>After the callout.</p>\n<details><summary>Outer</summary><div class=\"dk-details-body\"><div class=\"dk-callout dk-callout-warn\" role=\"note\"><p class=\"dk-callout-title\">Inner</p><p>Nested callout.</p></div>\n<p>Back in the outer block.</p></div></details>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/25-language-and-frontmatter.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>It&#x27;s quoted</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">約 1 分で読めます</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"文字サイズ\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"ページ全体を読み上げる\">聴く</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"明るいテーマに切替\">明</button></div></div></div><h1>It&#x27;s quoted</h1><p class=\"dk-lead\">one&#x27; and &#x27;two</p></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>日本語の文書です。</p>\n<style>.dk-main .example-selector { color: rebeccapurple; background: transparent; border: none; }</style>\n<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">補足</p><p>既定の見出しは日本語になります。</p></div>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/26-link-query-strings.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>26-link-query-strings</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>26-link-query-strings</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>A <a href=\"https://example.com/s?a=1&amp;b=2\">query link</a>, a <a class=\"dk-btn\" href=\"https://example.com/?x=1&amp;y=2\">button</a> and an inline <img src=\"https://example.com/c.png?w=1&amp;h=2\" alt=\"chart\"> image.</p>\n<p><a href=\"#\">Encoded scheme</a> stays inert.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/27-image-local-confinement.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "dockit: warning: 27-image-local-confinement.md:3: image '/etc/passwd' not embedded: absolute paths are not read; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:5: image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:7: image 'C:\\\\Users\\\\me\\\\secret.png' not embedded: absolute paths are not read; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:9: image '~/.ssh/id_rsa.png' not embedded: absolute paths are not read; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:11: image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:13: image 'img/../../x.png' not embedded: '..' leaves the document's folder; its alt text is shown instead\ndockit: warning: 27-image-local-confinement.md:13: image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead\n",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>27-image-local-confinement</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>27-image-local-confinement</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Images outside the document's folder are never read; their alt text stays.</p>\n<p>Absolute path</p>\n<p>Up a level</p>\n<p>Windows drive</p>\n<p>Home</p>\n<p>Not an image</p>\n<p>Inline nested up and <img src=\"img/missing.png\" alt=\"missing in tree\"> and .</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/28-escape-once.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:7080e37035e8e78e0f41da8d71d69b9c9ad2680bddebfce0ac5559be921b61a4 (3397 bytes)"
+  }
+ },
+ "pdf tests/spec/29-list-continuation.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>29-list-continuation</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>29-list-continuation</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<ol><li>first</li><li>second</li><li>third</li></ol>\n<p>Paragraph.</p>\n<ol start=\"3\"><li>three</li><li>four</li></ol>\n<ul><li>a</li><li>b</li></ul>\n<ol><li>Install:<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">sh</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>pip install doc-kit</code></pre></div></li><li>Run it with a continuation line.<p>A second paragraph in the item.</p>\n<ul><li>nested after a blank</li></ul></li><li>Done</li></ol>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/30-directive-fences.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "dockit: warning: 30-directive-fences.md:13: unknown directive :::warnning: its title is dropped and its body is shown as plain blocks\n",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>30-directive-fences</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>30-directive-fences</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<div class=\"dk-callout dk-callout-info\" role=\"note\"><p class=\"dk-callout-title\">How to close</p><p>Close a block with a line of three colons:</p>\n<div class=\"dk-code\"><div class=\"dk-code-bar\"><span class=\"dk-code-lang\">markdown</span><button type=\"button\" class=\"dk-btn dk-btn-xs\" data-copy>Copy</button></div><pre><code>:::tip\nbody\n:::</code></pre></div>\n<p>Still inside the note.</p></div>\n<p>body</p>\n<p>After.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/31-heading-levels-and-ids.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:a989d00e9a8388905b4443502840114f81c2ee27c4c3957ffc2a01087a14f697 (3522 bytes)"
+  }
+ },
+ "pdf tests/spec/32-glossary-colons.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:dcf7bbb2f706ddf14f2828c9788c17d93187c821a91f23d4ffe7124059d01254 (5263 bytes)"
+  }
+ },
+ "pdf tests/spec/33-steps-cards-picker-keep-content.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:c86a0553ffa846a9b793a0f90b7ac1ff4e4fab2b700eaaac0d5ad0de1f821166 (2476 bytes)"
+  }
+ },
+ "pdf tests/spec/34-common-syntax.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:cc51ab25d3c4d726d352053870c112275b2680085ab3e7fe272b11fdefdb7865 (2065 bytes)"
+  }
+ },
+ "pdf tests/spec/35-markdown-subset-cheap-fixes.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:36fad839dfc98c2e227b38632941d5164ca0b515955336573996f7e2465b1185 (3269 bytes)"
+  }
+ },
+ "pdf tests/spec/36-bracket-labels-take-the-innermost.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:398b2a30381c1aabd575e7852d6cabd644ff30b8e0f225424f14e3c8594b391a (2287 bytes)"
+  }
+ },
+ "pdf tests/spec/36-directive-aliases.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:7dec773bb3970cd6ad73bafa792f638aa0446cf4cad7272bb5b99fe44ab8c1f8 (2536 bytes)"
+  }
+ },
+ "pdf tests/spec/37-nesting-depth-cap.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "dockit: warning: 37-nesting-depth-cap.md:3: lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text\n",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:049b82c4af93b3bb9753077377c7eb7234577f45615df87e753f37fff78f3809 (6753 bytes)"
+  }
+ },
+ "pdf tests/spec/38-card-filter-chips.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:556605aec5458424332dec9fd7b5c6638706a410739125bc68ea5cccd65a3a5a (2495 bytes)"
+  }
+ },
+ "pdf tests/spec/39-named-character-references.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:338576b41ceb66f9e43f9b262274537f097369b7ff349dfd2ee007a2596df3dc (3333 bytes)"
+  }
+ },
+ "pdf tests/spec/40-block-image-keeps-unterminated-references.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Block images</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Block images</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>A block image decodes only the references the page text keeps, as an inline image does.</p>\n<figure class=\"dk-fig\"><img src=\"https://example.com/chart.png?w=1&amp;deg=90&amp;copy=2&amp;h=3\" alt=\"Café &amp;copy 2026 &amp; co\"><figcaption>Café &amp;copy 2026 &amp; co</figcaption></figure>\n<figure class=\"dk-fig\"><img src=\"https://example.com/x.png?para=1&amp;sect=2&amp;not=3\" alt=\"a &lt;b&gt; &amp;para\"><figcaption>a &lt;b&gt; &amp;para</figcaption></figure>\n<p>Inline: <img src=\"https://example.com/chart.png?w=1&amp;deg=90&amp;copy=2&amp;h=3\" alt=\"Café &amp;copy 2026 &amp; co\"></p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/41-first-h1-without-text.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>41-first-h1-without-text</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1><span></span></h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<h1 id=\"second-title\">Second title</h1>\n<p>Only the first level-one heading is the page title, even when it shows no text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n"
+  }
+ },
+ "pdf tests/spec/42-list-nesting-depth-cap.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "dockit: warning: 42-list-nesting-depth-cap.md:53: lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text\n",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:ee8ad9b788892b4bdb3eaace9d7bde276036a26c9274df69ae9fa069ca39a686 (2841 bytes)"
+  }
+ },
+ "pdf tests/spec/43-directive-layouts-keep-fences.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:6cb0ef945a6595a7bfa12268d9106225666e97d87510e590b55d6f3885e7926b (3287 bytes)"
+  }
+ },
+ "pdf tests/spec/44-long-toc-headings.md": {
+  "code": 0,
+  "stdout": "exported <CWD>/out.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "out.pdf": "sha256:fc432ce81752e72bf18a829a5651be3e2cee9237d9d4802ad1d781b3ba105b15 (4615 bytes)"
+  }
+ }
+}

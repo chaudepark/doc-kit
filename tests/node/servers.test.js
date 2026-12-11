@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { buildErrorPage, cmdPreview, makeDevServer } from '../../doc_kit/cli/preview.js';
+import { loadKitCss, minifyCss } from '../../doc_kit/cli/css.js';
+import { readText } from '../../doc_kit/cli/io.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../doc_kit/cli/page.js';
+import { buildErrorPage, makeDevServer } from '../../doc_kit/cli/preview.js';
 import {
   STUDIO_MAX_POST_BYTES,
   StudioAssetError,
@@ -14,36 +15,25 @@ import {
   buildPlaygroundHtml,
   classicScriptSource,
   closeServer,
-  cmdStudio,
   makeStudioServer,
   resolveStudioDir,
   serveOnFreePort,
   studioJsModules,
 } from '../../doc_kit/cli/studio.js';
+import { SRC_CSS_PATH } from '../../doc_kit/cli/version.js';
+import { assertGolden, assertGoldenJson } from './golden.js';
+import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
-const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
-const PYTHON = process.env.PYTHON || 'python3';
-const SCRATCH = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-servers-')));
-const CHILD_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, PYTHONPATH: REPO, CI: '1', LANG: 'C', DOCKIT_BROWSER: `${REPO}/tests/no-browser-in-tests` };
-
-after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
+const CHILD_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', LANG: 'C', DOCKIT_BROWSER: NO_BROWSER };
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const itemNames = items => items.map(item => item.name);
 const isJsFile = name => name.endsWith('.js');
 const exitCodeOf = child => new Promise(resolve => child.on('exit', resolve));
 
-let scratchCount = 0;
-function scratchDir() {
-  scratchCount += 1;
-  const dir = path.join(SCRATCH, `case-${scratchCount}`);
-  fs.mkdirSync(dir);
-  return dir;
-}
-
-function python(code, args = []) {
-  return execFileSync(PYTHON, ['-c', code, ...args], { cwd: REPO, env: CHILD_ENV, encoding: 'utf-8' });
-}
+const scratchDir = () => tempDir('dockit-servers-');
+const closeScriptSafely = text => text.replace(/<\/script/gi, '<\\/script');
+const textOf = response => response.body.toString('utf-8');
 
 function parseResponse(raw) {
   const split = raw.indexOf('\r\n\r\n');
@@ -104,7 +94,8 @@ const jsonPost = (ws, payload, extra = {}) => {
 };
 
 describe('studio server', () => {
-  const root = scratchDir();
+  const root = path.join(scratchDir(), 'studio-root');
+  fs.mkdirSync(root);
   const ws = makeStudioWorkspace(root);
   after(() => fs.rmSync(ws.outside, { force: true }));
   let server;
@@ -156,17 +147,13 @@ describe('studio server', () => {
     assert.equal((await request(ws.port, 'GET', '/__api/nope', ws.authHeaders)).status, 404);
   });
 
-  test('lists only visible, non-symlink Markdown, in the Python JSON layout', async () => {
+  test('lists only visible, non-symlink Markdown, in the frozen JSON layout', async () => {
     const listed = await request(ws.port, 'GET', '/__api/files', ws.authHeaders);
     assert.equal(listed.status, 200);
     assert.equal(listed.headers['content-type'], 'application/json; charset=utf-8');
-    const expected = python(
-      'import json, pathlib, sys, doc_kit.studio as s; r = pathlib.Path(sys.argv[1]); f = s._list_markdown_files(r);'
-        + ' sys.stdout.write(json.dumps({"root": r.name, "files": f, "active": f[0] if f else None}, ensure_ascii=False))',
-      [root],
-    );
-    assert.equal(listed.body.toString('utf-8'), expected);
-    assert.deepEqual(new Set(itemNames(JSON.parse(expected).files)), new Set(['notes.md', 'guide.markdown']));
+    const body = textOf(listed);
+    assertGolden('servers/studio-file-list.json', body.replaceAll(root, '@ROOT@') + '\n');
+    assert.deepEqual(new Set(itemNames(JSON.parse(body).files)), new Set(['notes.md', 'guide.markdown']));
   });
 
   test('reads listed Markdown and nothing else', async () => {
@@ -206,7 +193,7 @@ describe('studio server', () => {
       assert.equal((await rawRequest(ws.port, raw)).status, expected, line.slice(0, 30));
     }
     const noToken = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nContent-Type: application/json\r\nContent-Length: abc\r\nConnection: close\r\n\r\n`;
-    assert.equal((await rawRequest(ws.port, noToken)).status, 403, 'the token is checked before the length, as in Python');
+    assert.equal((await rawRequest(ws.port, noToken)).status, 403, 'the token is checked before the length');
   });
 
   test('POST refuses malformed JSON, wrong types and lone surrogates without truncating', async () => {
@@ -237,11 +224,19 @@ describe('studio server', () => {
   });
 });
 
-function fakeStudio(dir, modules, files) {
+const FROZEN_STUDIO_CSS = "/* studio */\nbody {\n  color: red;\n}\n.x::after { content: '</style>'; }\n";
+const FROZEN_STUDIO_MODULES = ['b.js', 'a.js', 'c.js'];
+const FROZEN_STUDIO_FILES = {
+  'a.js': "const A = '__KIT_CSS__ and __STUDIO_TOKEN__';\nexport { A };\n",
+  'b.js': "const B = '</script>';\nconst C = '</SCRIPT >';\n",
+  'c.js': "const D = 'export { e };';\nexport { f,\n g };\n",
+};
+
+function fakeStudio(dir, modules, files, css = 'body { color: red; }') {
   const studio = path.join(dir, 'studio');
   fs.mkdirSync(path.join(studio, 'js'), { recursive: true });
   fs.mkdirSync(path.join(studio, 'styles'));
-  fs.writeFileSync(path.join(studio, 'styles', 'studio.css'), 'body { color: red; }');
+  fs.writeFileSync(path.join(studio, 'styles', 'studio.css'), css);
   fs.writeFileSync(
     path.join(studio, 'index.html'),
     '<html><head><meta name=t content="__STUDIO_TOKEN__"><style>__STUDIO_CSS__</style></head><body>'
@@ -253,11 +248,19 @@ function fakeStudio(dir, modules, files) {
   return studio;
 }
 
-test('the playground is byte-identical to Python _build_playground_html', () => {
+test('the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script', () => {
   const token = 'tok"en<&>\'';
-  const fromPython = python('import sys, doc_kit.studio as s; sys.stdout.buffer.write(s._build_playground_html(sys.argv[1]).encode("utf-8"))', [token]);
-  assert.ok(buildPlaygroundHtml(token) === fromPython, 'Node and Python playground differ');
-  assert.ok(buildPlaygroundHtml('tok') === python('import sys, doc_kit.studio as s; sys.stdout.buffer.write(s._build_playground_html("tok").encode("utf-8"))'));
+  const studio = fakeStudio(scratchDir(), FROZEN_STUDIO_MODULES, FROZEN_STUDIO_FILES, FROZEN_STUDIO_CSS);
+  const kitCss = closeScriptSafely(loadKitCss());
+  const kitJs = closeScriptSafely(ENHANCE_JS);
+  const out = buildPlaygroundHtml(token, studio);
+  assert.equal(out.split(kitCss).length, 2, 'the kit CSS is inlined exactly once');
+  assert.equal(out.split(kitJs).length, 2, 'the enhance script is inlined exactly once');
+  assertGolden('servers/playground-fake-studio.html', out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>'));
+  const real = buildPlaygroundHtml(token);
+  assert.ok(real.includes('<meta name="dk-studio-token" content="tok&quot;en&lt;&amp;&gt;&#x27;">'));
+  const markers = studioJsModules(`${REPO}/doc_kit/studio`).map(name => real.indexOf(`// --- ${name} ---`));
+  assert.ok(markers.every((at, i) => at > (markers[i - 1] ?? 0)), 'every Studio module is inlined, in manifest order');
 });
 
 test('the repo manifest lists every studio script once, state.js first and app.js last', () => {
@@ -271,10 +274,9 @@ test('the repo manifest lists every studio script once, state.js first and app.j
   assert.equal(resolveStudioDir(scratchDir()), null);
 });
 
-test('strips only a whole-line export statement like classic_script_source', () => {
+test('strips only a whole-line export statement', () => {
   const src = 'const a = 1;\nexport { a };\nconst s = "export { b };";\nexport { c,\n d };';
   assert.equal(classicScriptSource(src), 'const a = 1;\nconst s = "export { b };";\n');
-  assert.equal(classicScriptSource(src), python('import sys, doc_kit.studio as s; sys.stdout.write(s.classic_script_source(sys.argv[1]))', [src]));
 });
 
 test('follows manifest order and fills placeholders in one pass', () => {
@@ -297,6 +299,43 @@ test('a broken manifest raises StudioAssetError', () => {
   }
 });
 
+const BROKEN_MANIFESTS = {
+  missing: null,
+  'not json': '{',
+  empty: JSON.stringify({ modules: [] }),
+  'path escape': JSON.stringify({ modules: ['../x.js'] }),
+  duplicate: JSON.stringify({ modules: ['a.js', 'a.js'] }),
+  'missing file': JSON.stringify({ modules: ['a.js', 'gone.js'] }),
+};
+
+const isPackageSource = src => !src.includes('__pycache__') && !src.endsWith('.py');
+
+function writeManifest(jsDir, manifest) {
+  fs.writeFileSync(path.join(jsDir, 'a.js'), '1;\n');
+  fs.rmSync(path.join(jsDir, 'manifest.json'), { force: true });
+  if (manifest !== null) fs.writeFileSync(path.join(jsDir, 'manifest.json'), manifest);
+}
+
+function brokenManifestRun(dir, label) {
+  const out = path.join(dir, `${label.replace(' ', '-')}.html`);
+  const run = spawnSync(process.execPath, [path.join(dir, 'doc_kit', 'bin', 'dockit.js'), 'playground', '-o', out], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
+  return { ...run, wrote: fs.existsSync(out) };
+}
+
+test('a broken manifest makes dockit playground exit 1 with one dockit playground: line and write nothing', () => {
+  const dir = scratchDir();
+  fs.cpSync(`${REPO}/doc_kit`, path.join(dir, 'doc_kit'), { recursive: true, filter: isPackageSource });
+  const jsDir = path.join(dir, 'doc_kit', 'studio', 'js');
+  for (const [label, manifest] of Object.entries(BROKEN_MANIFESTS)) {
+    writeManifest(jsDir, manifest);
+    const run = brokenManifestRun(dir, label);
+    assert.equal(run.status, 1, label);
+    assert.equal(run.stdout, '', label);
+    assert.match(run.stderr, /^dockit playground: [^\n]+\n$/, label);
+    assert.equal(run.wrote, false, label);
+  }
+});
+
 test('the studio server re-bundles the Studio scripts on each page load', async t => {
   const dir = scratchDir();
   const studio = fakeStudio(dir, ['a.js'], { 'a.js': "const VERSION = 'one';\n" });
@@ -308,15 +347,16 @@ test('the studio server re-bundles the Studio scripts on each page load', async 
   const page = () => request(port, 'GET', '/', { Host: `127.0.0.1:${port}` });
   let got = await page();
   assert.equal(got.status, 200);
-  assert.ok(got.body.toString('utf-8').includes("const VERSION = 'one';"));
-  assert.ok(got.body.toString('utf-8').includes(token));
+  assert.ok(textOf(got).includes("const VERSION = 'one';"));
+  assert.ok(textOf(got).includes(token));
   fs.writeFileSync(path.join(studio, 'js', 'a.js'), "const VERSION = 'two';\n");
   got = await page();
-  assert.ok(got.body.toString('utf-8').includes("const VERSION = 'two';"));
+  assert.equal(got.status, 200);
+  assert.ok(textOf(got).includes("const VERSION = 'two';"));
   fs.rmSync(path.join(studio, 'js', 'a.js'));
   got = await page();
   assert.equal(got.status, 500);
-  assert.ok(got.body.toString('utf-8').includes('Studio JS asset not found'));
+  assert.ok(textOf(got).includes('Studio JS asset not found'));
 });
 
 test('serveOnFreePort skips a busy port', async t => {
@@ -348,10 +388,12 @@ function receiveUntil(socket, marker, state) {
   });
 }
 
+const getPage = port => request(port, 'GET', '/', { Host: `127.0.0.1:${port}` });
+
 async function waitForPage(port, text) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
-    const body = (await request(port, 'GET', '/', { Host: `127.0.0.1:${port}` })).body.toString('utf-8');
+    const body = textOf(await getPage(port));
     if (body.includes(text)) return body;
     await sleep(20);
   }
@@ -364,18 +406,16 @@ test('serves the live page with framing guards and refuses foreign hosts or orig
   const { server, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
   t.after(stop);
   const port = server.address().port;
-  const page = await request(port, 'GET', '/', { Host: `127.0.0.1:${port}` });
+  const page = await getPage(port);
   assert.equal(page.status, 200);
   assert.equal(page.headers['x-frame-options'], 'DENY');
   assert.equal(page.headers['content-security-policy'], "frame-ancestors 'none'");
   assert.equal(page.headers['cache-control'], 'no-store');
-  assert.ok(page.body.toString('utf-8').includes('Dev v1'));
-  assert.ok(page.body.toString('utf-8').includes('/__events'));
-  const fromPython = python(
-    'import sys, pathlib, doc_kit.dev as d, doc_kit.page as p; sys.stdout.buffer.write(p.build_markdown_file(pathlib.Path(sys.argv[1]), kit_css=d._preview_kit_css(), dev_reload=True).encode("utf-8"))',
-    [md],
-  );
-  assert.ok(page.body.toString('utf-8') === fromPython, 'the preview page equals Python build_markdown_file(dev_reload=True)');
+  assert.ok(textOf(page).includes('Dev v1'));
+  assert.ok(textOf(page).includes('/__events'));
+  assert.ok(textOf(page).includes(PREVIEW_RELOAD_SCRIPT));
+  const kitCss = minifyCss(readText(SRC_CSS_PATH));
+  assert.ok(textOf(page) === buildMarkdownFile(md, { kitCss, devReload: true }), 'the preview page is the dev-reload build of the file with the source kit CSS');
   for (const raw of [
     'GET / HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n',
     'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
@@ -385,22 +425,13 @@ test('serves the live page with framing guards and refuses foreign hosts or orig
   ]) {
     const refused = await rawRequest(port, raw);
     assert.equal(refused.status, 403, raw);
-    assert.ok(!refused.body.toString('utf-8').includes('Dev v1'));
+    assert.ok(!textOf(refused).includes('Dev v1'));
   }
   assert.equal((await request(port, 'OPTIONS', '/', { Host: `127.0.0.1:${port}` })).status, 405);
   assert.equal((await request(port, 'POST', '/', { Host: `127.0.0.1:${port}` })).status, 501);
 });
 
-test('streams a reload event after an edit', async t => {
-  const md = path.join(scratchDir(), 'live.md');
-  fs.writeFileSync(md, '# Dev v1\n');
-  const { server, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
-  const port = server.address().port;
-  const sse = net.connect(port, '127.0.0.1');
-  t.after(() => {
-    sse.destroy();
-    stop();
-  });
+async function expectReloadAfterAnEdit(sse, port, md) {
   sse.write(`GET /__events HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\n\r\n`);
   const state = { received: '' };
   const head = await receiveUntil(sse, '\r\n\r\n', state);
@@ -411,33 +442,59 @@ test('streams a reload event after an edit', async t => {
   const later = new Date(Date.now() + 1000);
   fs.utimesSync(md, later, later);
   await receiveUntil(sse, 'data: reload\n\n', state);
-  assert.ok((await waitForPage(port, 'Dev v2 Updated')).includes('Reloaded body.'));
+}
+
+test('streams a reload event after an edit', async () => {
+  const md = path.join(scratchDir(), 'live.md');
+  fs.writeFileSync(md, '# Dev v1\n');
+  const { server, livePreview, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
+  const port = server.address().port;
+  const sse = net.connect(port, '127.0.0.1');
+  try {
+    await expectReloadAfterAnEdit(sse, port, md);
+    const page = await getPage(port);
+    assert.equal(page.status, 200);
+    assert.ok(textOf(page).includes('Dev v2 Updated'));
+    assert.ok(textOf(page).includes('Reloaded body.'));
+  } finally {
+    sse.destroy();
+    stop();
+  }
+  assert.equal(server.listening, false, 'the server stops listening');
+  assert.equal(livePreview.stopped, true, 'the watcher stops');
 });
 
-test('survives a bad save, shows the Python error text and recovers on the next good save', async t => {
+const ERROR_PAGE_BYTES = ['# Broken \xff\xfe start\n', '# Broken again \xff\n', '# x \xe3\x81\x41 \n', '# x \xe3\x81', '# x \xe3\x41'].map(text => Buffer.from(text, 'latin1'));
+
+async function servedErrorPage(dir, bytes) {
+  const probe = path.join(dir, 'probe.md');
+  fs.writeFileSync(probe, bytes);
+  const { server, stop } = await makeDevServer(probe, { quiet: true });
+  try {
+    const page = await getPage(server.address().port);
+    assert.equal(page.status, 200);
+    return { bytes: bytes.toString('hex'), page: textOf(page) };
+  } finally {
+    stop();
+  }
+}
+
+test('survives a bad save, shows the frozen error page and recovers on the next good save', async t => {
   const dir = scratchDir();
   const md = path.join(dir, 'live.md');
-  fs.writeFileSync(md, Buffer.from('# Broken \xff\xfe start\n', 'latin1'));
+  fs.writeFileSync(md, ERROR_PAGE_BYTES[0]);
   const { server, livePreview, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
   t.after(stop);
   const port = server.address().port;
   const first = await waitForPage(port, 'dockit preview: build failed');
   assert.ok(first.includes('UnicodeDecodeError'));
   assert.ok(first.includes('/__events'));
-  for (const bytes of ['# x \xe3\x81\x41 \n', '# x \xe3\x81', '# x \xe3\x41']) {
-    const probe = path.join(dir, 'probe.md');
-    fs.writeFileSync(probe, Buffer.from(bytes, 'latin1'));
-    const probeServer = await makeDevServer(probe, { quiet: true });
-    probeServer.stop();
-    const fromPython = python(
-      'import sys, pathlib, doc_kit.dev as d\ntry:\n    pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")\nexcept Exception as e:\n    sys.stdout.write(d.build_error_page(pathlib.Path(sys.argv[1]), e))',
-      [probe],
-    );
-    assert.equal(probeServer.livePreview.pageHtml, fromPython, JSON.stringify(bytes));
-  }
+  const pages = [];
+  for (const bytes of ERROR_PAGE_BYTES) pages.push(await servedErrorPage(dir, bytes));
+  assertGoldenJson('servers/preview-error-pages.json', pages);
   fs.writeFileSync(md, '# Fixed v2\n');
   await waitForPage(port, 'Fixed v2');
-  fs.writeFileSync(md, Buffer.from('# Broken again \xff\n', 'latin1'));
+  fs.writeFileSync(md, ERROR_PAGE_BYTES[1]);
   await waitForPage(port, 'dockit preview: build failed');
   fs.writeFileSync(md, '# Fixed v3\n');
   await waitForPage(port, 'Fixed v3');
@@ -450,27 +507,18 @@ test('buildErrorPage escapes the file name and the error text', () => {
   assert.ok(page.endsWith("<script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>\n"));
 });
 
-function pythonCliError(argv) {
-  try {
-    execFileSync(PYTHON, ['-m', 'doc_kit', ...argv], { cwd: SCRATCH, env: CHILD_ENV, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf-8' });
-    return null;
-  } catch (error) {
-    return { code: error.status, stderr: error.stderr };
-  }
+const CLI_REFUSALS = [['studio', '@DIR@/missing'], ['studio', '@DIR@/link.md'], ['preview', '@DIR@/missing.md']];
+
+function refusalOf(dir, argv) {
+  const run = dockit(argv.map(arg => arg.replace('@DIR@', dir)), { cwd: dir });
+  return { argv, code: run.code, stdout: run.stdout, stderr: run.stderr.replaceAll(dir, '@DIR@') };
 }
 
-test('studio and preview refuse a missing path or a symlinked file with the Python message', async () => {
+test('studio and preview refuse a missing path or a symlinked file with the frozen one-line message and exit 1', () => {
   const dir = scratchDir();
   fs.writeFileSync(path.join(dir, 'real.md'), '# Real\n');
   fs.symlinkSync(path.join(dir, 'real.md'), path.join(dir, 'link.md'));
-  for (const [run, argv] of [
-    [() => cmdStudio({ cmd: 'studio', target: `${dir}/missing` }), ['studio', `${dir}/missing`]],
-    [() => cmdStudio({ cmd: 'studio', target: `${dir}/link.md` }), ['studio', `${dir}/link.md`]],
-    [() => cmdPreview({ cmd: 'preview', input: `${dir}/missing.md` }), ['preview', `${dir}/missing.md`]],
-  ]) {
-    const expected = pythonCliError(argv);
-    await assert.rejects(run(), error => error.code === expected.code && `${error.message}\n` === expected.stderr);
-  }
+  assertGoldenJson('servers/cli-refusals.json', CLI_REFUSALS.map(argv => refusalOf(dir, argv)));
 });
 
 test('without a terminal the servers print their URL, open nothing, and stop with 0 on Ctrl+C', async () => {
@@ -495,12 +543,14 @@ test('without a terminal the servers print their URL, open nothing, and stop wit
   }
 });
 
-test('playground -o writes the same bytes and the same line as Python', () => {
+test('playground -o writes the current Studio bundle and reports it in the frozen line format', () => {
   const dir = scratchDir();
-  const script = `import { cmdPlayground } from ${JSON.stringify(`${REPO}/doc_kit/cli/studio.js`)};\nprocess.exitCode = await cmdPlayground({ cmd: 'playground', out: 'node/pg.html' });`;
-  const nodeOut = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
-  const pythonOut = execFileSync(PYTHON, ['-m', 'doc_kit', 'playground', '-o', 'py/pg.html'], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
-  assert.ok(fs.readFileSync(path.join(dir, 'node/pg.html')).equals(fs.readFileSync(path.join(dir, 'py/pg.html'))));
-  const shape = text => text.replace(/ in \d+\.\d{2}ms/, ' in Tms').replace(/(node|py)\/pg\.html/, 'X');
-  assert.equal(shape(nodeOut), shape(pythonOut));
+  const run = dockit(['playground', '-o', 'pg.html'], { cwd: dir });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.stderr, '');
+  const written = fs.readFileSync(path.join(dir, 'pg.html'));
+  assert.ok(written.equals(Buffer.from(buildPlaygroundHtml(), 'utf-8')), 'pg.html is the playground built from the current Studio sources');
+  const kb = run.stdout.match(/ \((\d+\.\d) KB\) /)?.[1];
+  assert.ok(Math.abs(Number(kb) - written.length / 1024) <= 0.05, run.stdout);
+  assertGolden('servers/playground-line.txt', run.stdout.replace(` (${kb} KB) `, ' (@KB@ KB) ').replace(/ in \d+\.\d{2}ms\n$/, ' in @MS@ms\n'));
 });

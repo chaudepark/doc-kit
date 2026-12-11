@@ -6,8 +6,8 @@ import sys
 from typing import List, Optional, Tuple
 
 REFACTOR_MARK = "tdd-refactor"
-SUITES = re.compile(r"^tests/(test\.py|test_formats\.py|spec/.+|fixtures/.+|node/[^/]+\.test\.js)$")
-SUITES_TEXT = "tests/test.py, tests/test_formats.py, tests/node/*.test.js, tests/spec/ or tests/fixtures/"
+SUITES = re.compile(r"^tests/(test\.py|spec/.+|fixtures/.+|node/[^/]+\.test\.js)$")
+SUITES_TEXT = "tests/test.py, tests/node/*.test.js, tests/spec/ or tests/fixtures/"
 RULES: List[Tuple[str, re.Pattern, str]] = [
     ("doc_kit/*.py", re.compile(r"^doc_kit/[^/]+\.py$"), "suites"),
     ("doc_kit/assets/*.js", re.compile(r"^doc_kit/assets/[^/]+\.js$"), "suites"),
@@ -23,7 +23,7 @@ RULES: List[Tuple[str, re.Pattern, str]] = [
     ("desktop/src-tauri/src/**/*.rs", re.compile(r"^desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
 ]
 TESTS_OF = {
-    "suites": "a change to `tests/test.py`, `tests/test_formats.py`, `tests/node/*.test.js`, `tests/spec/` or `tests/fixtures/`",
+    "suites": "a change to `tests/test.py`, `tests/node/*.test.js`, `tests/spec/` or `tests/fixtures/`",
     "rust": "a change inside the file's own `#[cfg(test)]` module",
     "rust-or-suites": "either of the two above (the IPC contract tests live in `tests/test.py`)",
 }

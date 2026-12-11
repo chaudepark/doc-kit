@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { classicScriptSource } from '../../doc_kit/cli/studio.js';
+import { REPO, tempDir } from './run.js';
+
+export const STUDIO_JS_DIR = `${REPO}/doc_kit/studio/js`;
+export const STUDIO_COMPILER_JS = `${STUDIO_JS_DIR}/compiler.js`;
+
+export const STUDIO_JS_PREAMBLE = String.raw`const KIT_CSS = ''; const KIT_JS = '';
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const visW = s => [...s.replace(/<[^>]+>|[\x60*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+`;
+
+export const studioScript = file => classicScriptSource(fs.readFileSync(file, 'utf-8'));
+
+export const studioJsModulesInTheLoadOrderDockitBundlesWith = () => JSON.parse(fs.readFileSync(`${STUDIO_JS_DIR}/manifest.json`, 'utf-8')).modules;
+
+export function studioJsSourceInManifestOrder(leavingOutModulesTheHarnessStubs = []) {
+  const loadOrder = studioJsModulesInTheLoadOrderDockitBundlesWith();
+  const unknown = leavingOutModulesTheHarnessStubs.filter(name => !loadOrder.includes(name)).sort();
+  assert.deepEqual(unknown, [], `not in studio/js/manifest.json: ${JSON.stringify(unknown)}`);
+  return loadOrder
+    .filter(name => !leavingOutModulesTheHarnessStubs.includes(name))
+    .map(name => studioScript(`${STUDIO_JS_DIR}/${name}`))
+    .join('\n');
+}
+
+export const STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES = ['preview.js', 'resizer.js'];
+export const STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE = String.raw`const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
+const assert = require('assert');
+function makeEl(id = '') {
+  const classes = new Set();
+  const attrs = {};
+  const listeners = new Map();
+  return {
+    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
+    selectionStart: 0, selectionEnd: 0, dataset: {},
+    style: { setProperty() {} },
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return attrs[k] ?? null; },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute(k) { return k in attrs; },
+    addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
+    dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
+    setRangeText(rep, s, e) {
+      this.value = this.value.slice(0, s) + rep + this.value.slice(e);
+      this.selectionStart = this.selectionEnd = s + rep.length;
+    },
+    querySelectorAll() { return []; },
+    appendChild() {},
+    focus() {},
+    select() {},
+    click() {},
+  };
+}
+const els = new Map();
+const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
+const docListeners = new Map();
+global.window = {
+  __TAURI_INTERNALS__: __TAURI_INTERNALS__,
+  addEventListener() {},
+  confirm: () => true,
+};
+global.location = { protocol: 'file:' };
+global.document = {
+  title: '',
+  activeElement: null,
+  documentElement: makeEl('html'),
+  getElementById: getEl,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  createElement: tag => makeEl(tag),
+  addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
+  dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
+};
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+function render() {}
+function updateCursorStats() {}
+function toggleSyncScroll() {}
+`;
+
+const STUDIO_BOOT_MARKERS = ['startStudio', 'get_initial_target', 'studioReady', 'dk-studio-draft', 'dk-last-folder'];
+const CONTINUATION_OR_COMMENT_PREFIXES = ['}', ')', ']', '//'];
+
+const startsATopLevelStatement = line =>
+  line.trim() !== '' && !/^\s/.test(line) && !CONTINUATION_OR_COMMENT_PREFIXES.some(prefix => line.startsWith(prefix));
+
+const linesKeepingEnds = text => text.match(/[^\n]*\n|[^\n]+$/g) || [];
+
+export function studioBootSource(appSrc) {
+  const bootStatementOffsets = [];
+  let currentStatementOffset = 0;
+  let lineOffset = 0;
+  for (const line of linesKeepingEnds(appSrc)) {
+    if (startsATopLevelStatement(line)) currentStatementOffset = lineOffset;
+    if (STUDIO_BOOT_MARKERS.some(marker => line.includes(marker))) bootStatementOffsets.push(currentStatementOffset);
+    lineOffset += line.length;
+  }
+  assert.ok(bootStatementOffsets.length, `none of ${JSON.stringify(STUDIO_BOOT_MARKERS)} found in studio/js/app.js`);
+  return appSrc.slice(Math.min(...bootStatementOffsets));
+}
+
+export function runNodeScript(script, fileName) {
+  const file = `${tempDir('dockit-studio-runtime-')}/${fileName}`;
+  fs.writeFileSync(file, script);
+  const result = spawnSync(process.execPath, [file], { encoding: 'utf-8', timeout: 30000 });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+export function runStudioCompilerThenOutput(epilogueJs, resultVariable) {
+  const script = STUDIO_JS_PREAMBLE + studioScript(STUDIO_COMPILER_JS) + epilogueJs + `process.stdout.write(${resultVariable});\n`;
+  return runNodeScript(script, 'run_compiler.cjs');
+}

@@ -1,0 +1,894 @@
+{
+ "[\"--\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"--ou\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou --ou --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"-V\",\"-h\",\"-h\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"-h\",\"--ou\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"a.md\",\"-V\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"a.md\",\"html\",\"-h\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"a.md\",\"new\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"a.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"html\",\"--ou\",\"a.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"html\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"new\",\"a.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"new\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"new\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"x\",\"--ou\",\"new\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"x\",\"-V\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"x\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'playground', 'minify', 'bench')\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"--ou\",\"new\",\"html\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"--ou\",\"new\",\"new\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"-V\",\"--ou\",\"-h\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"-h\",\"new\",\"-h\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"-h\",\"x\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"a.md\",\"html\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"a.md\",\"x\",\"-V\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"a.md\",\"x\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"html\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"new\",\"--ou\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"new\",\"html\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"x\",\"--ou\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"x\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\",\"x\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-V\"]": {
+  "code": 0,
+  "stdout": "dockit <VERSION>\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"--ou\",\"x\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"-h\",\"new\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"a.md\",\"html\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"html\",\"html\",\"-V\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"new\",\"--ou\",\"new\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"new\",\"-V\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"new\",\"html\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"x\",\"--ou\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\",\"x\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit [-h] [-V] <command> ...\n\ndoc-kit — Markdown to a self-contained, accessible HTML page or a PDF.\n\npositional arguments:\n  <command>\n    new          start a new document (never overwrites)\n    html         make a checked, self-contained HTML page\n    pdf          make a PDF (uses a local Chrome or Edge)\n    check        readability (.md) or page check (.html)\n    studio       write in the Studio editor (in the browser)\n    preview      live preview while you edit a .md file\n\noptions:\n  -h, --help     show this help message and exit\n  -V, --version  show program's version number and exit\n\ndockit <file.md> is the same as dockit html <file.md>.\n-o/--out is the only option: without it, output goes next to the input.\nIn a terminal, plain `dockit` opens a menu, and a command run without its\nfile asks for one. Without a terminal (or with CI set) dockit never asks and\nnever opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or\npreview), 1 a failed check or an error, 2 usage error, 130 interrupted.\nMost people write in doc-kit Studio, the desktop app.\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"-o\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -o\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"--\",\"-h\",\"html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/-h\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"--ou\",\"-h\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"-h\",\"--ou\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"-h\",\"-V\",\"-V\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"a.md\",\"html\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"a.md\",\"new\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"a.md\",\"x\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/x\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"a.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: output filename collision: a.html (from <CWD>/a.md and <CWD>/a.md)\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"html\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"html\",\"new\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/html\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/html\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"new\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/new\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\",\"x\",\"a.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/x\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"a.md\"]": {
+  "code": 0,
+  "stdout": "built <CWD>/a.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--ou\",\"html\",\"html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/html\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"--ou\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: which file? e.g. dockit html guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-h\",\"-V\",\"new\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"a.md\",\"-V\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"a.md\",\"html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/html\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"a.md\",\"new\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/new\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"html\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\ndockit html: error: argument -o/--out: expected one argument\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/html\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"new\",\"-h\",\"x\"]": {
+  "code": 0,
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]\n\nmake a checked, self-contained HTML page\n\npositional arguments:\n  file.md|folder|fragment.html\n\noptions:\n  -h, --help            show this help message and exit\n  -o, --out OUT         output file, or a folder for several pages (default:\n                        next to the input)\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"x\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\",\"x\",\"x\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: which file? e.g. dockit html guide.md\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"--ou\",\"a.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"a.md\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit new [-h] [name.md]\n\nstart a new document (never overwrites)\n\npositional arguments:\n  name.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"a.md\",\"a.md\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: a.md -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"html\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: --ou\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"html\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: -V\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"html\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit new [-h] [name.md]\n\nstart a new document (never overwrites)\n\npositional arguments:\n  name.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"html\",\"a.md\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit new [-h] [name.md]\n\nstart a new document (never overwrites)\n\npositional arguments:\n  name.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"html\",\"a.md\",\"new\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: dockit [-h] [-V] <command> ...\ndockit: error: unrecognized arguments: a.md new\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"html\"]": {
+  "code": 0,
+  "stdout": "created html.md — preview it while you edit: dockit preview html.md\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n",
+   "html.md": "---\nbadge: v1.0\nlead: State the main takeaway in one or two crisp sentences right under the title.\ntoc: auto\n---\n\n# Document Title\n\n:::tldr Key takeaways\n- **Lead with the answer** --- readers decide in seconds whether this page helps them.\n- **Zero-memory jargon** --- define terms once in `:::glossary` to auto-attach `?` speech balloons.\n- **Layered depth** --- wrap specs in `:::deep` to enable the `Simple | Full` toggle.\n:::\n\n## Getting Started\n\n:::analogy Think of it like a map before a hike\nShowing the route first makes every detail along the trail effortless to follow.\n:::\n\n:::steps\n1. **Write clean Markdown** --- use plain headings, lists, tables, and `:::directives`.\n2. **Preview live** --- run `dockit preview` and press [[⌘]] [[S]] to see instant updates.\n:::\n\n:::deep Technical details\nIn `Simple` mode this block folds into a clean one-line bar; readers can still peek anytime.\n:::\n\n## Glossary\n\n:::glossary\n- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.\n:::\n"
+  }
+ },
+ "[\"new\",\"new\",\"-h\"]": {
+  "code": 0,
+  "stdout": "usage: dockit new [-h] [name.md]\n\nstart a new document (never overwrites)\n\npositional arguments:\n  name.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\",\"new\"]": {
+  "code": 0,
+  "stdout": "created new.md — preview it while you edit: dockit preview new.md\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n",
+   "new.md": "---\nbadge: v1.0\nlead: State the main takeaway in one or two crisp sentences right under the title.\ntoc: auto\n---\n\n# Document Title\n\n:::tldr Key takeaways\n- **Lead with the answer** --- readers decide in seconds whether this page helps them.\n- **Zero-memory jargon** --- define terms once in `:::glossary` to auto-attach `?` speech balloons.\n- **Layered depth** --- wrap specs in `:::deep` to enable the `Simple | Full` toggle.\n:::\n\n## Getting Started\n\n:::analogy Think of it like a map before a hike\nShowing the route first makes every detail along the trail effortless to follow.\n:::\n\n:::steps\n1. **Write clean Markdown** --- use plain headings, lists, tables, and `:::directives`.\n2. **Preview live** --- run `dockit preview` and press [[⌘]] [[S]] to see instant updates.\n:::\n\n:::deep Technical details\nIn `Simple` mode this block folds into a clean one-line bar; readers can still peek anytime.\n:::\n\n## Glossary\n\n:::glossary\n- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.\n:::\n"
+  }
+ },
+ "[\"new\",\"x\",\"-h\",\"a.md\"]": {
+  "code": 0,
+  "stdout": "usage: dockit new [-h] [name.md]\n\nstart a new document (never overwrites)\n\npositional arguments:\n  name.md\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"new\"]": {
+  "code": 0,
+  "stdout": "created doc.md — preview it while you edit: dockit preview doc.md\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n",
+   "doc.md": "---\nbadge: v1.0\nlead: State the main takeaway in one or two crisp sentences right under the title.\ntoc: auto\n---\n\n# Document Title\n\n:::tldr Key takeaways\n- **Lead with the answer** --- readers decide in seconds whether this page helps them.\n- **Zero-memory jargon** --- define terms once in `:::glossary` to auto-attach `?` speech balloons.\n- **Layered depth** --- wrap specs in `:::deep` to enable the `Simple | Full` toggle.\n:::\n\n## Getting Started\n\n:::analogy Think of it like a map before a hike\nShowing the route first makes every detail along the trail effortless to follow.\n:::\n\n:::steps\n1. **Write clean Markdown** --- use plain headings, lists, tables, and `:::directives`.\n2. **Preview live** --- run `dockit preview` and press [[⌘]] [[S]] to see instant updates.\n:::\n\n:::deep Technical details\nIn `Simple` mode this block folds into a clean one-line bar; readers can still peek anytime.\n:::\n\n## Glossary\n\n:::glossary\n- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.\n:::\n"
+  }
+ },
+ "[\"x\",\"-V\",\"html\",\"new\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-V\",\"new\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-V\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-V\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-h\",\"--ou\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-h\",\"a.md\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-h\",\"html\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"-h\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"a.md\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"a.md\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"html\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"new\",\"--ou\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"new\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"new\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"x\",\"x\",\"html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"x\",\"x\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\",\"x\",\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ },
+ "[\"x\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit: unknown command: x\nusage: dockit <file.md>                     make guide.html next to guide.md\n       dockit new [name.md]                 start a new document\n       dockit html <file>  |  dockit pdf <file>  [-o OUT]\n       dockit check <file>                  readability (.md) or page check (.html)\n       dockit studio [folder]  |  dockit preview <file.md>\nIn a terminal, plain `dockit` opens a menu. More: dockit --help\n",
+  "files": {
+   "a.md": "# A\n"
+  }
+ }
+}

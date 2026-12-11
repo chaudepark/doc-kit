@@ -1,0 +1,614 @@
+{
+ "every-kind": {
+  "html": [
+   {
+    "line": 3,
+    "message": "frontmatter toc: 'maybe' is not auto, true or false"
+   },
+   {
+    "line": 5,
+    "message": "image '/abs.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 7,
+    "message": "image '../up.png' not embedded: '..' leaves the document's folder; its alt text is shown instead"
+   },
+   {
+    "line": 9,
+    "message": "a ':::' line closes no directive: it is shown as text"
+   },
+   {
+    "line": 11,
+    "message": "image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead"
+   },
+   {
+    "line": 15,
+    "message": "image '/t.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 18,
+    "message": "image 'C:/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 20,
+    "message": "unknown directive :::nope: its title is dropped and its body is shown as plain blocks"
+   },
+   {
+    "line": 21,
+    "message": "image '~/q.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 24,
+    "message": ":::info is never closed: it runs to the end of the document"
+   },
+   {
+    "line": 24,
+    "message": "image '/c.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   }
+  ]
+ },
+ "python-repr-of-the-value": {
+  "html": [
+   {
+    "line": 2,
+    "message": "frontmatter toc: \"it's\" is not auto, true or false"
+   },
+   {
+    "line": 4,
+    "message": "image \"/it's.png\" not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/a\"b\\'.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/n\\xa0b.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/z\\u200b.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/t\\tab.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/back\\\\slash.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/😀.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/x\\U000e0001.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/bell.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   }
+  ]
+ },
+ "crlf-and-bom": {
+  "html": [
+   {
+    "line": 2,
+    "message": "frontmatter depth: 'deep' is not simple or full"
+   },
+   {
+    "line": 5,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   }
+  ]
+ },
+ "nesting-in-a-directive": {
+  "html": [
+   {
+    "line": 4,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "nesting-in-a-list": {
+  "html": [
+   {
+    "line": 2,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 3,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 5,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 6,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 7,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 8,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 9,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 10,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 11,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 12,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 13,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 14,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 15,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 16,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 17,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 18,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 19,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 20,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 21,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 22,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 23,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 24,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 25,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 26,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 27,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 28,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 29,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 30,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 31,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 32,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 33,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 34,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 35,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 36,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 37,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 38,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 39,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 40,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 41,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 42,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 43,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 44,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 45,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 46,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 47,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 48,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 49,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 50,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 51,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "layouts": {
+  "html": [
+   {
+    "line": 1,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 2,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 4,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 7,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 10,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 10,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 13,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 15,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 19,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 20,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 23,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 24,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 29,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 31,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 34,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 38,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 43,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 49,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 50,
+    "message": "a ':::' line closes no directive: it is shown as text"
+   },
+   {
+    "line": 52,
+    "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   }
+  ]
+ },
+ "docs/syntax.en.md": {
+  "html": []
+ },
+ "docs/syntax.md": {
+  "html": []
+ },
+ "showcase/dashi-miso-soup.md": {
+  "html": []
+ },
+ "showcase/git-rebase.md": {
+  "html": []
+ },
+ "showcase/index.md": {
+  "html": []
+ },
+ "showcase/ipod-classic.md": {
+  "html": []
+ },
+ "src/sample.md": {
+  "html": []
+ },
+ "tests/fixtures/kitchen_sink.md": {
+  "html": []
+ },
+ "spec/01-headings-and-paragraphs.md": {
+  "html": []
+ },
+ "spec/02-inline-formatting-and-escapes.md": {
+  "html": []
+ },
+ "spec/03-lists-and-checklists.md": {
+  "html": []
+ },
+ "spec/04-code-blocks-and-tables.md": {
+  "html": []
+ },
+ "spec/05-directives-basic.md": {
+  "html": []
+ },
+ "spec/06-bom-and-crlf.md": {
+  "html": []
+ },
+ "spec/07-links-and-uri-sanitization.md": {
+  "html": []
+ },
+ "spec/08-stray-colons.md": {
+  "html": [
+   {
+    "line": 2,
+    "message": "a ':::' line closes no directive: it is shown as text"
+   },
+   {
+    "line": 7,
+    "message": "a ':::' line closes no directive: it is shown as text"
+   }
+  ]
+ },
+ "spec/09-frontmatter-title.md": {
+  "html": []
+ },
+ "spec/10-image-external.md": {
+  "html": []
+ },
+ "spec/11-heading-anchors.md": {
+  "html": []
+ },
+ "spec/12-directive-chrome.md": {
+  "html": []
+ },
+ "spec/13-directive-chrome-ja.md": {
+  "html": []
+ },
+ "spec/14-inline-extras.md": {
+  "html": []
+ },
+ "spec/15-image-block.md": {
+  "html": []
+ },
+ "spec/16-image-unsafe-src.md": {
+  "html": []
+ },
+ "spec/17-rules-and-quotes.md": {
+  "html": []
+ },
+ "spec/18-fences.md": {
+  "html": []
+ },
+ "spec/19-nested-lists.md": {
+  "html": []
+ },
+ "spec/20-table-layout.md": {
+  "html": []
+ },
+ "spec/21-ui-directives.md": {
+  "html": []
+ },
+ "spec/22-raw-html-blocks.md": {
+  "html": []
+ },
+ "spec/23-raw-html-unsafe.md": {
+  "html": []
+ },
+ "spec/24-directive-nesting.md": {
+  "html": []
+ },
+ "spec/25-language-and-frontmatter.md": {
+  "html": []
+ },
+ "spec/26-link-query-strings.md": {
+  "html": []
+ },
+ "spec/27-image-local-confinement.md": {
+  "html": [
+   {
+    "line": 3,
+    "message": "image '/etc/passwd' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 5,
+    "message": "image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead"
+   },
+   {
+    "line": 7,
+    "message": "image 'C:\\\\Users\\\\me\\\\secret.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 9,
+    "message": "image '~/.ssh/id_rsa.png' not embedded: absolute paths are not read; its alt text is shown instead"
+   },
+   {
+    "line": 11,
+    "message": "image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead"
+   },
+   {
+    "line": 13,
+    "message": "image 'img/../../x.png' not embedded: '..' leaves the document's folder; its alt text is shown instead"
+   },
+   {
+    "line": 13,
+    "message": "image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead"
+   }
+  ]
+ },
+ "spec/28-escape-once.md": {
+  "html": []
+ },
+ "spec/29-list-continuation.md": {
+  "html": []
+ },
+ "spec/30-directive-fences.md": {
+  "html": [
+   {
+    "line": 13,
+    "message": "unknown directive :::warnning: its title is dropped and its body is shown as plain blocks"
+   }
+  ]
+ },
+ "spec/31-heading-levels-and-ids.md": {
+  "html": []
+ },
+ "spec/32-glossary-colons.md": {
+  "html": []
+ },
+ "spec/33-steps-cards-picker-keep-content.md": {
+  "html": []
+ },
+ "spec/34-common-syntax.md": {
+  "html": []
+ },
+ "spec/35-markdown-subset-cheap-fixes.md": {
+  "html": []
+ },
+ "spec/36-bracket-labels-take-the-innermost.md": {
+  "html": []
+ },
+ "spec/36-directive-aliases.md": {
+  "html": []
+ },
+ "spec/37-nesting-depth-cap.md": {
+  "html": [
+   {
+    "line": 3,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "spec/38-card-filter-chips.md": {
+  "html": []
+ },
+ "spec/39-named-character-references.md": {
+  "html": []
+ },
+ "spec/40-block-image-keeps-unterminated-references.md": {
+  "html": []
+ },
+ "spec/41-first-h1-without-text.md": {
+  "html": []
+ },
+ "spec/42-list-nesting-depth-cap.md": {
+  "html": [
+   {
+    "line": 53,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "spec/43-directive-layouts-keep-fences.md": {
+  "html": []
+ },
+ "spec/44-long-toc-headings.md": {
+  "html": []
+ }
+}

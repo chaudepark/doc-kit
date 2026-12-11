@@ -1,4 +1,4 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-node test-formats dockit-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-node dockit-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan
 
 PYTHON ?= python3
 PYTHON_FLOOR := 3.9
@@ -74,27 +74,23 @@ lint: lint-rust lint-comments lint-py lint-js lint-commit ## Run all comment, Ru
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core
 
-test-py: ## Run Python WCAG/compiler/security and multi-format test suites
+test-py: ## Run the Python tests of the repository tooling (hooks, release, CI, desktop contracts)
 	$(PYTHON) tests/test.py
-	$(PYTHON) tests/test_formats.py
 
 test-py-floor: ## Run the Python suites on the oldest supported Python (PYTHON_FLOOR, found by uv); skipped in CI
 	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: the floor Python runs locally"; exit 0; fi; \
 	py=$$(uv python find $(PYTHON_FLOOR) 2>/dev/null) || { echo "error: Python $(PYTHON_FLOOR) not found; run: uv python install $(PYTHON_FLOOR)" >&2; exit 1; }; \
 	case "$$($$py -c 'import sys; print("%d.%d" % sys.version_info[:2])')" in $(PYTHON_FLOOR)) ;; *) echo "error: $$py is not Python $(PYTHON_FLOOR)" >&2; exit 1;; esac; \
 	echo "Python $(PYTHON_FLOOR): $$py"; \
-	$$py tests/test.py && $$py tests/test_formats.py
+	$$py tests/test.py
 
-test-node: ## Run the Node CLI tests (node --test tests/node/), including its parity with the Python CLI on every tracked document
-	PYTHON=$(PYTHON) node --test tests/node/
+test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/), with the golden outcomes of every corpus document
+	node --test tests/node/
 
 test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
 
 dockit-node: ## Run the Node dockit CLI beside the Python one (usage: make dockit-node ARGS="html guide.md")
 	node doc_kit/bin/dockit.js $(ARGS)
-
-test-formats: ## Run multi-format HTML/PDF/Studio runtime tests
-	$(PYTHON) tests/test_formats.py
 
 build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
 	$(PYTHON) skills/doc-kit/scripts/dockit minify

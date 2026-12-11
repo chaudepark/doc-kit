@@ -1,0 +1,20 @@
+{
+ "hrefs": [
+  "#",
+  "#",
+  "#",
+  "#",
+  "#",
+  "https://example.com",
+  "#"
+ ],
+ "imageSrcs": [
+  "#",
+  "#",
+  "#",
+  "#",
+  "#",
+  "data:image/png;base64,iVBORw0KGgo="
+ ],
+ "dkData": "{\"terms\":{\"glossary-parityterm\":{\"title\":\"ParityTerm\",\"desc\":\"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too\",\"href\":\"#glossary-parityterm\"}},\"search\":[{\"title\":\"ParityTerm\",\"sub\":\"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too\",\"href\":\"#glossary-parityterm\",\"q\":\"parityterm closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too\"}],\"glossary\":[{\"id\":\"glossary-parityterm\",\"term\":\"ParityTerm\",\"aliases\":[],\"desc\":\"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too\"}]}"
+}

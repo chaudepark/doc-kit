@@ -1,19 +1,31 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadKitCss } from '../../doc_kit/cli/css.js';
+import { ENHANCE_JS } from '../../doc_kit/cli/page.js';
+import { buildPlaygroundHtml } from '../../doc_kit/cli/studio.js';
+import { formatFixed } from '../../doc_kit/cli/text.js';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
-export const PYTHON = process.env.PYTHON || 'python3';
 export const NODE_CLI = [process.execPath, `${REPO}/doc_kit/bin/dockit.js`];
-export const PYTHON_CLI = [PYTHON, '-m', 'doc_kit'];
-const SCRATCH = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-parity-')));
+const GOLDEN_DIR = `${REPO}/tests/fixtures/golden/cli-outcomes`;
+const CORPUS_FIXTURE = `${REPO}/tests/fixtures/corpus`;
+const VERSION = JSON.parse(fs.readFileSync(`${REPO}/doc_kit/package.json`, 'utf-8')).version;
+const UPDATING = process.env.DOCKIT_UPDATE_GOLDEN === '1';
+const LONGEST_INLINE_TEXT = 2048;
+const SCRATCH = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-cli-')));
 const FAKE_BROWSER = `${SCRATCH}/fake-browser.mjs`;
 const PARALLEL = Math.max(2, os.availableParallelism());
 const TIMING = /\bin [0-9]+(?:\.[0-9]+)?ms\b/g;
+const SIZE_OF_A_FILE = /(?<!\S)(\S+) \(([0-9]+\.[0-9]) KB\)/g;
+const KIT_CSS = loadKitCss();
+const PLAYGROUND = buildPlaygroundHtml();
+export const CORPUS = `${SCRATCH}/corpus`;
 
 fs.writeFileSync(FAKE_BROWSER, `#!${process.execPath}
 import fs from 'node:fs';
@@ -28,12 +40,30 @@ fs.writeFileSync('browser-args.json', JSON.stringify(argv.map(arg => arg.replace
 
 after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
 
-export const trackedFiles = pattern => execFileSync('git', ['ls-files', '-z', '--', pattern], { cwd: REPO, encoding: 'utf-8' }).split('\0').filter(Boolean);
+export const trackedFiles = pattern => execFileSync('git', ['ls-files', '-z', '--', pattern], { cwd: REPO, encoding: 'utf-8' }).split('\0').filter(Boolean).sort();
+
+function filesBelow(dir, prefix = '') {
+  return fs.readdirSync(`${dir}/${prefix}`, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesBelow(dir, `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`]));
+}
+
+function placeInCorpus(from, rel) {
+  fs.mkdirSync(path.dirname(`${CORPUS}/${rel}`), { recursive: true });
+  fs.copyFileSync(from, `${CORPUS}/${rel}`);
+}
+
+export function corpusMarkdown() {
+  if (fs.existsSync(CORPUS)) return filesBelow(CORPUS).filter(rel => rel.endsWith('.md')).sort();
+  for (const rel of filesBelow(CORPUS_FIXTURE)) placeInCorpus(`${CORPUS_FIXTURE}/${rel}`, rel.replace(/\.txt$/, ''));
+  for (const rel of trackedFiles('docs/images/*')) placeInCorpus(`${REPO}/${rel}`, rel);
+  for (const rel of trackedFiles('tests/*.md')) placeInCorpus(`${REPO}/${rel}`, rel);
+  return corpusMarkdown();
+}
+
 function run(cli, argv, cwd, env) {
   return new Promise(resolve => {
     const child = spawn(cli[0], [...cli.slice(1), ...argv], {
       cwd,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, PYTHONPATH: REPO, CI: '1', LANG: 'C', DOCKIT_BROWSER: FAKE_BROWSER, ...env },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', LANG: 'C', DOCKIT_BROWSER: FAKE_BROWSER, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const out = [], err = [];
@@ -43,12 +73,23 @@ function run(cli, argv, cwd, env) {
   });
 }
 
-const normalize = (text, cwd) => text.replaceAll(cwd, '<CWD>').replace(TIMING, 'in <T>ms');
+function sizeOf(file) {
+  try {
+    return formatFixed(fs.statSync(file).size / 1024, 1);
+  } catch {
+    return null;
+  }
+}
+
+const sizesChecked = (text, cwd) => text.replace(SIZE_OF_A_FILE, (whole, named, kb) => (sizeOf(path.resolve(cwd, named)) === kb ? `${named} (<SIZE OF THE FILE> KB)` : whole));
+const withoutAssets = text => (text === PLAYGROUND ? '<STUDIO PLAYGROUND BUNDLE>' : text.replaceAll(KIT_CSS, '<KIT CSS>').replaceAll(ENHANCE_JS, '<ENHANCE JS>'));
+const normalize = (text, cwd) => text.replaceAll(cwd, '<CWD>').replaceAll(CORPUS, '<CORPUS>').replaceAll(REPO, '<REPO>').replace(TIMING, 'in <T>ms');
+const withoutVersion = text => text.replaceAll(`dockit ${VERSION}`, 'dockit <VERSION>').replaceAll(`doc-kit ${VERSION}`, 'doc-kit <VERSION>');
 
 function fileContent(file, cwd) {
   const bytes = fs.readFileSync(file);
   try {
-    return normalize(new TextDecoder('utf-8', { fatal: true }).decode(bytes), cwd);
+    return normalize(sizesChecked(withoutAssets(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), cwd), cwd);
   } catch {
     return 'base64:' + bytes.toString('base64');
   }
@@ -66,19 +107,15 @@ function filesUnder(dir, cwd, prefix = '') {
 
 let caseNumber = 0;
 
-async function outcome(cli, side, argv, setup, env) {
-  const cwd = `${SCRATCH}/case-${caseNumber}-${side}`;
+async function outcome({ argv, setup = () => {}, env = {}, cli = NODE_CLI }) {
+  caseNumber += 1;
+  const cwd = `${SCRATCH}/case-${caseNumber}`;
   fs.mkdirSync(cwd, { recursive: true });
   setup(cwd);
-  const result = await run(cli, argv(cwd), cwd, env);
-  return { code: result.code, stdout: normalize(result.stdout, cwd), stderr: normalize(result.stderr, cwd), files: filesUnder(cwd, cwd) };
-}
-
-async function bothSides({ argv, setup = () => {}, env = {}, python: pythonCli = PYTHON_CLI, node: nodeCli = NODE_CLI }) {
-  caseNumber += 1;
   const argvFor = typeof argv === 'function' ? argv : () => argv;
-  const [python, node] = await Promise.all([outcome(pythonCli, 'py', argvFor, setup, env), outcome(nodeCli, 'node', argvFor, setup, env)]);
-  return { python, node };
+  const result = await run(cli, argvFor(cwd), cwd, env);
+  const printed = text => withoutVersion(normalize(sizesChecked(text, cwd), cwd));
+  return { cwd, code: result.code, stdout: printed(result.stdout), stderr: printed(result.stderr), files: filesUnder(cwd, cwd) };
 }
 
 async function settle(work, item, results, failures) {
@@ -99,20 +136,48 @@ export async function inPool(cases, work) {
   return results;
 }
 
+const digest = text => `sha256:${createHash('sha256').update(text).digest('hex')} (${Buffer.byteLength(text)} bytes)`;
+const compactText = text => (text.length > LONGEST_INLINE_TEXT ? digest(text) : text);
+const compactFiles = files => Object.fromEntries(Object.keys(files).sort().map(name => [name, compactText(files[name])]));
+const compact = found => ({ code: found.code, stdout: compactText(found.stdout), stderr: compactText(found.stderr), files: compactFiles(found.files) });
 const clip = value => JSON.stringify(value)?.slice(0, 600);
 
-function differences(python, node) {
-  const fields = ['code', 'stdout', 'stderr'].filter(key => python[key] !== node[key]).map(key => `  ${key}: python ${clip(python[key])}\n  ${key}: node   ${clip(node[key])}`);
-  const names = [...new Set([...Object.keys(python.files), ...Object.keys(node.files)])].sort();
-  const files = names.filter(name => python.files[name] !== node.files[name]).map(name => `  file ${name}: python ${clip(python.files[name])}\n  file ${name}: node   ${clip(node.files[name])}`);
+function differences(golden, found) {
+  const fields = ['code', 'stdout', 'stderr'].filter(key => golden[key] !== found[key]).map(key => `  ${key}: golden ${clip(golden[key])}\n  ${key}: node   ${clip(found[key])}`);
+  const names = [...new Set([...Object.keys(golden.files), ...Object.keys(found.files)])].sort();
+  const files = names.filter(name => golden.files[name] !== found.files[name]).map(name => `  file ${name}: golden ${clip(golden.files[name])}\n  file ${name}: node   ${clip(found.files[name])}`);
   return [...fields, ...files];
 }
 
-export async function assertSame(name, spec) {
-  const { python, node } = await bothSides(spec);
-  const found = differences(python, node);
-  if (found.length) assert.fail(`${name}: the Node and Python CLIs differ\n${found.join('\n')}`);
-  return python;
+function compareWithGolden(golden, name, found) {
+  assert.ok(Object.hasOwn(golden, name), `${name}: no golden outcome (DOCKIT_UPDATE_GOLDEN=1 records it)`);
+  const differ = differences(golden[name], found);
+  if (differ.length) assert.fail(`${name}: the Node CLI differs from its golden outcome\n${differ.join('\n')}`);
+}
+
+function finishGroup(file, golden, seen) {
+  const sorted = Object.fromEntries(Object.keys(seen).sort().map(name => [name, seen[name]]));
+  if (UPDATING) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(sorted, null, 1) + '\n');
+    return;
+  }
+  assert.deepEqual(Object.keys(sorted), Object.keys(golden).sort(), `${path.relative(REPO, file)}: the cases run are the cases recorded`);
+}
+
+export function goldenOutcomes(group) {
+  const file = `${GOLDEN_DIR}/${group}.json`;
+  const golden = UPDATING ? {} : JSON.parse(fs.readFileSync(file, 'utf-8'));
+  const seen = {};
+  return {
+    async same(name, spec) {
+      const found = await outcome(spec);
+      seen[name] = compact(found);
+      if (!UPDATING) compareWithGolden(golden, name, seen[name]);
+      return found;
+    },
+    finish: () => finishGroup(file, golden, seen),
+  };
 }
 
 export const copy = (from, to) => fs.copyFileSync(`${REPO}/${from}`, to);

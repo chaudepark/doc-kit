@@ -1,28 +1,28 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { REPO, assertSame, copy, inPool, trackedFiles, write } from './harness.js';
+import { CORPUS, REPO, copy, corpusMarkdown, goldenOutcomes, inPool, trackedFiles, write } from './harness.js';
 
-const MARKDOWN = trackedFiles('*.md');
+const MARKDOWN = corpusMarkdown();
 const SPEC_FRAGMENTS = trackedFiles('tests/spec/*.html');
-
 
 const placeFile = (name, text) => cwd => write(`${cwd}/${name}`, text);
 const placeCopy = (from, name) => cwd => copy(from, `${cwd}/${name}`);
 const ONE_DOC = placeFile('a.md', '# A\n');
 
-const htmlOf = doc => assertSame(`html ${doc}`, { argv: ['html', `${REPO}/${doc}`, '-o', 'page.html'] });
-const checkPageOf = ([doc, page]) => assertSame(`check the page of ${doc}`, { argv: ['check', 'page.html'], setup: placeFile('page.html', page) });
-const checkOf = doc => assertSame(`check ${doc}`, { argv: ['check', `${REPO}/${doc}`] });
-const pdfOf = doc => assertSame(`pdf ${doc}`, { argv: ['pdf', `${REPO}/${doc}`, '-o', 'out.pdf'] });
-const wrapOf = frag => assertSame(`html ${frag}`, { argv: ['html', 'frag.html'], setup: placeCopy(frag, 'frag.html') });
-const sameWith = setup => argv => assertSame(JSON.stringify(argv), { argv, setup });
+const pageOf = found => fs.readFileSync(`${found.cwd}/page.html`, 'utf-8');
+const htmlOf = golden => doc => golden.same(`html ${doc}`, { argv: ['html', `${CORPUS}/${doc}`, '-o', 'page.html'] });
+const checkPageOf = golden => ([doc, page]) => golden.same(`check the page of ${doc}`, { argv: ['check', 'page.html'], setup: placeFile('page.html', page) });
+const checkOf = (golden, root) => doc => golden.same(`check ${doc}`, { argv: ['check', `${root}/${doc}`] });
+const pdfOf = golden => doc => golden.same(`pdf ${doc}`, { argv: ['pdf', `${CORPUS}/${doc}`, '-o', 'out.pdf'] });
+const wrapOf = golden => frag => golden.same(`html ${frag}`, { argv: ['html', 'frag.html'], setup: placeCopy(frag, 'frag.html') });
+const sameWith = (golden, setup) => argv => golden.same(JSON.stringify(argv), { argv, setup });
 
 function placeBookFolder(cwd) {
   fs.mkdirSync(`${cwd}/book`);
-  copy('README.md', `${cwd}/book/README.md`);
-  copy('docs/syntax.md', `${cwd}/book/syntax.md`);
-  copy('docs/syntax.en.md', `${cwd}/book/syntax.en.md`);
+  fs.copyFileSync(`${CORPUS}/README.md`, `${cwd}/book/README.md`);
+  fs.copyFileSync(`${CORPUS}/docs/syntax.md`, `${cwd}/book/syntax.md`);
+  fs.copyFileSync(`${CORPUS}/docs/syntax.en.md`, `${cwd}/book/syntax.en.md`);
   write(`${cwd}/book/.hidden.md`, '# hidden\n');
 }
 
@@ -102,60 +102,59 @@ function generatedArgumentLists(count) {
   return lists;
 }
 
-test(`html, then check on the page, for each of the ${MARKDOWN.length} tracked Markdown files`, async () => {
-  const pages = await inPool(MARKDOWN, async doc => [doc, (await htmlOf(doc)).files['page.html']]);
-  assert.equal(pages.filter(([, page]) => page?.startsWith('<!doctype html>')).length, MARKDOWN.length);
-  await inPool(pages, checkPageOf);
-});
+async function withGolden(group, work) {
+  const golden = goldenOutcomes(group);
+  await work(golden);
+  golden.finish();
+}
 
-test(`check (Doctor) for each of the ${MARKDOWN.length} tracked Markdown files`, async () => {
-  await inPool(MARKDOWN, checkOf);
-});
+const docAndPage = golden => async doc => [doc, pageOf(await htmlOf(golden)(doc))];
+const isPage = ([, page]) => page.startsWith('<!doctype html>');
 
-test(`pdf prints the same page with the same browser arguments for each of the ${MARKDOWN.length} Markdown files`, async () => {
-  await inPool(MARKDOWN, pdfOf);
-});
+async function htmlThenCheck(golden) {
+  const pages = await inPool(MARKDOWN, docAndPage(golden));
+  assert.equal(pages.filter(isPage).length, MARKDOWN.length);
+  await inPool(pages, checkPageOf(golden));
+}
 
-test(`html wraps and check verifies each of the ${SPEC_FRAGMENTS.length} spec fragments`, async () => {
-  await inPool(SPEC_FRAGMENTS, wrapOf);
-  await inPool(SPEC_FRAGMENTS, checkOf);
-});
+test(`html, then check on the page, for each of the ${MARKDOWN.length} Markdown files of the corpus`, () => withGolden('html-then-check', htmlThenCheck));
 
-test('a folder becomes a book, and a list of files becomes a book in -o DIR', async () => {
-  await assertSame('html docs/', { argv: ['html', `${REPO}/docs`, '-o', 'book'] });
-  await assertSame('html showcase', { argv: ['html', `${REPO}/showcase/index.md`, `${REPO}/showcase/git-rebase.md`, `${REPO}/showcase/ipod-classic.md`, '-o', 'site/'] });
-  await assertSame('html folder next to sources', { argv: ['html', 'book'], setup: placeBookFolder });
-});
+test(`check (Doctor) for each of the ${MARKDOWN.length} Markdown files of the corpus`, () => withGolden('check-markdown', golden => inPool(MARKDOWN, checkOf(golden, CORPUS))));
 
-test('default outputs, plain dockit <file>, new, and Markdown links built away from their folder', async () => {
-  await assertSame('dockit guide.md', { argv: ['guide.md'], setup: placeTwoLinkedDocs });
-  await assertSame('html -o elsewhere', { argv: ['html', 'guide.md', '-o', 'out/'], setup: placeTwoLinkedDocs });
-  await assertSame('html two files', { argv: ['html', 'guide.md', 'other.md'], setup: placeTwoLinkedDocs });
-  await assertSame('new', { argv: ['new'] });
-  await assertSame('new twice', { argv: ['new', 'notes'], setup: placeFile('notes.md', 'mine\n') });
-  await assertSame('new ja', { argv: ['new', 'sub/dir/ja.markdown'], env: { LANG: 'ja_JP.UTF-8' } });
-  await assertSame('pdf of a page', { argv: ['pdf', 'page.html'], setup: placeCopy('tests/spec/01-headings-and-paragraphs.html', 'page.html') });
-});
+test(`pdf prints the same page with the same browser arguments for each of the ${MARKDOWN.length} Markdown files`, () => withGolden('pdf', golden => inPool(MARKDOWN, pdfOf(golden))));
 
-test('images: embedded when inside the folder, refused with a warning otherwise', async () => {
-  await assertSame('images', { argv: ['html', 'doc/page.md', '-o', 'page.html'], setup: placeImages });
-});
+test(`html wraps and check verifies each of the ${SPEC_FRAGMENTS.length} spec fragments`, () => withGolden('spec-fragments', async golden => {
+  await inPool(SPEC_FRAGMENTS, wrapOf(golden));
+  await inPool(SPEC_FRAGMENTS, checkOf(golden, REPO));
+}));
 
-test(`error paths: missing files, bad input, unusable outputs (${ERROR_CASES.length} cases)`, async () => {
-  await inPool(ERROR_CASES, sameWith(placeTroublesomeInputs));
-});
+test('a folder becomes a book, and a list of files becomes a book in -o DIR', () => withGolden('books', async golden => {
+  await golden.same('html docs/', { argv: ['html', `${CORPUS}/docs`, '-o', 'book'] });
+  await golden.same('html showcase', { argv: ['html', `${CORPUS}/showcase/index.md`, `${CORPUS}/showcase/git-rebase.md`, `${CORPUS}/showcase/ipod-classic.md`, '-o', 'site/'] });
+  await golden.same('html folder next to sources', { argv: ['html', 'book'], setup: placeBookFolder });
+}));
 
-test(`usage errors, help and version, the removed confluence command and unknown commands (${USAGE_CASES.length} cases)`, async () => {
-  await inPool(USAGE_CASES, sameWith(ONE_DOC));
-});
+test('default outputs, plain dockit <file>, new, and Markdown links built away from their folder', () => withGolden('defaults-and-new', async golden => {
+  await golden.same('dockit guide.md', { argv: ['guide.md'], setup: placeTwoLinkedDocs });
+  await golden.same('html -o elsewhere', { argv: ['html', 'guide.md', '-o', 'out/'], setup: placeTwoLinkedDocs });
+  await golden.same('html two files', { argv: ['html', 'guide.md', 'other.md'], setup: placeTwoLinkedDocs });
+  await golden.same('new', { argv: ['new'] });
+  await golden.same('new twice', { argv: ['new', 'notes'], setup: placeFile('notes.md', 'mine\n') });
+  await golden.same('new ja', { argv: ['new', 'sub/dir/ja.markdown'], env: { LANG: 'ja_JP.UTF-8' } });
+  await golden.same('pdf of a page', { argv: ['pdf', 'page.html'], setup: placeCopy('tests/spec/01-headings-and-paragraphs.html', 'page.html') });
+}));
 
-test('generated argument lists parse, fail and run the same (160 cases)', async () => {
-  await inPool(generatedArgumentLists(160), sameWith(ONE_DOC));
-});
+test('images: embedded when inside the folder, refused with a warning otherwise', () => withGolden('images', golden => golden.same('images', { argv: ['html', 'doc/page.md', '-o', 'page.html'], setup: placeImages })));
 
-test('maintainer commands: playground and minify', async () => {
-  await assertSame('playground', { argv: ['playground', '-o', 'play.html'] });
-  await assertSame('minify', { argv: ['minify', `${REPO}/src/kit.css`, '-o', 'kit.css'] });
-  await assertSame('minify missing', { argv: ['minify', 'none.css', '-o', 'out.css'] });
-  await assertSame('minify low contrast', { argv: ['minify', 'low.css', '-o', 'out/'], setup: placeFile('low.css', ':root{--fg:#777;--bg:#888}\nbody{color:#777;background:#888}\n') });
-});
+test(`error paths: missing files, bad input, unusable outputs (${ERROR_CASES.length} cases)`, () => withGolden('errors', golden => inPool(ERROR_CASES, sameWith(golden, placeTroublesomeInputs))));
+
+test(`usage errors, help and version, the removed confluence command and unknown commands (${USAGE_CASES.length} cases)`, () => withGolden('usage', golden => inPool(USAGE_CASES, sameWith(golden, ONE_DOC))));
+
+test('generated argument lists parse, fail and run the same (160 cases)', () => withGolden('generated-arguments', golden => inPool(generatedArgumentLists(160), sameWith(golden, ONE_DOC))));
+
+test('maintainer commands: playground and minify', () => withGolden('maintainer', async golden => {
+  await golden.same('playground', { argv: ['playground', '-o', 'play.html'] });
+  await golden.same('minify', { argv: ['minify', `${REPO}/src/kit.css`, '-o', 'kit.css'] });
+  await golden.same('minify missing', { argv: ['minify', 'none.css', '-o', 'out.css'] });
+  await golden.same('minify low contrast', { argv: ['minify', 'low.css', '-o', 'out/'], setup: placeFile('low.css', ':root{--fg:#777;--bg:#888}\nbody{color:#777;background:#888}\n') });
+}));

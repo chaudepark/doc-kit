@@ -1,0 +1,17 @@
+First public release (beta). doc-kit turns Markdown into one self-contained, accessible HTML page — or a PDF, or a Confluence page — with no network, no dependencies and no build step. Most people will want the **Studio** desktop app; the `dockit` command is for terminals, scripts and AI agents.
+
+### Highlights
+- **Studio** (macOS / Windows / Linux): write on the left, see the page on the right. The preview is a real sandbox; opening a folder never grants access to your home folder or a whole disk; links to the web open only after you confirm the full URL.
+- **`dockit` for everyone**: type `dockit` in a terminal and pick from a numbered menu. `dockit guide.md` makes `guide.html` next to it. One option (`-o`) in the whole CLI; scripts get no questions and clear exit codes (0 / 1 / 2 / 130).
+- **Same output everywhere**: the Studio and the CLI compile Markdown, check readability and convert to and from Confluence identically, checked by a shared spec corpus.
+- **Safe by default**: generated pages carry an offline CSP; raw HTML that could run script is shown as text; images are embedded only from the document's own folder; Markdown is never overwritten.
+
+### Moving from the unreleased 0.9 commands
+| Before | Now |
+|---|---|
+| `dockit init [--ja]` | `dockit new` (language follows your locale) |
+| `dockit build …`, `dockit wrap …` | `dockit html …` (or just `dockit file.md`) |
+| `dockit export --to confluence`, `dockit import` | `dockit confluence` (direction from the file type) |
+| `dockit doctor file.md` | `dockit check file.md` |
+| `dockit dev` | `dockit preview` |
+| `-f`, `-q`, `--no-check`, `--no-toc`, `--port`, `--no-open` | gone: safe defaults; `toc: false` in frontmatter |

@@ -1,0 +1,29 @@
+[
+ {
+  "argv": [
+   "studio",
+   "@DIR@/missing"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit studio: path not found: @DIR@/missing\n"
+ },
+ {
+  "argv": [
+   "studio",
+   "@DIR@/link.md"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit studio: symlink files are not allowed: @DIR@/link.md\n"
+ },
+ {
+  "argv": [
+   "preview",
+   "@DIR@/missing.md"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit preview: file not found: @DIR@/missing.md\n"
+ }
+]

@@ -1,0 +1,5 @@
+{
+ "pure": "<div class=\"dk-check-wrap\" data-checklist=\"cl-1\"><div class=\"dk-check-head\"><span data-chk-count>1 / 2 done</span><span class=\"dk-check-bar\" aria-hidden=\"true\"><i></i></span></div><ul class=\"dk-checklist\"><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-0\"><span>first</span></label></li><li><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-1\" checked><span>second</span></label></li></ul></div>",
+ "mixed": "<ul data-checklist=\"cl-1\"><li class=\"dk-task-li\"><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-0\"><span>task one</span></label></li><li>plain item</li><li class=\"dk-task-li\"><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-1\" checked><span>task two</span></label></li></ul>",
+ "ordered": "<ol data-checklist=\"cl-1\"><li class=\"dk-task-li\"><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-0\"><span>step one</span></label></li><li>plain step</li><li class=\"dk-task-li\"><label class=\"dk-check-item\"><input type=\"checkbox\" data-chk=\"cl-1-1\" checked><span>step three</span></label></li></ol>"
+}

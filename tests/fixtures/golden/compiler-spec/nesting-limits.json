@@ -1,0 +1,4 @@
+{
+ "MAX_NESTING_DEPTH": 50,
+ "NESTING_TOO_DEEP_WARNING": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+}

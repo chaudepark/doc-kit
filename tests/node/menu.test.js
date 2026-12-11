@@ -1,15 +1,6 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { PYTHON, REPO, assertSame, inPool, write } from './harness.js';
-
-const PYTHON_MENU = [PYTHON, '-c', `
-import io, json, pathlib, sys
-import doc_kit.cli, doc_kit.interactive
-typed, lang = sys.argv[1:3]
-menu, opened = io.StringIO(), []
-rc = doc_kit.interactive.run_menu(io.StringIO(typed), menu, doc_kit.cli.dispatch, cwd=pathlib.Path.cwd(), lang=lang, open_file=lambda p: opened.append(str(p)))
-pathlib.Path("menu.json").write_text(json.dumps({"rc": rc, "menu": menu.getvalue(), "opened": opened}, ensure_ascii=False, indent=1), encoding="utf-8")
-`];
+import { REPO, goldenOutcomes, inPool, write } from './harness.js';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
 import fs from 'node:fs';
@@ -51,16 +42,16 @@ const SESSIONS = [
   ['3\n', 'ja'],
 ];
 
-test(`the no-argument menu asks, runs and opens the same in both CLIs (${SESSIONS.length} typed sessions)`, async () => {
-  const session = ([typed, lang]) => assertSame(`menu ${JSON.stringify(typed)} (${lang})`, {
-    argv: [typed, lang],
-    setup: placeDocuments,
-    python: PYTHON_MENU,
-    node: NODE_MENU,
-  });
-  await inPool(SESSIONS, session);
+const session = golden => ([typed, lang]) => golden.same(`menu ${JSON.stringify(typed)} (${lang})`, { argv: [typed, lang], setup: placeDocuments, cli: NODE_MENU });
+
+test(`the no-argument menu asks, runs and opens as recorded (${SESSIONS.length} typed sessions)`, async () => {
+  const golden = goldenOutcomes('menu-sessions');
+  await inPool(SESSIONS, session(golden));
+  golden.finish();
 });
 
 test('a folder without documents offers to type a path', async () => {
-  await assertSame('menu in an empty folder', { argv: ['2\n\n0\n', 'en'], python: PYTHON_MENU, node: NODE_MENU });
+  const golden = goldenOutcomes('menu-empty-folder');
+  await golden.same('menu in an empty folder', { argv: ['2\n\n0\n', 'en'], cli: NODE_MENU });
+  golden.finish();
 });

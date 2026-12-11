@@ -1,0 +1,150 @@
+{
+ "blockquote": {
+  "body": {
+   "sha256": "957c5217acf27db8fc695f1a3b5745881fd20c699691ef89753966a6cedb8d88",
+   "bytes": 16023
+  },
+  "warnings": [
+   {
+    "line": 1,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "blockquote-at-the-cap": {
+  "body": {
+   "sha256": "568bfceeb828bb1e4423dac05416031330242786b01e5ce2238927db01f0f596",
+   "bytes": 1258
+  },
+  "warnings": []
+ },
+ "details": {
+  "body": {
+   "sha256": "05a2b05f68e1c7672f7a4ff3083c41adb7b07e489fe58331d7746e53d6431dc6",
+   "bytes": 53858
+  },
+  "warnings": [
+   {
+    "line": 51,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "details-at-the-cap": {
+  "body": {
+   "sha256": "39ace64d2ad860a3fca616d44791bc8e1d36a3c239104bff3d7738bfac659787",
+   "bytes": 3708
+  },
+  "warnings": []
+ },
+ "note": {
+  "body": {
+   "sha256": "3ccbfda6059745e39406e17970456227b893ce7dd52a64db415c66c256f9e57b",
+   "bytes": 40108
+  },
+  "warnings": [
+   {
+    "line": 51,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "blockquote-in-details": {
+  "body": {
+   "sha256": "ff4b7d448afa58d3cb76caa490d1f5584d99d7fdd8bd11f440fd2e98dae61211",
+   "bytes": 6033
+  },
+  "warnings": [
+   {
+    "line": 26,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "bullet-list": {
+  "body": {
+   "sha256": "d5df425b00fce895cd2a7f63b36392083e29a7cd7484f4f343721677b2b47d88",
+   "bytes": 11668
+  },
+  "warnings": [
+   {
+    "line": 51,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "bullet-list-at-the-cap": {
+  "body": {
+   "sha256": "d2811ee1999715e41a7e36eed35be62e46796a50f130f63f437c18dd07a96257",
+   "bytes": 1240
+  },
+  "warnings": []
+ },
+ "ordered-list": {
+  "body": {
+   "sha256": "3a935b227dc6b1d8b81f01e7997fde859bc077447d5b83f3c255cfcca9c1cc7e",
+   "bytes": 12596
+  },
+  "warnings": [
+   {
+    "line": 51,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "list-nested-through-blank-lines": {
+  "body": {
+   "sha256": "49a26e7193dd898f0f72d0804e7446d4fb62d4f0d2d00dd1c9412bf2826ef36a",
+   "bytes": 11646
+  },
+  "warnings": [
+   {
+    "line": 101,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "list-with-continuation-lines": {
+  "body": {
+   "sha256": "9d0157c21f5f769be013e7117c304738df7d40caa3c886cb38951c05c6b84c0d",
+   "bytes": 20536
+  },
+  "warnings": [
+   {
+    "line": 101,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "list-in-blockquotes": {
+  "body": {
+   "sha256": "907debfd822768e11481eb8160488e4b7bd9bfdc9cfc9fefdff8c5693cd1c621",
+   "bytes": 1258
+  },
+  "warnings": [
+   {
+    "line": 2,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ },
+ "list-in-blockquotes-at-the-cap": {
+  "body": {
+   "sha256": "c9b0fe59d41a3847a8cbd0c59dad37eab6d0ee323a5ac8eb67223d1a16e76912",
+   "bytes": 1244
+  },
+  "warnings": []
+ },
+ "list-in-steps": {
+  "body": {
+   "sha256": "256ac1e91e72ca31730528915f7b4da85caa9664d05d191110b1f53bb192965a",
+   "bytes": 1304
+  },
+  "warnings": [
+   {
+    "line": 51,
+    "message": "lists, blockquotes and ::: blocks nest more than 50 deep: the deeper ones are shown as text"
+   }
+  ]
+ }
+}

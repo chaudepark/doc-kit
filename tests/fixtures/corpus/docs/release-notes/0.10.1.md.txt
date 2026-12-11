@@ -1,0 +1,7 @@
+The command line is now on PyPI, as **`doc-kit-studio`** (PyPI refuses `doc-kit`, which it reads as the unrelated `dockit`). The command is still `dockit`:
+
+```sh
+uv tool install doc-kit-studio
+```
+
+Nothing else changes for people using doc-kit. v0.10.0 never reached PyPI: the step that checks a published release's tag failed in the release's own checkout.

@@ -1,0 +1,440 @@
+{
+ "[\"check\",\"bad.html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "bad.html: missing <style data-doc-kit>: build with dockit html\nbad.html: external fetch forbidden (page must be self-contained): <script src> (line 1)\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"check\",\"cut.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit check: input is not UTF-8 text (unexpected end of data at byte 2); save it as UTF-8\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"check\",\"empty\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit check: Is a directory: <CWD>/empty\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"check\",\"latin1.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit check: input is not UTF-8 text (invalid continuation byte at byte 5); save it as UTF-8\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"check\",\"missing.html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit check: No such file or directory: missing.html\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"check\",\"missing.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit check: file not found: <CWD>/missing.md\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"-o\",\"a.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: output path must not overwrite input file: a.md\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"-o\",\"b.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: will not write into a Markdown file: b.md (name the output .html or .xml)\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"-o\",\"empty\"]": {
+  "code": 0,
+  "stdout": "built empty/a.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/a.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"-o\",\"file.txt/\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: output directory path is an existing file: file.txt\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"A.md\",\"-o\",\"out\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: output filename collision: A.html (from <CWD>/a.md and <CWD>/A.md)\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"b.md\",\"-o\",\"a.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: output directory path is an existing file: a.md\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"a.md\",\"empty/c.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: these files are in different folders; put their pages together with -o DIR\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"bom.md\",\"-o\",\"bom.html\"]": {
+  "code": 0,
+  "stdout": "built bom.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Bom</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Bom</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"crlf.md\",\"-o\",\"crlf.html\"]": {
+  "code": 0,
+  "stdout": "built crlf.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>Crlf</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>Crlf</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>One Two</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"empty\"]": {
+  "code": 0,
+  "stdout": "built <CWD>/empty/c.html (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>C</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>C</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"latin1.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: input is not UTF-8 text (invalid continuation byte at byte 5); save it as UTF-8\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"missing.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: file not found: <CWD>/missing.md\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"noh1.html\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit html: noh1.html has no <h1> with text\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"html\",\"whole.html\"]": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "dockit html: whole.html is already a whole page; check it with: dockit check whole.html\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"pdf\",\"a.md\",\"-o\",\"a.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit pdf: output path must not overwrite input file: <CWD>/a.md\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"pdf\",\"a.md\",\"-o\",\"empty\"]": {
+  "code": 0,
+  "stdout": "exported <CWD>/empty/a.pdf (<SIZE OF THE FILE> KB) in <T>ms\n",
+  "stderr": "",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/a.pdf": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'\">\n<title>A</title>\n<style data-doc-kit><KIT CSS></style>\n</head>\n<body>\n<div class=\"dk-progress\" aria-hidden=\"true\"></div>\n<div class=\"dk-shell\">\n\n<header class=\"dk-header\"><div class=\"dk-topbar\"><div class=\"dk-eyebrow\"><span class=\"dk-readtime\" data-mins-full=\"1\" data-mins-simple=\"1\">~1 min read</span></div><div class=\"dk-controls\"><div class=\"dk-seg\" role=\"group\" aria-label=\"Text size\"><button type=\"button\" data-set-scale=\"md\" aria-pressed=\"true\" title=\"100%\">A</button><button type=\"button\" data-set-scale=\"lg\" aria-pressed=\"false\" title=\"112.5%\">A+</button><button type=\"button\" data-set-scale=\"xl\" aria-pressed=\"false\" title=\"125%\">A++</button></div><div class=\"dk-seg\"><button type=\"button\" data-speak-page aria-pressed=\"false\" aria-label=\"Read page aloud\">Listen</button></div><div class=\"dk-seg\"><button type=\"button\" data-toggle-theme aria-pressed=\"false\" aria-label=\"Toggle light theme\">Light</button></div></div></div><h1>A</h1></header>\n\n<main class=\"dk-main\" id=\"all\">\n<p>Text.</p>\n</main>\n\n</div>\n\n\n<script><ENHANCE JS></script>\n</body>\n</html>\n",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"pdf\",\"latin1.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit pdf: input is not UTF-8 text (invalid continuation byte at byte 5); save it as UTF-8\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ },
+ "[\"pdf\",\"missing.md\"]": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "dockit pdf: file not found: <CWD>/missing.md\n",
+  "files": {
+   "a.md": "# A\n\nText.\n",
+   "b.md": "# B\n\nText.\n",
+   "bad.html": "<!doctype html><html><head><script src=\"https://example.com/x.js\"></script></head><body></body></html>",
+   "bom.md": "# Bom\n\nText.\n",
+   "crlf.md": "# Crlf\r\n\r\nOne\rTwo\r\n",
+   "cut.md": "base64:IyDjgQ==",
+   "empty/c.md": "# C\n",
+   "file.txt": "x",
+   "latin1.md": "base64:IyBDYWbpCg==",
+   "noh1.html": "<p>no heading</p>",
+   "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
+  }
+ }
+}

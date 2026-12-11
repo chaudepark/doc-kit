@@ -1,0 +1,380 @@
+{
+ "check CHANGELOG.md": {
+  "code": 0,
+  "stdout": "dockit check: CHANGELOG.md — Readability Score 72/100 (C) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n  [glossary] Frequent unexplained acronyms: CSP, SHA (add to :::glossary for automatic ? balloons).\n  [depth] Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check CONTRIBUTING.md": {
+  "code": 0,
+  "stdout": "dockit check: CONTRIBUTING.md — Readability Score 74/100 (C) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n  [paragraph] 1 wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).\n  [depth] Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check README.ja.md": {
+  "code": 0,
+  "stdout": "dockit check: README.ja.md — Readability Score 66/100 (C) in <T>ms\n  [summary] 冒頭に lead または :::tldr（3行まとめ）を追加すると、読み手が全体像を3秒で掴めます。\n  [paragraph] 長すぎる段落が 1 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）\n  [glossary] 頻出する略語・専門語が用語集に未登録です: CONTRIBUTING, SECURITY（:::glossary に追加すると自動で ? バルーンが付きます）\n  [depth] 文量が多いページです。仕様表や詳細コードを :::deep で囲むと「かんたん / くわしく」切替が有効になります。\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check README.md": {
+  "code": 0,
+  "stdout": "dockit check: README.md — Readability Score 66/100 (C) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n  [paragraph] 1 wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).\n  [glossary] Frequent unexplained acronyms: CONTRIBUTING, SECURITY (add to :::glossary for automatic ? balloons).\n  [depth] Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check SECURITY.md": {
+  "code": 0,
+  "stdout": "dockit check: SECURITY.md — Readability Score 74/100 (C) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n  [paragraph] 1 wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).\n  [depth] Long document without :::deep blocks — wrapping specs in :::deep enables the Simple | Full toggle.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check desktop/README.md": {
+  "code": 0,
+  "stdout": "dockit check: README.md — Readability Score 80/100 (B) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n  [glossary] Frequent unexplained acronyms: CONTRIBUTING (add to :::glossary for automatic ? balloons).\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check docs/release-notes/0.10.0.md": {
+  "code": 0,
+  "stdout": "dockit check: 0.10.0.md — Readability Score 88/100 (B) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check docs/release-notes/0.10.1.md": {
+  "code": 0,
+  "stdout": "dockit check: 0.10.1.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check docs/release-notes/0.11.0.md": {
+  "code": 0,
+  "stdout": "dockit check: 0.11.0.md — Readability Score 88/100 (B) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check docs/syntax.en.md": {
+  "code": 0,
+  "stdout": "dockit check: syntax.en.md — Readability Score 88/100 (B) in <T>ms\n  [paragraph] 2 wall-of-text paragraph(s) found (aim for 1–3 sentences per paragraph).\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check docs/syntax.md": {
+  "code": 0,
+  "stdout": "dockit check: syntax.md — Readability Score 88/100 (B) in <T>ms\n  [paragraph] 長すぎる段落が 2 箇所あります（1段落は 1〜3 文・全角 150 字以内が理想です）\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check showcase/dashi-miso-soup.md": {
+  "code": 0,
+  "stdout": "dockit check: dashi-miso-soup.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check showcase/git-rebase.md": {
+  "code": 0,
+  "stdout": "dockit check: git-rebase.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check showcase/index.md": {
+  "code": 0,
+  "stdout": "dockit check: index.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check showcase/ipod-classic.md": {
+  "code": 0,
+  "stdout": "dockit check: ipod-classic.md — Readability Score 92/100 (A) in <T>ms\n  [glossary] 頻出する略語・専門語が用語集に未登録です: DAC（:::glossary に追加すると自動で ? バルーンが付きます）\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check skills/doc-kit/SKILL.md": {
+  "code": 0,
+  "stdout": "dockit check: SKILL.md — Readability Score 88/100 (B) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check src/sample.md": {
+  "code": 0,
+  "stdout": "dockit check: sample.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/fixtures/kitchen_sink.md": {
+  "code": 0,
+  "stdout": "dockit check: kitchen_sink.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/01-headings-and-paragraphs.md": {
+  "code": 0,
+  "stdout": "dockit check: 01-headings-and-paragraphs.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/02-inline-formatting-and-escapes.md": {
+  "code": 0,
+  "stdout": "dockit check: 02-inline-formatting-and-escapes.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/03-lists-and-checklists.md": {
+  "code": 0,
+  "stdout": "dockit check: 03-lists-and-checklists.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/04-code-blocks-and-tables.md": {
+  "code": 0,
+  "stdout": "dockit check: 04-code-blocks-and-tables.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/05-directives-basic.md": {
+  "code": 0,
+  "stdout": "dockit check: 05-directives-basic.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/06-bom-and-crlf.md": {
+  "code": 0,
+  "stdout": "dockit check: 06-bom-and-crlf.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/07-links-and-uri-sanitization.md": {
+  "code": 0,
+  "stdout": "dockit check: 07-links-and-uri-sanitization.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/08-stray-colons.md": {
+  "code": 0,
+  "stdout": "dockit check: 08-stray-colons.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/09-frontmatter-title.md": {
+  "code": 0,
+  "stdout": "dockit check: 09-frontmatter-title.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/10-image-external.md": {
+  "code": 0,
+  "stdout": "dockit check: 10-image-external.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/11-heading-anchors.md": {
+  "code": 0,
+  "stdout": "dockit check: 11-heading-anchors.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/12-directive-chrome.md": {
+  "code": 0,
+  "stdout": "dockit check: 12-directive-chrome.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/13-directive-chrome-ja.md": {
+  "code": 0,
+  "stdout": "dockit check: 13-directive-chrome-ja.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/14-inline-extras.md": {
+  "code": 0,
+  "stdout": "dockit check: 14-inline-extras.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/15-image-block.md": {
+  "code": 0,
+  "stdout": "dockit check: 15-image-block.md — Readability Score 94/100 (A) in <T>ms\n  [a11y] 1 image(s) missing alt text.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/16-image-unsafe-src.md": {
+  "code": 0,
+  "stdout": "dockit check: 16-image-unsafe-src.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/17-rules-and-quotes.md": {
+  "code": 0,
+  "stdout": "dockit check: 17-rules-and-quotes.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/18-fences.md": {
+  "code": 0,
+  "stdout": "dockit check: 18-fences.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/19-nested-lists.md": {
+  "code": 0,
+  "stdout": "dockit check: 19-nested-lists.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/20-table-layout.md": {
+  "code": 0,
+  "stdout": "dockit check: 20-table-layout.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/21-ui-directives.md": {
+  "code": 0,
+  "stdout": "dockit check: 21-ui-directives.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/22-raw-html-blocks.md": {
+  "code": 0,
+  "stdout": "dockit check: 22-raw-html-blocks.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/23-raw-html-unsafe.md": {
+  "code": 0,
+  "stdout": "dockit check: 23-raw-html-unsafe.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/24-directive-nesting.md": {
+  "code": 0,
+  "stdout": "dockit check: 24-directive-nesting.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/25-language-and-frontmatter.md": {
+  "code": 0,
+  "stdout": "dockit check: 25-language-and-frontmatter.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/26-link-query-strings.md": {
+  "code": 0,
+  "stdout": "dockit check: 26-link-query-strings.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/27-image-local-confinement.md": {
+  "code": 0,
+  "stdout": "dockit check: 27-image-local-confinement.md — Readability Score 94/100 (A) in <T>ms\n  [a11y] 1 image(s) missing alt text.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/28-escape-once.md": {
+  "code": 0,
+  "stdout": "dockit check: 28-escape-once.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/29-list-continuation.md": {
+  "code": 0,
+  "stdout": "dockit check: 29-list-continuation.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/30-directive-fences.md": {
+  "code": 0,
+  "stdout": "dockit check: 30-directive-fences.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/31-heading-levels-and-ids.md": {
+  "code": 0,
+  "stdout": "dockit check: 31-heading-levels-and-ids.md — Readability Score 94/100 (A) in <T>ms\n  [heading] Skipped heading level h2 -> h5: Five\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/32-glossary-colons.md": {
+  "code": 0,
+  "stdout": "dockit check: 32-glossary-colons.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/33-steps-cards-picker-keep-content.md": {
+  "code": 0,
+  "stdout": "dockit check: 33-steps-cards-picker-keep-content.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/34-common-syntax.md": {
+  "code": 0,
+  "stdout": "dockit check: 34-common-syntax.md — Readability Score 94/100 (A) in <T>ms\n  [heading] Skipped heading level h1 -> h5: Five\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/35-markdown-subset-cheap-fixes.md": {
+  "code": 0,
+  "stdout": "dockit check: 35-markdown-subset-cheap-fixes.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/36-bracket-labels-take-the-innermost.md": {
+  "code": 0,
+  "stdout": "dockit check: 36-bracket-labels-take-the-innermost.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/36-directive-aliases.md": {
+  "code": 0,
+  "stdout": "dockit check: 36-directive-aliases.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/37-nesting-depth-cap.md": {
+  "code": 0,
+  "stdout": "dockit check: 37-nesting-depth-cap.md — Readability Score 88/100 (B) in <T>ms\n  [summary] Add frontmatter `lead:` or a `:::tldr` block so readers grasp the takeaway in seconds.\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/38-card-filter-chips.md": {
+  "code": 0,
+  "stdout": "dockit check: 38-card-filter-chips.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/39-named-character-references.md": {
+  "code": 0,
+  "stdout": "dockit check: 39-named-character-references.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/40-block-image-keeps-unterminated-references.md": {
+  "code": 0,
+  "stdout": "dockit check: 40-block-image-keeps-unterminated-references.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/41-first-h1-without-text.md": {
+  "code": 0,
+  "stdout": "dockit check: 41-first-h1-without-text.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/42-list-nesting-depth-cap.md": {
+  "code": 0,
+  "stdout": "dockit check: 42-list-nesting-depth-cap.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/43-directive-layouts-keep-fences.md": {
+  "code": 0,
+  "stdout": "dockit check: 43-directive-layouts-keep-fences.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ },
+ "check tests/spec/44-long-toc-headings.md": {
+  "code": 0,
+  "stdout": "dockit check: 44-long-toc-headings.md — Readability Score 100/100 (A) in <T>ms\n  ✓ No cognitive-load issues found. Crisp and scannable!\n",
+  "stderr": "",
+  "files": {}
+ }
+}
