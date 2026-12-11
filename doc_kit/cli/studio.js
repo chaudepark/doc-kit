@@ -8,6 +8,7 @@ import { isInteractive, openInDefaultApp } from './interactive.js';
 import { pythonRepr } from '../studio/js/compiler.js';
 import { decodeUtf8, fail, isOsError, readText, writeText } from './io.js';
 import { isRepoCheckout } from './maintainer.js';
+import { I18N_CATALOGS } from './catalogs.js';
 import { ENHANCE_JS } from './page.js';
 import { findBrowser } from './pdf.js';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.js';
@@ -19,6 +20,7 @@ export { isRepoCheckout };
 const STUDIO_PLACEHOLDER = /__(STUDIO_TOKEN|STUDIO_CSS|STUDIO_JS|KIT_CSS|KIT_JS)__/g;
 const STUDIO_MODULE_NAME = /^[a-z][a-z0-9_-]*\.js$/;
 const MODULE_EXPORT_STATEMENT = /(?:^|(?<=\n))export \{[^}]*\};\n?/g;
+const RELATIVE_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{[^}]*\} from '\.{1,2}\/[^']+';\n?/g;
 const STUDIO_MD_EXTS = ['.md', '.markdown'];
 const STUDIO_EXCLUDED_DIRS = ['node_modules', 'target', 'dist'];
 export const STUDIO_MAX_POST_BYTES = 16 * 1024 * 1024;
@@ -82,7 +84,9 @@ export function studioJsModules(studioDir) {
   return modules;
 }
 
-export const classicScriptSource = moduleSource => moduleSource.replace(MODULE_EXPORT_STATEMENT, '');
+export const classicScriptSource = moduleSource => moduleSource.replace(MODULE_EXPORT_STATEMENT, '').replace(RELATIVE_IMPORT_STATEMENT, '');
+
+export const catalogsDeclaration = () => `const I18N_CATALOGS = ${JSON.stringify(I18N_CATALOGS)};\n`;
 
 function bundleStudioJsIntoOneSharedScope(studioDir) {
   const chunks = studioJsModules(studioDir).map(name => {
@@ -90,7 +94,7 @@ function bundleStudioJsIntoOneSharedScope(studioDir) {
     if (!isFile(modPath)) throw new StudioAssetError(`Studio JS asset not found: ${modPath}`);
     return `// --- ${name} ---\n` + classicScriptSource(readText(modPath));
   });
-  return '(() => {\n' + chunks.join('\n') + '\n})();';
+  return '(() => {\n' + catalogsDeclaration() + chunks.join('\n') + '\n})();';
 }
 
 function studioCss(studioDir) {

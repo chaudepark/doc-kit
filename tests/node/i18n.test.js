@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { ENHANCE_JS, readerTextByPageLanguage } from '../../doc_kit/cli/page.js';
+import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../doc_kit/studio/js/compiler.js';
+import { i18nLanguageFor, i18nLanguages, i18nText } from '../../doc_kit/studio/js/i18n.js';
+import { isUserFacingText, jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
+import { REPO, tempDir } from './run.js';
+
+const I18N_DIR = `${REPO}/doc_kit/i18n`;
+const PLACEHOLDER = /\{(\w+)\}/g;
+const readCatalog = lang => JSON.parse(fs.readFileSync(`${I18N_DIR}/${lang}.json`, 'utf-8'));
+const catalogLanguages = () => fs.readdirSync(I18N_DIR).filter(name => name.endsWith('.json')).map(name => name.slice(0, -'.json'.length)).sort();
+const placeholders = text => [...new Set([...text.matchAll(PLACEHOLDER)].map(match => match[1]))].sort();
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+const HTML_SPECIALS = /[<>&"]/;
+
+const EVERY_FINDING = [
+  { code: 'summary', line: 1 },
+  { code: 'heading', line: 2, from: 1, to: 3, text: 'Setup' },
+  { code: 'section', line: 3, title: 'Setup' },
+  { code: 'paragraph', line: 4 },
+  { code: 'alt', line: 5 },
+  { code: 'glossary', line: 6, terms: [{ term: 'AWS', count: 3 }, { term: 'API', count: 2 }], glossaryLine: null },
+  { code: 'depth', line: 7, title: 'Setup' },
+  { code: 'depth', line: 7, title: '' },
+  { code: 'template', line: 8, text: 'x'.repeat(60) },
+  { code: 'long-item', line: 9, width: 700 },
+];
+
+test('english is the base catalog and japanese ships with it', () => {
+  assert.deepEqual(catalogLanguages(), ['en', 'ja']);
+  assert.deepEqual(i18nLanguages(), catalogLanguages(), 'the lookup loads every catalog file in doc_kit/i18n');
+  assert.equal(readCatalog('en')['language.name'], 'English');
+  assert.equal(readCatalog('ja')['language.name'], '日本語');
+});
+
+test('every catalog has exactly the keys and placeholders of en.json', () => {
+  const en = readCatalog('en');
+  for (const lang of catalogLanguages()) {
+    const catalog = readCatalog(lang);
+    const keys = Object.keys(catalog);
+    assert.deepEqual(keys, [...keys].sort(), `${lang}.json keeps its keys sorted`);
+    assert.deepEqual(keys.filter(key => !Object.hasOwn(en, key)), [], `${lang}.json has keys en.json lacks`);
+    assert.deepEqual(Object.keys(en).filter(key => !Object.hasOwn(catalog, key)), [], `${lang}.json lacks keys en.json has`);
+    for (const key of keys) {
+      assert.equal(typeof catalog[key], 'string', `${lang}.json ${key} is text`);
+      assert.notEqual(catalog[key].trim(), '', `${lang}.json ${key} is not empty`);
+      assert.deepEqual(placeholders(catalog[key]), placeholders(en[key]), `${lang}.json ${key} uses the placeholders of en.json`);
+    }
+  }
+});
+
+test('the parity check fails on a missing key, an extra key and a different placeholder', () => {
+  const differences = (en, other) => [
+    ...Object.keys(en).filter(key => !Object.hasOwn(other, key)).map(key => `missing ${key}`),
+    ...Object.keys(other).filter(key => !Object.hasOwn(en, key)).map(key => `extra ${key}`),
+    ...Object.keys(en).filter(key => Object.hasOwn(other, key) && placeholders(en[key]).join() !== placeholders(other[key]).join()).map(key => `placeholders ${key}`),
+  ];
+  const en = { a: 'A {n}', b: 'B' };
+  assert.deepEqual(differences(en, { a: 'あ {n}', b: 'い' }), []);
+  assert.deepEqual(differences(en, { a: 'あ {n}' }), ['missing b']);
+  assert.deepEqual(differences(en, { a: 'あ {n}', b: 'い', c: 'う' }), ['extra c']);
+  assert.deepEqual(differences(en, { a: 'あ {count}', b: 'い' }), ['placeholders a']);
+});
+
+test('page text in the catalogs is safe to put into html as it is', () => {
+  for (const lang of catalogLanguages()) {
+    const catalog = readCatalog(lang);
+    for (const key of Object.keys(catalog).filter(name => name.startsWith('page.'))) assert.doesNotMatch(catalog[key], HTML_SPECIALS, `${lang}.json ${key}`);
+  }
+});
+
+test('the lookup picks the first language that has a catalog and falls back to english', () => {
+  assert.equal(i18nLanguageFor(['ja-JP', 'en-US']), 'ja');
+  assert.equal(i18nLanguageFor(['fr-FR', 'ja']), 'ja');
+  assert.equal(i18nLanguageFor(['ja_JP.UTF-8']), 'ja');
+  assert.equal(i18nLanguageFor(['EN-gb']), 'en');
+  assert.equal(i18nLanguageFor(['fr-FR', 'de']), 'en');
+  assert.equal(i18nLanguageFor(['C', 'POSIX']), 'en');
+  assert.equal(i18nLanguageFor([]), 'en');
+  assert.equal(i18nLanguageFor(undefined), 'en');
+});
+
+test('the lookup fills placeholders and keeps unknown ones', () => {
+  assert.equal(i18nText('en', 'page.chrome.readingTime', { mins: 3 }), '~3 min read');
+  assert.equal(i18nText('ja', 'page.chrome.readingTime', { mins: 3 }), '約 3 分で読めます');
+  assert.equal(i18nText('fr', 'page.chrome.readingTime', { mins: 3 }), '~3 min read', 'a language without a catalog reads english');
+  assert.equal(i18nText('en', 'page.chrome.readingTime'), '~{mins} min read');
+  assert.equal(i18nText('en', 'finding.line', { what: '{fix}', fix: 'x' }), '{fix}: x', 'a value is not filled again');
+  assert.throws(() => i18nText('en', 'no.such.key'), RangeError);
+});
+
+test('a generated page takes its reader text from the document language', () => {
+  const page = (md, lang) => compileMd(md, 'doc.md', { kitJs: ENHANCE_JS }).fullHtml.includes(i18nText(lang, 'page.chrome.searchPage'));
+  const english = '# Guide\n\n## Setup\n\nInstall the tool and run it.\n\n## Use\n\nOpen a file.\n';
+  const japanese = '# ガイド\n\n## 準備\n\nツールを入れて動かします。\n\n## 使う\n\nファイルを開きます。\n';
+  assert.ok(page(english, 'en'));
+  assert.ok(page(japanese, 'ja'));
+  assert.ok(page(`---\nlang: ja\n---\n${english}`, 'ja'), 'lang: in the frontmatter names the language');
+  assert.ok(page(`---\nlang: fr\n---\n${english}`, 'en'), 'a language without a catalog reads english');
+  assert.ok(page(`---\nlang: ja-JP\n---\n${english}`, 'en'), 'the page chrome matches the lang value as written');
+});
+
+test('the page script holds the reader text of every catalog and chooses it by the page lang', () => {
+  assert.ok(ENHANCE_JS.includes(`const UI=${readerTextByPageLanguage()};`));
+  assert.ok(!ENHANCE_JS.includes('__READER_TEXT__'));
+  for (const lang of catalogLanguages().filter(name => name !== 'en')) assert.ok(readerTextByPageLanguage().includes(`rootElement.lang==='${lang}'?{`), lang);
+  assert.ok(readerTextByPageLanguage().includes('checklistProgress:(done,total)=>`${done} / ${total} 完了`'));
+  assert.ok(readerTextByPageLanguage().endsWith(`noSearchMatches:'No matches',\ncopied:'Copied',\nchecklistProgress:(done,total)=>\`\${done} / \${total} done\`,\n}`));
+});
+
+test('dockit new writes the template of the language from the catalog', () => {
+  for (const lang of catalogLanguages()) assert.equal(newDocumentTemplate(lang), readCatalog(lang)['template.newDocument']);
+  assert.equal(newDocumentTemplate('fr'), readCatalog('en')['template.newDocument']);
+  for (const lang of catalogLanguages()) assert.ok(diagnoseMd(newDocumentTemplate(lang)).findings.some(finding => finding.code === 'template'), `${lang} template text is recognised as left over`);
+});
+
+test('every finding reads in every catalog from the same structured object', () => {
+  for (const lang of catalogLanguages()) {
+    for (const finding of EVERY_FINDING) {
+      const { what, fix } = findingText(lang, finding);
+      assert.doesNotMatch(`${what} ${fix}`, PLACEHOLDER, `${lang} ${finding.code}`);
+      assert.equal(findingMessage(lang, finding), i18nText(lang, 'finding.line', { what, fix }));
+    }
+  }
+  assert.equal(findingMessage('en', EVERY_FINDING[5]), 'frequent terms a newcomer may not know are not explained: AWS (3x), API (2x); define them in :::glossary');
+  assert.equal(findingText('ja', EVERY_FINDING[1]).what, '見出し階層が飛んでいます（h1 → h3: Setup）。');
+});
+
+test('adding a language is a new catalog file and nothing else', () => {
+  const copy = tempDir('dockit-i18n-');
+  fs.cpSync(`${REPO}/doc_kit`, `${copy}/doc_kit`, { recursive: true });
+  const german = { ...readCatalog('en'), 'language.name': 'Deutsch', 'page.chrome.searchPage': 'Seite durchsuchen (/)', 'page.reader.copied': 'Kopiert' };
+  fs.writeFileSync(`${copy}/doc_kit/i18n/de.json`, JSON.stringify(german, null, 2));
+  fs.writeFileSync(`${copy}/guide.md`, '---\nlang: de\n---\n# Anleitung\n\n## Vorbereitung\n\nText.\n\n## Nutzung\n\nText.\n');
+  const result = spawnSync(process.execPath, [`${copy}/doc_kit/bin/dockit.js`, 'html', `${copy}/guide.md`], { cwd: copy, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
+  assert.equal(result.status, 0, result.stderr);
+  const page = fs.readFileSync(`${copy}/guide.html`, 'utf-8');
+  assert.ok(page.includes('placeholder="Seite durchsuchen (/)"'), 'the page chrome reads the new catalog');
+  assert.ok(page.includes("rootElement.lang==='de'?{"), 'the page script reads the new catalog');
+});
+
+test('the string scanner finds japanese and english sentences but not markup', () => {
+  const literals = jsStringLiterals("const a = 'Saved the file'; const b = `<div class=\"x\">${n}</div>`; const r = /it's/; // 'not this'\nconst c = \"保存しました\";");
+  assert.deepEqual(literals.map(literal => literal.text), ['Saved the file', '<div class="x">{}</div>', '保存しました']);
+  assert.equal(isUserFacingText('file not found: {}'), true);
+  assert.equal(isUserFacingText('<button type="button" class="dk-btn">{}</button>'), false);
+  assert.equal(isUserFacingText('Aacute aacute Acirc acirc acute AElig aelig Agrave agrave AMP amp Aring aring Atilde atilde Auml auml brvbar Ccedil ccedil'), false, 'a long list of names is data');
+});
+
+test('generated-page text lives in the catalogs, not in the page code', () => {
+  for (const file of ['doc_kit/assets/enhance.js', 'doc_kit/cli/page.js', 'doc_kit/cli/html.js', 'doc_kit/studio/js/compiler.js', 'doc_kit/studio/js/i18n.js']) {
+    const source = fs.readFileSync(`${REPO}/${file}`, 'utf-8');
+    assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
+  }
+  assert.deepEqual(userFacingLiterals(fs.readFileSync(`${REPO}/doc_kit/assets/enhance.js`, 'utf-8')), []);
+});

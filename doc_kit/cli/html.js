@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.js';
+import { i18nText } from '../studio/js/i18n.js';
 import { checkPageHtml } from './check.js';
 import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
 import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
@@ -116,13 +117,13 @@ function chapterTitle(mdPath) {
 
 function bookNavHtml(src, mdInputs, titles) {
   const idx = mdInputs.indexOf(src);
-  const ja = isJapanese(readText(src));
+  const lang = isJapanese(readText(src)) ? 'ja' : 'en';
   const prev = idx > 0 ? mdInputs[idx - 1] : null;
   const next = idx < mdInputs.length - 1 ? mdInputs[idx + 1] : null;
   const prevHtml = prev ? `<a href="${outName(prev)}">← ${escapeHtml(titles.get(prev))}</a>` : '<span></span>';
-  const tocHtml = idx > 0 ? `<a href="${outName(mdInputs[0])}">${ja ? '目次' : 'Contents'}</a>` : '';
+  const tocHtml = idx > 0 ? `<a href="${outName(mdInputs[0])}">${i18nText(lang, 'page.book.contents')}</a>` : '';
   const nextHtml = next ? `<a href="${outName(next)}">${escapeHtml(titles.get(next))} →</a>` : '<span></span>';
-  return `<nav class="dk-book" aria-label="${ja ? '章の移動' : 'Chapters'}">${prevHtml}${tocHtml}${nextHtml}</nav>`;
+  return `<nav class="dk-book" aria-label="${i18nText(lang, 'page.book.chapters')}">${prevHtml}${tocHtml}${nextHtml}</nav>`;
 }
 
 const markdownLinksPointedAtTheirPages = mdPaths => Object.fromEntries(mdPaths.map(p => [baseName(p), outName(p)]));

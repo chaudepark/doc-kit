@@ -1,26 +1,6 @@
 (()=>{
 const rootElement=document.documentElement;
-const UI=rootElement.lang==='ja'?{
-switchToDark:'暗',switchToLight:'明',
-hideDeepBlock:'閉じる',showDeepBlock:'開く',
-readingTime:mins=>`約 ${mins} 分で読めます`,
-simpleViewNotice:foldedCount=>`かんたん表示：技術詳細 ${foldedCount} 件を折りたたみました`,
-fullViewNotice:'くわしく表示：すべての詳細を表示中',
-listen:'聴く',stopListening:'停止',speechLang:'ja-JP',
-noSearchMatches:'見つかりませんでした',
-copied:'コピー済',
-checklistProgress:(done,total)=>`${done} / ${total} 完了`,
-}:{
-switchToDark:'Dark',switchToLight:'Light',
-hideDeepBlock:'Hide',showDeepBlock:'Show',
-readingTime:mins=>`~${mins} min read`,
-simpleViewNotice:foldedCount=>`Simple view: ${foldedCount} technical block(s) folded`,
-fullViewNotice:'Full view: showing all details',
-listen:'Listen',stopListening:'Stop',speechLang:'en-US',
-noSearchMatches:'No matches',
-copied:'Copied',
-checklistProgress:(done,total)=>`${done} / ${total} done`,
-};
+const UI=__READER_TEXT__;
 const OS_PREFERS_LIGHT=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):{matches:false};
 const isShownThemeLight=()=>{
 const readerChosenTheme=rootElement.getAttribute('data-theme');

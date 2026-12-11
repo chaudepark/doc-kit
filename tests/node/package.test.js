@@ -63,7 +63,8 @@ test('the bin is an executable Node script', () => {
 test('npm pack takes exactly the files the CLI loads and the Studio page it serves', () => {
   const packed = packedFiles();
   const studioScripts = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/studio/js/manifest.json`, 'utf-8')).modules.map(name => `studio/js/${name}`);
-  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES]);
+  const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
+  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES, ...catalogs]);
   assert.deepEqual(packed.map(file => file.path).sort(), [...expected].sort());
   assert.equal(packed.find(file => file.path === MANIFEST.bin.dockit).mode & 0o111, 0o111);
 });
