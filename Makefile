@@ -1,4 +1,8 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-rust test-node bench build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan dockit
+.PHONY: help setup deps build test lint fmt ci studio app dockit bench check-hooks lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+
+HELP_EVERYDAY := help setup deps build test lint fmt ci studio app dockit bench
+HELP_CHECKS := check-hooks lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed
+HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 PYTHON ?= python3
 NODE ?= node
@@ -17,8 +21,8 @@ JS_FILES ?= packages/cli/studio/js packages/cli/assets packages/cli/cli packages
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
 	$(DOCKIT) playground -o $@
 
-help: ## Show available targets and descriptions
-	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+help: ## Show the targets, grouped
+	@awk -v groups='Everyday=$(HELP_EVERYDAY);Single checks=$(HELP_CHECKS);Release and CI=$(HELP_RELEASE)' '/^[a-zA-Z0-9_-]+:.*## / {split($$0, a, ":.*## "); desc[a[1]] = a[2]} END {n = split(groups, g, ";"); for (i = 1; i <= n; i++) {split(g[i], kv, "="); printf "\n%s\n", kv[1]; m = split(kv[2], t, " "); for (j = 1; j <= m; j++) printf "  %-18s %s\n", t[j], desc[t[j]]}}' $(MAKEFILE_LIST)
 
 setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-commit, commit-msg, post-commit, pre-push)
 	chmod +x .githooks/*
@@ -29,16 +33,41 @@ deps: ## Install the dev tools the lockfiles pin (uv.lock, pnpm-lock.yaml)
 	uv sync --locked --only-group dev
 	pnpm install --frozen-lockfile
 
+build: ## Rebuild minified kit.css and Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
+	$(DOCKIT) minify
+	$(DOCKIT) playground -o apps/desktop/dist/index.html
+	mkdir -p packages/cli/docs
+	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
+
+test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
+
+lint: lint-rust lint-comments lint-py lint-js lint-commit ## Run all comment, Rust, Python, JS and commit-message lints
+
+fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
+	cargo fmt --all
+	$(UV_RUN) ruff format
+
+ci: check-hooks lint test check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
+
+studio: apps/desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
+	cargo run -p doc-kit-studio
+
+app: apps/desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app bundle
+	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
+	$(PYTHON) scripts/bundle-macos-app.py
+
+dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
+	$(DOCKIT) $(ARGS)
+
+bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (tests/fixtures/bench/) and print them against their budgets
+	$(NODE) tests/node/bench.js
+
 check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, whose clones run none
 	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: Git hooks are local"; exit 0; fi; \
 	hp=$$(git config core.hooksPath || true); \
 	if [ "$$hp" != ".githooks" ]; then echo "error: Git hooks are off (core.hooksPath='$$hp'); run make setup" >&2; exit 1; fi; \
 	for h in .githooks/*; do [ -x "$$h" ] || { echo "error: $$h is not executable; run make setup" >&2; exit 1; }; done; \
 	echo "✓ Git hooks enabled"
-
-fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
-	cargo fmt --all
-	$(UV_RUN) ruff format
 
 lint-comments: ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
 	$(UV_RUN) uncomment --check $(COMMENT_SCOPE) .
@@ -71,8 +100,6 @@ lint-commit: ## Validate every commit message in COMMIT_RANGE against Convention
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi
 
-lint: lint-rust lint-comments lint-py lint-js lint-commit ## Run all comment, Rust, Python, JS and commit-message lints
-
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core
 
@@ -84,23 +111,9 @@ test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/
 
 NODE_LTS ?= 22 24
 
-test-node-lts: ## Run the Node tests on the other supported LTS lines ($(NODE_LTS)) through mise; CI's own Node is the newest LTS
+test-node-lts: ## Run the Node tests on the other supported LTS lines (22, 24) through mise, by hand; the release workflow runs them on Node 22.24.0 and 24.24.0
 	@command -v mise >/dev/null || { echo "test-node-lts needs mise (https://mise.jdx.dev) to run Node $(NODE_LTS)"; exit 1; }
 	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test --test-reporter=dot tests/node/*.test.js || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test tests/node/*.test.js"; exit 1; }; done
-
-test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
-
-bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (tests/fixtures/bench/) and print them against their budgets
-	$(NODE) tests/node/bench.js
-
-dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
-	$(DOCKIT) $(ARGS)
-
-build: ## Rebuild minified kit.css and Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
-	$(DOCKIT) minify
-	$(DOCKIT) playground -o apps/desktop/dist/index.html
-	mkdir -p packages/cli/docs
-	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(PYTHON) scripts/check-drift.py $(MAKE) --no-print-directory build
@@ -121,26 +134,17 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
 	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
-ci: check-hooks lint test test-node-lts check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed), and the Node tests on every supported LTS; pre-push runs it
-
-ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
-	$(PYTHON) scripts/ci-plan.py
-
-studio: apps/desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
-	cargo run -p doc-kit-studio
-
-app: apps/desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app bundle
-	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
-	$(PYTHON) scripts/bundle-macos-app.py
-
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
 	$(PYTHON) scripts/release.py "$(V)"
+
+check-release-tag: ## Verify the manifests say V and HEAD is on origin/main (usage: make check-release-tag V=x.y.z)
+	@if [ -z "$(V)" ]; then echo "usage: make check-release-tag V=x.y.z" >&2; exit 1; fi
+	$(PYTHON) scripts/release.py "$(V)" --check-tag
 
 promote-stable: ## Fast-forward origin's stable branch (the plugin marketplace's ref) to tag vV after publishing it (usage: make promote-stable V=x.y.z)
 	@if [ -z "$(V)" ]; then echo "usage: make promote-stable V=x.y.z" >&2; exit 1; fi
 	$(PYTHON) scripts/release.py "$(V)" --promote-stable
 
-check-release-tag: ## Verify the manifests say V and HEAD is on origin/main (usage: make check-release-tag V=x.y.z)
-	@if [ -z "$(V)" ]; then echo "usage: make check-release-tag V=x.y.z" >&2; exit 1; fi
-	$(PYTHON) scripts/release.py "$(V)" --check-tag
+ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
+	$(PYTHON) scripts/ci-plan.py

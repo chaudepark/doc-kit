@@ -780,6 +780,38 @@ class TestReleaseAutomation(unittest.TestCase):
         )
 
 
+class TestMakefile(unittest.TestCase):
+    def test_make_ci_needs_no_mise_and_the_release_tests_every_supported_node_line(self):
+        mk = (REPO / "Makefile").read_text(encoding="utf-8")
+        ci = re.search(r"^ci:([^#\n]*)", mk, re.M)
+        self.assertIsNotNone(ci)
+        self.assertNotIn("test-node-lts", ci.group(1).split(), "make ci and pre-push run without mise; test-node-lts is by hand")
+        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        job = wf[wf.index("\n  node-lts:") : wf.index("\n  build-npm:")]
+        self.assertIn('node: ["22.24.0", "24.24.0"]', job, "the 22 and 24 LTS lines at their security floors")
+        self.assertIn("node-version: ${{ matrix.node }}", job)
+        self.assertIn("run: make test-node", job)
+        build_npm = wf[wf.index("\n  build-npm:") :]
+        self.assertIn("needs: [verify, node-lts]", build_npm[: build_npm.index("runs-on")])
+
+    def test_make_help_groups_the_targets_and_every_target_is_phony(self):
+        mk = (REPO / "Makefile").read_text(encoding="utf-8")
+        helped = re.findall(r"^([a-zA-Z0-9_-]+):.*?## ", mk, re.M)
+        phony = re.search(r"^\.PHONY:(.*)$", mk, re.M).group(1).split()
+        self.assertEqual(sorted(set(helped) - set(phony)), [])
+        out = subprocess.run(["make", "--no-print-directory", "help"], cwd=REPO, capture_output=True, text=True, check=True).stdout
+        headings = [line.strip() for line in out.splitlines() if line and not line.startswith(" ")]
+        self.assertEqual(headings, ["Everyday", "Single checks", "Release and CI"])
+        everyday = out[: out.index("Single checks")]
+        for target in ("setup", "build", "test", "lint", "studio", "ci"):
+            self.assertRegex(everyday, rf"(?m)^  {target} ")
+        release = out[out.index("Release and CI") :]
+        for target in ("release", "check-release-tag", "promote-stable", "ci-plan"):
+            self.assertRegex(release, rf"(?m)^  {target} ")
+        listed = re.findall(r"(?m)^  (\S+) ", out)
+        self.assertEqual(sorted(listed), sorted(helped))
+
+
 class TestRepositoryContracts(unittest.TestCase):
     def test_the_repository_is_laid_out_in_apps_and_packages_issue_150(self):
         tracked = set(subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\0"))
@@ -852,20 +884,30 @@ class TestRepositoryContracts(unittest.TestCase):
         split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
 
-    NODE_SECURITY_FLOOR = (26, 15, 0)
+    NODE_SECURITY_FLOOR = {22: (22, 24, 0), 24: (24, 24, 0), 26: (26, 15, 0)}
 
     def test_every_workflow_runs_an_exact_node_at_or_above_the_security_floor(self):
         versions = [
             (wf.name, raw.strip("\"'"))
             for wf in sorted((REPO / ".github" / "workflows").glob("*.yml"))
-            for raw in re.findall(r"(?m)^\s*node-version:\s*(\S+)", wf.read_text(encoding="utf-8"))
+            for raw in re.findall(r"(?m)^\s*node-version:\s*(.+?)\s*$", wf.read_text(encoding="utf-8"))
+        ]
+        versions += [
+            (wf.name, v)
+            for wf in sorted((REPO / ".github" / "workflows").glob("*.yml"))
+            for line in re.findall(r"(?m)^\s*node:\s*\[(.*)\]", wf.read_text(encoding="utf-8"))
+            for v in re.findall(r'"([^"]+)"', line)
         ]
         self.assertNotEqual(versions, [], "test.yml sets up Node for oxlint, pnpm and the Studio runtime tests")
-        floor = ".".join(map(str, self.NODE_SECURITY_FLOOR))
         for name, v in versions:
             m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", v)
-            self.assertIsNotNone(m, f"{name}: node-version {v} lets setup-node take an older cached build; pin an exact x.y.z")
-            self.assertGreaterEqual(tuple(map(int, m.groups())), self.NODE_SECURITY_FLOOR, f"{name}: node-version {v} is below {floor}")
+            if m is None:
+                self.assertIn("matrix.", v, f"{name}: node-version {v} lets setup-node take an older cached build; pin an exact x.y.z")
+                continue
+            version = tuple(map(int, m.groups()))
+            floor = self.NODE_SECURITY_FLOOR.get(version[0])
+            self.assertIsNotNone(floor, f"{name}: Node {version[0]} is not a supported LTS line {sorted(self.NODE_SECURITY_FLOOR)}")
+            self.assertGreaterEqual(version, floor, f"{name}: node-version {v} is below {'.'.join(map(str, floor))}")
 
     CI_SETUP_STEPS = {
         "Read Rust toolchain version",
