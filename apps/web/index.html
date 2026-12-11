@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>doc-kit — Documents that leave no reader behind</title>
+<meta name="description" content="Turn a stack of Markdown into one book that leaves no reader behind: checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="doc-kit">
+      <svg class="brand-mark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <rect x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" fill="#181a1e" stroke="#2e343e" stroke-width="4.5"/>
+        <path d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" fill="#181a1e" stroke="#3e4450" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M84 15V31C84 35.4183 87.5817 39 92 39H108L84 15Z" fill="#252931" stroke="#3e4450" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M40 13H57V47L48.5 40.5L40 47V13Z" fill="#7cc2e6"/>
+        <rect x="39" y="60" width="53" height="10" rx="3" fill="#f4f6f9"/>
+        <rect x="39" y="78" width="43" height="7" rx="2.5" fill="#b4bac6"/>
+        <rect x="39" y="91" width="31" height="7" rx="2.5" fill="#939aa8"/>
+      </svg>
+      <svg class="brand-word" viewBox="80 18 155 42" fill="none" aria-hidden="true">
+        <g fill="currentColor" fill-rule="evenodd">
+          <path d="M106.00 43.50A11.50 11.50 0 1 0 83.00 43.50A11.50 11.50 0 1 0 106.00 43.50ZM101.30 43.50A6.80 6.80 0 1 1 87.70 43.50A6.80 6.80 0 1 1 101.30 43.50Z"/>
+          <path d="M101.3 21H106.0V55H101.3V21Z"/>
+          <path d="M134.00 43.50A11.50 11.50 0 1 0 111.00 43.50A11.50 11.50 0 1 0 134.00 43.50ZM129.30 43.50A6.80 6.80 0 1 1 115.70 43.50A6.80 6.80 0 1 1 129.30 43.50Z"/>
+          <path d="M158.80 36.74A11.50 11.50 0 1 0 158.80 50.26L155.00 47.50A6.80 6.80 0 1 1 155.00 39.50Z"/>
+        </g>
+        <g fill="var(--ink-muted)">
+          <path d="M165.0 42H175.5V45.8H165.0V42Z"/>
+          <path d="M182.0 21H186.0V55H182.0V21Z"/>
+          <path d="M195.8 32H200.8L190.5 42.3L201.4 55H196.1L187.5 44.8L186.0 46.2V41.1L195.8 32Z"/>
+          <path d="M208.0 32H212.0V55H208.0V32Z"/>
+          <path d="M212.45 24.8A2.45 2.45 0 1 0 207.55 24.8A2.45 2.45 0 1 0 212.45 24.8Z"/>
+          <path d="M221.8 24.5H225.8V32H231.3V35.8H225.8V48.2C225.8 50.4 227.0 51.4 229.2 51.4H231.6V55H228.4C223.9 55 221.8 52.7 221.8 48.3V35.8H217.8V32H221.8V24.5Z"/>
+        </g>
+      </svg>
+    </a>
+
+    <nav class="nav-links" aria-label="Main">
+      <a href="#story" data-ja="こんなときに" data-en="When it helps">こんなときに</a>
+      <a href="#features" data-ja="特徴" data-en="Features">特徴</a>
+      <a href="#ai" data-ja="AI と使う" data-en="AI Agents">AI と使う</a>
+      <a href="#download" data-ja="ダウンロード" data-en="Download">ダウンロード</a>
+      <a id="nav-docs-link" href="syntax.html" data-ja="ドキュメント" data-en="Docs">ドキュメント</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button type="button" class="pill-btn" id="lang-toggle">EN</button>
+      <button type="button" class="pill-btn" data-action="toggle-theme">明</button>
+      <a class="pill-btn" href="https://github.com/chaudepark/doc-kit">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap hero-inner">
+      <div class="hero-badge">
+        <span class="hero-dot" aria-hidden="true"></span>
+        <span>MIT Open Source · ~1.5 MB · 100% Offline</span>
+      </div>
+      <h1 data-ja="読む人を置いていかない資料を。" data-en="Documents that leave no reader behind.">読む人を置いていかない資料を。</h1>
+      <p class="hero-lead" data-ja="散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。" data-en="Turn a stack of Markdown into one book people can actually read. Checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。</p>
+
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="playground.html" data-ja="ブラウザで Studio を開く" data-en="Open Browser Studio">ブラウザで Studio を開く</a>
+        <a class="btn btn-ghost" href="#download" data-ja="ダウンロード（約 1.5 MB）" data-en="Download (~1.5 MB)">ダウンロード（約 1.5 MB）</a>
+        <a class="btn btn-ghost" href="sample.html" data-ja="サンプルページを見る" data-en="See Live Sample">サンプルページを見る</a>
+      </div>
+
+      <div class="demo-win" aria-label="Interactive doc-kit preview">
+        <div class="demo-bar">
+          <div class="demo-bar-left">
+            <span class="win-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="demo-file">onboarding-guide.html · live interactive preview</span>
+          </div>
+          <div class="demo-controls">
+            <div class="seg" role="group" aria-label="Depth">
+              <button type="button" data-depth="simple" aria-pressed="true" data-ja="かんたん" data-en="Simple">かんたん</button>
+              <button type="button" data-depth="full" aria-pressed="false" data-ja="くわしく" data-en="Full">くわしく</button>
+            </div>
+            <div class="seg" role="group" aria-label="Text size">
+              <button type="button" data-scale="md" aria-pressed="true">A</button>
+              <button type="button" data-scale="lg" aria-pressed="false">A+</button>
+              <button type="button" data-scale="xl" aria-pressed="false">A++</button>
+            </div>
+            <button type="button" class="pill-btn" id="demo-source-toggle" aria-pressed="false">ソース (⌘E)</button>
+            <button type="button" class="pill-btn" data-action="toggle-theme">明</button>
+          </div>
+        </div>
+
+        <div class="demo-body" id="demo-body" data-scale="md">
+          <div class="demo-meta">
+            <span class="demo-tag">doc-kit</span>
+            <span data-ja="上のスイッチと下の ? やチェックリストをそのまま触れます" data-en="Try the controls above, any ? popover, and the checklist below">上のスイッチと下の ? やチェックリストをそのまま触れます</span>
+          </div>
+          <h2 class="demo-title" data-ja="新しい仲間のための 1 冊" data-en="One guide for every new teammate">新しい仲間のための 1 冊</h2>
+
+          <div class="demo-tldr">
+            <div class="demo-tldr-label" data-ja="このページでわかること（3行まとめ）" data-en="Summary (3 lines)">このページでわかること（3行まとめ）</div>
+            <ul>
+              <li data-ja="結論が最初に来るから、3 秒で全体像がつかめる。" data-en="The conclusion comes first so readers get the gist in 3 seconds.">結論が最初に来るから、3 秒で全体像がつかめる。</li>
+              <li>
+                <span data-ja="分からない言葉には" data-en="Unfamiliar terms like">分からない言葉には</span>
+                <span class="term-wrap">
+                  <span class="term-word">WCAG AA</span>
+                  <button type="button" class="term-q" aria-expanded="false" aria-label="WCAG AA">?</button>
+                  <span class="term-pop" role="tooltip">
+                    <strong>WCAG AA</strong>
+                    <span data-ja="文字と背景のコントラスト比 4.5:1 以上を求める国際基準。doc-kit はダーク・ライト両方で毎ビルド自動検証します。" data-en="An international accessibility standard requiring ≥ 4.5:1 contrast. Verified on every doc-kit build for both dark and light themes.">文字と背景のコントラスト比 4.5:1 以上を求める国際基準。doc-kit はダーク・ライト両方で毎ビルド自動検証します。</span>
+                  </span>
+                </span>
+                <span data-ja="のようにその場で説明が付く。" data-en="explain themselves right in place.">のようにその場で説明が付く。</span>
+              </li>
+              <li>
+                <span data-ja="デスクトップ版は" data-en="The desktop app enforces">デスクトップ版は</span>
+                <span class="term-wrap">
+                  <span class="term-word">AuthorizedScope</span>
+                  <button type="button" class="term-q" aria-expanded="false" aria-label="AuthorizedScope">?</button>
+                  <span class="term-pop" role="tooltip">
+                    <strong>AuthorizedScope</strong>
+                    <span data-ja="ユーザーが明示的に開いたファイルとフォルダ以外へ一切アクセスさせない Rust 側のセキュリティ境界です。" data-en="A Rust security boundary that confines desktop file access strictly to files and folders you explicitly open.">ユーザーが明示的に開いたファイルとフォルダ以外へ一切アクセスさせない Rust 側のセキュリティ境界です。</span>
+                  </span>
+                </span>
+                <span data-ja="と厳格な" data-en="and a strict">と厳格な</span>
+                <span class="term-wrap">
+                  <span class="term-word">CSP</span>
+                  <button type="button" class="term-q" aria-expanded="false" aria-label="CSP">?</button>
+                  <span class="term-pop" role="tooltip">
+                    <strong>CSP (Content Security Policy)</strong>
+                    <span data-ja="外部通信や不正スクリプトを遮断する仕組み。doc-kit は完全オフライン前提で動作します。" data-en="Blocks external network calls and untrusted scripts so doc-kit stays strictly offline.">外部通信や不正スクリプトを遮断する仕組み。doc-kit は完全オフライン前提で動作します。</span>
+                  </span>
+                </span>
+                <span data-ja="でオフライン動作。" data-en="to stay offline.">でオフライン動作。</span>
+              </li>
+            </ul>
+          </div>
+
+          <p class="demo-depth-note" data-simple-block data-ja="いま「かんたん」表示中です。上の「くわしく」を押すと、ビルド速度と技術仕様が開きます。" data-en="Currently in Simple mode. Click Full above to reveal build benchmarks and architecture details.">いま「かんたん」表示中です。上の「くわしく」を押すと、ビルド速度と技術仕様が開きます。</p>
+
+          <div class="demo-deep" data-deep-block hidden>
+            <div class="demo-deep-head">:::deep — architecture &amp; speed</div>
+            <div data-ja="92 KB のサンプルページを dockit html で約 70 ms で生成（Apple M3 実測）。CSS・SVG・画像をすべて 1 枚の HTML に内包し、dockit pdf で印刷用 PDF も手元で作れます。" data-en="dockit html builds the 92 KB sample in ~70 ms on Apple M3, bundling CSS, SVGs and images into one offline HTML file, with local PDF export via dockit pdf.">92 KB のサンプルページを dockit html で約 70 ms で生成（Apple M3 実測）。CSS・SVG・画像をすべて 1 枚の HTML に内包し、dockit pdf で印刷用 PDF も手元で作れます。</div>
+          </div>
+
+          <div class="demo-check-wrap">
+            <div class="demo-prog-head">
+              <span data-ja="インタラクティブ・チェックリスト（クリックして試す）" data-en="Interactive checklist (click to try)">インタラクティブ・チェックリスト（クリックして試す）</span>
+              <span id="demo-prog-text">1 / 3</span>
+            </div>
+            <div class="demo-prog"><div class="demo-prog-fill" id="demo-prog-fill"></div></div>
+            <div class="demo-checks">
+              <label class="demo-check"><input type="checkbox" checked><span data-ja="上の「かんたん / くわしく」や「A+ / A++」を押してみる" data-en="Toggle Simple | Full or A+ / A++ above">上の「かんたん / くわしく」や「A+ / A++」を押してみる</span></label>
+              <label class="demo-check"><input type="checkbox"><span data-ja="本文の「?」を押して用語バルーンを開いてみる" data-en="Click a ? popover to read a term in place">本文の「?」を押して用語バルーンを開いてみる</span></label>
+              <label class="demo-check"><input type="checkbox"><span data-ja="ブラウザ版 Studio で自分の Markdown を開いてみる" data-en="Open your own Markdown in Browser Studio">ブラウザ版 Studio で自分の Markdown を開いてみる</span></label>
+            </div>
+          </div>
+        </div>
+
+        <pre class="demo-source" id="demo-source" hidden>---
+badge: doc-kit
+---
+
+# 新しい仲間のための 1 冊
+
+:::tldr このページでわかること（3行まとめ）
+- 結論が最初に来るから、3 秒で全体像がつかめる。
+- 分からない言葉には WCAG AA のようにその場で説明が付く。
+- デスクトップ版は AuthorizedScope と厳格な CSP でオフライン動作。
+:::
+
+:::deep architecture &amp; speed
+92 KB のサンプルページを `dockit html` で約 70 ms で生成。
+:::
+
+- [x] 上の「かんたん / くわしく」や「A+ / A++」を押してみる
+- [ ] 本文の「?」を押して用語バルーンを開いてみる
+- [ ] ブラウザ版 Studio で自分の Markdown を開いてみる
+
+:::glossary
+- WCAG AA: コントラスト比 4.5:1 以上を求める国際基準。
+- AuthorizedScope: 開いたファイル以外へのアクセスを防ぐ Rust の境界。
+- CSP: 外部通信や不正スクリプトを遮断するセキュリティ機構。
+:::</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="story">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">When it helps</div>
+        <h2 data-ja="Markdown の山を、読める 1 冊に変える。" data-en="Turn a stack of Markdown into one readable book.">Markdown の山を、読める 1 冊に変える。</h2>
+        <p class="section-lead" data-ja="AI が書いた設計書、議事録、調査レポート、手順書。開くたびに長い文章が続き、全部に目を通そうとするほど真面目な人から先に疲れていきます。来週やってくる新しい仲間に、迷わず読める 1 冊を手渡しませんか。" data-en="Design notes, meeting minutes, research reports and runbooks—many written by AI. Every file opens onto another wall of text, and the most conscientious people burn out first. Hand your next teammate one book they can actually read.">AI が書いた設計書、議事録、調査レポート、手順書。開くたびに長い文章が続き、全部に目を通そうとするほど真面目な人から先に疲れていきます。来週やってくる新しい仲間に、迷わず読める 1 冊を手渡しませんか。</p>
+      </div>
+
+      <div class="ba-grid">
+        <div class="ba-card">
+          <div class="ba-label">BEFORE · RAW MARKDOWN PILE</div>
+          <svg viewBox="0 0 360 110" fill="none" aria-hidden="true">
+            <rect width="360" height="110" rx="8" fill="var(--bg-subtle)"/>
+            <rect x="20" y="18" width="320" height="7" rx="3" fill="var(--border-strong)"/>
+            <rect x="20" y="34" width="300" height="7" rx="3" fill="var(--border-strong)"/>
+            <rect x="20" y="50" width="314" height="7" rx="3" fill="var(--border-strong)"/>
+            <rect x="20" y="66" width="286" height="7" rx="3" fill="var(--border-strong)"/>
+            <rect x="20" y="82" width="220" height="7" rx="3" fill="var(--border-strong)"/>
+          </svg>
+          <p data-ja="長い文章の壁が続き、専門用語にも説明がない。どこから読めばいいか分からず、読む人が置いていかれる。" data-en="Walls of unbroken text and unexplained jargon. Readers don't know where to start and burn out quickly.">長い文章の壁が続き、専門用語にも説明がない。どこから読めばいいか分からず、読む人が置いていかれる。</p>
+        </div>
+        <div class="ba-card after">
+          <div class="ba-label">AFTER · DOC-KIT BOOK</div>
+          <svg viewBox="0 0 360 110" fill="none" aria-hidden="true">
+            <rect width="360" height="110" rx="8" fill="var(--bg-subtle)"/>
+            <path d="M28 0H42V28L35 22L28 28V0Z" fill="var(--accent)"/>
+            <rect x="56" y="12" width="144" height="10" rx="3" fill="var(--ink)"/>
+            <rect x="20" y="38" width="320" height="32" rx="6" fill="var(--bg)" stroke="var(--accent-border)"/>
+            <rect x="32" y="47" width="210" height="6" rx="2.5" fill="var(--ink-muted)"/>
+            <rect x="32" y="58" width="160" height="6" rx="2.5" fill="var(--ink-muted)"/>
+            <rect x="20" y="82" width="96" height="16" rx="8" fill="var(--accent-soft)" stroke="var(--accent-border)"/>
+            <rect x="126" y="82" width="84" height="16" rx="8" fill="var(--bg)" stroke="var(--border)"/>
+          </svg>
+          <p data-ja="3 行の結論から始まり、言葉には ? が付き、かんたん / くわしくを読む人が選べる。散らばったファイルが目次付きの 1 冊に。" data-en="Starts with a 3-line summary, explains terms with ?, and lets readers pick Simple or Full—turning scattered files into one book.">3 行の結論から始まり、言葉には ? が付き、かんたん / くわしくを読む人が選べる。散らばったファイルが目次付きの 1 冊に。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">Features</div>
+        <h2 data-ja="読む人にも、書く人にも、妥協しない。" data-en="Built for readers, authors, and offline trust.">読む人にも、書く人にも、妥協しない。</h2>
+        <p class="section-lead" data-ja="カテゴリを押して、気になる特徴だけに絞り込めます。" data-en="Filter by reader experience, author workflow, or architecture.">カテゴリを押して、気になる特徴だけに絞り込めます。</p>
+      </div>
+
+      <div class="filter-row" role="group" aria-label="Feature filter">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true" data-ja="すべて" data-en="All">すべて</button>
+        <button type="button" class="chip" data-filter="reader" aria-pressed="false" data-ja="読む人" data-en="Reader">読む人</button>
+        <button type="button" class="chip" data-filter="author" aria-pressed="false" data-ja="書く人" data-en="Author">書く人</button>
+        <button type="button" class="chip" data-filter="arch" aria-pressed="false" data-ja="設計" data-en="Architecture">設計</button>
+      </div>
+
+      <div class="bento">
+        <article class="card" data-cat="reader">
+          <span class="card-tag" data-ja="読む人" data-en="Reader">読む人</span>
+          <h3 data-ja="WCAG AA 検証 ＆ 閲覧サポート" data-en="WCAG AA &amp; reader controls">WCAG AA 検証 ＆ 閲覧サポート</h3>
+          <p data-ja="ダーク・ライト両方でコントラスト比 4.5:1 以上を毎ビルド検証。A / A+ / A++ 拡大、ふりがな、音声読み上げ、/ 検索を標準装備。" data-en="Verifies ≥ 4.5:1 contrast in dark and light themes on every build. Includes A / A+ / A++ scaling, ruby furigana, read-aloud, and / search.">ダーク・ライト両方でコントラスト比 4.5:1 以上を毎ビルド検証。A / A+ / A++ 拡大、ふりがな、音声読み上げ、/ 検索を標準装備。</p>
+        </article>
+        <article class="card" data-cat="reader">
+          <span class="card-tag" data-ja="読む人" data-en="Reader">読む人</span>
+          <h3 data-ja="用語バルーン（?）＆ 用語集" data-en="In-place ? balloons &amp; glossary">用語バルーン（?）＆ 用語集</h3>
+          <p data-ja="専門用語の初出に ? が自動で付き、ページを離れずに意味を確認できます。g キーで用語集ドロワーもすぐ開けます。" data-en="Unfamiliar terms automatically get a ? popover right where they appear, with a full glossary drawer on g.">専門用語の初出に ? が自動で付き、ページを離れずに意味を確認できます。g キーで用語集ドロワーもすぐ開けます。</p>
+        </article>
+        <article class="card" data-cat="reader">
+          <span class="card-tag" data-ja="読む人" data-en="Reader">読む人</span>
+          <h3 data-ja="かんたん / くわしく切替" data-en="Simple | Full depth toggle">かんたん / くわしく切替</h3>
+          <p data-ja="細かい手順や仕様を :::deep で囲むだけ。概要だけ知りたい人も、細部まで読みたい人も 1 ページで満足できます。" data-en="Wrap deep technical detail in :::deep so newcomers and experts can read the exact same document at their own pace.">細かい手順や仕様を :::deep で囲むだけ。概要だけ知りたい人も、細部まで読みたい人も 1 ページで満足できます。</p>
+        </article>
+        <article class="card" data-cat="author">
+          <span class="card-tag" data-ja="書く人" data-en="Author">書く人</span>
+          <h3 data-ja="行ごとの読みやすさ検査" data-en="Line-by-line readability checks">行ごとの読みやすさ検査</h3>
+          <p data-ja="要約抜け、説明のない専門用語、長すぎる段落、見出し飛びを dockit check が行ごとに指摘。直るまで終了コード 1 を返します。" data-en="dockit check catches missing summaries, unexplained jargon, long paragraphs, and heading skips—exiting 1 until fixed.">要約抜け、説明のない専門用語、長すぎる段落、見出し飛びを dockit check が行ごとに指摘。直るまで終了コード 1 を返します。</p>
+        </article>
+        <article class="card" data-cat="author">
+          <span class="card-tag" data-ja="書く人" data-en="Author">書く人</span>
+          <h3 data-ja="1 枚のオフライン HTML ＆ PDF" data-en="1 offline HTML &amp; local PDF">1 枚のオフライン HTML ＆ PDF</h3>
+          <p data-ja="CSS・SVG フロー図・画像・進捗チェックリストを 1 ファイルに完結。同じ原稿から dockit pdf で印刷用 PDF も作れます。" data-en="Bundles CSS, SVG flows, images, and checklists into one file (~70 ms), and prints PDF locally from the same source.">CSS・SVG フロー図・画像・進捗チェックリストを 1 ファイルに完結。同じ原稿から dockit pdf で印刷用 PDF も作れます。</p>
+        </article>
+        <article class="card" data-cat="arch">
+          <span class="card-tag" data-ja="設計" data-en="Architecture">設計</span>
+          <h3 data-ja="約 1.5 MB・オフライン前提の安全設計" data-en="~1.5 MB &amp; offline security">約 1.5 MB・オフライン前提の安全設計</h3>
+          <p data-ja="Tauri v2 製デスクトップアプリ。厳格な WebView CSP と、開いたファイル以外に触れない Rust の AuthorizedScope を備えます。" data-en="Built with Tauri v2, a strict WebView CSP, and Rust's AuthorizedScope so it never touches files you didn't open.">Tauri v2 製デスクトップアプリ。厳格な WebView CSP と、開いたファイル以外に触れない Rust の AuthorizedScope を備えます。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="ai">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">With an AI agent</div>
+        <h2 data-ja="AI に「dockit でまとめて」と頼むだけ。" data-en="Ask an AI agent to write the guide for you.">AI に「dockit でまとめて」と頼むだけ。</h2>
+        <p class="section-lead" data-ja="Claude Code・Codex・Copilot CLI・Gemini CLI でプロジェクトを開き、次のプロンプトを渡してください。dockit check の指摘が 0 になるまで自動で整えてくれます。" data-en="Open your project in Claude Code, Codex, Copilot CLI, or Gemini CLI and paste this prompt. The agent fixes every dockit check finding until it exits 0.">Claude Code・Codex・Copilot CLI・Gemini CLI でプロジェクトを開き、次のプロンプトを渡してください。dockit check の指摘が 0 になるまで自動で整えてくれます。</p>
+      </div>
+
+      <div class="code-card">
+        <div class="code-head">
+          <span>Prompt</span>
+          <button type="button" class="copy-btn" data-copy="ai-prompt" data-ja="コピー" data-en="Copy">コピー</button>
+        </div>
+        <pre id="ai-prompt">Read this project's README, docs/ and source, and write an onboarding guide
+for a new developer as docs/onboarding.md, following
+https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
+until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.</pre>
+      </div>
+
+      <div class="code-card">
+        <div class="code-head">
+          <span>Claude Code Plugin</span>
+          <button type="button" class="copy-btn" data-copy="claude-plugin" data-ja="コピー" data-en="Copy">コピー</button>
+        </div>
+        <pre id="claude-plugin">claude plugin marketplace add chaudepark/doc-kit
+claude plugin install doc-kit@doc-kit</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="download">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">Download &amp; Install</div>
+        <h2 data-ja="今すぐ、あなたの環境で。" data-en="Start in seconds on your platform.">今すぐ、あなたの環境で。</h2>
+        <p class="section-lead" data-ja="ブラウザで試す、約 1.5 MB のデスクトップ版を入れる、CLI で自動化する。好きな入口から始められます。" data-en="Try it in the browser, install the ~1.5 MB desktop app, or run the CLI.">ブラウザで試す、約 1.5 MB のデスクトップ版を入れる、CLI で自動化する。好きな入口から始められます。</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-card">
+          <div>
+            <div class="dl-meta">macOS · Windows · Linux</div>
+            <h3 data-ja="doc-kit Studio（デスクトップ）" data-en="doc-kit Studio (Desktop)">doc-kit Studio（デスクトップ）</h3>
+            <p data-ja="約 1.5 MB のオフラインリーダー兼エディタ。⌘E で横エディタ、⌘K コマンドパレット、⇧⌘F プロジェクト横断検索。" data-en="~1.5 MB offline reader &amp; editor. Side-by-side editing (⌘E), command palette (⌘K), and project search (⇧⌘F).">約 1.5 MB のオフラインリーダー兼エディタ。⌘E で横エディタ、⌘K コマンドパレット、⇧⌘F プロジェクト横断検索。</p>
+          </div>
+          <a class="btn btn-accent" href="https://github.com/chaudepark/doc-kit/releases" data-ja="GitHub Releases から入手" data-en="Download from Releases">GitHub Releases から入手</a>
+        </div>
+
+        <div class="dl-card">
+          <div>
+            <div class="dl-meta">Zero Install · Offline</div>
+            <h3 data-ja="ブラウザ版 Studio" data-en="Browser Studio">ブラウザ版 Studio</h3>
+            <p data-ja="インストール不要。ブラウザだけで Markdown の編集・診断・HTML 書き出しが完結し、データは一切アップロードされません。" data-en="No install needed. Edit, check, and export self-contained HTML directly in your browser. Nothing is uploaded.">インストール不要。ブラウザだけで Markdown の編集・診断・HTML 書き出しが完結し、データは一切アップロードされません。</p>
+          </div>
+          <a class="btn btn-outline" href="playground.html" data-ja="オンライン Studio を開く" data-en="Open Online Studio">オンライン Studio を開く</a>
+        </div>
+
+        <div class="dl-card">
+          <div>
+            <div class="dl-meta">Node.js 22.24.0+</div>
+            <h3 data-ja="コマンドライン（CLI）" data-en="Command Line (CLI)">コマンドライン（CLI）</h3>
+            <p data-ja="npm で入れて dockit と打つだけ。番号つきメニュー、または new / check / html / pdf の 4 ステップで使えます。" data-en="Install via npm and run dockit for an interactive menu, or use new / check / html / pdf in scripts and CI.">npm で入れて dockit と打つだけ。番号つきメニュー、または new / check / html / pdf の 4 ステップで使えます。</p>
+          </div>
+          <button type="button" class="btn btn-outline" data-copy="cli-install" data-ja="npm コマンドをコピー" data-en="Copy npm install">npm コマンドをコピー</button>
+        </div>
+      </div>
+
+      <div class="code-card">
+        <div class="code-head">
+          <span>CLI Quick Start</span>
+          <button type="button" class="copy-btn" data-copy="cli-install" data-ja="コピー" data-en="Copy">コピー</button>
+        </div>
+        <pre id="cli-install">npm install -g doc-kit-studio
+dockit new
+dockit check doc.md
+dockit html doc.md</pre>
+      </div>
+
+      <details class="cmd-ref">
+        <summary data-ja="すべてのコマンド一覧を見る（dockit --help）" data-en="Show full command reference (dockit --help)">すべてのコマンド一覧を見る（dockit --help）</summary>
+        <table class="cmd-table">
+          <thead>
+            <tr>
+              <th data-ja="コマンド" data-en="Command">コマンド</th>
+              <th data-ja="すること" data-en="What it does">すること</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>dockit guide.md</code></td><td data-ja="dockit html guide.md と同じ" data-en="Same as dockit html guide.md">dockit html guide.md と同じ</td></tr>
+            <tr><td><code>dockit new</code></td><td data-ja="雛形から doc.md を作る" data-en="Create doc.md from a template">雛形から doc.md を作る</td></tr>
+            <tr><td><code>dockit html guide.md</code></td><td data-ja="WCAG AA 検証済みの 1 枚オフライン HTML を作る" data-en="Build one WCAG AA checked offline HTML page">WCAG AA 検証済みの 1 枚オフライン HTML を作る</td></tr>
+            <tr><td><code>dockit html docs/ -o site/</code></td><td data-ja="フォルダ内の全ページを目次付きの 1 冊として出力" data-en="Build every page in docs/ as a linked book">フォルダ内の全ページを目次付きの 1 冊として出力</td></tr>
+            <tr><td><code>dockit pdf guide.md</code></td><td data-ja="手元の Chrome / Edge で印刷用 PDF を作る" data-en="Print a PDF locally using Chrome or Edge">手元の Chrome / Edge で印刷用 PDF を作る</td></tr>
+            <tr><td><code>dockit check guide.md</code></td><td data-ja=".md の読みやすさ指摘、または .html のページ検査" data-en="Line-by-line readability check for .md, or page check for .html">.md の読みやすさ指摘、または .html のページ検査</td></tr>
+            <tr><td><code>dockit studio .</code></td><td data-ja="ブラウザで Studio を開き、ファイルに直接保存" data-en="Open Studio in your browser, saving directly to disk">ブラウザで Studio を開き、ファイルに直接保存</td></tr>
+            <tr><td><code>dockit preview guide.md</code></td><td data-ja="保存するたびに自動で再読み込みするプレビュー" data-en="Live preview that reloads on every save">保存するたびに自動で再読み込みするプレビュー</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <span>doc-kit · MIT License</span>
+    <div class="footer-links">
+      <a href="playground.html" data-ja="オンライン Studio" data-en="Online Studio">オンライン Studio</a>
+      <a href="sample.html" data-ja="サンプル" data-en="Sample">サンプル</a>
+      <a href="syntax.html" data-ja="書き方ガイド (JA)" data-en="Syntax (JA)">書き方ガイド (JA)</a>
+      <a href="syntax.en.html" data-ja="書き方ガイド (EN)" data-en="Syntax (EN)">書き方ガイド (EN)</a>
+      <a href="https://github.com/chaudepark/doc-kit/blob/main/SECURITY.md" data-ja="セキュリティ" data-en="Security">セキュリティ</a>
+      <a href="https://github.com/chaudepark/doc-kit">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
