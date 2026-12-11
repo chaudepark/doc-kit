@@ -29,6 +29,12 @@ STUDIO_JS_DIR = REPO / "doc_kit" / "studio" / "js"
 DANGEROUS_URI_SCHEMES = ("javascript:", "vbscript:", "data:", "file:")
 
 
+def studio_script(path: pathlib.Path) -> str:
+    import doc_kit.studio
+
+    return doc_kit.studio.classic_script_source(path.read_text(encoding="utf-8"))
+
+
 def studio_js_modules_in_the_load_order_dockit_bundles_with():
     return json.loads((STUDIO_JS_DIR / "manifest.json").read_text(encoding="utf-8"))["modules"]
 
@@ -37,7 +43,7 @@ def studio_js_source_in_manifest_order(leaving_out_modules_the_harness_stubs=())
     load_order = studio_js_modules_in_the_load_order_dockit_bundles_with()
     unknown = set(leaving_out_modules_the_harness_stubs) - set(load_order)
     assert not unknown, f"not in studio/js/manifest.json: {sorted(unknown)}"
-    return "\n".join((STUDIO_JS_DIR / n).read_text(encoding="utf-8") for n in load_order if n not in leaving_out_modules_the_harness_stubs)
+    return "\n".join(studio_script(STUDIO_JS_DIR / n) for n in load_order if n not in leaving_out_modules_the_harness_stubs)
 
 
 STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES = ("preview.js", "resizer.js")
@@ -267,7 +273,7 @@ def osascript_when_on_macos():
 
 def run_studio_compiler_then_output(epilogue_js: str, result_variable: str) -> subprocess.CompletedProcess:
     node_bin = shutil.which("node")
-    script_before_output = STUDIO_JS_PREAMBLE + STUDIO_COMPILER_JS.read_text(encoding="utf-8") + epilogue_js
+    script_before_output = STUDIO_JS_PREAMBLE + studio_script(STUDIO_COMPILER_JS) + epilogue_js
     with tempfile.TemporaryDirectory() as td:
         script_path = pathlib.Path(td) / "run_compiler.js"
         if node_bin:
@@ -365,6 +371,12 @@ def reading_time_dockit_html_puts_in_the_page_header(md: str) -> str:
         cli = run_cli("html", str(src), "-o", str(out))
         assert cli.returncode == 0, cli.stderr
         return re.search(r'<span class="dk-readtime"[^>]*>([^<]*)</span>', out.read_text(encoding="utf-8")).group(1)
+
+
+def cli_page_and_warnings(src: pathlib.Path, page_options: dict) -> list:
+    with contextlib.redirect_stderr(io.StringIO()) as warnings:
+        page = doc_kit.page.build_markdown_file(src, kit_css="/* kit */", **page_options)
+    return [page, warnings.getvalue()]
 
 
 def run_node_script(node_bin: str, script: str, file_name: str) -> subprocess.CompletedProcess:
@@ -537,8 +549,7 @@ class TestAllDocumentFormats(unittest.TestCase):
 
         studio_js = REPO / "doc_kit" / "studio" / "js"
         modules_src = "\n".join(
-            (studio_js / name).read_text(encoding="utf-8")
-            for name in ("state.js", "presets.js", "compiler.js", "history.js", "workspace.js")
+            studio_script(studio_js / name) for name in ("state.js", "presets.js", "compiler.js", "history.js", "workspace.js")
         )
         harness = r"""
 const assert = require('assert');
@@ -1272,7 +1283,7 @@ process.stdout.write('COMMANDS_OK');
         }
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst docs = "
             + json.dumps(docs)
             + ";\nprocess.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).score]))));\n"
@@ -1309,7 +1320,7 @@ process.stdout.write('COMMANDS_OK');
             self.skipTest("Node.js not available")
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst C = "
             + json.dumps({k: v[0] for k, v in cases.items()})
             + ";\nconst out = {};\nfor (const [k, v] of Object.entries(C)) out[k] = _splitFrontmatter(v);\n"
@@ -1375,7 +1386,7 @@ process.stdout.write('COMMANDS_OK');
         )
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst docs = "
             + json.dumps(docs)
             + ";\nprocess.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => { const d = diagnoseMd(v); return [k, [d.score, d.findings]]; }))));\n"
@@ -1408,7 +1419,7 @@ process.stdout.write('COMMANDS_OK');
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        compiler_src = (REPO / "doc_kit" / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
+        compiler_src = studio_script(STUDIO_COMPILER_JS)
         md = (
             "# URI Check\n\n"
             "[js](javascript:alert(1))\n"
@@ -1445,7 +1456,7 @@ process.stdout.write('COMMANDS_OK');
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        compiler_src = (REPO / "doc_kit" / "studio" / "js" / "compiler.js").read_text(encoding="utf-8")
+        compiler_src = studio_script(STUDIO_COMPILER_JS)
         preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
         app_src = (REPO / "doc_kit" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         boot_src = studio_boot_source(app_src)
@@ -1556,7 +1567,7 @@ setTimeout(() => {
             kit_css = (REPO / "doc_kit" / "assets" / "kit.css").read_text(encoding="utf-8").strip()
             py_html = doc_kit.page.build_markdown_file(src, kit_css=kit_css)
 
-            compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            compiler_src = studio_script(STUDIO_COMPILER_JS)
             js_harness = STUDIO_JS_PREAMBLE + compiler_src + "\nprocess.stdout.write(compileMd(" + json.dumps(shared_md) + ").fullHtml);\n"
             js_path = pathlib.Path(td) / "parity.js"
             js_path.write_text(js_harness, encoding="utf-8")
@@ -1590,7 +1601,7 @@ setTimeout(() => {
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("Node.js not available")
-        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        compiler_src = studio_script(STUDIO_COMPILER_JS)
         preview_src = (REPO / "doc_kit" / "studio" / "js" / "preview.js").read_text(encoding="utf-8")
         links_src = (REPO / "doc_kit" / "studio" / "js" / "links.js").read_text(encoding="utf-8")
         harness_studio_hears_only_its_opaque_preview_frames_messages_of_a_known_shape = (
@@ -1868,7 +1879,7 @@ process.stdout.write(JSON.stringify(out));
 """
         )
         script = (
-            harness.replace("__COMPILER_SRC__", STUDIO_COMPILER_JS.read_text(encoding="utf-8"))
+            harness.replace("__COMPILER_SRC__", studio_script(STUDIO_COMPILER_JS))
             .replace("__PREVIEW_SRC__", (STUDIO_JS_DIR / "preview.js").read_text(encoding="utf-8"))
             .replace("__DOCS__", json.dumps(docs))
         )
@@ -1891,7 +1902,7 @@ process.stdout.write(JSON.stringify(out));
         if not node_bin:
             self.skipTest("Node.js not available")
 
-        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        compiler_src = studio_script(STUDIO_COMPILER_JS)
         presets_src = (REPO / "doc_kit" / "studio" / "js" / "presets.js").read_text(encoding="utf-8")
         palette_src = (REPO / "doc_kit" / "studio" / "js" / "palette.js").read_text(encoding="utf-8")
         sn_match = re.search(r"const SNIPPETS = \{[\s\S]*?\n\};", palette_src)
@@ -2004,7 +2015,7 @@ process.stdout.write(JSON.stringify(parityOut));
         if not node_bin:
             self.skipTest("node binary required for Studio JS BOM/CR parity test")
 
-        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        compiler_src = studio_script(STUDIO_COMPILER_JS)
         harness_every_studio_entrypoint_normalizes_bom_crlf_and_cr_alike = (
             "const assert = require('assert');\n"
             + STUDIO_JS_PREAMBLE
@@ -2120,7 +2131,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         ]
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nprocess.stdout.write(JSON.stringify("
             + json.dumps(samples)
             + ".map(_unescapeHtml)));\n"
@@ -2145,9 +2156,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         if not node_bin:
             self.skipTest("node binary required for Studio JS parity")
         harness = (
-            STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-            + f"\nprocess.stdout.write(compileMd({json.dumps(md)}).fullHtml);\n"
+            STUDIO_JS_PREAMBLE + studio_script(STUDIO_COMPILER_JS) + f"\nprocess.stdout.write(compileMd({json.dumps(md)}).fullHtml);\n"
         )
         r = run_node_script(node_bin, harness, "snippet.js")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -2191,9 +2200,9 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             STUDIO_JS_PREAMBLE.replace("const KIT_CSS = '';", "const KIT_CSS = '/* kit */';").replace(
                 "const KIT_JS = '';", f"const KIT_JS = {json.dumps(doc_kit.page._ENHANCE_JS)};"
             )
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + f"\nconst DOCS = {json.dumps(documents)};\n"
-            + "process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(DOCS).map(([n, md]) => [n, compileMd(md, n).fullHtml]))));\n"
+            + "process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(DOCS).map(([n, md]) => [n, compileMd(md, n, { kitCss: KIT_CSS, kitJs: KIT_JS }).fullHtml]))));\n"
         )
         r = run_node_script(node_bin, harness, "pages.js")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -2241,11 +2250,11 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
 
         harness = (
             STUDIO_JS_PREAMBLE.replace("const KIT_JS = '';", f"const KIT_JS = {json.dumps(doc_kit.page._ENHANCE_JS)};")
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst INPUTS = "
             + json.dumps(inputs)
             + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
-            + "  const c = compileMd(md, k.split('/').pop());\n  out[k] = { body: c.bodyHtml, page: c.fullHtml };\n}\n"
+            + "  const c = compileMd(md, k.split('/').pop(), { kitCss: KIT_CSS, kitJs: KIT_JS });\n  out[k] = { body: c.bodyHtml, page: c.fullHtml };\n}\n"
             + "process.stdout.write(JSON.stringify(out));\n"
         )
         with tempfile.TemporaryDirectory() as td:
@@ -2378,7 +2387,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         if node_bin:
             harness = (
                 STUDIO_JS_PREAMBLE
-                + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+                + studio_script(STUDIO_COMPILER_JS)
                 + "\nconst INPUTS = "
                 + json.dumps(inputs)
                 + ";\nconst out = {};\nfor (const [k, src] of Object.entries(INPUTS)) {\n"
@@ -2440,7 +2449,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         }
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst INPUTS = "
             + json.dumps({name: md for name, (md, _) in inputs.items()})
             + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
@@ -2493,7 +2502,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         )
         harness = (
             STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE
-            + "".join((STUDIO_JS_DIR / name).read_text(encoding="utf-8") for name in ("state.js", "compiler.js", "marks.js"))
+            + "".join(studio_script(STUDIO_JS_DIR / name) for name in ("state.js", "compiler.js", "marks.js"))
             + r"""
 const out = {};
 const text = ['---', 'toc: maybe', '---', '  - item  <b>&amp;', '\tTab\t![x](/x.png)', '## 長い行です ![y](../y.png)', '', ':::nope', 'x', ':::', 'after'].join('\n');
@@ -2707,7 +2716,7 @@ process.stdout.write(JSON.stringify(out));
         }
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst INPUTS = "
             + json.dumps(inputs)
             + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
@@ -2901,7 +2910,7 @@ process.stdout.write('PROGRESS_OK');
             self.skipTest("node binary required to draw the examples in the Studio compiler")
         harness = (
             STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + studio_script(STUDIO_COMPILER_JS)
             + "\nconst INPUTS = "
             + json.dumps(examples)
             + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) out[k] = compileMd(md).bodyHtml;\n"
@@ -2912,6 +2921,59 @@ process.stdout.write('PROGRESS_OK');
         studio_bodies = json.loads(r.stdout)
         for doc, body in py_bodies.items():
             self.assertEqual(collapse_whitespace_between_tags_only(studio_bodies[doc]), collapse_whitespace_between_tags_only(body), doc)
+
+    def test_node_imports_the_compiler_module_and_writes_the_cli_page_for_every_page_option_issue_132(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node binary required to import the compiler module")
+        png = b"\x89PNG\r\n\x1a\n" + bytes(range(40))
+        images = {
+            "pic.png": png,
+            "safe.svg": b'\xef\xbb\xbf<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>\n',
+            "unsafe.svg": b'<svg onload="x()"><rect/></svg>',
+            "fake.png": b"not an image at all",
+        }
+        md = (
+            "# Book\n\n## One\n\nSee [two](two.md#top), [three](three.md) and [away](../x.md).\n\n"
+            "![a pic](pic.png)\n\n![](safe.svg)\n\n![bad svg](unsafe.svg)\n\nInline ![i](pic.png) and ![f](fake.png) and ![m](missing.png).\n\n"
+            "### Cards\n\n:::cards\n### [Two](two.md)\ntext\n:::\n\n## Two\n\nend\n"
+        )
+        book_files = {"two.md": "two.html", "one.md": "index.html"}
+        book_nav = '<nav class="dk-book" aria-label="Chapters"><span></span><a href="two.html">Two →</a></nav>'
+        variants = {
+            "book": ({"book_files": book_files, "book_nav": book_nav}, {"bookFiles": book_files, "bookNav": book_nav}),
+            "print": ({"enable_toc": False}, {"enableToc": False}),
+            "preview": ({"dev_reload": True}, {"reloadScript": doc_kit.page._PREVIEW_RELOAD_SCRIPT}),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "one.md"
+            src.write_text(md, encoding="utf-8")
+            for name, data in images.items():
+                (src.parent / name).write_bytes(data)
+            python_pages = {variant: cli_page_and_warnings(src, py_kwargs) for variant, (py_kwargs, _js) in variants.items()}
+        harness = (
+            f"import {{ compileMd }} from {json.dumps(STUDIO_COMPILER_JS.as_uri())};\n"
+            f"const IMAGES = {json.dumps({k: list(v) for k, v in images.items()})};\n"
+            f"const VARIANTS = {json.dumps({k: js for k, (_py, js) in variants.items()})};\n"
+            f"const KIT_JS = {json.dumps(doc_kit.page._ENHANCE_JS)};\n"
+            "const readLocalImage = target => (Object.hasOwn(IMAGES, target)\n"
+            "  ? { bytes: Uint8Array.from(IMAGES[target]), text: () => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(IMAGES[target])) }\n"
+            "  : null);\n"
+            "const out = {};\n"
+            "for (const [variant, options] of Object.entries(VARIANTS)) {\n"
+            f"  const page = compileMd({json.dumps(md)}, 'one.md', {{ ...options, readLocalImage, kitCss: '/* kit */', kitJs: KIT_JS }});\n"
+            "  out[variant] = [page.fullHtml, page.warnings.map(w => `dockit: warning: one.md:${w.line}: ${w.message}\\n`).join('')];\n"
+            "}\n"
+            "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "page_options.mjs")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        studio_pages = json.loads(r.stdout)
+        self.assertIn("data:image/png;base64,", python_pages["book"][0], "the fixture embeds a local image")
+        self.assertIn("fake.png", python_pages["book"][1], "the fixture refuses a file that is not an image")
+        for variant, python_page in python_pages.items():
+            with self.subTest(variant):
+                self.assertEqual(studio_pages[variant], python_page)
 
     def test_shared_compiler_spec_corpus(self):
         spec_dir = REPO / "tests" / "spec"
@@ -2945,7 +3007,7 @@ process.stdout.write('PROGRESS_OK');
         if not node_bin:
             self.skipTest("node binary required for Studio JS spec corpus verification")
 
-        compiler_src = STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+        compiler_src = studio_script(STUDIO_COMPILER_JS)
         harness = (
             STUDIO_JS_PREAMBLE
             + compiler_src

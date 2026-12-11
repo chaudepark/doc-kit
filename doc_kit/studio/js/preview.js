@@ -152,7 +152,7 @@ function previewParts(c) {
 
 function render() {
   const t0 = performance.now();
-  const c = compileMd(ed.value, appState.currentName);
+  const c = compileMd(ed.value, appState.currentName, { kitCss: KIT_CSS, kitJs: KIT_JS });
   appState.lastHtml = c.fullHtml;
   appState.readingMinutes = c.readingMinutes;
   const { shell, parts } = previewParts(c);

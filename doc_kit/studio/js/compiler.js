@@ -474,9 +474,14 @@ function _makeSlugger(reserved = []) {
     return c === 1 ? base : `${base}-${c}`;
   };
 }
-function _rewriteLink(u) {
+const _BOOK_PAGE_LINK = /^([\p{L}\p{N}_.-]+\.md)(#[^\n]*)?\n?$/u;
+function _bookPageLink(u, bookFiles) {
+  const link = u.match(_BOOK_PAGE_LINK);
+  return link && Object.hasOwn(bookFiles, link[1]) ? bookFiles[link[1]] + (link[2] || '') : u;
+}
+function _rewriteLink(u, bookFiles = {}) {
   if (u.includes('\x00')) return '#';
-  return /^(?:javascript|vbscript|data|file):/i.test(u.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : u;
+  return /^(?:javascript|vbscript|data|file):/i.test(u.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : _bookPageLink(u, bookFiles);
 }
 const _IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg'];
 function _localImageRefusal(target) {
@@ -513,15 +518,69 @@ function _altTextInPlaceOfImage(alt, block) {
 function _imageRefusal(target, src) {
   return src !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : '';
 }
+function _refusedImage(page, alt, target, block, refusal) {
+  _warn(page, page.line, `image ${_pythonRepr(target)} not embedded: ${refusal}; its alt text is shown instead`);
+  return _altTextInPlaceOfImage(alt, block);
+}
+const _bytesStartWith = (bytes, at, signature) => signature.every((b, k) => bytes[at + k] === b);
+const _asciiBytes = text => [...text].map(c => c.charCodeAt(0));
+const _IMAGE_SIGNATURES = [
+  ['image/png', 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+  ['image/jpeg', 0, [0xff, 0xd8, 0xff]],
+  ['image/gif', 0, _asciiBytes('GIF87a')],
+  ['image/gif', 0, _asciiBytes('GIF89a')],
+];
+const _isWebp = bytes => _bytesStartWith(bytes, 0, _asciiBytes('RIFF')) && _bytesStartWith(bytes, 8, _asciiBytes('WEBP'));
+const _isAvif = bytes => _bytesStartWith(bytes, 4, _asciiBytes('ftyp')) && ['avif', 'avis'].some(brand => _bytesStartWith(bytes, 8, _asciiBytes(brand)));
+function _strictUtf8(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+function _looksLikeSvg(bytes) {
+  const head = _strictUtf8(bytes.subarray(0, 4096));
+  if (head === null || head.includes('\x00')) return false;
+  return /^<svg[\s>]/.test(head.replace(/^(?:\s+|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*/i, ''));
+}
+function _sniffImageMime(bytes) {
+  const signature = _IMAGE_SIGNATURES.find(([, at, magic]) => _bytesStartWith(bytes, at, magic));
+  if (signature) return signature[0];
+  if (_isWebp(bytes)) return 'image/webp';
+  if (_isAvif(bytes)) return 'image/avif';
+  return _looksLikeSvg(bytes) ? 'image/svg+xml' : null;
+}
+function _svgMarkupWhenSafe(file) {
+  const text = file.text();
+  return _rawHtmlSafe(text) ? text.replace(/<\?xml[^>]*\?>/g, '').replace(/\x00/g, '').trim() : null;
+}
+const _optionalFigcaption = alt => (alt ? `<figcaption>${_escText(alt)}</figcaption>` : '');
+function _inlineSvgImage(svg, alt, block) {
+  return block ? `<figure class="dk-fig" role="img" aria-label="${_escAttr(alt)}">${svg}${_optionalFigcaption(alt)}</figure>` : svg;
+}
+function _dataUriImage(bytes, mime, alt, block) {
+  const img = `<img src="data:${mime};base64,${bytes.toBase64()}" alt="${_escAttr(alt)}">`;
+  return block ? `<figure class="dk-fig">${img}${_optionalFigcaption(alt)}</figure>` : img;
+}
+function _embeddedImage(page, alt, target, block, file) {
+  if (file.refusal) return _refusedImage(page, alt, target, block, file.refusal);
+  const mime = _sniffImageMime(file.bytes);
+  if (!mime) return _refusedImage(page, alt, target, block, 'its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image');
+  const svg = mime === 'image/svg+xml' ? _svgMarkupWhenSafe(file) : null;
+  return svg === null ? _dataUriImage(file.bytes, mime, alt, block) : _inlineSvgImage(svg, alt, block);
+}
+function _localImageFile(page, target, src) {
+  if (!page.readLocalImage || src === '#' || _hasUrlScheme(target)) return null;
+  return page.readLocalImage(target);
+}
 function _imageHtml(page, alt, target, block) {
-  const safeAlt = _escAttr(alt);
   const src = _scriptSafeImageSource(target);
   const refusal = _imageRefusal(target, src);
-  if (refusal) {
-    _warn(page, page.line, `image ${_pythonRepr(target)} not embedded: ${refusal}; its alt text is shown instead`);
-    return _altTextInPlaceOfImage(alt, block);
-  }
-  const img = `<img src="${_escAttr(src)}" alt="${safeAlt}">`;
+  if (refusal) return _refusedImage(page, alt, target, block, refusal);
+  const file = _localImageFile(page, target, src);
+  if (file) return _embeddedImage(page, alt, target, block, file);
+  const img = `<img src="${_escAttr(src)}" alt="${_escAttr(alt)}">`;
   return block ? `<figure class="dk-fig">${img}<figcaption>${_escText(alt)}</figcaption></figure>` : img;
 }
 function _rawHtmlSafe(h) {
@@ -617,9 +676,10 @@ const _WELL_KNOWN_ACRONYMS = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG',
 const _GRADE_FLOORS = [[90, 'A'], [75, 'B'], [60, 'C'], [-Infinity, 'D']];
 const _gradeFor = score => _GRADE_FLOORS.find(([floor]) => score >= floor)[1];
 const _isUiDirective = name => ['picker', 'cards'].includes(name.toLowerCase());
-function _deduct(report, points, finding) {
+function _deduct(report, points, category, finding) {
   report.score -= points;
   report.findings.push(finding);
+  report.categories.push(category);
 }
 function _proseLineOutsideUiBlocks(scan, line, st) {
   const opener = st.match(_DIR_OPEN_RE);
@@ -651,12 +711,12 @@ function _doctorProseLines(lines) {
   return prose;
 }
 function _doctorLeadFinding(doctor) {
-  if (doctor.proseWidth > 900 && !doctor.meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(doctor.body)) _deduct(doctor.report, 12, doctor.say.addLead);
+  if (doctor.proseWidth > 900 && !doctor.meta.lead && !/^:{3,}\s*(?:tldr|summary)\b/m.test(doctor.body)) _deduct(doctor.report, 12, 'summary', doctor.say.addLead);
 }
 function _doctorEnterSection(doctor, section, heading) {
   const level = heading[1].length;
-  if (section.level && level > section.level + 1) _deduct(doctor.report, 6, doctor.say.skippedHeadingLevel(section.level, level, heading[2]));
-  if (section.title && section.width > 1800 && !section.structured) _deduct(doctor.report, 8, doctor.say.longSection(section.title));
+  if (section.level && level > section.level + 1) _deduct(doctor.report, 6, 'heading', doctor.say.skippedHeadingLevel(section.level, level, heading[2]));
+  if (section.title && section.width > 1800 && !section.structured) _deduct(doctor.report, 8, 'section', doctor.say.longSection(section.title));
   Object.assign(section, { level, title: heading[2].trim(), width: 0, structured: false });
 }
 function _doctorCountSectionLine(section, st) {
@@ -688,11 +748,11 @@ function _doctorParagraphs(prose) {
 const _isWallOfText = p => _rawW(p) > 340 || (p.match(/[。！？.!?](?:\s|$)/g) || []).length >= 5;
 function _doctorParagraphFinding(doctor) {
   const walls = _doctorParagraphs(doctor.prose).filter(_isWallOfText).length;
-  if (walls) _deduct(doctor.report, Math.min(20, walls * 6), doctor.say.wallsOfText(walls));
+  if (walls) _deduct(doctor.report, Math.min(20, walls * 6), 'paragraph', doctor.say.wallsOfText(walls));
 }
 function _doctorAltFinding(doctor) {
   const missing = (doctor.proseText.match(/!\[\s*\]\([^()\n]+\)/g) || []).length;
-  if (missing) _deduct(doctor.report, Math.min(12, missing * 6), doctor.say.imagesWithoutAlt(missing));
+  if (missing) _deduct(doctor.report, Math.min(12, missing * 6), 'a11y', doctor.say.imagesWithoutAlt(missing));
 }
 function _describedGlossaryNames(lines) {
   return _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _glossaryNames(g.head)).map(name => name.toLowerCase());
@@ -709,10 +769,10 @@ function _unexplainedAcronyms(proseText, known) {
 }
 function _doctorAcronymFinding(doctor) {
   const unexplained = _unexplainedAcronyms(doctor.proseText, _describedGlossaryNames(doctor.lines));
-  if (unexplained.length) _deduct(doctor.report, 8, doctor.say.unexplainedAcronyms(unexplained.join(', ')));
+  if (unexplained.length) _deduct(doctor.report, 8, 'glossary', doctor.say.unexplainedAcronyms(unexplained.join(', ')));
 }
 function _doctorDeepFinding(doctor) {
-  if (doctor.proseWidth > 3600 && !/^:{3,}\s*deep\b/m.test(doctor.body)) _deduct(doctor.report, 8, doctor.say.addDeep);
+  if (doctor.proseWidth > 3600 && !/^:{3,}\s*deep\b/m.test(doctor.body)) _deduct(doctor.report, 8, 'depth', doctor.say.addDeep);
 }
 function diagnoseMd(raw) {
   const { meta, body } = _splitFrontmatter(raw);
@@ -724,7 +784,7 @@ function diagnoseMd(raw) {
     meta, body, lines, prose, proseText,
     proseWidth: _rawW(proseText.replace(/\s+/g, '')),
     say: _DOCTOR_SAYS[_languageOf(ja)],
-    report: { score: 100, findings: [] },
+    report: { score: 100, findings: [], categories: [] },
   };
   _doctorLeadFinding(doctor);
   _doctorSectionFindings(doctor);
@@ -733,7 +793,7 @@ function diagnoseMd(raw) {
   _doctorAcronymFinding(doctor);
   _doctorDeepFinding(doctor);
   const score = Math.max(0, doctor.report.score);
-  return { score, grade: _gradeFor(score), findings: doctor.report.findings, ja };
+  return { score, grade: _gradeFor(score), findings: doctor.report.findings, categories: doctor.report.categories, ja };
 }
 
 function _restorePh(s, ph, tag) {
@@ -824,11 +884,11 @@ function _warnAboutUnknownFrontmatterValues(page, keyLines) {
     _warn(page, keyLines[key], `frontmatter ${key}: ${_pythonRepr(page.meta[key])} is not ${allowed.slice(0, -1).join(', ')} or ${allowed[allowed.length - 1]}`);
   }
 }
-function _newPage(raw) {
+function _newPage(raw, { bookFiles = {}, readLocalImage = null } = {}) {
   const { meta, body, keyLines, bodyLine } = _splitFrontmatter(raw);
   const ja = _isJa(body);
   const page = {
-    meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: _numbered(body.split('\n'), bodyLine),
+    meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: _numbered(body.split('\n'), bodyLine), bookFiles, readLocalImage,
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
     h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
@@ -861,7 +921,7 @@ function _linkGlossaryTerms(page, txt, hold) {
     idx % 2 === 1 ? seg : seg.replace(page.glossRe, word => _glossaryBalloonOnce(page, word, hold))
   )).join('');
 }
-const _linkHref = u => _escAttr(_rewriteLink(_unescapeHtml(u.trim())));
+const _linkHref = (page, u) => _escAttr(_rewriteLink(_unescapeHtml(u.trim()), page.bookFiles));
 const _buttonClass = variant => (variant === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn');
 function _inline(page, txt, linkGlossary = true) {
   txt = txt.replace(/\x00/g, '');
@@ -874,9 +934,9 @@ function _inline(page, txt, linkGlossary = true) {
   txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
   txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(_tipBalloon(page, l, _plainPhText(a || b, ph, 'I'), _plainPhText(l, ph, 'I'))));
   txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(page, _plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
-  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${_buttonClass(c)}" href="${_linkHref(u)}"${_titleAttr(t)}>${l}</a>`));
+  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${_buttonClass(c)}" href="${_linkHref(page, u)}"${_titleAttr(t)}>${l}</a>`));
   txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${_linkHref(u)}"${_titleAttr(t)}>${l}</a>`));
+  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${_linkHref(page, u)}"${_titleAttr(t)}>${l}</a>`));
   if (linkGlossary && page.glossRe) txt = _linkGlossaryTerms(page, txt, hold);
   txt = txt.replace(/(?:^|\s)(?:---|—)(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
   txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
@@ -981,7 +1041,7 @@ function _renderCard(page, { head, tag, lines }) {
   const link = head.match(_CARD_LINK_HEADING_RE), bodyHtml = _renderBlocks(page, lines);
   const grp = tag ? ` data-group="${_escAttr(tag)}"` : '', pill = tag ? `<span class="dk-badge">${_escAttr(tag)}</span>` : '';
   if (link) {
-    return `<a class="dk-card"${grp} href="${_escAttr(_rewriteLink(link[2].trim()))}"><h3 class="dk-card-title"><span>${_inlineTitle(page, link[1])}</span><span class="dk-card-arrow" aria-hidden="true">→</span></h3>${pill}${bodyHtml}</a>`;
+    return `<a class="dk-card"${grp} href="${_escAttr(_rewriteLink(link[2].trim(), page.bookFiles))}"><h3 class="dk-card-title"><span>${_inlineTitle(page, link[1])}</span><span class="dk-card-arrow" aria-hidden="true">→</span></h3>${pill}${bodyHtml}</a>`;
   }
   return `<div class="dk-card"${grp}><h3 class="dk-card-title">${_cardHeadingHtml(page, head)}</h3>${pill}${bodyHtml}</div>`;
 }
@@ -1571,13 +1631,13 @@ function _searchHtml(page, words) {
     + `<input id="dk-search" class="dk-search" type="search" placeholder="${words.searchPage}" autocomplete="off" aria-label="${words.searchPage}">`
     + `<div id="dk-search-res" class="dk-search-results" role="region" aria-label="${words.searchResults}"></div></div>`;
 }
-function _showsToc(page) {
+function _showsToc(page, enableToc) {
   const setting = _metaOr(page.meta, 'toc', 'auto').toLowerCase();
   const wanted = setting === 'true' || (setting === 'auto' && page.headings.filter(([level]) => level === 2).length >= 2);
-  return wanted && !page.views.length && page.headings.length > 0;
+  return enableToc && wanted && !page.views.length && page.headings.length > 0;
 }
-function _tocHtml(page, words) {
-  if (!_showsToc(page)) return '';
+function _tocHtml(page, words, enableToc) {
+  if (!_showsToc(page, enableToc)) return '';
   const items = page.headings.map(([level, slug, text]) => `<li><a${level === 3 ? ' class="dk-toc-sub"' : ''} href="#${_escAttr(slug)}">${_escAttr(text)}</a></li>`).join('');
   const count = page.gloss.length;
   const glossary = count ? `<button type="button" class="dk-toc-gloss" data-open-glossary aria-expanded="false" aria-controls="dk-drawer"><span>${words.glossaryShortcut}</span><span class="dk-count">${count}</span></button>` : '';
@@ -1615,25 +1675,35 @@ function _pageView(page, bodyHtml, lang) {
     defaultSimple: page.hasDeep && _metaOr(page.meta, 'depth', 'full').toLowerCase() === 'simple',
   };
 }
-function _assemblePage(page, bodyHtml, fileName) {
+const _RELOAD_STREAM_CSP = "; connect-src 'self'";
+const _bookNavAt = (bookNav, placement) => bookNav.replaceAll('class="dk-book"', `class="dk-book ${placement}"`);
+const _PAGE_DEFAULTS = { kitCss: '', kitJs: '', bookNav: '', enableToc: true, reloadScript: '' };
+function _assemblePage(page, bodyHtml, fileName, options) {
+  const { kitCss, kitJs, bookNav, enableToc, reloadScript } = { ..._PAGE_DEFAULTS, ...options };
   const title = page.meta.title || page.h1 || _fileStem(fileName) || 'doc-kit';
   const lang = page.meta.lang || _languageOf(page.ja);
   const view = _pageView(page, bodyHtml, lang);
   const { h1Html, mainHtml } = _moveFirstH1IntoHeader(bodyHtml, title);
   const header = _headerHtml(page, view, h1Html);
-  const tocHtml = _tocHtml(page, view.words);
+  const tocHtml = _tocHtml(page, view.words, enableToc);
   const depthAttr = view.defaultSimple ? ' data-depth="simple"' : '';
+  const csp = _OFFLINE_PAGE_CSP + (reloadScript ? _RELOAD_STREAM_CSP : '');
   const fullHtml = `<!doctype html>\n<html lang="${_escAttr(lang)}"${depthAttr}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n`
-    + `<meta http-equiv="Content-Security-Policy" content="${_OFFLINE_PAGE_CSP}">\n<title>${_escAttr(title)}</title>\n<style data-doc-kit>${KIT_CSS}</style>\n</head>\n<body>\n`
-    + `<div class="dk-progress" aria-hidden="true"></div>\n<div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n\n${header}\n${tocHtml}\n`
-    + `<main class="dk-main" id="all">\n${mainHtml}\n</main>\n\n</div>\n${_balloonHtml(page, view.words)}\n${_glossaryDrawerHtml(page, view.words)}\n`
-    + `${_dataIslandHtml(page)}<script>${KIT_JS}</` + 'script>\n</body>\n</html>\n';
+    + `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<title>${_escAttr(title)}</title>\n<style data-doc-kit>${kitCss}</style>\n</head>\n<body>\n`
+    + `<div class="dk-progress" aria-hidden="true"></div>\n<div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n${_bookNavAt(bookNav, 'dk-book-top')}\n${header}\n${tocHtml}\n`
+    + `<main class="dk-main" id="all">\n${mainHtml}\n</main>\n${_bookNavAt(bookNav, 'dk-book-bottom')}\n</div>\n${_balloonHtml(page, view.words)}\n${_glossaryDrawerHtml(page, view.words)}\n`
+    + `${_dataIslandHtml(page)}<script>${kitJs}</` + `script>${reloadScript}\n</body>\n</html>\n`;
   const readingMinutes = { full: view.minsFull, simple: view.minsSimple, initial: _openingReadingMinutes(view) };
   return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, readingMinutes, sig: _pageSignature(page, lang, tocHtml), warnings: page.warnings };
 }
-function compileMd(raw, fileName = '') {
-  const page = _newPage(raw);
+function compileMd(raw, fileName = '', options = {}) {
+  const page = _newPage(raw, options);
   const bodyHtml = _renderLineSequence(page, page.lines, true);
   page.warnings.sort((a, b) => a.line - b.line);
-  return _assemblePage(page, bodyHtml, fileName);
+  return _assemblePage(page, bodyHtml, fileName, options);
 }
+function pageAroundFragment(bodyHtml, title, lang, options = {}) {
+  const page = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
+  return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false });
+}
+export { compileMd, diagnoseMd, pageAroundFragment, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

@@ -63,13 +63,20 @@ def _studio_js_modules(studio_dir: pathlib.Path) -> List[str]:
     return modules
 
 
+_MODULE_EXPORT_STATEMENT = re.compile(r"(?m)^export \{[^}]*\};\n?")
+
+
+def classic_script_source(module_source: str) -> str:
+    return _MODULE_EXPORT_STATEMENT.sub("", module_source)
+
+
 def _bundle_studio_js_into_one_shared_scope(studio_dir: pathlib.Path) -> str:
     chunks = []
     for name in _studio_js_modules(studio_dir):
         mod_path = studio_dir / "js" / name
         if not mod_path.is_file():
             raise StudioAssetError(f"Studio JS asset not found: {mod_path}")
-        chunks.append(f"// --- {name} ---\n" + mod_path.read_text(encoding="utf-8"))
+        chunks.append(f"// --- {name} ---\n" + classic_script_source(mod_path.read_text(encoding="utf-8")))
     return "(() => {\n" + "\n".join(chunks) + "\n})();"
 
 
