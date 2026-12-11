@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doc-kit-studio"
-version = "0.10.1"
+version = "0.11.0"
 description = "Fast (~5 ms per page in-process) Markdown, PDF & Confluence documentation platform with a WCAG AA verified universal design system."
 readme = "README.md"
 license = "MIT"

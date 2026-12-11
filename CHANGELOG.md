@@ -3,6 +3,136 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-11
+
+The command line is on PyPI as **`doc-kit-studio`**; the command is still `dockit`. v0.10.1 was prepared for that but never published, so this is the first release on PyPI:
+
+```sh
+uv tool install doc-kit-studio
+```
+
+What changes for you:
+
+- **Warnings point at the line.** `dockit` now prints `file.md:12: …`. In Studio, the line gets a wavy underline, and hovering it shows why.
+- **Studio shows exactly what `dockit html` makes.** That covers the header, reading time, table of contents, search and all HTML character references such as `&eacute;`. The status bar shows the same reading time as the page.
+- **Confluence pages mean what the HTML page means.** `:::lead`, `:::how` and `:::abstract` stay one paragraph. Raw HTML tags are no longer shown as text, and a raw SVG or image is named by its label or alt text. `:::ba` gets Before / After labels, and an image on its own line gets its own paragraph.
+- **Code blocks inside `:::cards`, `:::picker`, `:::steps` and `:::ba` stay whole.**
+- **Odd input can no longer crash or stall doc-kit.** Lists, quotes and `:::` blocks nest at most 50 deep, and deeper levels are shown as text with a warning. Importing Confluence pages takes linear time.
+
+If a script reads `dockit`'s warnings, note the new `file:line:` prefix.
+
+### Features
+- give every warning its source line, print it as file:line, underline it in Studio (`513819b`)
+- **check**: refuse purple in a page's <style> and audit the translucent backgrounds (`2b61ca1`)
+- **release**: make promote-stable fast-forwards stable to a release tag (`5280989`)
+
+### Fixes
+- **release**: bump the project's version in uv.lock with the other manifests (`7d27db5`)
+- **studio**: show the page header's reading time in the status bar (`2580b4f`)
+- **confluence**: name raw svg and img graphics by their accessible name, not their drawn letters (`d840f95`)
+- **confluence**: give lead, raw HTML, :::ba and lone images the meaning they have in HTML (`2922902`)
+- **studio**: strip and split the whitespace Python's str methods do (`ba7dd77`)
+- **studio**: import tag names with the word boundary and case folding of Python's re (`4f99e8d`)
+- **studio**: an empty blockquote imports as nothing, as in Python (`2351f16`)
+- **blocks**: a code fence inside :::cards, :::picker, :::steps or :::ba stays one code block (`1d27ae6`)
+- **import**: cap nesting at 50 levels and import deeper levels as text (`0725758`)
+- **import**: the code macro's language and CDATA searches are linear (`9914e05`)
+- **confluence**: callout divs nested past 50 stay divs instead of overflowing the stack (#123) (`fb4ccc0`)
+- **compiler**: lists nest at most 50 deep like blockquotes and ::: blocks (#123) (`257555a`)
+- **studio**: only the first level-one heading is the page title, even with no text (`1aba7c9`)
+- **studio**: build the page around the body exactly as dockit html does (`ddf795f`)
+- block images and search snippets decode only the references the page text keeps (`d5d6855`)
+- **studio**: decode every HTML5 character reference as Python's html.unescape does (`d5e366b`)
+- **page**: the reading-progress bar reaches full at the bottom at any zoom (`f3cf8e3`)
+- **compiler**: blockquotes and ::: blocks nest at most 50 deep, the rest is text (#113) (`442c32f`)
+- **cli**: --help says exit 1 also means an error, and Ctrl+C on studio or preview exits 0 (`29dd4de`)
+
+### Performance
+- **import**: a fragment without "<" skips the element passes (`4adaa0d`)
+- **confluence**: unclosed tags and tags without a tag end import in linear time (#123) (`4d2d602`)
+- **compiler**: runs of unclosed inline and Confluence tags take linear time (#113) (`110eb07`)
+
+### Refactoring
+- **markdown**: the HTML compiler renders the same block tree as Confluence (`4a761b0`)
+- **confluence**: the Confluence writer renders a block tree that blocks.py parses (`8ba2f0d`)
+- **blocks**: the block syntax both compilers read lives in doc_kit/blocks.py (`6c8474e`)
+- **studio**: boot through startStudio(); kit.css and Info.plist without comments (`c6561b0`)
+- **studio**: flatten workspace.js and drop its comments (`1da4d5a`)
+- **studio**: flatten preview.js and drop its comments (`8918b67`)
+- **studio**: flatten links.js and drop its comments (`1a8c361`)
+- **studio**: flatten history.js and drop its comments (`18c7078`)
+- **studio**: flatten find.js and drop its comments (`a80dedb`)
+- **studio**: flatten commands.js and drop its comments (`abff6cd`)
+- **studio**: drop the comments from state, presets, palette and resizer (`298ae52`)
+- **studio**: flatten compiler.js and drop its comments (`2b0b38f`)
+- **page**: flatten enhance.js and drop its comments (`ddbceb9`)
+- **studio**: drop the comments from index.html and its preview bridge (`7cd4dfc`)
+- **studio**: drop the comments from studio.css (`6add095`)
+- **desktop**: flatten the dialog callbacks, drag-drop and initial open (`eb1272d`)
+- **core**: turn the scope's security comments into named checks and tests (`48e2af3`)
+- **core**: flatten the folder walk and project search into small named steps (`5eb8664`)
+- **core**: drop the crate docs and name the root API test module for its contract (`8b7df52`)
+- **core**: split the external URL check into named steps (`ead603b`)
+- **core**: let names and test names carry the close guard and open queue (`5484838`)
+- **core**: name the navigation allowlist instead of describing it (`79ac561`)
+- **tests**: anchor the boot and reader-scale tests on code, not comments (`7dff17c`)
+- **launcher**: drop the comments in the dockit launcher and .gitignore (`0f3b677`)
+- **githooks**: drop the comments and flatten pre-push and tdd-gate (`4c48805`)
+- **desktop**: drop the comments and flatten the desktop scripts (`6e33cc9`)
+- **scripts**: drop the comments and flatten the maintainer scripts (`3bc6056`)
+- **core**: drop the comments in the small doc_kit modules (`85f2d23`)
+- **css**: drop the comments and flatten the CSS minifier and audit (`6566b7d`)
+- **page**: drop the comments and flatten page assembly (`9c36a25`)
+- **doctor**: drop the comments and flatten the readability report (`70688e2`)
+- **dev**: drop the comments and flatten the live preview server (`6931d1c`)
+- **cli**: drop the comments and flatten the CLI (`1f7e7c1`)
+- **check**: drop the comments and flatten the page check (`2ed7460`)
+- **interactive**: drop the comments and flatten the terminal menu (`ea9ac8c`)
+- **studio**: drop the comments and flatten the Studio server (`767dc05`)
+- **confluence**: drop the comments and flatten the Confluence converter (`be4c990`)
+- **markdown**: drop the comments and flatten the Markdown compiler (`d1f98b9`)
+- **tests**: drop the comments in tests/test_formats.py and anchor the boot test on code (`a8bfcaf`)
+- **tests**: drop the comments in tests/test.py and flatten its nested blocks (`e733b53`)
+
+### Documentation
+- **release**: write the 0.11.0 release notes intro (`17c921e`)
+- **syntax**: show the :::flow spellings that only the spec corpus used (`906ae1a`)
+- **syntax**: drop the `filter` argument of :::cards, which nothing reads (`c6a894c`)
+- **syntax**: the card example links to headings it has, so it passes the check pasted alone (`758a64c`)
+- **plugin**: plain descriptions for the plugin, the marketplace and the desktop crate (`847203d`)
+- **skill**: a trigger-shaped description and the syntax an agent needs (`024cc09`)
+- **syntax**: correct the escape, page-language and depth-toggle claims (`d752c8a`)
+- **desktop**: the installer range tops out at 1.9 MB (the .deb is 1.86 MB) (`57a82e0`)
+- **desktop**: keep what a user of the app needs; point at CONTRIBUTING for releases (`0cb97d2`)
+- **readme**: keep measured claims, drop counts and slogans that drift (`dff5170`)
+- **claude**: keep only make setup and the two-compiler rule (`51ca5bc`)
+- **contributing**: keep the rules index and what no hook or make help says (`c8a50a1`)
+- **security**: state each guarantee once and point at the check that holds it (`d3e4e6e`)
+
+### CI & Build
+- spend runners only where a change needs them (`b801409`)
+- **uv**: keep the 7-day release cutoff in pyproject so uv.lock holds on every machine (`2539d5e`)
+- gate comments (uncomment) and nesting (ruff, oxlint, clippy) in make, pre-commit and CI (`27dfcc0`)
+- run dev tools from uv.lock and pnpm-lock.yaml, and drop the zero-dependency rules (`feca6fb`)
+
+### Tests
+- **import**: hold the two Confluence importers to a random corpus with a ratchet (`dc7a224`)
+- **blocks**: both compilers read one block tree and differ only where its syntax says (`94db814`)
+- **spec**: the list nesting-depth case is spec 42, after 39-41 taken on main (#123) (`99a3d89`)
+- **parity**: a spec case needs a ratchet row only while Studio differs on it (`b5b7def`)
+- **parity**: hold the page around the body and the spec cases to the parity ratchet (`dc978cc`)
+- **spec**: hold :::warning, :::summary, :::abstract and :::simple to one output in both compilers (`a20c923`)
+- **release**: the dry-run repo signs no tags, whatever the user's git config (`1d0a3e2`)
+- no test starts a real browser (`024e304`)
+- **docs**: no table row in the repository's documents splits into more cells than its header (`4460121`)
+- **release**: only publish-draft and publish-pypi get a write scope in release.yml (`7e8af27`)
+- **desktop**: every command that takes a WebView path authorizes it through AuthorizedScope (`535add3`)
+
+### Maintenance
+- drop CLAUDE.md and GEMINI.md; the checks already hold both rules (`93bab67`)
+- **deps**: update dependency python to 3.15 (#115) (`c9a7437`)
+- configure Renovate again (`c58f145`)
+
 ## [0.10.1] - 2026-12-09
 
 The command line is now on PyPI, as **`doc-kit-studio`** (PyPI refuses `doc-kit`, which it reads as the unrelated `dockit`). The command is still `dockit`:
