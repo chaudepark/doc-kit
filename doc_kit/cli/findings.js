@@ -51,7 +51,7 @@ export function diagnoseFiles(files) {
   return files.filter(isMarkdown).map(file => ({ file, findings: diagnoseMd(readText(file)).findings })).filter(report => report.findings.length);
 }
 
-export const HUMAN_FINDING_ORDER = ['summary', 'glossary', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
+export const HUMAN_FINDING_ORDER = ['summary', 'glossary', 'two-meanings', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
 const HUMAN_SNIPPET_INDENT = '    ';
 const styled = (code, text, color) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
 const bold = (text, color) => styled(1, text, color);
@@ -62,10 +62,12 @@ function humanSnippet(lang, group) {
   return fix ? fix.snippet : [];
 }
 
+const labelTerms = (lang, group) => (group[0].terms ? findingTerms(lang, group[0].terms) : group.map(finding => finding.term).filter(Boolean).join(i18nText(lang, 'finding.termSeparator')));
+
 function humanGroupLines(lang, group, color) {
   const [first] = group;
   const numbers = group.map(finding => finding.line).join(i18nText(lang, 'cli.human.lineSeparator'));
-  const label = i18nText(lang, `finding.${first.code}.label`, { terms: first.terms ? findingTerms(lang, first.terms) : '' });
+  const label = i18nText(lang, `finding.${first.code}.label`, { terms: labelTerms(lang, group) });
   const line = i18nText(lang, 'cli.human.line', {
     label: bold(label, color),
     lines: dim(i18nCount(lang, 'cli.human.lines', group.length, { lines: numbers }), color),

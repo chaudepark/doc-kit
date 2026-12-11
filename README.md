@@ -87,7 +87,7 @@ dockit html doc.md      # writes doc.html, one offline page
 ## Features
 
 - **Built for every reader**: WCAG AA (≥ 4.5:1) on both dark and light themes, checked on every build. Includes `?` jargon balloons, glossary drawer (`g`), `/` search, `Simple | Full` depth toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` text scaling and read-aloud.
-- **Line-by-line readability checks**: catches missing summaries, unexplained terms, long pages without `:::deep`, long paragraphs, heading skips and leftover template text. `dockit check` exits 1 until fixed, and Studio underlines each line.
+- **Line-by-line readability checks**: catches missing summaries, unexplained terms, one abbreviation used with two meanings, long pages without `:::deep`, long paragraphs, heading skips and leftover template text. `dockit check` exits 1 until fixed, and Studio underlines each line.
 - **One offline HTML file or PDF**: bundles CSS, SVGs and images into a single file (~70 ms for the 92 KB sample on Apple M3). Supports `:::flow` SVG diagrams and progress checklists, and `dockit pdf` prints the same source to PDF locally.
 - **doc-kit Studio (~1.5 MB)**: Tauri v2 desktop app. Studio, its menus and `dockit` on a terminal follow your system language (English or Japanese, switchable from Studio's status bar), while scripts, CI and AI agents get English. Opens files as pages with `⌘E` side-by-side editing, native menus, folder drag-and-drop, `/` block insertion, `⌘K` command palette, find & replace (`⌘F`) and project search (`⇧⌘F`).
 - **Offline by design**: a strict WebView CSP and a Rust `AuthorizedScope` that confines the desktop app to files you explicitly open. See [SECURITY.md](SECURITY.md).

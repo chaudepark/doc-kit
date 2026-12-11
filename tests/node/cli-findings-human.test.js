@@ -86,8 +86,20 @@ test('the person layout shows a paste snippet once per kind, indented', () => {
   assert.ok(lines.includes(`    ${i18nText('en', 'finding.summary.snippet').split('\n')[0]}`), lines.join('\n'));
 });
 
+test('the person layout names each abbreviation with two meanings issue 144', () => {
+  const findings = [
+    { code: 'two-meanings', line: 5, term: 'IAP', first: 'Identity-Aware Proxy', firstLine: 3, second: 'アプリ内課金' },
+    { code: 'two-meanings', line: 9, term: 'CI', first: 'Continuous Integration', firstLine: 7, second: 'Customer Insight' },
+  ];
+  for (const lang of ['ja', 'en']) {
+    const lines = humanFindingLines('a.md', findings, { lang, color: false });
+    const label = i18nText(lang, 'finding.two-meanings.label', { terms: ['IAP', 'CI'].join(i18nText(lang, 'finding.termSeparator')) });
+    assert.equal(lines.filter(line => line.includes(label)).length, 1, lines.join('\n'));
+  }
+});
+
 test('the person layout puts the most useful kinds first', () => {
-  assert.deepEqual(HUMAN_FINDING_ORDER, ['summary', 'glossary', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template']);
+  assert.deepEqual(HUMAN_FINDING_ORDER, ['summary', 'glossary', 'two-meanings', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template']);
   const findings = [{ code: 'alt', line: 2 }, { code: 'paragraph', line: 4 }, { code: 'summary', line: 1 }];
   const lines = humanFindingLines('a.md', findings, { lang: 'en', color: false });
   const at = code => lines.findIndex(line => line.includes(i18nText('en', `finding.${code}.label`)));

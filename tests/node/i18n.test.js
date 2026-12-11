@@ -27,6 +27,7 @@ const EVERY_FINDING = [
   { code: 'depth', line: 7, title: '' },
   { code: 'template', line: 8, text: 'x'.repeat(60) },
   { code: 'long-item', line: 9, width: 700 },
+  { code: 'two-meanings', line: 10, term: 'IAP', first: 'Identity-Aware Proxy', firstLine: 4, second: 'In-App Purchase' },
 ];
 
 test('english is the base catalog and japanese ships with it', () => {
@@ -127,6 +128,7 @@ test('every finding reads in every catalog from the same structured object', () 
   }
   assert.equal(findingMessage('en', EVERY_FINDING[5]), 'frequent terms a newcomer may not know are not explained: AWS (3x), API (2x); define them in :::glossary');
   assert.equal(findingText('ja', EVERY_FINDING[1]).what, '見出し階層が飛んでいます（h1 → h3: Setup）。');
+  assert.equal(findingText('ja', EVERY_FINDING[10]).what, 'IAP が 2 つの意味で使われています（4 行目「Identity-Aware Proxy」と 10 行目「In-App Purchase」）。');
 });
 
 test('adding a language is a new catalog file and nothing else', () => {

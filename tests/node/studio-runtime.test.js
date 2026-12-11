@@ -1074,10 +1074,10 @@ test('studio doctor shows findings by line in japanese with no score issue 134',
 const EVERY_RULE_MD = [
   '# Document Title', '', '#### Skipped', '', '![](a.png)', '',
   'One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here.', '',
-  `- ${'x'.repeat(601)}`, '', 'XYZQ and XYZQ.', '', '## Long', '',
+  `- ${'x'.repeat(601)}`, '', 'XYZQ and XYZQ.', '', 'IAP (Identity-Aware Proxy), then IAP (In-App Purchase).', '', '## Long', '',
   ...Array.from({ length: 60 }, (_, i) => `Line ${i} of plain prose keeps this last section going on and on.`), '',
 ].join('\n');
-const EVERY_CODE = ['summary', 'heading', 'section', 'paragraph', 'alt', 'glossary', 'depth', 'template', 'long-item'];
+const EVERY_CODE = ['summary', 'heading', 'section', 'paragraph', 'alt', 'glossary', 'two-meanings', 'depth', 'template', 'long-item'];
 
 test('every finding code reads in japanese in studio and in english in the cli issue 134', () => {
   assert.deepEqual([...new Set(findingCodes(EVERY_RULE_MD))].sort(), [...EVERY_CODE].sort());

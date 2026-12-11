@@ -61,12 +61,16 @@ function _endOfGlossaryBlock(lines, start) {
   while (end < lines.length && !_DIRECTIVE_CLOSER_RE.test(lines[end].trim())) end++;
   return end;
 }
+function _glossaryEntryAt(line, index) {
+  const entry = _splitGlossaryEntry(line);
+  return entry && { ...entry, index };
+}
 function _glossaryEntries(lines) {
   const entries = [];
   for (let i = 0; i < lines.length; i++) {
     if (!_isGlossaryOpener(lines[i])) continue;
     const end = _endOfGlossaryBlock(lines, i + 1);
-    for (const entry of lines.slice(i + 1, end).map(_splitGlossaryEntry)) entries.push(entry);
+    for (const [k, line] of lines.slice(i + 1, end).entries()) entries.push(_glossaryEntryAt(line, i + 1 + k));
     i = end;
   }
   return entries.filter(Boolean);
@@ -836,6 +840,82 @@ function _doctorAcronymFinding(doctor) {
   const terms = unexplained.map(({ term, count }) => ({ term, count }));
   _found(doctor, 'glossary', Math.min(...unexplained.map(use => use.index)), { terms, glossaryLine: glossary < 0 ? null : doctor.bodyLine + glossary });
 }
+const _isAbbreviation = term => /^[A-Z]{2,}$/.test(term);
+const _SMALL_WORDS = new Set(['a', 'an', 'and', 'by', 'for', 'in', 'of', 'on', 'the', 'to', 'with']);
+function _wordSpellsFrom(abbreviation, words, at, w) {
+  if (words[w][0].toUpperCase() !== abbreviation[at]) return false;
+  const capitals = words[w].slice(1).replace(/[^A-Z]/g, '');
+  for (let k = capitals.length; k >= 0; k--) {
+    if (abbreviation.startsWith(capitals.slice(0, k), at + 1) && _spells(abbreviation, words, at + 1 + k, w + 1)) return true;
+  }
+  return false;
+}
+function _spells(abbreviation, words, at = 0, w = 0) {
+  if (w === words.length) return at === abbreviation.length;
+  const skippable = _SMALL_WORDS.has(words[w].toLowerCase());
+  return (skippable && _spells(abbreviation, words, at, w + 1)) || _wordSpellsFrom(abbreviation, words, at, w);
+}
+const _LATIN_EXPANSION_RE = /^[A-Za-z][A-Za-z' -]*$/;
+const _JAPANESE_EXPANSION_RE = /^[ァ-ヺー一-鿿々・ ]{3,}$/;
+const _latinMeaningKey = words => words.map(word => word.toLowerCase().replace(/[^a-z]/g, '').replace(/s$/, '')).filter(word => !_SMALL_WORDS.has(word)).join(' ');
+function _meaningOf(term, text) {
+  const words = text.split(/[\s-]+/).filter(Boolean);
+  if (_LATIN_EXPANSION_RE.test(text) && _spells(term, words)) return { term, text, latin: true, key: _latinMeaningKey(words) };
+  return _JAPANESE_EXPANSION_RE.test(text) ? { term, text, latin: false, key: text.replace(/[・ ]/g, '') } : null;
+}
+function _trailingWords(before) {
+  const tokens = before.slice(-200).trimEnd().split(/\s+/);
+  return tokens.slice(tokens.findLastIndex(token => !/^[A-Za-z][A-Za-z'-]*$/.test(token)) + 1);
+}
+function _meaningBefore(term, before) {
+  const words = _trailingWords(before);
+  for (let n = 1; n <= words.length; n++) {
+    const meaning = _meaningOf(term, words.slice(-n).join(' '));
+    if (meaning) return meaning;
+  }
+  return null;
+}
+const _MEANING_AFTER_RE = /(?<![A-Za-z0-9_])([A-Z]{2,})(?![A-Za-z0-9_])\s*[（(]([^()（）\n]+)[)）]/g;
+const _ABBREVIATION_IN_PARENS_RE = /[（(]([A-Z]{2,})[)）]/g;
+function _meaningsOfLine(line, index) {
+  const text = line.replace(_NOT_PROSE_RE, ' ');
+  const after = [...text.matchAll(_MEANING_AFTER_RE)].map(m => [m.index, _meaningOf(m[1], m[2].trim())]);
+  const before = [...text.matchAll(_ABBREVIATION_IN_PARENS_RE)].map(m => [m.index, _meaningBefore(m[1], text.slice(0, m.index))]);
+  return [...after, ...before].filter(([, meaning]) => meaning).sort((x, y) => x[0] - y[0]).map(([, meaning]) => ({ ...meaning, index }));
+}
+function _glossaryMeanings({ head, index }) {
+  const names = _glossaryNames(head);
+  return names.filter(_isAbbreviation).flatMap(term => names.filter(name => name !== term).map(name => _meaningOf(term, name)).filter(Boolean).map(meaning => ({ ...meaning, index })));
+}
+const _KATAKANA_CONSONANTS_FROM_30A1 = '..........kgkgkgkgkgsssgsssssstdtg.tstdtdnnnnn.bp.bpfbp.bp.bpmmmmm......rrrrr.....nbkkbbbb';
+const _ENGLISH_SOUNDS = [[/ph/g, 'f'], [/th|sh/g, 's'], [/ch/g, 't'], [/c(?=[eiy])/g, 's'], [/ck|c|q/g, 'k'], [/x/g, 'ks'], [/l/g, 'r'], [/v/g, 'b'], [/z/g, 's'], [/j/g, 'g'], [/r(?![aeiouy])/g, ''], [/[^bdfgkmnprst]/g, '']];
+const _withoutRepeats = sounds => sounds.replace(/(.)\1+/g, '$1');
+const _kanaConsonants = run => _withoutRepeats([...run].map(kana => _KATAKANA_CONSONANTS_FROM_30A1[kana.charCodeAt(0) - 0x30a1] || '').join('').replace(/\./g, ''));
+const _englishConsonants = word => _withoutRepeats(_ENGLISH_SOUNDS.reduce((sounds, [re, to]) => sounds.replace(re, to), word.toLowerCase())).slice(0, 3);
+const _startsLike = (run, word) => run.startsWith(word) && (word.length > 1 || run.length <= 2);
+function _soundsLike(japanese, latin) {
+  const runs = (japanese.match(/[ァ-ヺー]+/g) || []).map(_kanaConsonants);
+  const words = latin.split(/[\s-]+/).map(_englishConsonants).filter(Boolean);
+  return !runs.length || runs.some(run => words.some(word => _startsLike(run, word)));
+}
+function _sameMeaning(x, y) {
+  if (x.latin === y.latin) return x.key === y.key;
+  return x.latin ? _soundsLike(y.text, x.text) : _soundsLike(x.text, y.text);
+}
+function _firstClash(meanings) {
+  for (const [k, later] of meanings.entries()) {
+    const earlier = meanings.slice(0, k).find(meaning => !_sameMeaning(meaning, later));
+    if (earlier) return [earlier, later];
+  }
+  return null;
+}
+function _doctorMeaningFindings(doctor) {
+  const meanings = [...doctor.prose.flatMap(_meaningsOfLine), ..._glossaryEntries(doctor.prose).flatMap(_glossaryMeanings)].sort((x, y) => x.index - y.index);
+  for (const term of new Set(meanings.map(meaning => meaning.term))) {
+    const clash = _firstClash(meanings.filter(meaning => meaning.term === term));
+    if (clash) _found(doctor, 'two-meanings', clash[1].index, { term, first: clash[0].text, firstLine: doctor.bodyLine + clash[0].index, second: clash[1].text });
+  }
+}
 function _longestSection(sections) {
   return sections.reduce((longest, section) => (section.width > longest.width ? section : longest));
 }
@@ -908,6 +988,7 @@ function diagnoseMd(raw) {
   _doctorParagraphFindings(doctor);
   _doctorAltFindings(doctor);
   _doctorAcronymFinding(doctor);
+  _doctorMeaningFindings(doctor);
   _doctorDeepFinding(doctor);
   _doctorTemplateFindings(doctor);
   _doctorLongItemFindings(doctor);
