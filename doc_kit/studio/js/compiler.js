@@ -820,21 +820,22 @@ function _describedGlossaryWords(lines) {
 const _ACRONYM_RE = /(?<![A-Za-z0-9_])[A-Z][A-Z0-9]+(?![A-Za-z0-9_])/g;
 const _hasTwoLetters = term => /[A-Z][^A-Z]*[A-Z]/.test(term);
 const _NOT_PROSE_RE = /`[^`]+`|\]\([^()\n]*\)|<[a-z]+:[^<>\s]*>|https?:\/\/\S+/g;
-function _countAcronymsOfLine(uses, line, index) {
-  for (const term of (line.replace(_NOT_PROSE_RE, ' ').match(_ACRONYM_RE) || []).filter(_hasTwoLetters)) {
+function _countAcronymsOfLine(uses, line, index, glossaryUses) {
+  const text = line.replace(_NOT_PROSE_RE, ' ');
+  for (const term of ((glossaryUses ? text.replace(glossaryUses, ' ') : text).match(_ACRONYM_RE) || []).filter(_hasTwoLetters)) {
     const use = uses.get(term) || { term, count: 0, index };
     use.count += 1;
     uses.set(term, use);
   }
 }
-function _unexplainedAcronyms(prose, known) {
+function _unexplainedAcronyms(prose, known, glossaryUses) {
   const uses = new Map();
-  prose.forEach((line, index) => _countAcronymsOfLine(uses, line, index));
+  prose.forEach((line, index) => _countAcronymsOfLine(uses, line, index, glossaryUses));
   const unexplained = [...uses.values()].filter(use => !_WELL_KNOWN_ACRONYMS.has(use.term) && !known.has(use.term.toLowerCase()));
   return unexplained.sort((x, y) => y.count - x.count).filter(use => use.count >= 2);
 }
 function _doctorAcronymFinding(doctor) {
-  const unexplained = _unexplainedAcronyms(doctor.prose, _describedGlossaryWords(doctor.lines));
+  const unexplained = _unexplainedAcronyms(doctor.prose, _describedGlossaryWords(doctor.lines), _glossaryUsesPattern(doctor.lines));
   if (!unexplained.length) return;
   const glossary = doctor.lines.findIndex(_isGlossaryOpener);
   const terms = unexplained.map(({ term, count }) => ({ term, count }));
@@ -908,6 +909,19 @@ function _firstClash(meanings) {
     if (earlier) return [earlier, later];
   }
   return null;
+}
+const _NAME_WITH_PARENTHESES_RE = /^(.+?)\s*[（(]([^()（）]+)[)）]$/;
+function _namesInName(name) {
+  const parts = name.match(_NAME_WITH_PARENTHESES_RE);
+  if (!parts) return [name];
+  const [outside, inside] = [parts[1].trim(), parts[2].trim()];
+  const expanded = (_isAbbreviation(outside) && _meaningOf(outside, inside)) || (_isAbbreviation(inside) && _meaningOf(inside, outside));
+  return expanded ? [name, outside, inside] : [name];
+}
+const _balloonWords = names => names.flatMap(_namesInName);
+function _glossaryUsesPattern(lines) {
+  const words = _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _balloonWords(_glossaryNames(g.head)));
+  return _glossaryTermPattern(new Map(words.map(word => [word, true])));
 }
 function _doctorMeaningFindings(doctor) {
   const meanings = [...doctor.prose.flatMap(_meaningsOfLine), ..._glossaryEntries(doctor.prose).flatMap(_glossaryMeanings)].sort((x, y) => x.index - y.index);
@@ -1062,7 +1076,7 @@ function _collectGlossary(page) {
     const item = { id: 'glossary-' + glossaryId(names[0]), term: names[0], aliases: names.slice(1), desc };
     page.gloss.push(item);
     page.terms[item.id] = { title: names[0], desc, href: '#' + item.id };
-    names.forEach(w => page.byWord.set(w, item));
+    _balloonWords(names).forEach(w => page.byWord.set(w, item));
   }
 }
 const _FRONTMATTER_ALLOWED_VALUES = [['toc', ['auto', 'true', 'false']], ['depth', ['simple', 'full']]];
