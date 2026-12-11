@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pythonRepr } from '../studio/js/compiler.js';
 import { loadKitCss, minifyCss } from './css.js';
@@ -98,6 +99,10 @@ function fileSignature(file) {
 
 const sourceKitCssSignature = () => (exists(SRC_CSS_PATH) ? fileSignature(SRC_CSS_PATH) : NO_FILE_SIGNATURE);
 
+const fileDigest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+const sourceKitCssDigest = () => (exists(SRC_CSS_PATH) ? fileDigest(SRC_CSS_PATH) : NO_FILE_SIGNATURE);
+
 const previewKitCss = () => (exists(SRC_CSS_PATH) ? minifyCss(readText(SRC_CSS_PATH)) : loadKitCss());
 
 class LivePreview {
@@ -127,9 +132,11 @@ class LivePreview {
     try {
       rendered = buildMarkdownFile(this.src, { kitCss, devReload: true });
     } catch (error) {
+      this.lastBuildFailed = true;
       this.showBuildFailureUntilNextSave(error);
       return;
     }
+    this.lastBuildFailed = false;
     this.pageHtml = rendered;
     if (!this.quiet) process.stdout.write(cliText('cli.preview.rebuilt', { file: this.name, ms: formatFixed(timer(), 2) }) + '\n');
   }
@@ -138,6 +145,8 @@ class LivePreview {
     this.rebuild();
     this.sourceSignature = fileSignature(this.src);
     this.kitCssSignature = sourceKitCssSignature();
+    this.sourceDigest = fileDigest(this.src);
+    this.kitCssDigest = sourceKitCssDigest();
   }
 
   tellEveryClientToReload() {
@@ -150,6 +159,12 @@ class LivePreview {
     if (sourceSignature === this.sourceSignature && kitCssSignature === this.kitCssSignature) return;
     this.sourceSignature = sourceSignature;
     this.kitCssSignature = kitCssSignature;
+    const sourceDigest = fileDigest(this.src);
+    const kitCssDigest = sourceKitCssDigest();
+    const contentUnchanged = sourceDigest === this.sourceDigest && kitCssDigest === this.kitCssDigest;
+    if (contentUnchanged && !this.lastBuildFailed) return;
+    this.sourceDigest = sourceDigest;
+    this.kitCssDigest = kitCssDigest;
     this.rebuild();
     this.tellEveryClientToReload();
   }

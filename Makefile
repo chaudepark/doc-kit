@@ -85,7 +85,7 @@ NODE_LTS ?= 22 24
 
 test-node-lts: ## Run the Node tests on the other supported LTS lines ($(NODE_LTS)) through mise; CI's own Node is the newest LTS
 	@command -v mise >/dev/null || { echo "test-node-lts needs mise (https://mise.jdx.dev) to run Node $(NODE_LTS)"; exit 1; }
-	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test tests/node/*.test.js > /dev/null || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test tests/node/*.test.js"; exit 1; }; done
+	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test --test-reporter=dot tests/node/*.test.js || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test tests/node/*.test.js"; exit 1; }; done
 
 test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
 

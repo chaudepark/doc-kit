@@ -479,6 +479,29 @@ test('streams a reload event after an edit', async () => {
   assert.equal(livePreview.stopped, true, 'the watcher stops');
 });
 
+test('rebuilds only when the file content changes, not when only its timestamp does', async () => {
+  const md = path.join(scratchDir(), 'touched.md');
+  fs.writeFileSync(md, '# Same\n');
+  const { livePreview, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
+  let rebuilds = 0;
+  const rebuild = livePreview.rebuild.bind(livePreview);
+  livePreview.rebuild = () => {
+    rebuilds += 1;
+    rebuild();
+  };
+  try {
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(md, later, later);
+    await sleep(200);
+    assert.equal(rebuilds, 0, 'a new timestamp with the same content rebuilds nothing');
+    fs.writeFileSync(md, '# Changed\n');
+    await sleep(200);
+    assert.equal(rebuilds, 1, 'new content rebuilds once');
+  } finally {
+    stop();
+  }
+});
+
 const ERROR_PAGE_BYTES = ['# Broken \xff\xfe start\n', '# Broken again \xff\n', '# x \xe3\x81\x41 \n', '# x \xe3\x81', '# x \xe3\x41'].map(text => Buffer.from(text, 'latin1'));
 
 async function servedErrorPage(dir, bytes) {
