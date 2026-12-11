@@ -86,13 +86,27 @@ test('the packed files run on their own, outside the checkout', () => {
   }
 });
 
+const NEGATIVE_CLAIMS = {
+  'README.md': /\b(no|not|never|nothing|none|without|zero|no longer)\b|n't\b/i,
+  'README.ja.md': /ません|ない[。、）]|なし|不要|ゼロ|一切/,
+};
+
+test('the readmes say what doc-kit does, in positive sentences', () => {
+  for (const [doc, pattern] of Object.entries(NEGATIVE_CLAIMS)) {
+    const offending = fs.readFileSync(`${REPO}/${doc}`, 'utf-8').split('\n')
+      .map((line, i) => ({ line, n: i + 1 }))
+      .filter(({ line }) => pattern.test(line))
+      .map(({ line, n }) => `${doc}:${n}: ${line.trim()}`);
+    assert.deepEqual(offending, [], `${doc} states a feature by what it is, not by what it avoids`);
+  }
+});
+
 test('the readmes install the package by its npm name, on the node version its engines field asks for', () => {
   const minimum = MANIFEST.engines.node.replace('>=', '');
   for (const doc of ['README.md', 'README.ja.md']) {
     const text = fs.readFileSync(`${REPO}/${doc}`, 'utf-8');
     assert.ok(text.includes(`npm install -g ${MANIFEST.name}\n`), `${doc} installs ${MANIFEST.name} from npm`);
-    assert.doesNotMatch(text, /not published yet|まだ公開していません/, `${doc} no longer says the npm package is unpublished`);
     assert.ok(text.includes(`Node.js ${minimum}`), `${doc} names Node.js ${minimum}`);
-    assert.doesNotMatch(text, /uv tool install|pipx install|pip install|Python 3\.9/, `${doc} no longer installs the retired Python package`);
+    assert.doesNotMatch(text, /PyPI|pipx|uv tool|pip install|Python/, `${doc} installs from npm only`);
   }
 });
