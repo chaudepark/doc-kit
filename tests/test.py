@@ -3239,14 +3239,19 @@ class TestReleaseAutomation(unittest.TestCase):
                 timeout=60,
             )
 
-        def clone_with_lightweight_tags_as_actions_checkout_of_a_release_event_leaves_them(td, origin, work, on_main, off_main):
+        def clone_with_lightweight_tags_as_actions_checkout_v4_left_a_release_event(td, origin, work, on_main, off_main):
             git(td, "clone", "-q", "--no-tags", str(origin), str(work))
             git(work, "fetch", "-q", "--no-tags", "origin", "side")
             git(work, "tag", "v9.9.9", on_main)
             git(work, "tag", "v9.9.8", off_main)
 
+        def fetch_annotated_tags_as_actions_checkout_v7_leaves_a_release_event(td, origin, work, on_main, off_main):
+            git(td, "init", "-q", str(work))
+            git(work, "remote", "add", "origin", str(origin))
+            git(work, "fetch", "-q", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*")
+
         with tempfile.TemporaryDirectory() as td:
-            origin, work = pathlib.Path(td, "origin"), pathlib.Path(td, "work")
+            origin = pathlib.Path(td, "origin")
             git(td, "init", "-q", "-b", "main", str(origin))
             git(origin, "commit", "-q", "--allow-empty", "-m", "chore(release): v9.9.9")
             git(origin, "tag", "-a", "v9.9.9", "-m", "v9.9.9")
@@ -3255,10 +3260,16 @@ class TestReleaseAutomation(unittest.TestCase):
             git(origin, "commit", "-q", "--allow-empty", "-m", "off main")
             git(origin, "tag", "-a", "v9.9.8", "-m", "v9.9.8")
             off_main = git(origin, "rev-parse", "HEAD")
-            clone_with_lightweight_tags_as_actions_checkout_of_a_release_event_leaves_them(td, origin, work, on_main, off_main)
-            r = verify(work, "v9.9.9", on_main)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertNotEqual(verify(work, "v9.9.8", off_main).returncode, 0, "a tag off main must not publish")
+            checkout_shapes = (
+                clone_with_lightweight_tags_as_actions_checkout_v4_left_a_release_event,
+                fetch_annotated_tags_as_actions_checkout_v7_leaves_a_release_event,
+            )
+            for shape in checkout_shapes:
+                work = pathlib.Path(td, shape.__name__)
+                shape(td, origin, work, on_main, off_main)
+                r = verify(work, "v9.9.9", on_main)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertNotEqual(verify(work, "v9.9.8", off_main).returncode, 0, "a tag off main must not publish")
 
     def test_release_workflow_gates_pypi_and_skill_dir(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
