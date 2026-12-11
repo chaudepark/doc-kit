@@ -39,26 +39,51 @@
 npm install -g doc-kit-studio
 ```
 
-`dockit` と打つと番号つきのメニュー（Studio を開く・HTML や PDF にする・文書を作る・文書をチェックする）が出ます。コマンドでも使えます。`-o OUT` で出力先を指定でき、指定しなければ元のファイルの隣に出力します。
-
-| コマンド | すること |
-| --- | --- |
-| `dockit guide.md` | `dockit html guide.md` と同じ |
-| `dockit new` | 雛形から `doc.md` を作る（`doc.md` があれば `doc-2.md`） |
-| `dockit html guide.md` | `guide.html`（WCAG AA を検証した 1 枚のオフライン HTML）。フォルダを渡すと章立ての本に、手書きの HTML 断片は 1 枚のページに |
-| `dockit pdf guide.md` | `guide.pdf`（手元の Chrome / Edge で印刷） |
-| `dockit check guide.md` | `.md` は行ごとの指摘（残っていれば終了コード 1）、`.html` はページ検査 |
-| `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
-| `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
-
-スクリプト・CI・AI エージェントからは非対話モードで動きます。終了コードは `dockit --help` に載っています。
-
 ### Claude Code プラグイン
 
 ```sh
 claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
+
+## コマンドライン
+
+`dockit` と打つと番号つきのメニューが出ます。コマンドでも使えます。文書は 4 ステップで作れます：
+
+```sh
+dockit new              # 雛形から doc.md を作る
+                        # doc.md を好きなエディタか Studio で書く
+dockit check doc.md     # 直すところを行ごとに出す（残っているあいだは終了コード 1）
+dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
+dockit --help           # すべてのコマンド・オプション・終了コード
+```
+
+| コマンド | すること |
+| --- | --- |
+| `dockit guide.md` | `dockit html guide.md` と同じ |
+| `dockit new` | 雛形から `doc.md` を作る（`doc.md` があれば `doc-2.md`） |
+| `dockit html guide.md` | `guide.html`（WCAG AA を検証した 1 枚のオフライン HTML） |
+| `dockit html docs/ -o site/` | `docs/` の全ページを、リンクでつながった本として `site/` に |
+| `dockit pdf guide.md` | `guide.pdf`（手元の Chrome / Edge で印刷） |
+| `dockit check guide.md` | `.md` は直すところを行ごとに（残っていれば終了コード 1）、`.html` はページ検査 |
+| `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
+| `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
+
+`-o OUT` で出力先を指定できます。指定しなければ元のファイルの隣に出力します。
+
+## AI エージェントと使う
+
+エージェントにこのリポジトリの URL と、次のようなプロンプトを渡します（英語のほうが LLM によく効きます）：
+
+```text
+Install the doc-kit CLI with `npm install -g doc-kit-studio`.
+Write <your topic> as report.md, following
+https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+Run `dockit check report.md` and fix every finding until it exits 0,
+then run `dockit html report.md`.
+```
+
+エージェントが `dockit` を実行すると、出力の冒頭に doc-kit のページに必要なもの（冒頭の要約、用語集、かんたん / くわしく切替の `:::deep`）の短い説明が付き、指摘ごとに貼り付け用の例が出ます。Claude Code では、上のプラグインを入れると同じ内容をスキルとして読めます。
 
 ## リポジトリ構成
 

@@ -39,26 +39,51 @@ Open **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.
 npm install -g doc-kit-studio
 ```
 
-Type `dockit` for a numbered menu (open Studio, make HTML or PDF, start a document, check a document), or run a command. `-o OUT` sets where output goes; by default it lands next to the input.
-
-| Command | What it does |
-| --- | --- |
-| `dockit guide.md` | Same as `dockit html guide.md` |
-| `dockit new` | Start `doc.md` from a template (`doc-2.md` if `doc.md` exists) |
-| `dockit html guide.md` | `guide.html`: one offline page, checked for WCAG AA; a folder becomes a linked book, a hand-written HTML fragment a full page |
-| `dockit pdf guide.md` | `guide.pdf`, printed by your local Chrome or Edge |
-| `dockit check guide.md` | Findings by line for `.md` (exit 1 while any remain); page check for `.html` |
-| `dockit studio .` | Studio in your browser, saving to your files |
-| `dockit preview guide.md` | Live preview that reloads when you save |
-
-In scripts, CI and AI agents, `dockit` runs non-interactively. `dockit --help` lists the exit codes.
-
 ### Claude Code plugin
 
 ```sh
 claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
+
+## Command line
+
+Type `dockit` for a numbered menu, or run a command. A document takes four steps:
+
+```sh
+dockit new              # writes doc.md from a template
+                        # edit doc.md in any editor, or in Studio
+dockit check doc.md     # lists what to fix, by line; exits 1 until nothing is left
+dockit html doc.md      # writes doc.html, one offline page
+dockit --help           # every command, option and exit code
+```
+
+| Command | What it does |
+| --- | --- |
+| `dockit guide.md` | Same as `dockit html guide.md` |
+| `dockit new` | Start `doc.md` from a template (`doc-2.md` if `doc.md` exists) |
+| `dockit html guide.md` | `guide.html`: one offline page, checked for WCAG AA |
+| `dockit html docs/ -o site/` | Every page in `docs/` as a linked book in `site/` |
+| `dockit pdf guide.md` | `guide.pdf`, printed by your local Chrome or Edge |
+| `dockit check guide.md` | What to fix, by line, for `.md` (exit 1 while any remain); page check for `.html` |
+| `dockit studio .` | Studio in your browser, saving to your files |
+| `dockit preview guide.md` | Live preview that reloads when you save |
+
+`-o OUT` sets where output goes; by default it lands next to the input.
+
+## With an AI agent
+
+Give the agent this repository's URL and a prompt like this one:
+
+```text
+Install the doc-kit CLI with `npm install -g doc-kit-studio`.
+Write <your topic> as report.md, following
+https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+Run `dockit check report.md` and fix every finding until it exits 0,
+then run `dockit html report.md`.
+```
+
+Run by an agent, `dockit` starts its output with a short brief on what a doc-kit page needs (a summary first, a glossary, `:::deep` for the Simple | Full switch), and each finding comes with a snippet to paste. In Claude Code, the plugin above gives the agent the same guide as a skill.
 
 ## Repository Layout
 
