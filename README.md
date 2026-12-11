@@ -16,7 +16,7 @@ English | [日本語](README.ja.md)
 ## Why doc-kit?
 
 - **One offline HTML file**, with its CSS, SVGs and images inside. Compiling, assembling and checking the 92 KB sample page takes ~3 ms in one process; a whole `dockit html` from the shell takes ~70 ms, of which Node.js start-up is ~25 ms (Apple M3, Node.js 26.15, measured with `dockit bench`, see [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)).
-- **Desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows and Linux, built with Tauri v2; its interface is in Japanese. Native menus, folder drag-and-drop from Finder, Explorer or the Dock, a `/` block menu, a `⌘K` command palette, 200-step undo, find and replace (`⌘F`), project search (`⇧⌘F`) and resizable panes.
+- **Desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows and Linux, built with Tauri v2; its interface is in Japanese. A file you open shows its page first; `⌘E` brings the editor beside it, and a new or empty file opens in the editor. Native menus, folder drag-and-drop from Finder, Explorer or the Dock, a `/` block menu, a `⌘K` command palette, 200-step undo, find and replace (`⌘F`), project search (`⇧⌘F`) and resizable panes.
 - **One source → HTML & PDF**: the same Markdown also becomes a print-ready PDF (`dockit pdf`), all on your machine.
 - **No network, no credentials**: no outbound connection, a strict WebView CSP, a Rust `AuthorizedScope` that limits the desktop app to the files you open, and no draft copies in desktop storage. See [SECURITY.md](SECURITY.md).
 - **SVG flows & checklists**: `A -> B -> C` inside `:::flow` draws a diagram that follows the theme; `- [ ]` / `- [x]` lists become checklists with a progress bar that remember their ticks.

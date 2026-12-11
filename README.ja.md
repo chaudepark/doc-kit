@@ -16,7 +16,7 @@
 ## 特徴
 
 - **1 枚のオフライン HTML**: CSS・SVG・画像をすべて内包します。92 KB のサンプルページのコンパイル・組み立て・検査は 1 プロセス内で約 3 ms、シェルから `dockit html` を 1 回実行すると Node.js の起動（約 25 ms）と import を含めて約 70 ms です（Apple M3・Node.js 26.15 で `dockit bench` により実測。[CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
-- **デスクトップアプリ（約 1.5 MB）**: Tauri v2 製の **doc-kit Studio**（macOS / Windows / Linux）。OS ネイティブメニュー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、200 ステップの Undo、ファイル内検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ペインの幅調整を備えています。
+- **デスクトップアプリ（約 1.5 MB）**: Tauri v2 製の **doc-kit Studio**（macOS / Windows / Linux）。開いたファイルはまずページとして表示され、`⌘E` で横にエディタを開けます（新規・空のファイルは最初からエディタ）。OS ネイティブメニュー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、200 ステップの Undo、ファイル内検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ペインの幅調整を備えています。
 - **HTML・PDF を手元で変換**: 同じ Markdown から印刷用 PDF（`dockit pdf`）も作れます。すべて手元で完結します。
 - **通信なし・認証情報なし**: 外部通信ゼロ（厳格な CSP）、デスクトップ版は開いたファイルにだけ触れる Rust の `AuthorizedScope`、下書きを `localStorage` に平文で残しません。詳細は [SECURITY.md](SECURITY.md)。
 - **SVG フロー図 ＆ チェックリスト**: `:::flow` に `A -> B -> C` と書くとテーマに合わせた図になり、`- [ ]` / `- [x]` はチェック状態を覚える進捗バー付きのチェックリストになります。
