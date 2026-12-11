@@ -6,7 +6,7 @@ import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
 import { PARSER_USAGES } from '../../doc_kit/cli/help.js';
 import { PYTHON_ERROR_PAGE } from '../../doc_kit/cli/studio.js';
 import { cliLang, uiLang } from '../../doc_kit/cli/lang.js';
-import { compileMd, findingText } from '../../doc_kit/studio/js/compiler.js';
+import { compileMd } from '../../doc_kit/studio/js/compiler.js';
 import { i18nText } from '../../doc_kit/studio/js/i18n.js';
 import { userFacingLiterals } from './i18n-scan.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
@@ -61,7 +61,7 @@ test('on a japanese terminal the findings, warnings, errors and help are japanes
   const env = { LANG: 'ja_JP.UTF-8' };
   const checked = onTerminal(['check', 'guide.md'], { cwd, env });
   assert.equal(checked.code, 1);
-  assert.ok(checked.stdout.includes(findingText('ja', { code: 'heading', line: 5, from: 1, to: 4, text: 'Skipped level' }).what), checked.stdout);
+  assert.ok(checked.stdout.includes(i18nText('ja', 'finding.heading.label')), checked.stdout);
   assert.ok(!checked.stdout.includes(AGENT_BRIEF), 'a person on a terminal gets no agent brief');
   assert.doesNotMatch(checked.stdout, /heading level skips/);
   const built = onTerminal(['html', 'guide.md'], { cwd, env });
@@ -86,7 +86,7 @@ test('on a japanese terminal the findings, warnings, errors and help are japanes
 test('on an english terminal the messages are the english catalog text', () => {
   const cwd = folderWithFindings();
   const checked = onTerminal(['check', 'guide.md'], { cwd, env: { LANG: 'en_US.UTF-8' } });
-  assert.ok(checked.stdout.includes(findingText('en', { code: 'heading', line: 5, from: 1, to: 4, text: 'Skipped level' }).what), checked.stdout);
+  assert.ok(checked.stdout.includes(i18nText('en', 'finding.heading.label')), checked.stdout);
   assert.doesNotMatch(checked.stdout + checked.stderr, JAPANESE);
 });
 

@@ -1,11 +1,11 @@
 import { diagnoseMd } from '../studio/js/compiler.js';
 import { checkPageHtml } from './check.js';
-import { diagnoseFiles, findingBlock, printAgentBrief } from './findings.js';
+import { diagnoseFiles, findingBlock, printAgentBrief, printForAPerson } from './findings.js';
 import { loadKitCss } from './css.js';
 import { HTML_EXTS, MD_EXTS } from './html.js';
 import { needFile } from './interactive.js';
 import { fail, readText } from './io.js';
-import { cliCount, cliText } from './lang.js';
+import { cliCount, cliText, writesToAPerson } from './lang.js';
 import { baseName, exists, pyPath, resolvePath, suffixOf } from './paths.js';
 import { formatFixed, startTimer } from './text.js';
 
@@ -18,6 +18,10 @@ export function reportMarkdown(file) {
   const src = resolvePath(file);
   if (!exists(src)) throw fail(cliText('cli.error.fileNotFound', { command: 'check', path: src }));
   const { findings } = diagnoseMd(readText(src));
+  if (writesToAPerson()) {
+    printForAPerson(src, findings);
+    return findings.length;
+  }
   for (const finding of findings) findingBlock(src, finding).forEach(say);
   say(cliText('cli.check.done', { file: baseName(src), count: countOf(findings.length), ms: formatFixed(timer(), 2) }));
   return findings.length;

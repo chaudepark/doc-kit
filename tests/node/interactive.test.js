@@ -127,7 +127,7 @@ test('at a terminal dockit html lists the findings without the agent brief issue
   const p = tempDir();
   fs.copyFileSync(`${REPO}/tests/fixtures/plain_llm.md`, `${p}/report.md`);
   const printed = dispatchAtATerminal(['html', `${p}/report.md`], 'en_US.UTF-8');
-  assert.match(printed, /report\.md:1: no summary at the top/);
+  assert.match(printed.replace(/\x1b\[\d+m/g, ''), /^report\.md — \d+ things to fix\n  No summary at the top \(line 1\): /m);
   assert.ok(!printed.includes('doc-kit brief'), printed);
 });
 

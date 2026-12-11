@@ -1,8 +1,8 @@
 import path from 'node:path';
-import { diagnoseMd, findingMessage } from '../studio/js/compiler.js';
-import { i18nText } from '../studio/js/i18n.js';
+import { diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.js';
+import { i18nCount, i18nText } from '../studio/js/i18n.js';
 import { readText } from './io.js';
-import { cliCount, cliLang, cliText } from './lang.js';
+import { cliCount, cliLang, cliText, usesColour, writesToAPerson } from './lang.js';
 
 export const AGENT_BRIEF = `doc-kit brief (stdout is not a terminal, and the document has findings):
 doc-kit makes pages anyone can read, people new to the topic included. A document is expected to use:
@@ -50,11 +50,48 @@ export function diagnoseFiles(files) {
   return files.filter(isMarkdown).map(file => ({ file, findings: diagnoseMd(readText(file)).findings })).filter(report => report.findings.length);
 }
 
+export const HUMAN_FINDING_ORDER = ['summary', 'glossary', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
+const HUMAN_SNIPPET_INDENT = '    ';
+const styled = (code, text, color) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
+const bold = (text, color) => styled(1, text, color);
+const dim = (text, color) => styled(2, text, color);
+
+function humanSnippet(lang, group) {
+  const fix = FIXES[group[0].code]?.(lang, group[0]);
+  return fix ? fix.snippet : [];
+}
+
+function humanGroupLines(lang, group, color) {
+  const [first] = group;
+  const numbers = group.map(finding => finding.line).join(i18nText(lang, 'cli.human.lineSeparator'));
+  const label = i18nText(lang, `finding.${first.code}.label`, { terms: first.terms ? findingTerms(lang, first.terms) : '' });
+  const line = i18nText(lang, 'cli.human.line', {
+    label: bold(label, color),
+    lines: dim(i18nCount(lang, 'cli.human.lines', group.length, { lines: numbers }), color),
+    hint: i18nText(lang, `finding.${first.code}.hint`),
+  });
+  return [`  ${line}`, ...humanSnippet(lang, group).map(snippetLine => dim(HUMAN_SNIPPET_INDENT + snippetLine, color))];
+}
+
+const groupsInHumanOrder = findings => HUMAN_FINDING_ORDER.map(code => findings.filter(finding => finding.code === code)).filter(group => group.length);
+
+export function humanFindingLines(file, findings, { lang, color }) {
+  const count = findings.length ? i18nCount(lang, 'cli.human.count', findings.length) : i18nText(lang, 'cli.human.none');
+  const header = bold(i18nText(lang, 'cli.human.header', { file, count }), color);
+  return [header, ...groupsInHumanOrder(findings).flatMap(group => humanGroupLines(lang, group, color))];
+}
+
+export function printForAPerson(file, findings) {
+  humanFindingLines(path.basename(file), findings, { lang: cliLang(), color: usesColour(process.stdout) }).forEach(say);
+  if (findings.length) say(cliText('cli.human.studio', { file: shownPath(file) }));
+}
+
 export function printAgentBrief(reports) {
   if (reports.length && !process.stdout.isTTY) say(AGENT_BRIEF);
 }
 
 export function printFindings(reports) {
+  if (writesToAPerson()) return;
   printAgentBrief(reports);
   for (const { file, findings } of reports) {
     for (const finding of findings) findingBlock(file, finding).forEach(say);
@@ -62,6 +99,10 @@ export function printFindings(reports) {
 }
 
 export function printFindingsFooter(command, reports, built) {
+  if (writesToAPerson()) {
+    for (const { file, findings } of reports) printForAPerson(file, findings);
+    return;
+  }
   if (!reports.length) return;
   const total = reports.reduce((n, report) => n + report.findings.length, 0);
   const names = reports.map(report => shownPath(report.file)).join(', ');

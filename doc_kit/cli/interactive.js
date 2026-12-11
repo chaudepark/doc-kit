@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { i18nText } from '../studio/js/i18n.js';
 import { parserUsage } from './help.js';
 import { CliExit } from './io.js';
-import { cliText, isInteractive, uiLang } from './lang.js';
+import { cliText, isInteractive, uiLang, usesColour } from './lang.js';
 import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.js';
 import { formatFixed, pyStrip } from './text.js';
 
@@ -81,7 +81,7 @@ class Terminal {
     this.input = input;
     this.output = output;
     this.lang = lang;
-    this.color = Boolean(output.isTTY) && !('NO_COLOR' in process.env);
+    this.color = usesColour(output);
   }
 
   text(key, params) {

@@ -855,11 +855,11 @@ function _doctorLongItemFindings(doctor) {
 }
 const _FINDING_CLIP = 48;
 const _clipFindingText = text => ([...text].length > _FINDING_CLIP ? `${[...text].slice(0, _FINDING_CLIP - 1).join('')}...` : text);
-const _findingTerms = (lang, terms) => terms.map(({ term, count }) => i18nText(lang, 'finding.term', { term, count })).join(i18nText(lang, 'finding.termSeparator'));
+const findingTerms = (lang, terms) => terms.map(({ term, count }) => i18nText(lang, 'finding.term', { term, count })).join(i18nText(lang, 'finding.termSeparator'));
 const _findingParams = (lang, finding) => ({
   ...finding,
   next: finding.from + 1,
-  terms: finding.terms ? _findingTerms(lang, finding.terms) : '',
+  terms: finding.terms ? findingTerms(lang, finding.terms) : '',
   longest: finding.title ? i18nText(lang, 'finding.depth.longest', { title: finding.title }) : '',
   text: finding.code === 'template' ? _clipFindingText(finding.text) : finding.text,
 });
@@ -1753,4 +1753,4 @@ function pageAroundFragment(bodyHtml, title, lang, options = {}) {
   const page = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
   return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false });
 }
-export { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };
+export { compileMd, diagnoseMd, findingMessage, findingTerms, findingText, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

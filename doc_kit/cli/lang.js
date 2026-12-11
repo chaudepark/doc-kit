@@ -6,6 +6,8 @@ export const isInteractive = () => !('CI' in process.env) && Boolean(process.std
 
 export const writesToAPerson = () => !('CI' in process.env) && Boolean(process.stdout.isTTY);
 
+export const usesColour = stream => Boolean(stream.isTTY) && !('NO_COLOR' in process.env);
+
 export function uiLang(env = process.env) {
   const key = LOCALE_VARIABLES_BY_PRIORITY.find(name => env[name]);
   return i18nLanguageFor(key ? [env[key]] : []);
