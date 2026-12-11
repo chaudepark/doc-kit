@@ -186,14 +186,14 @@ Export → HTML / PDF
 :::
 
 - [x] Write the 3-point summary at the top with `:::tldr`
-- [ ] Confirm a score of 90 or higher with `dockit check`
+- [ ] Confirm `dockit check` reports no findings
 ```
 
 ### Readability coach, PDF & Playground
 From the CLI, convert a single Markdown file straight to PDF. The zero-install [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions entirely in the browser.
 
 ```sh
-dockit check guide.md                       # cognitive load & readability score
+dockit check guide.md                       # readability findings by line (exit 1 while any remain)
 dockit pdf guide.md                         # clean print-ready PDF for handouts (guide.pdf)
 ```
 

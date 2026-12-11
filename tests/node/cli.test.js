@@ -114,6 +114,18 @@ const directiveIsKnownToTheCompiler = name => !compileMd(`:::${name}\nBody.\n:::
 const directivesNamedIn = rel => new Set([...readRepo(rel).matchAll(/:::([a-z]+)/g)].map(m => m[1]));
 const DIRECTIVE_GUIDES = ['skills/doc-kit/SKILL.md', 'docs/syntax.en.md', 'docs/syntax.md'];
 
+test('dockit --help names the features a document is expected to use, in one short paragraph issue 134', () => {
+  const help = dockit(['--help']).stdout;
+  const paragraph = help.split('\n\n').find(part => part.includes(':::tldr'));
+  assert.ok(paragraph, help);
+  assert.ok(paragraph.split('\n').length <= 6, paragraph);
+  for (const feature of ['lead:', ':::tldr', ':::glossary', ':::deep', ':::simple', 'Simple | Full', 'dockit check']) assert.ok(paragraph.includes(feature), feature);
+  const named = [...paragraph.matchAll(/:::([a-z]+)/g)].map(m => m[1]);
+  assert.deepEqual(named.filter(name => !directiveIsKnownToTheCompiler(name)), []);
+  assert.match(help, /\n {4}check {8}findings by line \(\.md\) or page check \(\.html\)\n/);
+  assert.ok(SHORT_USAGE.includes('dockit check <file>                  findings by line (.md) or page check (.html)'), SHORT_USAGE);
+});
+
 test('the skill and the syntax guides name every directive the compiler knows', () => {
   const frozen = JSON.parse(fs.readFileSync(`${GOLDEN_DIR}/${KNOWN_DIRECTIVES_GOLDEN}`, 'utf-8'));
   const candidates = new Set([...frozen, ...DIRECTIVE_GUIDES.flatMap(doc => [...directivesNamedIn(doc)])]);

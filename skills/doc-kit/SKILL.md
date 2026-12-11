@@ -29,7 +29,8 @@ node "${CLAUDE_SKILL_DIR}/scripts/dockit" html README.md 01-intro.md 02-guide.md
 # An HTML fragment (no <html>) -> a full page: frag.html -> frag.page.html
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <frag.html>
 
-# .md -> readability score 0-100 and findings; .html -> the page check (exit 1 on problems)
+# .md -> readability findings as file.md:LINE: message, each with a snippet to paste (exit 1 while any remain);
+# .html -> the page check (exit 1 on problems). dockit html and pdf print the same findings but exit 0.
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <doc.md>
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
 

@@ -20,7 +20,7 @@
 - **HTML・PDF を手元で変換**: 同じ Markdown から印刷用 PDF（`dockit pdf`）も作れます。すべて手元で完結します。
 - **通信なし・認証情報なし**: 外部通信ゼロ（厳格な CSP）、デスクトップ版は開いたファイルにだけ触れる Rust の `AuthorizedScope`、下書きを `localStorage` に平文で残しません。詳細は [SECURITY.md](SECURITY.md)。
 - **SVG フロー図 ＆ チェックリスト**: `:::flow` に `A -> B -> C` と書くとテーマに合わせた図になり、`- [ ]` / `- [x]` はチェック状態を覚える進捗バー付きのチェックリストになります。
-- **LLM を使わない可読性チェック（`dockit check`）**: 長文の壁・定義のない略語・見出し飛び・要約不足を指摘し、100 点満点で採点します。
+- **LLM を使わない可読性チェック（`dockit check`）**: 要約不足・説明のない略語・長いページの `:::deep` 不足・長文の壁・見出し飛び・ひな形の消し忘れを、行番号つき（`guide.md:12: …`）で指摘します。指摘が残るあいだは終了コード 1 です。`dockit html` / `pdf` も同じ指摘を貼り付け用のスニペットつきで表示し、Studio は該当行に波線を引きます。
 - **ダーク・ライトとも WCAG AA（4.5:1 以上）をビルドのたびに検証**: 読み手が選ぶまでは OS の設定に従い、JS なしでも有効です。`:::glossary` の `?` バルーンと用語集ドロワー（`g`）、`/` 検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` の文字拡大、ブラウザの Web Speech による読み上げ。
 
 ## デスクトップアプリ ＆ クイックスタート
@@ -61,7 +61,7 @@ PyPI の Python パッケージ `doc-kit-studio` は 0.11.0 のまま残し、�
 | `dockit new` | 雛形から `doc.md` を作る（上書きせず `doc-2.md` に） |
 | `dockit html guide.md` | `guide.html`（WCAG AA を検証した 1 枚のオフライン HTML）。フォルダを渡すと章立ての本に、手書きの HTML 断片は 1 枚のページに |
 | `dockit pdf guide.md` | `guide.pdf`（手元の Chrome / Edge を使用） |
-| `dockit check guide.md` | `.md` は可読性スコア（100 点満点）、`.html` はページ検査 |
+| `dockit check guide.md` | `.md` は行ごとの指摘（残っていれば終了コード 1）、`.html` はページ検査 |
 | `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
 | `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
 

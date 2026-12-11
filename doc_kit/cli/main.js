@@ -18,7 +18,7 @@ const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
 export const SHORT_USAGE = `usage: dockit <file.md>                     make guide.html next to guide.md
        dockit new [name.md]                 start a new document
        dockit html <file>  |  dockit pdf <file>  [-o OUT]
-       dockit check <file>                  readability (.md) or page check (.html)
+       dockit check <file>                  findings by line (.md) or page check (.html)
        dockit studio [folder]  |  dockit preview <file.md>
 In a terminal, plain \`dockit\` opens a menu. More: dockit --help
 `;

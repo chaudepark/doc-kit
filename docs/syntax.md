@@ -186,14 +186,14 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 :::
 
 - [x] `:::tldr` で冒頭の 3 行まとめを書く
-- [ ] `dockit check` でスコア 90 点以上を確認する
+- [ ] `dockit check` の指摘がゼロになったことを確認する
 ```
 
 ### 可読性診断・PDF 出力・Playground
 CLI から 1 つの Markdown を PDF へそのまま変換できます。インストール不要の [オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) でも同じ変換がブラウザだけで完結します。
 
 ```sh
-dockit check guide.md                       # 認知負荷・可読性を診断
+dockit check guide.md                       # 可読性の指摘を行ごとに表示（残れば終了コード 1）
 dockit pdf guide.md                         # 印刷・配布用の PDF（guide.pdf）を出力
 ```
 

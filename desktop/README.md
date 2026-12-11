@@ -5,7 +5,7 @@ A Markdown / PDF editor built with **Tauri v2** and the **doc-kit** engine. The 
 ## Features
 - **Uses the OS WebView** (WKWebView / WebView2 / WebKitGTK) with a Rust backend, so there is no bundled browser.
 - **Editor**: native menu bar (`ファイル / 編集 / 表示 / ウインドウ / ヘルプ`; the Studio UI and its menus are Japanese, and each menu item does what the same command does in Studio), 200-step undo (`⌘Z` / `⌘⇧Z`), command palette (`⌘K`), `/` block menu, find and replace (`⌘F` / `⌥⌘F`), project search (`⇧⌘F`), editor zoom (`⌘=` / `⌘-` / `⌘0`), list continuation, and resizable sidebar and split panes.
-- **Live preview** patched in place, with scroll sync and the readability score.
+- **Live preview** patched in place, with scroll sync; readability findings are underlined on their lines.
 - **Open a folder** by dropping it from Finder, Windows Explorer or Linux Files onto the window, or onto the macOS Dock icon.
 - **No network**: a link in the preview opens in your own browser only after a confirmation that shows the whole URL; the app reads and writes only the files and folders you open, never hidden ones like `.env` or `.ssh` inside a folder, and keeps no draft copies in its storage. See [SECURITY.md](../SECURITY.md).
 
