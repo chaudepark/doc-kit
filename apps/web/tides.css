@@ -1,0 +1,105 @@
+:root {
+  --tide-abyss: #0b1118;
+  --tide-deep: #121c26;
+  --tide-deep-2: #182633;
+  --tide-slate: #2c4256;
+  --tide-slate-2: #56708a;
+  --tide-blue: #6f9fc4;
+  --tide-blue-soft: #9cbedb;
+  --tide-blue-strong: #2b5a80;
+  --tide-blue-stronger: #1f4566;
+  --tide-shallow: #8cc5cc;
+  --tide-shallow-strong: #23666e;
+  --tide-foam: #c9dbe6;
+  --tide-crest: #f4f8fb;
+  --tide-sand: #f5efe4;
+  --tide-sand-2: #ebe3d5;
+  --tide-shell: #fbf8f2;
+  --tide-pebble: #78848f;
+  --tide-ink-night: #e9eff4;
+  --tide-ink-night-muted: #8fa3b4;
+  --tide-ink-day: #142231;
+  --tide-ink-day-body: #2e3e4d;
+  --tide-ink-day-muted: #4e5d6b;
+
+  --brand-mark-sheet: #181a1e;
+  --brand-mark-sheet-edge: #2e343e;
+  --brand-mark-page-edge: #3e4450;
+  --brand-mark-fold: #252931;
+  --brand-mark-ribbon: #7cc2e6;
+  --brand-mark-line-1: #f4f6f9;
+  --brand-mark-line-2: #b4bac6;
+  --brand-mark-line-3: #939aa8;
+
+  color-scheme: dark;
+  --bg: var(--tide-abyss);
+  --bg-elev: var(--tide-deep);
+  --bg-card: var(--tide-deep);
+  --bg-subtle: var(--tide-deep-2);
+  --border: color-mix(in srgb, var(--tide-foam) 16%, transparent);
+  --border-strong: var(--tide-slate-2);
+  --ink: var(--tide-ink-night);
+  --ink-body: var(--tide-foam);
+  --ink-muted: var(--tide-ink-night-muted);
+  --accent: var(--tide-blue);
+  --accent-hover: var(--tide-blue-soft);
+  --accent-ink: var(--tide-abyss);
+  --accent-soft: color-mix(in srgb, var(--tide-blue) 14%, transparent);
+  --accent-border: color-mix(in srgb, var(--tide-blue) 42%, transparent);
+  --ok: var(--tide-shallow);
+  --shadow-lg: 0 28px 70px color-mix(in srgb, var(--tide-abyss) 62%, transparent);
+  --shadow-pop: 0 14px 36px color-mix(in srgb, var(--tide-abyss) 65%, transparent);
+  --nav-bg: color-mix(in srgb, var(--tide-abyss) 78%, transparent);
+  --hero-grad: linear-gradient(132deg, var(--tide-abyss) 0%, var(--tide-deep-2) 42%, var(--tide-slate) 78%, var(--tide-slate-2) 100%);
+
+  --hero-ink: var(--tide-ink-night);
+  --hero-ink-strong: var(--tide-crest);
+  --hero-ink-soft: color-mix(in srgb, var(--tide-ink-night) 88%, transparent);
+  --hero-badge-ink: var(--tide-foam);
+  --hero-rule: color-mix(in srgb, var(--tide-foam) 20%, transparent);
+  --hero-glow-near: color-mix(in srgb, var(--tide-ink-night) 34%, transparent);
+  --hero-glow-far: color-mix(in srgb, var(--tide-foam) 22%, transparent);
+  --hero-scanline: color-mix(in srgb, var(--tide-ink-night) 3.5%, transparent);
+  --hero-horizon-edge: color-mix(in srgb, var(--tide-foam) 45%, transparent);
+  --hero-horizon-core: color-mix(in srgb, var(--tide-crest) 70%, transparent);
+  --hero-horizon-fade: color-mix(in srgb, var(--tide-foam) 20%, transparent);
+  --hero-horizon-glow: color-mix(in srgb, var(--tide-foam) 24%, transparent);
+  --hero-text-shadow: color-mix(in srgb, var(--tide-abyss) 35%, transparent);
+  --hero-dot: var(--tide-shallow);
+  --hero-glass: color-mix(in srgb, var(--tide-abyss) 42%, transparent);
+  --hero-glass-strong: color-mix(in srgb, var(--tide-abyss) 62%, transparent);
+  --hero-glass-border: color-mix(in srgb, var(--tide-foam) 32%, transparent);
+  --hero-ghost-border: color-mix(in srgb, var(--tide-foam) 36%, transparent);
+  --hero-ghost-border-hover: color-mix(in srgb, var(--tide-foam) 62%, transparent);
+  --hero-cta: var(--tide-ink-night);
+  --hero-cta-hover: var(--tide-crest);
+  --hero-cta-ink: var(--tide-ink-day);
+  --hero-cta-shadow: color-mix(in srgb, var(--tide-abyss) 32%, transparent);
+
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--tide-sand);
+  --bg-elev: var(--tide-shell);
+  --bg-card: var(--tide-shell);
+  --bg-subtle: var(--tide-sand-2);
+  --border: color-mix(in srgb, var(--tide-ink-day) 12%, transparent);
+  --border-strong: var(--tide-pebble);
+  --ink: var(--tide-ink-day);
+  --ink-body: var(--tide-ink-day-body);
+  --ink-muted: var(--tide-ink-day-muted);
+  --accent: var(--tide-blue-strong);
+  --accent-hover: var(--tide-blue-stronger);
+  --accent-ink: var(--tide-shell);
+  --accent-soft: color-mix(in srgb, var(--tide-blue-strong) 10%, transparent);
+  --accent-border: color-mix(in srgb, var(--tide-blue-strong) 38%, transparent);
+  --ok: var(--tide-shallow-strong);
+  --shadow-lg: 0 24px 60px color-mix(in srgb, var(--tide-ink-day) 14%, transparent);
+  --shadow-pop: 0 12px 32px color-mix(in srgb, var(--tide-ink-day) 18%, transparent);
+  --nav-bg: color-mix(in srgb, var(--tide-sand) 82%, transparent);
+  --hero-grad: linear-gradient(132deg, var(--tide-deep) 0%, var(--tide-slate) 46%, var(--tide-blue-strong) 82%, var(--tide-blue) 100%);
+}
