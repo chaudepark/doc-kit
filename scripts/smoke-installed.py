@@ -103,6 +103,12 @@ def studio_serves_its_token_page(dockit: str, work: pathlib.Path, env: dict) -> 
         stop_studio(studio)
 
 
+def check_lists_the_template_text(dockit: str, work: pathlib.Path, env: dict) -> None:
+    checked = run([dockit, "check", "smoke.md"], cwd=work, env=env)
+    if checked.returncode != 1 or "smoke.md:" not in checked.stdout:
+        fail(f"dockit check should list the example text dockit new left and exit 1, exited {checked.returncode}\n{checked.stdout}")
+
+
 def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
     env = {k: v for k, v in os.environ.items() if k not in ("NODE_OPTIONS", "NODE_PATH")}
 
@@ -121,7 +127,7 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
         fail("dockit smoke.md wrote no smoke.html")
     dockit_ok("html", "smoke.md", "-o", "smoke-o.html")
     dockit_ok("check", "smoke.html")
-    dockit_ok("check", "smoke.md")
+    check_lists_the_template_text(dockit, work, env)
     dockit_ok("playground", "-o", "smoke-pg.html")
     left = [p for p in PLACEHOLDERS if p in (work / "smoke-pg.html").read_text(encoding="utf-8")]
     if left:

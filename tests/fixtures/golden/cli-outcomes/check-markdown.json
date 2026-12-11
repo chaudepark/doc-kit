@@ -1,37 +1,37 @@
 {
  "check CHANGELOG.md": {
   "code": 1,
-  "stdout": "<CORPUS>/CHANGELOG.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CHANGELOG.md:163: frequent terms a newcomer may not know are not explained: CSP (3x), SHA (3x); define them in :::glossary\n<CORPUS>/CHANGELOG.md:188: long page without :::deep (the longest section is \"Fixes\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: CHANGELOG.md — 3 findings in <T>ms\n",
+  "stdout": "<CORPUS>/CHANGELOG.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CHANGELOG.md:106: frequent terms a newcomer may not know are not explained: CI (11x), JS (5x), CSP (3x), SHA (3x), CONTRIBUTING (2x), CLAUDE (2x), BOM (2x), NUL (2x), OSS (2x); define them in :::glossary\n<CORPUS>/CHANGELOG.md:188: long page without :::deep (the longest section is \"Fixes\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: CHANGELOG.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check CONTRIBUTING.md": {
   "code": 1,
-  "stdout": "<CORPUS>/CONTRIBUTING.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CONTRIBUTING.md:9: long page without :::deep (the longest section is \"Rules\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/CONTRIBUTING.md:87: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: CONTRIBUTING.md — 3 findings in <T>ms\n",
+  "stdout": "<CORPUS>/CONTRIBUTING.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/CONTRIBUTING.md:9: long page without :::deep (the longest section is \"Rules\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/CONTRIBUTING.md:19: frequent terms a newcomer may not know are not explained: CI (4x), CSP (2x), JS (2x), AA (2x), SHA (2x), CHANGELOG (2x); define them in :::glossary\n<CORPUS>/CONTRIBUTING.md:87: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: CONTRIBUTING.md — 4 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check README.ja.md": {
   "code": 1,
-  "stdout": "<CORPUS>/README.ja.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.ja.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.ja.md:12: frequent terms a newcomer may not know are not explained: CONTRIBUTING (4x), SECURITY (3x); define them in :::glossary\n<CORPUS>/README.ja.md:16: long page without :::deep (the longest section is \"特徴\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: README.ja.md — 4 findings in <T>ms\n",
+  "stdout": "<CORPUS>/README.ja.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.ja.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.ja.md:16: long page without :::deep (the longest section is \"特徴\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/README.ja.md:18: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x), WCAG (2x), AA (2x); define them in :::glossary\ndockit check: README.ja.md — 4 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check README.md": {
   "code": 1,
-  "stdout": "<CORPUS>/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.md:12: frequent terms a newcomer may not know are not explained: CONTRIBUTING (4x), SECURITY (3x); define them in :::glossary\n<CORPUS>/README.md:16: long page without :::deep (the longest section is \"Why doc-kit?\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: README.md — 4 findings in <T>ms\n",
+  "stdout": "<CORPUS>/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/README.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/README.md:16: long page without :::deep (the longest section is \"Why doc-kit?\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/README.md:18: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x), WCAG (2x), AA (2x); define them in :::glossary\ndockit check: README.md — 4 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check SECURITY.md": {
   "code": 1,
-  "stdout": "<CORPUS>/SECURITY.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/SECURITY.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/SECURITY.md:11: long page without :::deep (the longest section is \"1. No outbound network\"): wrap the detail in :::deep so readers can switch between Simple and Full\ndockit check: SECURITY.md — 3 findings in <T>ms\n",
+  "stdout": "<CORPUS>/SECURITY.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/SECURITY.md:7: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/SECURITY.md:7: frequent terms a newcomer may not know are not explained: JS (2x), CSP (2x); define them in :::glossary\n<CORPUS>/SECURITY.md:11: long page without :::deep (the longest section is \"1. No outbound network\"): wrap the detail in :::deep so readers can switch between Simple and Full\n<CORPUS>/SECURITY.md:19: list item 612 characters wide: split it into shorter items, or move the detail into :::deep\ndockit check: SECURITY.md — 5 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check desktop/README.md": {
   "code": 1,
-  "stdout": "<CORPUS>/desktop/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/desktop/README.md:39: frequent terms a newcomer may not know are not explained: CONTRIBUTING (4x); define them in :::glossary\ndockit check: README.md — 2 findings in <T>ms\n",
+  "stdout": "<CORPUS>/desktop/README.md:1: no summary at the top: put the answer first, with `lead:` in the frontmatter or a :::tldr block under the title\n<CORPUS>/desktop/README.md:39: frequent terms a newcomer may not know are not explained: CONTRIBUTING (2x); define them in :::glossary\ndockit check: README.md — 2 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -55,13 +55,13 @@
  },
  "check docs/syntax.en.md": {
   "code": 1,
-  "stdout": "<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.en.md — 2 findings in <T>ms\n",
+  "stdout": "<CORPUS>/docs/syntax.en.md:7: frequent terms a newcomer may not know are not explained: UI (4x), TOC (2x), AAA (2x), JPEG (2x); define them in :::glossary\n<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.en.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
  "check docs/syntax.md": {
   "code": 1,
-  "stdout": "<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.md — 2 findings in <T>ms\n",
+  "stdout": "<CORPUS>/docs/syntax.md:7: frequent terms a newcomer may not know are not explained: UI (2x), JPEG (2x); define them in :::glossary\n<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\ndockit check: syntax.md — 3 findings in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -72,8 +72,8 @@
   "files": {}
  },
  "check showcase/git-rebase.md": {
-  "code": 0,
-  "stdout": "dockit check: git-rebase.md — no findings in <T>ms\n",
+  "code": 1,
+  "stdout": "<CORPUS>/showcase/git-rebase.md:61: frequent terms a newcomer may not know are not explained: PR (3x); define them in :::glossary\ndockit check: git-rebase.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -85,7 +85,7 @@
  },
  "check showcase/ipod-classic.md": {
   "code": 1,
-  "stdout": "<CORPUS>/showcase/ipod-classic.md:81: frequent terms a newcomer may not know are not explained: DAC (3x); define them in :::glossary\ndockit check: ipod-classic.md — 1 finding in <T>ms\n",
+  "stdout": "<CORPUS>/showcase/ipod-classic.md:32: frequent terms a newcomer may not know are not explained: DAC (3x), MENU (2x), CD (2x); define them in :::glossary\ndockit check: ipod-classic.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -96,8 +96,8 @@
   "files": {}
  },
  "check src/sample.md": {
-  "code": 0,
-  "stdout": "dockit check: sample.md — no findings in <T>ms\n",
+  "code": 1,
+  "stdout": "<CORPUS>/src/sample.md:101: frequent terms a newcomer may not know are not explained: UI (2x); define them in :::glossary\ndockit check: sample.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },
@@ -318,8 +318,8 @@
   "files": {}
  },
  "check tests/spec/36-bracket-labels-take-the-innermost.md": {
-  "code": 0,
-  "stdout": "dockit check: 36-bracket-labels-take-the-innermost.md — no findings in <T>ms\n",
+  "code": 1,
+  "stdout": "<CORPUS>/tests/spec/36-bracket-labels-take-the-innermost.md:7: frequent terms a newcomer may not know are not explained: CDATA (2x); define them in :::glossary\ndockit check: 36-bracket-labels-take-the-innermost.md — 1 finding in <T>ms\n",
   "stderr": "",
   "files": {}
  },

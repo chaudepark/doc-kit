@@ -9,27 +9,54 @@
    "line": 7
   },
   {
-   "code": "glossary",
-   "line": 12,
-   "terms": [
-    {
-     "term": "CONTRIBUTING",
-     "count": 4
-    },
-    {
-     "term": "SECURITY",
-     "count": 3
-    }
-   ],
-   "glossaryLine": null
-  },
-  {
    "code": "depth",
    "line": 16,
    "title": "Why doc-kit?"
+  },
+  {
+   "code": "glossary",
+   "line": 18,
+   "terms": [
+    {
+     "term": "CONTRIBUTING",
+     "count": 2
+    },
+    {
+     "term": "WCAG",
+     "count": 2
+    },
+    {
+     "term": "AA",
+     "count": 2
+    }
+   ],
+   "glossaryLine": null
   }
  ],
  "docs/syntax.en.md": [
+  {
+   "code": "glossary",
+   "line": 7,
+   "terms": [
+    {
+     "term": "UI",
+     "count": 4
+    },
+    {
+     "term": "TOC",
+     "count": 2
+    },
+    {
+     "term": "AAA",
+     "count": 2
+    },
+    {
+     "term": "JPEG",
+     "count": 2
+    }
+   ],
+   "glossaryLine": 69
+  },
   {
    "code": "paragraph",
    "line": 169
@@ -41,6 +68,21 @@
  ],
  "docs/syntax.md": [
   {
+   "code": "glossary",
+   "line": 7,
+   "terms": [
+    {
+     "term": "UI",
+     "count": 2
+    },
+    {
+     "term": "JPEG",
+     "count": 2
+    }
+   ],
+   "glossaryLine": 69
+  },
+  {
    "code": "paragraph",
    "line": 169
   },
@@ -50,22 +92,54 @@
   }
  ],
  "showcase/dashi-miso-soup.md": [],
- "showcase/git-rebase.md": [],
+ "showcase/git-rebase.md": [
+  {
+   "code": "glossary",
+   "line": 61,
+   "terms": [
+    {
+     "term": "PR",
+     "count": 3
+    }
+   ],
+   "glossaryLine": 100
+  }
+ ],
  "showcase/index.md": [],
  "showcase/ipod-classic.md": [
   {
    "code": "glossary",
-   "line": 81,
+   "line": 32,
    "terms": [
     {
      "term": "DAC",
      "count": 3
+    },
+    {
+     "term": "MENU",
+     "count": 2
+    },
+    {
+     "term": "CD",
+     "count": 2
     }
    ],
    "glossaryLine": 90
   }
  ],
- "src/sample.md": [],
+ "src/sample.md": [
+  {
+   "code": "glossary",
+   "line": 101,
+   "terms": [
+    {
+     "term": "UI",
+     "count": 2
+    }
+   ],
+   "glossaryLine": 151
+  }
+ ],
  "tests/fixtures/kitchen_sink.md": [],
  "tests/spec/01-headings-and-paragraphs.md": [],
  "tests/spec/02-inline-formatting-and-escapes.md": [],
@@ -128,7 +202,19 @@
   }
  ],
  "tests/spec/35-markdown-subset-cheap-fixes.md": [],
- "tests/spec/36-bracket-labels-take-the-innermost.md": [],
+ "tests/spec/36-bracket-labels-take-the-innermost.md": [
+  {
+   "code": "glossary",
+   "line": 7,
+   "terms": [
+    {
+     "term": "CDATA",
+     "count": 2
+    }
+   ],
+   "glossaryLine": null
+  }
+ ],
  "tests/spec/36-directive-aliases.md": [],
  "tests/spec/37-nesting-depth-cap.md": [
   {
@@ -160,6 +246,11 @@
    "line": 1
   },
   {
+   "code": "section",
+   "line": 3,
+   "title": "長い節"
+  },
+  {
    "code": "paragraph",
    "line": 5
   }
@@ -188,12 +279,32 @@
     {
      "term": "FFF",
      "count": 3
+    },
+    {
+     "term": "GGG",
+     "count": 3
+    },
+    {
+     "term": "BBB",
+     "count": 2
     }
    ],
    "glossaryLine": null
   }
  ],
- "acronym_after_kanji": [],
+ "acronym_after_kanji": [
+  {
+   "code": "glossary",
+   "line": 3,
+   "terms": [
+    {
+     "term": "XYZ",
+     "count": 3
+    }
+   ],
+   "glossaryLine": null
+  }
+ ],
  "glossary_without_desc": [
   {
    "code": "glossary",

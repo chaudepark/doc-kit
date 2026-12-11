@@ -1062,6 +1062,30 @@ test('studio doctor shows findings by line in japanese with no score issue 134',
   assertPrinted(runNodeScript(script, 'test_doctor_panel.cjs'), 'DOCTOR_PANEL_OK');
 });
 
+const EVERY_RULE_MD = [
+  '# Document Title', '', '#### Skipped', '', '![](a.png)', '',
+  'One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here.', '',
+  `- ${'x'.repeat(601)}`, '', 'XYZQ and XYZQ.', '', '## Long', '',
+  ...Array.from({ length: 60 }, (_, i) => `Line ${i} of plain prose keeps this last section going on and on.`), '',
+].join('\n');
+const EVERY_CODE = ['summary', 'heading', 'section', 'paragraph', 'alt', 'glossary', 'depth', 'template', 'long-item'];
+
+test('every finding code reads in japanese in studio and in english in the cli issue 134', () => {
+  assert.deepEqual([...new Set(findingCodes(EVERY_RULE_MD))].sort(), [...EVERY_CODE].sort());
+  const studio = JSON.parse(runNodeScript(STUDIO_JS_PREAMBLE + withPlaceholders(DOCTOR_PANEL_HARNESS.replace(/updateDoctor\([\s\S]*$/, '').replace("const assert = require('assert');\n", ''), {
+    __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
+    __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
+  }) + `process.stdout.write(JSON.stringify(updateDoctor(${JSON.stringify(EVERY_RULE_MD)})));`, 'every_code.cjs').stdout);
+  assert.equal(studio.length, findingsOf(EVERY_RULE_MD).length);
+  for (const mark of studio) assert.match(mark.message, /^[^\n]*[぀-ヿ一-鿿][^\n]*\n→ [^\n]*[぀-ヿ一-鿿]/, JSON.stringify(mark));
+  const file = `${tempDir()}/every.md`;
+  fs.writeFileSync(file, EVERY_RULE_MD);
+  const cli = dockit(['check', file]);
+  const lines = cli.stdout.split('\n').filter(line => /:\d+: /.test(line));
+  assert.equal(lines.length, findingsOf(EVERY_RULE_MD).length, cli.stdout);
+  for (const line of lines) assert.match(line, /^\S+:\d+: [\x20-\x7e]+$/, 'English only, whatever the document language');
+});
+
 test('studio js blocks all dangerous uri schemes', () => {
   const md =
     '# URI Check\n\n' +

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { compileMd, diagnoseMd, pageAroundFragment, splitFrontmatter } from '../../doc_kit/studio/js/compiler.js';
+import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../doc_kit/studio/js/compiler.js';
 import { checkPageHtml } from '../../doc_kit/cli/check.js';
 import { loadKitCss, minifyCss } from '../../doc_kit/cli/css.js';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../doc_kit/cli/page.js';
@@ -226,6 +226,36 @@ test('check cli on markdown and all readability rules', () => {
   const bigBullets = Array.from({ length: 80 }, (_, i) => `- Structured item ${String(i).padStart(2, '0')} describing a clear step in the workflow.`).join('\n');
   assert.deepEqual(diagnoseMd(`---\nlead: Long guide.\n---\n\n# Guide\n\nIntro.\n\n## Steps\n\n${bigBullets}\n`).findings.filter(f => f.code === 'depth'), [{ code: 'depth', line: 9, title: 'Steps' }], 'over 3600 weighted chars without :::deep points at the longest section');
   assert.ok(!codes(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n\n:::deep Spec\nDetail.\n:::\n`).includes('depth'));
+});
+
+test('doctor names every frequent unexplained term, leftover dockit new text and long list items issue 134', () => {
+  const terms = diagnoseMd('# Title\n\nSSOとRBACを使う。SSO は CI で試す。RBAC は E2E と B2B で使う。CI と E2E と B2B も使う。ID と ID と PDF と PDF と Q3 と Q3 と XYZ。\n\n[spec](docs/SPEC.md) [spec](docs/SPEC.md)\n').findings;
+  assert.deepEqual(terms, [{ code: 'glossary', line: 3, terms: ['SSO', 'RBAC', 'CI', 'E2E', 'B2B'].map(term => ({ term, count: 2 })), glossaryLine: null }], 'every term used twice or more, two-letter ones and ones written right next to Japanese included; not ID, PDF, Q3 or a link target');
+  const inGlossary = diagnoseMd('# Title\n\nOIDC, OIDC, CI and CI.\n\n:::glossary\n- OIDC (OpenID Connect): A login standard.\n- Continuous integration | CI: Builds on every push.\n:::\n').findings;
+  assert.deepEqual(inGlossary, []);
+  const partly = diagnoseMd('# Title\n\nPKCE, PKCE, SAML and SAML.\n\n:::glossary\n- SAML: Older login standard.\n:::\n').findings;
+  assert.deepEqual(partly, [{ code: 'glossary', line: 3, terms: [{ term: 'PKCE', count: 2 }], glossaryLine: 5 }], 'the finding points at the glossary to extend');
+  assert.deepEqual(codes('# Title\n\nCIA and CIAO, CIA and CIAO.\n\n:::glossary\n- CIAO: Hello.\n:::\n'), ['glossary'], 'a term is explained only by a glossary name that is that word, not one that contains it');
+
+  for (const lang of ['ja', 'en']) {
+    const template = newDocumentTemplate(lang);
+    const leftovers = diagnoseMd(template).findings;
+    assert.ok(leftovers.length >= 8 && leftovers.every(f => f.code === 'template'), `${lang}: ${JSON.stringify(leftovers)}`);
+    const lines = template.split('\n');
+    for (const f of leftovers) assert.equal(lines[f.line - 1].trim(), f.text, `${lang}: line ${f.line}`);
+    assert.ok(leftovers.some(f => f.text.startsWith('lead: ')), 'the template lead is a leftover');
+    assert.ok(!leftovers.some(f => /^(?:---|:::(?!analogy )|##|badge:|toc:)/.test(f.text)), 'structure and generic titles are not leftovers; the example analogy title is');
+  }
+  assert.deepEqual(codes(newDocumentTemplate('en').replace(/^(?!---|:::(?!analogy )|##|badge:|toc:)(.+)$/gm, '$1 (rewritten)')), [], 'a template whose example lines are all rewritten has no leftover');
+
+  const long = 'x'.repeat(601);
+  const longItems = md => diagnoseMd(md).findings.filter(f => f.code === 'long-item');
+  assert.deepEqual(longItems(`# T\n\n- short\n- ${long}\n1. ${long}\n`), [{ code: 'long-item', line: 4, width: 601 }, { code: 'long-item', line: 5, width: 601 }]);
+  assert.deepEqual(longItems(`# T\n\n- ${'x'.repeat(600)}\n- ${'あ'.repeat(301)}\n`).map(f => f.line), [4], 'display width: a wide character counts 2');
+  assert.deepEqual(codes(`# T\n\n:::deep Details\n- ${long}\n:::\n\n\`\`\`\n- ${long}\n\`\`\`\n`), [], 'detail already in :::deep, or code, is not flagged');
+
+  const prose = Array.from({ length: 40 }, (_, i) => `Line ${i} of plain prose keeps this last section going on and on.`).join('\n');
+  assert.deepEqual(diagnoseMd(`---\nlead: Has lead.\n---\n\n# T\n\n## Last\n\n${prose}\n`).findings.filter(f => f.code === 'section'), [{ code: 'section', line: 7, title: 'Last' }], 'the last section is checked too');
 });
 
 test('cli build neutralizes javascript url in page', () => {

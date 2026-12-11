@@ -652,7 +652,86 @@ const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 const _rawW = s => [...s].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 
-const _WELL_KNOWN_ACRONYMS = new Set(['HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT']);
+const _NEW_DOCUMENT_TEMPLATE_JA = `---
+badge: v1.0
+lead: このドキュメントで伝えたい結論を 1〜2 文で書きます。
+toc: auto
+---
+
+# ドキュメントのタイトル
+
+:::tldr このページでわかること（3行まとめ）
+- **結論 1** --- 最初に要点を示すと読む負荷が下がります。
+- **結論 2** --- 専門用語は末尾の \`:::glossary\` に書くと \`?\` バルーンが自動で付きます。
+- **結論 3** --- 細かい仕様は \`:::deep\` に入れると \`かんたん / くわしく\` で切り替えられます。
+:::
+
+## はじめに
+
+:::analogy たとえるなら「地図つきのガイドブック」
+全体像を先に見せてから細部に入ると、読み手は迷わずに進めます。
+:::
+
+:::steps
+1. **手順 1** --- まず行う操作を短く書きます。
+2. **手順 2** --- 次のステップを書きます（例：[[⌘]] [[S]] で保存）。
+:::
+
+:::deep くわしい仕様・技術詳細
+ここは「かんたん」モードでは 1 行に折りたたまれます。
+:::
+
+## 用語集
+
+:::glossary
+- 用語例: 専門知識がない人にも伝わるやさしい説明を 1〜2 文で書きます。
+:::
+`;
+
+const _NEW_DOCUMENT_TEMPLATE_EN = `---
+badge: v1.0
+lead: State the main takeaway in one or two crisp sentences right under the title.
+toc: auto
+---
+
+# Document Title
+
+:::tldr Key takeaways
+- **Lead with the answer** --- readers decide in seconds whether this page helps them.
+- **Zero-memory jargon** --- define terms once in \`:::glossary\` to auto-attach \`?\` speech balloons.
+- **Layered depth** --- wrap specs in \`:::deep\` to enable the \`Simple | Full\` toggle.
+:::
+
+## Getting Started
+
+:::analogy Think of it like a map before a hike
+Showing the route first makes every detail along the trail effortless to follow.
+:::
+
+:::steps
+1. **Write clean Markdown** --- use plain headings, lists, tables, and \`:::directives\`.
+2. **Preview live** --- run \`dockit preview\` and press [[⌘]] [[S]] to see instant updates.
+:::
+
+:::deep Technical details
+In \`Simple\` mode this block folds into a clean one-line bar; readers can still peek anytime.
+:::
+
+## Glossary
+
+:::glossary
+- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.
+:::
+`;
+const newDocumentTemplate = lang => (lang === 'ja' ? _NEW_DOCUMENT_TEMPLATE_JA : _NEW_DOCUMENT_TEMPLATE_EN);
+const _TEMPLATE_STRUCTURE_RE = /^(?:---|:::|:::(?:tldr|deep|steps|glossary)\b.*|#{2,6}\s.*|badge:.*|toc:.*)?$/;
+const _templateExampleLines = template => _splitFrontmatter(template).body.split('\n').map(line => line.trim()).filter(line => !_TEMPLATE_STRUCTURE_RE.test(line));
+const _TEMPLATE_EXAMPLE_LINES = new Set([_NEW_DOCUMENT_TEMPLATE_JA, _NEW_DOCUMENT_TEMPLATE_EN].flatMap(_templateExampleLines));
+const _TEMPLATE_LEADS = new Set([_NEW_DOCUMENT_TEMPLATE_JA, _NEW_DOCUMENT_TEMPLATE_EN].map(template => _splitFrontmatter(template).meta.lead));
+const _WELL_KNOWN_ACRONYMS = new Set([
+  'HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT',
+  'ID', 'OK', 'NG', 'PC', 'TV', 'USB', 'AI', 'IT', 'OS', 'GB', 'MB', 'KB', 'TB', 'CSV', 'QR', 'GPS', 'SNS', 'CEO', 'TODO',
+]);
 const _isUiDirective = name => ['picker', 'cards'].includes(name.toLowerCase());
 function _proseLineOutsideUiBlocks(scan, line, st) {
   const opener = st.match(_DIR_OPEN_RE);
@@ -708,7 +787,7 @@ function _doctorHeadingFindings(doctor) {
 }
 const _isLongUnstructuredSection = section => section.title && section.width > 1800 && !section.structured;
 function _doctorSectionFindings(doctor) {
-  for (const section of doctor.sections.slice(0, -1)) {
+  for (const section of doctor.sections) {
     if (_isLongUnstructuredSection(section)) _found(doctor, 'section', section.index, { title: section.title });
   }
 }
@@ -739,12 +818,15 @@ function _doctorAltFindings(doctor) {
     for (let n = (line.match(/!\[\s*\]\([^()\n]+\)/g) || []).length; n > 0; n--) _found(doctor, 'alt', index);
   });
 }
-function _describedGlossaryNames(lines) {
-  return _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _glossaryNames(g.head)).map(name => name.toLowerCase());
+function _describedGlossaryWords(lines) {
+  const names = _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _glossaryNames(g.head));
+  return new Set(names.flatMap(name => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []));
 }
-const _ACRONYM_RE = /(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]{2,}(?![\p{L}\p{N}_])/gu;
+const _ACRONYM_RE = /(?<![A-Za-z0-9_])[A-Z][A-Z0-9]+(?![A-Za-z0-9_])/g;
+const _hasTwoLetters = term => /[A-Z][^A-Z]*[A-Z]/.test(term);
+const _NOT_PROSE_RE = /`[^`]+`|\]\([^()\n]*\)|<[a-z]+:[^<>\s]*>|https?:\/\/\S+/g;
 function _countAcronymsOfLine(uses, line, index) {
-  for (const term of line.replace(/`[^`]+`/g, ' ').match(_ACRONYM_RE) || []) {
+  for (const term of (line.replace(_NOT_PROSE_RE, ' ').match(_ACRONYM_RE) || []).filter(_hasTwoLetters)) {
     const use = uses.get(term) || { term, count: 0, index };
     use.count += 1;
     uses.set(term, use);
@@ -753,11 +835,11 @@ function _countAcronymsOfLine(uses, line, index) {
 function _unexplainedAcronyms(prose, known) {
   const uses = new Map();
   prose.forEach((line, index) => _countAcronymsOfLine(uses, line, index));
-  const unexplained = [...uses.values()].filter(use => !_WELL_KNOWN_ACRONYMS.has(use.term) && !known.some(k => k.includes(use.term.toLowerCase())));
-  return unexplained.sort((x, y) => y.count - x.count).filter(use => use.count >= 3).slice(0, 5);
+  const unexplained = [...uses.values()].filter(use => !_WELL_KNOWN_ACRONYMS.has(use.term) && !known.has(use.term.toLowerCase()));
+  return unexplained.sort((x, y) => y.count - x.count).filter(use => use.count >= 2);
 }
 function _doctorAcronymFinding(doctor) {
-  const unexplained = _unexplainedAcronyms(doctor.prose, _describedGlossaryNames(doctor.lines));
+  const unexplained = _unexplainedAcronyms(doctor.prose, _describedGlossaryWords(doctor.lines));
   if (!unexplained.length) return;
   const glossary = doctor.lines.findIndex(_isGlossaryOpener);
   const terms = unexplained.map(({ term, count }) => ({ term, count }));
@@ -772,12 +854,44 @@ function _doctorDeepFinding(doctor) {
   const index = longest.title ? longest.index : _titleIndex(doctor.prose);
   _found(doctor, 'depth', index, { title: longest.title });
 }
+function _doctorTemplateFindings(doctor) {
+  if (_TEMPLATE_LEADS.has(doctor.meta.lead)) doctor.findings.push({ code: 'template', line: doctor.keyLines.lead, text: `lead: ${doctor.meta.lead}` });
+  doctor.prose.forEach((line, index) => {
+    if (_TEMPLATE_EXAMPLE_LINES.has(line.trim())) _found(doctor, 'template', index, { text: line.trim() });
+  });
+}
+function _trackDeepBlocks(scan, st) {
+  const opener = st.match(_DIR_OPEN_RE);
+  if (opener) {
+    const isDeep = opener[2].toLowerCase() === 'deep';
+    scan.open.push(isDeep);
+    scan.deep += isDeep ? 1 : 0;
+    return;
+  }
+  if (_DIRECTIVE_CLOSER_RE.test(st) && scan.open.length) scan.deep -= scan.open.pop() ? 1 : 0;
+}
+function _linesInsideDeep(prose) {
+  const scan = { open: [], deep: 0 };
+  return prose.map(line => {
+    _trackDeepBlocks(scan, line.trim());
+    return scan.deep > 0;
+  });
+}
+const _LONG_LIST_ITEM_WIDTH = 600;
+function _doctorLongItemFindings(doctor) {
+  const inDeep = _linesInsideDeep(doctor.prose);
+  doctor.prose.forEach((line, index) => {
+    const item = inDeep[index] ? null : line.match(_UL_RE) || line.match(_OL_RE);
+    const width = item ? _rawW(item[2].trim()) : 0;
+    if (width > _LONG_LIST_ITEM_WIDTH) _found(doctor, 'long-item', index, { width });
+  });
+}
 function diagnoseMd(raw) {
-  const { meta, body, bodyLine } = _splitFrontmatter(raw);
+  const { meta, body, bodyLine, keyLines } = _splitFrontmatter(raw);
   const lines = body.split('\n');
   const prose = _doctorProseLines(lines);
   const doctor = {
-    meta, body, bodyLine, lines, prose,
+    meta, keyLines, body, bodyLine, lines, prose,
     proseWidth: _rawW(prose.join('\n').replace(/\s+/g, '')),
     sections: _doctorSections(prose),
     findings: [],
@@ -789,6 +903,8 @@ function diagnoseMd(raw) {
   _doctorAltFindings(doctor);
   _doctorAcronymFinding(doctor);
   _doctorDeepFinding(doctor);
+  _doctorTemplateFindings(doctor);
+  _doctorLongItemFindings(doctor);
   return { findings: doctor.findings.sort((a, b) => a.line - b.line) };
 }
 
@@ -1702,4 +1818,4 @@ function pageAroundFragment(bodyHtml, title, lang, options = {}) {
   const page = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
   return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false });
 }
-export { compileMd, diagnoseMd, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };
+export { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

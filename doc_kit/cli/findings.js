@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+const clip = text => ([...text].length > 48 ? `${[...text].slice(0, 47).join('')}...` : text);
 const termList = terms => terms.map(({ term, count }) => `${term} (${count}x)`).join(', ');
 
 const SAYS = {
@@ -10,6 +11,8 @@ const SAYS = {
   alt: () => 'image without alt text: write what it shows, as ![what the image shows](file)',
   glossary: f => `frequent terms a newcomer may not know are not explained: ${termList(f.terms)}; define them in :::glossary`,
   depth: f => `long page without :::deep${f.title ? ` (the longest section is "${f.title}")` : ''}: wrap the detail in :::deep so readers can switch between Simple and Full`,
+  template: f => `example text left from dockit new ("${clip(f.text)}"): replace it with this document's own content, or delete it`,
+  'long-item': f => `list item ${f.width} characters wide: split it into shorter items, or move the detail into :::deep`,
 };
 
 export const findingMessage = finding => SAYS[finding.code](finding);
