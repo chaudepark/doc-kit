@@ -2176,7 +2176,7 @@ class TestCliOutputGuards(unittest.TestCase):
 
 
 class TestFriendlyCli(unittest.TestCase):
-    USER_COMMANDS = {"html", "pdf", "confluence", "check", "new", "studio", "preview"}
+    USER_COMMANDS = {"html", "pdf", "check", "new", "studio", "preview"}
     MAINTAINER_COMMANDS = {"playground", "minify", "bench"}
 
     @staticmethod
@@ -2269,7 +2269,7 @@ class TestFriendlyCli(unittest.TestCase):
             text = (REPO / doc).read_text(encoding="utf-8")
             for name in sorted(self.USER_COMMANDS):
                 self.assertIn(f"dockit {name}", text, f"{doc} must show `dockit {name}`")
-        removed_cmd = re.compile(r"\bdockit (?:init|build|wrap|export|import|doctor|dev)\b")
+        removed_cmd = re.compile(r"\bdockit (?:init|build|wrap|export|import|doctor|dev|confluence)\b")
         removed_flag = re.compile(
             r"\bdockit\b[^\n|;&#]*?\s(--force|-f|--no-check|--no-toc|--quiet|-q|--ja|--to|--port|--no-open|--template|--iterations|-n)(?![\w-])"
         )
@@ -2284,6 +2284,32 @@ class TestFriendlyCli(unittest.TestCase):
             if removed_cmd.search(line) or removed_flag.search(line)
         ]
         self.assertEqual(found, [], "a removed command or flag is still named")
+
+    def test_the_removed_confluence_command_says_so_in_one_line_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = pathlib.Path(td)
+            (p / "guide.md").write_text("# Guide\n", encoding="utf-8")
+            (p / "page.html").write_text("<h1>Page</h1>", encoding="utf-8")
+            for args in (
+                ("confluence",),
+                ("confluence", "guide.md"),
+                ("confluence", "guide.md", "-o", "guide.xml"),
+                ("confluence", "page.html"),
+                ("confluence", "--help"),
+            ):
+                self._assert_the_removed_confluence_command_says_so(args, p)
+            self.assertEqual(sorted(child.name for child in p.iterdir()), ["guide.md", "page.html"], "nothing is written")
+
+    def _assert_the_removed_confluence_command_says_so(self, args, cwd: pathlib.Path):
+        with self.subTest(args):
+            r = self._run(*args, cwd=cwd)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertEqual(r.stdout, "")
+            self.assertEqual(
+                r.stderr,
+                f"dockit: Confluence support was removed in doc-kit {doc_kit.version._get_version()}; "
+                "doc-kit writes HTML (dockit html) and PDF (dockit pdf)\n",
+            )
 
     def test_without_a_terminal_dockit_never_prompts(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2424,7 +2450,7 @@ class TestInteractiveMenu(unittest.TestCase):
             (p / "new.md").write_text("# New\n", encoding="utf-8")
             rc, shown, _, opened = self._menu(p, "2\n1\n\n0\n")
             self.assertEqual(rc, 0)
-            for item in ("Studio を開く", "HTML にする", "PDF にする", "Confluence と変換する", "新しい文書を作る", "文章をチェックする"):
+            for item in ("Studio を開く", "HTML にする", "PDF にする", "新しい文書を作る", "文章をチェックする"):
                 self.assertIn(item, shown)
             self.assertLess(shown.index("1) new.md"), shown.index("2) old.md"), "newest first")
             self.assertTrue((p / "new.html").is_file())
@@ -2443,7 +2469,7 @@ class TestInteractiveMenu(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertGreaterEqual(shown.count("もう一度"), 2, shown)
             self.assertFalse((p / "a.html").exists())
-            exit_codes_after_ctrl_d = [self._menu(p, typed)[0] for typed in ("", "2\n", "2\np\n", "5\n")]
+            exit_codes_after_ctrl_d = [self._menu(p, typed)[0] for typed in ("", "2\n", "2\np\n", "4\n")]
             self.assertEqual(exit_codes_after_ctrl_d, [0, 0, 0, 0], "Ctrl-D anywhere quits cleanly")
             full_width_digits_from_a_japanese_ime = "２\n１\nn\n0\n"
             self.assertEqual(self._menu(p, full_width_digits_from_a_japanese_ime)[0], 0)
@@ -2466,19 +2492,18 @@ class TestInteractiveMenu(unittest.TestCase):
             self.assertIn("見つかりません", shown)
             self.assertTrue((sub / "deep.html").is_file())
 
-    def test_menu_converts_confluence_starts_a_document_and_checks(self):
+    def test_menu_starts_a_document_and_checks(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td).resolve()
-            rc, _, printed, _ = self._menu(p, "5\n\n5\nmemo\n0\n", lang="en")
+            rc, _, printed, _ = self._menu(p, "4\n\n4\nmemo\n0\n", lang="en")
             self.assertEqual(rc, 0)
             self.assertTrue((p / "doc.md").is_file())
             self.assertTrue((p / "memo.md").is_file())
             os.utime(p / "memo.md", (1, 1))
-            rc, _, printed, _ = self._menu(p, "4\n1\n6\n1\n0\n")
-            self.assertTrue((p / "doc.confluence.xml").is_file())
+            rc, _, printed, _ = self._menu(p, "5\n1\n0\n")
+            self.assertEqual(rc, 0)
             self.assertIn("Readability Score", printed)
-            rc, _, printed, _ = self._menu(p, "4\n1\n0\n")
-            self.assertTrue((p / "doc-2.md").is_file(), "the newest file is now the XML: it goes back to Markdown, never over doc.md")
+            self.assertEqual(sorted(child.name for child in p.iterdir()), ["doc.md", "memo.md"])
 
     def test_results_speak_the_menu_language_at_a_terminal_and_stay_plain_for_scripts(self):
         with tempfile.TemporaryDirectory() as td:

@@ -189,14 +189,12 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 - [ ] `dockit check` でスコア 90 点以上を確認する
 ```
 
-### 可読性診断・PDF 出力・Confluence 相互変換・Playground
-CLI から 1 つの Markdown を PDF や Atlassian Confluence へそのまま変換・取り込みできます。インストール不要の [オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) でも同じ変換がブラウザだけで完結します。
+### 可読性診断・PDF 出力・Playground
+CLI から 1 つの Markdown を PDF へそのまま変換できます。インストール不要の [オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) でも同じ変換がブラウザだけで完結します。
 
 ```sh
 dockit check guide.md                       # 認知負荷・可読性を診断
 dockit pdf guide.md                         # 印刷・配布用の PDF（guide.pdf）を出力
-dockit confluence guide.md                  # Confluence Storage Format（guide.confluence.xml）へ変換
-dockit confluence exported-confluence.html  # Confluence HTML / XML から Markdown へ取込（上書きしません）
 ```
 
 :::deep 1 ファイルで画面を切り替える（:::home / :::view）

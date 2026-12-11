@@ -189,14 +189,12 @@ Export → HTML / PDF / Confluence
 - [ ] Confirm a score of 90 or higher with `dockit check`
 ```
 
-### Readability coach, PDF, Confluence round-trip & Playground
-From the CLI, convert a single Markdown file straight to PDF or Atlassian Confluence, or import it back. The zero-install [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions entirely in the browser.
+### Readability coach, PDF & Playground
+From the CLI, convert a single Markdown file straight to PDF. The zero-install [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions entirely in the browser.
 
 ```sh
 dockit check guide.md                       # cognitive load & readability score
 dockit pdf guide.md                         # clean print-ready PDF for handouts (guide.pdf)
-dockit confluence guide.md                  # Confluence Storage Format (guide.confluence.xml)
-dockit confluence exported-confluence.html  # import Confluence HTML / XML as Markdown (never overwrites)
 ```
 
 :::deep Switch screens within one file (:::home / :::view)

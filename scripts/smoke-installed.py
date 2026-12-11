@@ -124,8 +124,6 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
         fail("dockit smoke.md wrote no smoke.html")
     dockit_ok("check", "smoke.html")
     dockit_ok("check", "smoke.md")
-    dockit_ok("confluence", "smoke.md", "-o", "smoke.xml")
-    dockit_ok("confluence", "smoke.xml", "-o", "smoke-rt.md")
     dockit_ok("playground", "-o", "smoke-pg.html")
     left = [p for p in PLACEHOLDERS if p in (work / "smoke-pg.html").read_text(encoding="utf-8")]
     if left:

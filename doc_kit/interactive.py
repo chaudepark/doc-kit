@@ -12,7 +12,6 @@ _TEXT = {
             "Studio を開く（エディタで書く）",
             "HTML にする",
             "PDF にする",
-            "Confluence と変換する",
             "新しい文書を作る",
             "文章をチェックする",
         ),
@@ -39,7 +38,6 @@ _TEXT = {
             "Open Studio (write in the editor)",
             "Make HTML",
             "Make PDF",
-            "Convert to / from Confluence",
             "Start a new document",
             "Check a document",
         ),
@@ -303,11 +301,6 @@ class _MenuSession:
         if src:
             self._offer_to_open(self._run("pdf", str(src)), src.with_suffix(".pdf"))
 
-    def convert_confluence(self) -> None:
-        src = pick_file(self.term, self.cwd, _MD + _HTML + (".xml",))
-        if src:
-            self._run("confluence", str(src))
-
     def start_new_document(self) -> None:
         name = self.term.ask(self.term.t["name"]) or "doc.md"
         self._run("new", str(self.cwd / name))
@@ -322,9 +315,8 @@ _MENU_ACTIONS_BY_NUMBER = {
     "1": _MenuSession.open_studio,
     "2": _MenuSession.make_html,
     "3": _MenuSession.make_pdf,
-    "4": _MenuSession.convert_confluence,
-    "5": _MenuSession.start_new_document,
-    "6": _MenuSession.check_document,
+    "4": _MenuSession.start_new_document,
+    "5": _MenuSession.check_document,
 }
 
 

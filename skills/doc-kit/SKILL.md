@@ -15,7 +15,7 @@ Write plain Markdown plus the `:::directives` below for any reader, then build i
 
 ## Commands
 
-Run `python3 "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit confluence`, `dockit new`, `dockit studio`, `dockit preview`. Without a terminal it never asks, so always pass the file.
+Run `python3 "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Without a terminal it never asks, so always pass the file.
 
 ```sh
 # Markdown -> one self-contained HTML page next to it (README.md -> index.html), checked for WCAG AA,

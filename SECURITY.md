@@ -21,7 +21,7 @@ Please report security issues privately through GitHub: **[Report a vulnerabilit
 
 ### 2. No credentials
 
-doc-kit never connects to Confluence and never asks for, stores or sends a token, password, cookie or OAuth credential. `dockit confluence` and Studio's Confluence copy and import convert locally.
+doc-kit never asks for, stores or sends a token, password, cookie or OAuth credential.
 
 ### 3. Desktop file access (`AuthorizedScope`)
 

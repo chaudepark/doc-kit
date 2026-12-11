@@ -9,7 +9,6 @@ from typing import Dict, List, Optional, Tuple
 
 from . import paths
 from .check import check_page_html
-from .confluence import cmd_confluence
 from .css import audit_wcag_css, load_kit_css, minify_css
 from .dev import cmd_preview
 from .doctor import report_markdown
@@ -22,14 +21,13 @@ from .studio import _is_repo_checkout, cmd_playground, cmd_studio
 from .text import is_japanese, parse_frontmatter
 from .version import _get_version
 
-USER_COMMANDS = ("html", "pdf", "confluence", "check", "new", "studio", "preview")
+USER_COMMANDS = ("html", "pdf", "check", "new", "studio", "preview")
 MAINTAINER_COMMANDS = ("playground", "minify", "bench")
 
 SHORT_USAGE = """\
 usage: dockit <file.md>                     make guide.html next to guide.md
        dockit new [name.md]                 start a new document
        dockit html <file>  |  dockit pdf <file>  [-o OUT]
-       dockit confluence <file> [-o OUT]    to Confluence, or back to Markdown
        dockit check <file>                  readability (.md) or page check (.html)
        dockit studio [folder]  |  dockit preview <file.md>
 In a terminal, plain `dockit` opens a menu. More: dockit --help
@@ -469,7 +467,7 @@ Most people write in doc-kit Studio, the desktop app.
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dockit",
-        description="doc-kit — Markdown to a self-contained, accessible HTML page, a PDF or Confluence.",
+        description="doc-kit — Markdown to a self-contained, accessible HTML page or a PDF.",
         epilog=_HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -494,10 +492,6 @@ def build_parser() -> argparse.ArgumentParser:
     pf = user("pdf", "make a PDF (uses a local Chrome or Edge)", cmd_pdf)
     pf.add_argument("input", nargs="?", default=None, metavar="file.md|page.html")
     out_option(pf, "output file (default: next to the input)")
-
-    cf = user("confluence", ".md to Confluence, or Confluence back to .md", cmd_confluence)
-    cf.add_argument("input", nargs="?", default=None, metavar="file")
-    out_option(cf, "output file (default: next to the input; Markdown never overwrites: name-2.md)")
 
     ck = user("check", "readability (.md) or page check (.html)", cmd_check)
     ck.add_argument("files", nargs="*", metavar="file")
@@ -538,6 +532,12 @@ def _main(argv: List[str]) -> int:
         sys.stderr.write(SHORT_USAGE)
         return 2
     first = argv[0]
+    if first == "confluence":
+        print(
+            f"dockit: Confluence support was removed in doc-kit {_get_version()}; doc-kit writes HTML (dockit html) and PDF (dockit pdf)",
+            file=sys.stderr,
+        )
+        return 2
     if not first.startswith("-") and first not in USER_COMMANDS + MAINTAINER_COMMANDS:
         if not _looks_like_a_path(first):
             print(f"dockit: unknown command: {first}", file=sys.stderr)

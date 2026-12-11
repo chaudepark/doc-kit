@@ -17,7 +17,7 @@
 
 - **1 枚のオフライン HTML**: CSS・SVG・画像をすべて内包します。92 KB のサンプルページのコンパイル・組み立て・検査は 1 プロセス内で約 5 ms、シェルから `dockit html` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms です（Apple M3・Python 3.15 で `dockit bench` により実測。[CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
 - **デスクトップアプリ（約 1.5 MB）**: Tauri v2 製の **doc-kit Studio**（macOS / Windows / Linux）。OS ネイティブメニュー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、200 ステップの Undo、ファイル内検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ペインの幅調整を備えています。
-- **HTML・PDF・Confluence を手元で変換**: 1 つの Markdown から印刷用 PDF（`dockit pdf`）を作り、Atlassian Confluence とも双方向に変換できます（`dockit confluence`）。
+- **HTML・PDF を手元で変換**: 同じ Markdown から印刷用 PDF（`dockit pdf`）も作れます。すべて手元で完結します。
 - **通信なし・認証情報なし**: 外部通信ゼロ（厳格な CSP）、デスクトップ版は開いたファイルにだけ触れる Rust の `AuthorizedScope`、下書きを `localStorage` に平文で残しません。詳細は [SECURITY.md](SECURITY.md)。
 - **SVG フロー図 ＆ チェックリスト**: `:::flow` に `A -> B -> C` と書くとテーマに合わせた図になり、`- [ ]` / `- [x]` はチェック状態を覚える進捗バー付きのチェックリストになります。
 - **LLM を使わない可読性チェック（`dockit check`）**: 長文の壁・定義のない略語・見出し飛び・要約不足を指摘し、100 点満点で採点します。
@@ -51,7 +51,6 @@ uv tool install doc-kit-studio
 | `dockit new` | 雛形から `doc.md` を作る（上書きせず `doc-2.md` に） |
 | `dockit html guide.md` | `guide.html`（WCAG AA を検証した 1 枚のオフライン HTML）。フォルダを渡すと章立ての本に、手書きの HTML 断片は 1 枚のページに |
 | `dockit pdf guide.md` | `guide.pdf`（手元の Chrome / Edge を使用） |
-| `dockit confluence guide.md` | Confluence Storage Format へ。Confluence の `.html` / `.xml` を渡すと Markdown に戻す |
 | `dockit check guide.md` | `.md` は可読性スコア（100 点満点）、`.html` はページ検査 |
 | `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
 | `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
