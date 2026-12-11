@@ -5,7 +5,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:1185b102fa918a3d670ef96572f24e1959897e42822a9bb540757ddf6f4ce971 (39229 bytes)"
+   "out.pdf": "sha256:c99a1d253a26bdcaf0329cabe1b51e89877de887ec365be3457ee75e3a4e722e (39249 bytes)"
   }
  },
  "pdf CONTRIBUTING.md": {
@@ -14,7 +14,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:af103e52466824670d171e545202cf17f566f786646bf0d66a76d96a90305866 (23145 bytes)"
+   "out.pdf": "sha256:2e84650768d6ac3ada15e9fdeed83c9f151f5d2e69513074b3b1580d5422ce9e (23464 bytes)"
   }
  },
  "pdf README.ja.md": {
@@ -23,7 +23,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:04c766f5e9d84a99e65b36d5bd6dbd3c83bd26239354eeb41824dccbbde61d02 (209998 bytes)"
+   "out.pdf": "sha256:4942aa359aae07865f2f0993c0891c059383c8da181b851988d5a70cd059ca29 (210017 bytes)"
   }
  },
  "pdf README.md": {
@@ -32,7 +32,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:bdec8948000e6dc720f78f181e61c2d3e51cb675f6edc8a139240537d9455206 (207233 bytes)"
+   "out.pdf": "sha256:e49f281328203d3f91974d67c6a683b5a06e9436efb330a63592a4fc44574617 (207252 bytes)"
   }
  },
  "pdf SECURITY.md": {
@@ -59,7 +59,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:7b321552d9c17efec4857c3705c1aa1099f973697fa6b0e38713d82bd4ba7c34 (4387 bytes)"
+   "out.pdf": "sha256:f3cf6a2da9fcabca1617c2f9db75fa1a01665e152b66bf9242a0e826a05e36fb (4407 bytes)"
   }
  },
  "pdf docs/release-notes/0.10.1.md": {
@@ -86,7 +86,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:c3bf54465b962f6cdf2fd6bf04c773b9479d0a94dc823cc703ad676e6a07b9fd (910763 bytes)"
+   "out.pdf": "sha256:bfa76385045b3321c136870df4b43c5b9c90e820d9d87a02ebc9c00cee601294 (910816 bytes)"
   }
  },
  "pdf docs/syntax.md": {
@@ -95,7 +95,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:d3b862db895f6cf81cd24626c8622aa6c13387deb74e21bdff2c4f7a332fe210 (917049 bytes)"
+   "out.pdf": "sha256:ebd0c6716ef97d27e7159aaf62b940f07d61529748e2f2be6bc613dc8ba47358 (917102 bytes)"
   }
  },
  "pdf showcase/dashi-miso-soup.md": {
@@ -113,7 +113,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:0aad04c85d03ac6a9c68716e2d73e7071e91fa017153bec504ed93ecc5b8bff4 (20708 bytes)"
+   "out.pdf": "sha256:939cb13137d1a69178da454855487297ee4e61473e013ec1e2fec23e0e1ac337 (20722 bytes)"
   }
  },
  "pdf showcase/index.md": {
@@ -149,7 +149,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:f8d2670e1c5b5bb1c24c6238561dcb11801ad54e6eba842c37fb03c903fa03ae (34089 bytes)"
+   "out.pdf": "sha256:a8e3344b5aa32c224d55b9fce9868405401c184195883fe5e2e5fe6b8dbfd5d6 (34129 bytes)"
   }
  },
  "pdf tests/fixtures/kitchen_sink.md": {
@@ -158,7 +158,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:641e860e73964b106f0689944174b647a7e8fa4aa5c3adaddb07b462e96f9cea (13741 bytes)"
+   "out.pdf": "sha256:083934a4d0f52df98cdd1d0ef1dd861565745f8c590e9170bd368b412f8fff71 (13755 bytes)"
   }
  },
  "pdf tests/fixtures/plain_llm.md": {
@@ -347,7 +347,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:442c470f8a6067cfe968756e09b1ef7b90910b645bf9dddb58ac7f18b5b08500 (2175 bytes)"
+   "out.pdf": "sha256:1689ef75bcda1f2a54c1a2b4aab39cf6676c45d29769c0e1982e746f9d56c6af (2189 bytes)"
   }
  },
  "pdf tests/spec/21-ui-directives.md": {

@@ -4,8 +4,8 @@
   "stdout": "sha256:5d22531dbb6fb9529f4143d2c5e9856b7d3028545c960e547585c19ec13b49a4 (2621 bytes)",
   "stderr": "",
   "files": {
-   "book/syntax.en.html": "sha256:988c0e4e78cd08269068b380b1dc63d6c29a5ff9592ada24c916c58c880d4bca (913444 bytes)",
-   "book/syntax.html": "sha256:c26a6ea2d7f6d4135ec61f75920ac483d37ecb97b817d0e46cbce67095e9d7a7 (920046 bytes)"
+   "book/syntax.en.html": "sha256:ce5f41fba39e0c0bafe4464a7a701de31dda2c390b3251744afebaa7d6238446 (913497 bytes)",
+   "book/syntax.html": "sha256:d7f4c0ca52d3fbda86108eba3b22c86846ac5eba06b82a51ea5435d128f0b22c (920099 bytes)"
   }
  },
  "html folder next to sources": {
@@ -15,10 +15,10 @@
   "files": {
    "book/.hidden.md": "# hidden\n",
    "book/README.md": "sha256:60959d6622a09e5d15713ed5267b96386e46d01c3bc59006eb995dc6ffdf992f (6047 bytes)",
-   "book/index.html": "sha256:b4521cfddafd28807f0565a28a819d802dab6d4aa1ba078e6d6ee997948c4e80 (15545 bytes)",
-   "book/syntax.en.html": "sha256:f61a50762e21c7d60f112200a2fe920df4b4a863efb132b5dd53814fb217d8d9 (38169 bytes)",
+   "book/index.html": "sha256:0b216e296539e0408604ce3a919a62568a059a643033520ddf259cd59e64bcf4 (15564 bytes)",
+   "book/syntax.en.html": "sha256:44ef35b9fc721a265324ec10770b2289de3a54a15ce22eda53ee277e84317900 (38222 bytes)",
    "book/syntax.en.md": "sha256:c50e6a27b80d27eaf8dda77895dd1a85ee61c4556e6270f097a14e1cfeffb238 (13885 bytes)",
-   "book/syntax.html": "sha256:d14a2d0e03bda711d43e4783a8b6bb72577a2d914a75c48fed016c8d7dc90e42 (44651 bytes)",
+   "book/syntax.html": "sha256:61d53692801f5a5474f38d180443af16386c8156a6bcaf19358b5572a8638513 (44704 bytes)",
    "book/syntax.md": "sha256:f1cf9f2e6316c5378a381edb3093a36757d047b5bda0cb16d11ac972be2d2670 (17449 bytes)"
   }
  },
@@ -27,7 +27,7 @@
   "stdout": "sha256:e06f486f2062df0c11c7c52c0be6f9dfc03d41068230c0d4d27eb54b9ea2a9d0 (2174 bytes)",
   "stderr": "",
   "files": {
-   "site/git-rebase.html": "sha256:61509ce6d9ed2c741a0b95b8a50f3d02de318b254921d022dd1bc9c5536ac373 (22327 bytes)",
+   "site/git-rebase.html": "sha256:6f7117778304afa08bb1a4eef4ea919362fdd96e9416df6061d7c8164ccb5e51 (22341 bytes)",
    "site/index.html": "sha256:aff5b72eff7140d2e940d04b621e4020aa23009681b9c4a2e9aef3facdcad615 (4336 bytes)",
    "site/ipod-classic.html": "sha256:018b953f81e78a1f7b48224ee33db78ef27375bcf65f2dea21b20053659e2f04 (22746 bytes)"
   }

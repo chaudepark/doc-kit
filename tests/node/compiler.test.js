@@ -251,6 +251,44 @@ test('prose table assigns fill column and allows wrapping', () => {
   assert.ok(!css.includes('tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap'), 'row headers wrap instead of crushing prose cells');
 });
 
+const COMMAND_COLUMN_TABLE = `| Task | When to run it | Command |
+| --- | --- | --- |
+| Everything CI checks | Before every push; the pre-push hook runs it for you | \`make ci\` |
+| The Node tests | After a compiler change, to compare the output with the goldens | \`make test-node\` |
+| Rewrite the goldens | Only when a compiler change explains every difference in the output | \`DOCKIT_UPDATE_GOLDEN=1 make test-node\` |
+| Drift | After editing src/kit.css | \`make check-drift\` |
+`;
+
+test('a column of inline code gets the width of its longest unbreakable token issue 142', () => {
+  const body = compileMd(COMMAND_COLUMN_TABLE, 'commands.md').bodyHtml;
+  assert.ok(
+    body.startsWith('<div class="dk-table-wrap"><table class="dk-table-prose dk-table-code"><colgroup><col class="dk-col-sm"><col class="dk-col-fill"><col class="dk-col-lg"></colgroup>'),
+    `DOCKIT_UPDATE_GOLDEN= needs the large column, where the prose share alone gave it the small one: ${body.slice(0, 220)}`,
+  );
+  assert.ok(body.includes('<code>DOCKIT_UPDATE_GOLDEN=<wbr>1 make test-<wbr>node</code>'), body);
+  assert.ok(body.includes('<code>make check-<wbr>drift</code>'), body);
+});
+
+test('a code column is never narrowed below its longest token to fit the fill issue 142', () => {
+  const md = '| Name | Meaning | Default | Example |\n| --- | --- | --- | --- |\n| out | Where the page is written, next to the source unless a folder is given here | the folder of the Markdown source file | `dockit html guide.md --out=build/reviewer_guide.html` |\n';
+  const body = compileMd(md, 'narrow.md').bodyHtml;
+  assert.ok(body.startsWith('<div class="dk-table-wrap"><table class="dk-table-prose dk-table-code"><colgroup><col class="dk-col-xs"><col class="dk-col-fill"><col class="dk-col-sm"><col class="dk-col-lg"></colgroup>'), body.slice(0, 220));
+});
+
+test('code in a wide script breaks between its characters and claims no wide column issue 142', () => {
+  const md = '| 記法 | 説明 |\n| --- | --- |\n| `{漢字\\|ふりがな}` | 漢字の上にふりがなを振り、読みにくい語を読み手に助けるための記法です |\n';
+  const body = compileMd(md, 'ruby.md').bodyHtml;
+  assert.ok(body.startsWith('<div class="dk-table-wrap"><table class="dk-table-prose dk-table-code"><colgroup><col class="dk-col-sm"><col class="dk-col-fill"></colgroup>'), body.slice(0, 220));
+});
+
+test('inline code in a table breaks only after slashes hyphens and equals signs inside a token issue 142', () => {
+  const md = '| Flag | Example |\n| --- | --- |\n| `--out=dist/site` | `/usr/bin/env -i a-b x==y` |\n\nOutside: `make check-drift`\n';
+  const body = compileMd(md, 'flags.md').bodyHtml;
+  assert.ok(body.includes('<td><code>/usr/<wbr>bin/<wbr>env -i a-<wbr>b x==<wbr>y</code></td>'), body);
+  assert.ok(body.includes('<th><code>--out=<wbr>dist/<wbr>site</code></th>'), body);
+  assert.ok(body.includes('<p>Outside: <code>make check-drift</code></p>'), 'inline code outside tables is untouched');
+});
+
 test('new command en and ja build cleanly', () => {
   const dir = tempDir('dockit-compiler-');
   const enMd = `${dir}/en.md`;

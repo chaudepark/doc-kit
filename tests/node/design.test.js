@@ -237,3 +237,11 @@ test('long toc entries wrap inside the column at every reader size issue 130', (
   for (const [, selector, body] of tocRules) assert.doesNotMatch(body, /white-space\s*:\s*nowrap|text-overflow/, `${selector.trim()} must let entries wrap`);
   assert.match(css, /--toc-width\s*:\s*[0-9.]+rem;/, 'the TOC column scales with the reader size (A / A+ / A++)');
 });
+
+test('inline code in a table keeps its tokens whole and a table too wide for them scrolls issue 142', () => {
+  const css = read(SRC_CSS);
+  assert.equal(declarations(css, '.dk-table-code')['table-layout'], 'auto', 'a table with inline code never squeezes a column below its longest token');
+  assert.equal(declarations(css, '.dk-main :is(th, td) code')['overflow-wrap'], 'normal', 'code in a cell breaks at spaces and <wbr>, never inside a word');
+  assert.equal(declarations(css, '.dk-table-wrap')['overflow-x'], 'auto', 'a table wider than the page scrolls in its wrapper');
+  assert.ok(css.indexOf('.dk-table-code {') > css.indexOf('.dk-table-prose {'), '.dk-table-code overrides the fixed layout of .dk-table-prose');
+});

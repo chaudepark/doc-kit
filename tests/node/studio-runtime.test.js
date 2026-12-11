@@ -178,7 +178,7 @@ test('html full rendering and gates', () => {
     'class="dk-callout dk-callout-ok"',
     '<ol class="dk-steps">',
     'class="dk-check-wrap"',
-    'class="dk-table-prose"',
+    'class="dk-table-prose dk-table-code"',
     'class="dk-ba"',
     'class="dk-deep"',
     '<details>',

@@ -656,17 +656,38 @@ function _columnScore(heading, rows, ci) {
   const p75 = vals.length ? vals[Math.floor((vals.length - 1) * 0.75)] : 0;
   return Math.max(p75, Math.min(_visW(heading), 18));
 }
+const _CODE_SPAN_RE = /`([^`\n]+)`/g;
+const _CODE_BREAK_RE = /(?<=[^\s/=-])([/=-]+)(?=[^\s/=-])/g;
+const _WIDE_CHAR_RE = /[^\0-\u2e7f]/u;
+const _CODE_TOKEN_GAP_RE = /\s+|(?<=[^\0-\u2e7f])|(?=[^\0-\u2e7f])/u;
+const _codeTokens = code => code.replace(_CODE_BREAK_RE, '$1\n').split(_WIDE_CHAR_RE.test(code) ? _CODE_TOKEN_GAP_RE : /\s+/);
+function _longestCodeToken(cell) {
+  if (!cell.includes('`')) return 0;
+  let longest = 0;
+  for (const m of cell.matchAll(_CODE_SPAN_RE)) longest = _codeTokens(m[1]).reduce((widest, token) => Math.max(widest, _rawW(token)), longest);
+  return longest;
+}
+const _columnCodeChars = (heading, rows, ci) => rows.reduce((widest, r) => (ci < r.length ? Math.max(widest, _longestCodeToken(r[ci])) : widest), _longestCodeToken(heading));
+const _TABLE_MIN_WIDTH_REM = 38;
+const _CELL_PADDING_REM = 2;
+const _INLINE_CODE_PADDING_REM = 0.875;
+const _CODE_CHAR_REM = 0.6 * 0.875 * 0.875;
+const _codeCharsInTier = ([, percent]) => ((percent / 100) * _TABLE_MIN_WIDTH_REM - _CELL_PADDING_REM - _INLINE_CODE_PADDING_REM) / _CODE_CHAR_REM;
+function _codeFloorTier(chars) {
+  const tier = _COLUMN_TIERS.findIndex(t => chars <= _codeCharsInTier(t));
+  return tier < 0 ? 3 : tier;
+}
 const _tiersWidth = tiers => tiers.filter(t => t >= 0).reduce((a, t) => a + _COLUMN_TIERS[t][1], 0);
-function _widestNarrowableColumn(tiers) {
+function _widestNarrowableColumn(tiers, floors) {
   let widest = null;
   tiers.forEach((t, ci) => {
-    if (t > 0 && (widest === null || t > tiers[widest])) widest = ci;
+    if (t > floors[ci] && (widest === null || t > tiers[widest])) widest = ci;
   });
   return widest;
 }
-function _narrowColumnsToFit(tiers) {
+function _narrowColumnsToFit(tiers, floors) {
   while (_tiersWidth(tiers) > 62) {
-    const widest = _widestNarrowableColumn(tiers);
+    const widest = _widestNarrowableColumn(tiers, floors);
     if (widest === null) return;
     tiers[widest]--;
   }
@@ -677,9 +698,12 @@ function _tableLayout(header, rows) {
   const maxS = Math.max(...scores);
   if (maxS < 44) return ['', ''];
   const fill = scores.indexOf(maxS);
-  const tiers = scores.map((sc, ci) => (ci === fill ? -1 : _columnTier(sc)));
-  _narrowColumnsToFit(tiers);
-  return ['dk-table-prose', `<colgroup>${tiers.map(t => `<col class="${t < 0 ? 'dk-col-fill' : _COLUMN_TIERS[t][0]}">`).join('')}</colgroup>`];
+  const codeChars = header.map((h, ci) => _columnCodeChars(h, rows, ci));
+  const floors = codeChars.map(_codeFloorTier);
+  const tiers = scores.map((sc, ci) => (ci === fill ? -1 : Math.max(_columnTier(sc), floors[ci])));
+  _narrowColumnsToFit(tiers, floors);
+  const cls = codeChars.some(chars => chars > 0) ? 'dk-table-prose dk-table-code' : 'dk-table-prose';
+  return [cls, `<colgroup>${tiers.map(t => `<col class="${t < 0 ? 'dk-col-fill' : _COLUMN_TIERS[t][0]}">`).join('')}</colgroup>`];
 }
 const _RAW_HTML_OPEN = /^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b/i;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
@@ -1010,11 +1034,13 @@ const _INLINE_LINK_RE = _linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g');
 const _linkHref = (page, u) => _escAttr(_rewriteLink(_unescapeHtml(u.trim()), page.bookFiles));
 const _buttonClass = variant => (variant === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn');
 const _whenFound = (txt, found, step) => (found ? step(txt) : txt);
-function _inline(page, txt, linkGlossary = true) {
+const _inlineCodeHtml = code => `<code>${_escAttr(code)}</code>`;
+const _tableCodeHtml = code => `<code>${_escAttr(code).replace(_CODE_BREAK_RE, '$1<wbr>')}</code>`;
+function _inline(page, txt, linkGlossary = true, codeHtml = _inlineCodeHtml) {
   txt = _whenFound(txt, txt.includes('\x00'), t => t.replace(/\x00/g, ''));
   const ph = [];
   const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
-  txt = _whenFound(txt, txt.includes('`'), t => t.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`)));
+  txt = _whenFound(txt, txt.includes('`'), t => t.replace(_CODE_SPAN_RE, (_, c) => hold(codeHtml(c))));
   txt = _whenFound(txt, txt.includes('<'), t => _subLazyPairs(t, _INLINE_HTML_KEPT_WHEN_SAFE, _INLINE_HTML_PAIRS, m => (_rawHtmlSafe(m) ? hold(m) : m)));
   txt = _escDocText(txt);
   txt = _whenFound(txt, txt.includes('{'), t => t.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`)));
@@ -1033,6 +1059,7 @@ function _inline(page, txt, linkGlossary = true) {
   return _restorePh(txt, ph, 'I');
 }
 const _inlineTitle = (page, text) => _inline(page, text, false);
+const _tableCellHtml = (page, text) => _inline(page, text, false, _tableCodeHtml);
 
 const _FLOW_BOX_HEIGHT = 54;
 const _f1 = v => v.toFixed(1);
@@ -1731,14 +1758,14 @@ function _listHtml(page, ls, i) {
   const [html, next] = _parseList(page, ls, i);
   return { html, next };
 }
-const _tableBodyCell = (page, row, c, ci) => (ci === 0 && row.length > 1 ? `<th>${_inlineTitle(page, c)}</th>` : `<td>${_inlineTitle(page, c)}</td>`);
+const _tableBodyCell = (page, row, c, ci) => (ci === 0 && row.length > 1 ? `<th>${_tableCellHtml(page, c)}</th>` : `<td>${_tableCellHtml(page, c)}</td>`);
 const _tableBodyRow = (page, row) => '<tr>' + row.map((c, ci) => _tableBodyCell(page, row, c, ci)).join('') + '</tr>';
 function _tableHtml(page, ls, i) {
   if (!_startsTable(ls, i)) return null;
   const { header, rows, next } = _tableRows(ls, i);
   const [cls, colgroup] = _tableLayout(header, rows);
   const body = rows.map((r, k) => _atLine(page, _sourceLine(ls, i + 2 + k), () => _tableBodyRow(page, r))).join('');
-  return { html: `<div class="dk-table-wrap"><table${cls ? ` class="${cls}"` : ''}>${colgroup}<thead><tr>${header.map(c => `<th>${_inlineTitle(page, c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`, next };
+  return { html: `<div class="dk-table-wrap"><table${cls ? ` class="${cls}"` : ''}>${colgroup}<thead><tr>${header.map(c => `<th>${_tableCellHtml(page, c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`, next };
 }
 const _PARAGRAPH_BREAKERS = [_DIR_OPEN_RE, /^(#{1,6}\s|>)/, _FENCE_RE, _RAW_HTML_OPEN, _HR_RE, _BLOCK_IMAGE_RE];
 function _endsParagraph(ls, i) {

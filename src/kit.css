@@ -2094,6 +2094,10 @@ a.dk-card:active {
 .dk-col-lg { width: 34%; }
 .dk-col-fill { width: auto; }
 
+.dk-table-code { table-layout: auto; }
+
+.dk-main :is(th, td) code { overflow-wrap: normal; }
+
 .dk-main thead th {
   padding: var(--s-3) var(--s-4);
   font-size: var(--text-meta);
