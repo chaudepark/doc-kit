@@ -15,13 +15,21 @@ English | [日本語](README.ja.md)
 
 ## When it helps
 
-Documents are scattered across folders, the text is long and hard to read, and there is never enough time. Sound familiar?
+Your folders are filling up with Markdown.
 
-LLMs now write documents and Markdown files faster than anyone can read them, and it is hard to keep up. Reading every document in a project yourself is harder still: even the most diligent people wear out.
+Design notes, meeting minutes, research reports, runbooks, many of them written by AI. Each one matters, yet every file opens onto another wall of text, and a new one arrives before you finish. The harder you try to read them all, the faster the most conscientious people burn out.
 
-Then a new developer joins, of any skill level and age, and the project has to be explained in a way they can follow.
+And next week someone new joins the team, with their own experience, age and strengths. You are about to hand them a stack of documents and say "read these first."
 
-doc-kit helps you take the next step. It is a Markdown editor for reading and writing on the spot, it gathers scattered documents into one book, and it turns them into explanations that work for you and for anyone else. You can also have an AI agent read the project and write the onboarding guide with `dockit`.
+**doc-kit turns that stack into one book people can actually read.**
+
+- The conclusion comes first: start from a three-line summary.
+- Unfamiliar terms get a `?` that explains them right where they appear.
+- Readers choose Simple or Full.
+- Scattered Markdown files become one book with contents.
+- Ask an AI agent to "write this up with dockit", and the newcomer gets a guide written for them.
+
+Documents that leave no reader behind, starting today.
 
 ## Why doc-kit?
 
