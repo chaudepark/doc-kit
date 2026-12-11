@@ -51,7 +51,6 @@ function placeImages(cwd) {
 
 function placeTroublesomeInputs(cwd) {
   write(`${cwd}/a.md`, '# A\n\nText.\n');
-  if (!fs.existsSync(`${cwd}/A.md`)) write(`${cwd}/A.md`, '# A\n\nText.\n');
   write(`${cwd}/b.md`, '# B\n\nText.\n');
   fs.mkdirSync(`${cwd}/empty`);
   write(`${cwd}/empty/c.md`, '# C\n');
@@ -69,7 +68,7 @@ const ERROR_CASES = [
   ['html', 'missing.md'], ['check', 'missing.md'], ['pdf', 'missing.md'], ['check', 'missing.html'],
   ['html', 'empty'], ['html', 'latin1.md'], ['check', 'latin1.md'], ['pdf', 'latin1.md'], ['check', 'empty'],
   ['html', 'a.md', '-o', 'a.md'], ['html', 'a.md', '-o', 'b.md'], ['html', 'a.md', '-o', 'empty'], ['html', 'a.md', 'b.md', '-o', 'a.md'],
-  ['html', 'a.md', 'A.md', '-o', 'out'], ['html', 'a.md', 'empty/c.md'], ['html', 'whole.html'], ['html', 'noh1.html'],
+  ['html', 'a.md', 'empty/../a.md', '-o', 'out'], ['html', 'a.md', 'empty/c.md'], ['html', 'whole.html'], ['html', 'noh1.html'],
   ['pdf', 'a.md', '-o', 'a.md'], ['pdf', 'a.md', '-o', 'empty'], ['html', 'a.md', '-o', 'file.txt/'], ['check', 'bad.html'],
   ['html', 'bom.md', '-o', 'bom.html'], ['html', 'crlf.md', '-o', 'crlf.html'], ['check', 'cut.md'],
 ];

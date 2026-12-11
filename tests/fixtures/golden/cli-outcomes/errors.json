@@ -180,10 +180,10 @@
    "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
   }
  },
- "[\"html\",\"a.md\",\"A.md\",\"-o\",\"out\"]": {
+ "[\"html\",\"a.md\",\"b.md\",\"-o\",\"a.md\"]": {
   "code": 1,
   "stdout": "",
-  "stderr": "dockit html: output filename collision: A.html (from <CWD>/a.md and <CWD>/A.md)\n",
+  "stderr": "dockit html: output directory path is an existing file: a.md\n",
   "files": {
    "a.md": "# A\n\nText.\n",
    "b.md": "# B\n\nText.\n",
@@ -198,10 +198,10 @@
    "whole.html": "<!DOCTYPE html><html><body><h1>x</h1></body></html>"
   }
  },
- "[\"html\",\"a.md\",\"b.md\",\"-o\",\"a.md\"]": {
+ "[\"html\",\"a.md\",\"empty/../a.md\",\"-o\",\"out\"]": {
   "code": 1,
   "stdout": "",
-  "stderr": "dockit html: output directory path is an existing file: a.md\n",
+  "stderr": "dockit html: output filename collision: a.html (from <CWD>/a.md and <CWD>/a.md)\n",
   "files": {
    "a.md": "# A\n\nText.\n",
    "b.md": "# B\n\nText.\n",
