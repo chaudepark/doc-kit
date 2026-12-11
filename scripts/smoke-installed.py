@@ -18,7 +18,7 @@ from typing import NoReturn
 
 DESCRIPTION = "Build the sdist and wheel, install the wheel into a fresh venv and run its `dockit` outside the checkout."
 REPO = pathlib.Path(__file__).resolve().parent.parent
-SDIST_HAS = ("/doc_kit/assets/kit.css", "/doc_kit/studio/index.html", "/tests/fixtures/confluence_export.html")
+SDIST_HAS = ("/doc_kit/assets/kit.css", "/doc_kit/studio/index.html", "/tests/fixtures/kitchen_sink.md")
 SDIST_LACKS = ("/.claude/", "/tools/dev/", "/.githooks/")
 WHEEL_HAS = ("doc_kit/assets/kit.css", "doc_kit/assets/enhance.js", "doc_kit/studio/index.html", "doc_kit/studio/js/manifest.json")
 PLACEHOLDERS = ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__")

@@ -1,6 +1,6 @@
 ---
 badge: Multi-Format Fixture
-lead: HTML・PDF・Confluence の全出力形式を一括検証するためのフル機能テスト文書です。
+lead: HTML・PDF の全出力形式を一括検証するためのフル機能テスト文書です。
 toc: true
 ---
 
@@ -8,14 +8,14 @@ toc: true
 
 :::tldr このテストで検証する要点（3行まとめ）
 - **HTML 出力** --- 自己完結 HTML・WCAG AA・全ディレクティブ・XSS 対策を検証します。
-- **Confluence 出力** --- 厳格な XHTML パース（XML 妥当性）とネイティブマクロ変換を検証します。
+- **Doctor** --- 可読性スコアと指摘を検証します。
 - **PDF 出力** --- 印刷用レイアウトと有効な PDF バイナリ生成を検証します。
 :::
 
 ## フロー図・たとえ話・コールアウト
 
 :::flow 変換パイプライン
-Markdown入力 (UTF-8 & 特殊記号) -> *doc-kit* (約 3ms) -> HTML / PDF / Confluence
+Markdown入力 (UTF-8 & 特殊記号) -> *doc-kit* (約 3ms) -> HTML / PDF
 :::
 
 :::analogy たとえるなら「自動品質検査ライン」
@@ -42,12 +42,12 @@ URL の特殊文字（[検索リンク](https://example.com/search?a=1&b=2)）�
 :::
 
 - [x] HTML レンダリング検証
-- [ ] Confluence 貼り付け実機確認
+- [ ] PDF 印刷実機確認
 
 | 形式 | コマンド | 用途 | ステータス |
 | --- | --- | --- | --- |
 | HTML | `dockit html` | 単一オフライン HTML 配布（社内共有やブラウザ閲覧向け） | 完了 |
-| Confluence | `dockit confluence` | Atlassian Confluence Storage Format 貼り付け | 完了 |
+| Check | `dockit check` | Markdown の可読性診断と、書き出した HTML ページの自己完結・コントラスト検査 | 完了 |
 | PDF | `dockit pdf` | 印刷・顧客配布用 PDF レポート生成 | 完了 |
 
 ## 詳細コード・比較・用語集
@@ -57,7 +57,7 @@ URL の特殊文字（[検索リンク](https://example.com/search?a=1&b=2)）�
 
 ---
 
-1 つの Markdown から HTML / PDF / Confluence へ自動変換。
+1 つの Markdown から HTML / PDF へ自動変換。
 :::
 
 :::deep CDATA エスケープを含むコード例
@@ -76,5 +76,5 @@ URL の特殊文字（[検索リンク](https://example.com/search?a=1&b=2)）�
 
 :::glossary
 - WCAG AA: コントラスト比 4.5:1 以上を求める国際アクセシビリティ基準。
-- Storage Format | ストレージ形式: Atlassian Confluence が内部保存・インポートに使用する XHTML ベースの書式。
+- Doctor | 可読性診断: 見出し・文の長さ・用語の説明を点検するゼロ LLM のチェッカー。
 :::

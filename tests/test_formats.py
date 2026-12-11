@@ -3,11 +3,9 @@ import contextlib
 import html.entities
 import html.parser
 import io
-import itertools
 import json
 import os
 import pathlib
-import random
 import re
 import shutil
 import subprocess
@@ -15,7 +13,6 @@ import sys
 import tempfile
 import time
 import unittest
-import xml.etree.ElementTree as ET
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")
@@ -28,7 +25,6 @@ STUDIO_JS_PREAMBLE = (
     "\n"
 )
 KITCHEN_SINK = REPO / "tests" / "fixtures" / "kitchen_sink.md"
-IMPORTER_PARITY_BASELINE = REPO / "tests" / "fixtures" / "importer-parity-baseline.json"
 STUDIO_JS_DIR = REPO / "doc_kit" / "studio" / "js"
 DANGEROUS_URI_SCHEMES = ("javascript:", "vbscript:", "data:", "file:")
 
@@ -103,21 +99,6 @@ function render() {}
 function updateCursorStats() {}
 function toggleSyncScroll() {}
 """
-CF_HTML_FIXTURE = REPO / "tests" / "fixtures" / "confluence_export.html"
-CF_STORAGE_SAMPLE = (
-    '<p>See <ac:link><ri:page ri:content-title="Setup" /><ac:plain-text-link-body><![CDATA[the setup page]]>'
-    '</ac:plain-text-link-body></ac:link> and <ac:link><ri:page ri:content-title="Other" /></ac:link>.</p>'
-    '<p><ac:image ac:alt="Diagram"><ri:url ri:value="https://example.com/d.png" /></ac:image>'
-    '<ac:image><ri:attachment ri:filename="shot.png" /></ac:image></p>'
-    "<ac:task-list><ac:task><ac:task-id>1</ac:task-id><ac:task-status>complete</ac:task-status>"
-    "<ac:task-body>done thing</ac:task-body></ac:task><ac:task><ac:task-id>2</ac:task-id>"
-    "<ac:task-status>incomplete</ac:task-status><ac:task-body>open thing</ac:task-body></ac:task></ac:task-list>"
-    '<ac:structured-macro ac:name="expand"><ac:parameter ac:name="title">More</ac:parameter><ac:rich-text-body>'
-    '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>Inner</p></ac:rich-text-body></ac:structured-macro>'
-    "<p>Outer tail</p></ac:rich-text-body></ac:structured-macro>"
-)
-CF_HTML_EXPORT_FIXTURE = REPO / "tests" / "fixtures" / "confluence_html_export.html"
-
 PREVIEW_INJECTED_SCRIPT_WITH_PAGE_SCRIPT_PRIVILEGES_ANSWERING_PROBE_MESSAGES = r"""
 ;(() => {
   const gen = Math.random().toString(36).slice(2);
@@ -263,7 +244,6 @@ function fakeWindow({ contentCssPx, windowHeight, zoom, screenDpr, scale, fontFa
 sys.path.insert(0, str(REPO))
 
 import doc_kit.blocks
-import doc_kit.confluence
 import doc_kit.doctor
 import doc_kit.markdown
 import doc_kit.page
@@ -277,13 +257,6 @@ def run_cli(*args: str) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
     )
-
-
-def assert_strict_confluence_xhtml(xml_fragment: str) -> ET.Element:
-    fragment_under_atlassian_namespaces = (
-        f'<root xmlns:ac="http://atlassian.com/content" xmlns:ri="http://atlassian.com/resource/identifier">{xml_fragment}</root>'
-    )
-    return ET.fromstring(fragment_under_atlassian_namespaces)
 
 
 def osascript_when_on_macos():
@@ -401,261 +374,6 @@ def run_node_script(node_bin: str, script: str, file_name: str) -> subprocess.Co
         return subprocess.run([node_bin, str(script_path)], capture_output=True, text=True, timeout=30)
 
 
-def studio_imports(node_bin: str, inputs: list) -> list:
-    harness = (
-        STUDIO_JS_PREAMBLE
-        + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-        + "\nconst INPUTS = "
-        + json.dumps(inputs)
-        + ";\nprocess.stdout.write(JSON.stringify(INPUTS.map(fromConfluence)));\n"
-    )
-    r = run_node_script(node_bin, harness, "imports.js")
-    assert r.returncode == 0, r.stderr[-2000:]
-    return json.loads(r.stdout)
-
-
-IMPORT_CORPUS_TOKENS = (
-    (
-        '<div class="confluence-information-macro">',
-        '<div class="confluence-information-macro-tip confluence-information-macro">',
-        '<DIV CLASS="x confluence-information-macro warning">',
-        "<div>",
-        "</div>",
-        '<div id="main-content">',
-        "<p>",
-        "</p>",
-        "<blockquote>",
-        "</blockquote>",
-        '<BlockQuote cite="c">',
-        '<ac:structured-macro ac:name="info">',
-        '<ac:structured-macro ac:name="warning">',
-        '<ac:structured-macro ac:name="toc">',
-        '<ac:structured-macro ac:name="code">',
-        '<ac:structured-macro ac:name="status">',
-        "</ac:structured-macro>",
-        "<ac:rich-text-body>",
-        "</ac:rich-text-body>",
-        '<ac:parameter ac:name="title">',
-        '<ac:parameter ac:name="language">',
-        "</ac:parameter>",
-        "<ac:plain-text-body>",
-        "</ac:plain-text-body>",
-        "<![CDATA[",
-        "]]>",
-        "<ac:link>",
-        "</ac:link>",
-        "<ac:link-body>",
-        "</ac:link-body>",
-        '<ri:page ri:content-title="T"/>',
-        '<ac:image ac:alt="a">',
-        "</ac:image>",
-        '<ri:attachment ri:filename="f.png"/>',
-        '<img src="i.png" alt="i">',
-        "<ac:task-list>",
-        "</ac:task-list>",
-        "<ac:task>",
-        "</ac:task>",
-        "<ac:task-status>complete</ac:task-status>",
-        "<ac:task-body>",
-        "</ac:task-body>",
-        "<h1>",
-        "</h1>",
-        '<h2 id="a">',
-        "</h2>",
-        "<pre>",
-        "</pre>",
-        '<a href="u">',
-        "</a>",
-        "<strong>",
-        "</strong>",
-        "<b>",
-        "</B>",
-        "<em>",
-        "</em>",
-        "<i>",
-        "</i>",
-        "<code>",
-        "</code>",
-        "<table>",
-        "</table>",
-        "<tr>",
-        "</tr>",
-        "<td>",
-        "</td>",
-        "<th>",
-        "</th>",
-        "<ul>",
-        "</ul>",
-        "<ol>",
-        "</ol>",
-        "<li>",
-        "</li>",
-        '<li class="checked">',
-        '<ul class="inline-task-list">',
-        "<script>",
-        "</script>",
-        "<style>",
-        "</style>",
-        "<nav>",
-        "</nav>",
-        "<body>",
-        "</body>",
-        "<hr>",
-        "<br/>",
-        "<span>",
-        "</span>",
-    ),
-    (
-        "<div",
-        "<p",
-        "<br",
-        "<hr",
-        "<li",
-        "<ul",
-        "<ol",
-        "<img",
-        "<pre",
-        "<h1",
-        "<a",
-        "<b",
-        "<em",
-        "<td",
-        "<tr",
-        "<table",
-        "<blockquote",
-        "<ac:structured-macro",
-        "<ac:task",
-        "<ac:task-list",
-        "<ac:link",
-        "<ac:image",
-        "<ac:parameter",
-        "<script",
-        "<body",
-        ' class="',
-        ' id="main-content"',
-        ' ac:name="info"',
-        ' ac:name="title"',
-        ' href="u"',
-        ' alt="a"',
-        ' src="s"',
-        ' ri:value="v"',
-        '"',
-        "<",
-        ">",
-        "/",
-    ),
-    (
-        "x",
-        " ",
-        "\n",
-        "\t",
-        "|",
-        "*",
-        "`",
-        "#",
-        "-",
-        "1.",
-        ":::",
-        "complete",
-        "tip",
-        "warning",
-        "&amp;",
-        "&lt;",
-        "&gt;",
-        "&quot;",
-        "&#60;",
-        "&nbsp;",
-        "&#133;",
-        "&#xfeff;",
-        "&notit;",
-        "&AMP",
-        "&#0;",
-        "é",
-        "\u216b",
-        "\u0663",
-        "_",
-        "\xad",
-        "\U0001d504",
-        "\x1c",
-        "\x1f",
-        "\x85",
-        "\xa0",
-        "\ufeff",
-        "\u2028",
-        "\u3000",
-        "\u2007",
-        "\u180e",
-        "\v",
-        "\f",
-    ),
-)
-IMPORT_CORPUS_TAG_NAMES = (
-    "script",
-    "strong",
-    "ac:structured-macro",
-    "ac:task",
-    "ac:task-list",
-    "ac:link",
-    "blockquote",
-    "div",
-    "li",
-    "ul",
-    "img",
-    "i",
-    "b",
-    "pre",
-)
-IMPORT_CORPUS_LOOKALIKES = {"s": "\u017f", "k": "\u212a", "i": "\u0130\u0131"}
-
-
-def tag_name_with_lookalikes(rng: random.Random, name: str) -> str:
-    return "".join(rng.choice(IMPORT_CORPUS_LOOKALIKES.get(c, c)) if rng.random() < 0.5 else c for c in name)
-
-
-def import_token(rng: random.Random) -> str:
-    if rng.random() < 0.03:
-        return "<" + rng.choice(("", "/")) + tag_name_with_lookalikes(rng, rng.choice(IMPORT_CORPUS_TAG_NAMES)) + rng.choice(("", ">"))
-    return rng.choice(rng.choice(IMPORT_CORPUS_TOKENS))
-
-
-def flat_import_input(rng: random.Random) -> str:
-    return "".join(import_token(rng) for _ in range(rng.randint(0, 30)))
-
-
-def nested_import_input(rng: random.Random, depth: int) -> str:
-    opener, closer = rng.choice(IMPORT_CORPUS_NESTING)
-    inner = "" if depth == 0 else nested_import_input(rng, depth - 1)
-    sibling = nested_import_input(rng, rng.randint(0, 3)) if depth > 0 and rng.random() < 0.1 else ""
-    return opener + flat_import_input_short(rng) + inner + flat_import_input_short(rng) + rng.choice((closer, closer, closer, "")) + sibling
-
-
-def flat_import_input_short(rng: random.Random) -> str:
-    return "".join(import_token(rng) for _ in range(rng.randint(0, 3)))
-
-
-IMPORT_CORPUS_NESTING = (
-    (
-        '<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">T</ac:parameter><ac:rich-text-body>',
-        "</ac:rich-text-body></ac:structured-macro>",
-    ),
-    ('<ac:structured-macro ac:name="expand"><ac:rich-text-body>', "</ac:rich-text-body></ac:structured-macro>"),
-    ("<ac:structured-macro>", "</ac:structured-macro>"),
-    ("<ul><li>a", "</li></ul>"),
-    ('<ol class="inline-task-list"><li class="checked">', "</li></ol>"),
-    ('<div class="confluence-information-macro confluence-information-macro-warning">', "</div>"),
-    ("<div>", "</div>"),
-    ("<ac:task-list><ac:task><ac:task-status>complete</ac:task-status><ac:task-body>", "</ac:task-body></ac:task></ac:task-list>"),
-    ("<table><tr><td>", "</td></tr></table>"),
-    ("<blockquote>", "</blockquote>"),
-    ("<p>", "</p>"),
-)
-
-
-def confluence_import_corpus(seed: int, flat: int, nested: int) -> list:
-    rng = random.Random(seed)
-    return [flat_import_input(rng) for _ in range(flat)] + [nested_import_input(rng, rng.choice((3, 10, 52, 120))) for _ in range(nested)]
-
-
 class EventAttributeAndHtmlInHrefCollector(html.parser.HTMLParser):
     def __init__(self):
         super().__init__()
@@ -711,95 +429,19 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertEqual(readability_coach_on_kitchen_sink.returncode, 0, readability_coach_on_kitchen_sink.stderr)
             self.assertIn("Readability Score", readability_coach_on_kitchen_sink.stdout)
 
-    def test_confluence_storage_format_strict_xml_well_formedness(self):
-        with tempfile.TemporaryDirectory() as td:
-            out_xml = pathlib.Path(td) / "kitchen_sink.confluence.xml"
-            r = run_cli("confluence", str(KITCHEN_SINK), "-o", str(out_xml))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            xml_text = out_xml.read_text(encoding="utf-8")
-
-            root = assert_strict_confluence_xhtml(xml_text)
-
-            ac_ns = "{http://atlassian.com/content}"
-            macros = [el.attrib.get(f"{ac_ns}name") for el in root.findall(f".//{ac_ns}structured-macro")]
-            for expected_macro in ("info", "warning", "tip", "panel", "expand", "code", "status"):
-                self.assertIn(expected_macro, macros, f"Missing Confluence macro: {expected_macro}")
-
-            self.assertIn("https://example.com/search?a=1&amp;b=2", xml_text, "a query-string & is escaped once")
-            self.assertNotIn("&amp;amp;b=2", xml_text, "a query-string & is not escaped twice")
-            self.assertNotIn("javascript:", xml_text, "a javascript: URL is blocked")
-
-            self.assertIn("]]]]><![CDATA[>", xml_text, "]]> inside CDATA is split")
-            self.assertIn("☑ HTML レンダリング検証", xml_text, "a done checklist item")
-            self.assertIn("☐ Confluence 貼り付け実機確認", xml_text, "an open checklist item")
-            self.assertIn("<hr />", xml_text, "a self-closing <hr />")
-            self.assertGreaterEqual(len(root.findall(".//table")), 2)
-
-    def test_confluence_import_roundtrip_xml_and_html_export(self):
-        with tempfile.TemporaryDirectory() as td:
-            self._assert_storage_format_xml_round_trips_to_markdown_and_valid_html(pathlib.Path(td))
-            self._assert_confluence_html_export_imports_to_markdown_and_valid_html(pathlib.Path(td))
-
-    def _assert_storage_format_xml_round_trips_to_markdown_and_valid_html(self, p: pathlib.Path):
-        cf_xml = p / "exported.xml"
-        rt_md = p / "roundtrip.md"
-        rt_html = p / "roundtrip.html"
-        self.assertEqual(run_cli("confluence", str(KITCHEN_SINK), "-o", str(cf_xml)).returncode, 0)
-        self.assertEqual(run_cli("confluence", str(cf_xml), "-o", str(rt_md)).returncode, 0)
-        rt_text = rt_md.read_text(encoding="utf-8")
-        self.assertIn("# 全形式レンダリング検証ドキュメント", rt_text)
-        self.assertIn(":::warn 注意事項", rt_text)
-        self.assertIn("```xml", rt_text)
-        self.assertEqual(run_cli("html", str(rt_md), "-o", str(rt_html)).returncode, 0)
-
-    def _assert_confluence_html_export_imports_to_markdown_and_valid_html(self, p: pathlib.Path):
-        imp_md = p / "from_cf_html.md"
-        imp_html = p / "from_cf_html.html"
-        r_imp = run_cli("confluence", str(CF_HTML_FIXTURE), "-o", str(imp_md))
-        self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
-        md_text = imp_md.read_text(encoding="utf-8")
-        self.assertIn("# 社内運用マニュアル（Confluence 出力）", md_text)
-        self.assertIn(":::warn", md_text)
-        self.assertIn(":::info 前提条件", md_text)
-        self.assertIn(":::details トラブルシューティング", md_text)
-        self.assertIn("| 項目 | 設定値 |", md_text)
-        self.assertIn("```sh", md_text)
-        self.assertNotIn("should be stripped", md_text, "scripts from the Confluence export chrome are stripped")
-        self.assertNotIn(".confluence-chrome", md_text, "styles from the Confluence export chrome are stripped")
-        rebuild_through_wcag_aa_and_self_contained_gates = run_cli("html", str(imp_md), "-o", str(imp_html))
-        self.assertEqual(
-            rebuild_through_wcag_aa_and_self_contained_gates.returncode, 0, rebuild_through_wcag_aa_and_self_contained_gates.stderr
-        )
-
-    def test_studio_js_bundle_contains_strict_confluence_parity(self):
-        with tempfile.TemporaryDirectory() as td:
-            out_pg = pathlib.Path(td) / "studio.html"
-            r = run_cli("playground", "-o", str(out_pg))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            bundle = out_pg.read_text(encoding="utf-8")
-            self.assertIn("function toConfluence(", bundle)
-            self.assertIn("function _safeUrl(", bundle)
-            self.assertIn("]]]]><![CDATA[>", bundle)
-            self.assertIn("confluence-information-macro", bundle)
-            self.assertIn("☑ ", bundle)
-
-    def test_studio_js_runtime_html_and_strict_confluence_parity(self):
+    def test_studio_js_runtime_html_parity(self):
         if not shutil.which("node") and not osascript_when_on_macos():
             self.skipTest("No JavaScript runtime (node or macOS osascript) available")
-        self._assert_studio_kitchen_sink_html_strict_confluence_export_and_import()
+        self._assert_studio_kitchen_sink_html()
         self._assert_studio_resists_placeholder_forgery_and_nesting_issue_78()
         self._assert_cli_and_studio_render_pure_mixed_and_ordered_task_lists_alike_issue_62()
 
-    def _assert_studio_kitchen_sink_html_strict_confluence_export_and_import(self):
+    def _assert_studio_kitchen_sink_html(self):
         md_json = json.dumps(KITCHEN_SINK.read_text(encoding="utf-8"))
-        cf_html_json = json.dumps(CF_HTML_FIXTURE.read_text(encoding="utf-8"))
         epilogue = (
             f"\nconst _md = {md_json};\n"
-            f"const _cfHtml = {cf_html_json};\n"
             "const _out = JSON.stringify({\n"
             "  html: compileMd(_md).fullHtml,\n"
-            "  cfXml: toConfluence(_md),\n"
-            "  importedMd: fromConfluence(_cfHtml),\n"
             "  doctor: diagnoseMd(_md),\n"
             "});\n"
         )
@@ -820,30 +462,12 @@ class TestAllDocumentFormats(unittest.TestCase):
             self.assertIn(expected, studio_live_html, f"Studio JS HTML missing: {expected}")
         self.assertNotIn("javascript:", studio_live_html)
 
-        root = assert_strict_confluence_xhtml(res["cfXml"])
-        ac_ns = "{http://atlassian.com/content}"
-        macros = [el.attrib.get(f"{ac_ns}name") for el in root.findall(f".//{ac_ns}structured-macro")]
-        for expected_macro in ("info", "warning", "tip", "panel", "expand", "code", "status"):
-            self.assertIn(expected_macro, macros, f"Studio JS missing Confluence macro: {expected_macro}")
-        self.assertIn("https://example.com/search?a=1&amp;b=2", res["cfXml"])
-        self.assertNotIn("&amp;amp;b=2", res["cfXml"])
-        self.assertNotIn("javascript:", res["cfXml"])
-        self.assertIn("]]]]><![CDATA[>", res["cfXml"])
-        self.assertIn("☑ HTML レンダリング検証", res["cfXml"])
-
-        imported_markdown = res["importedMd"]
-        self.assertIn("# 社内運用マニュアル（Confluence 出力）", imported_markdown)
-        self.assertIn(":::warn", imported_markdown)
-        self.assertIn(":::info 前提条件", imported_markdown)
-        self.assertIn(":::details トラブルシューティング", imported_markdown)
-        self.assertIn("| 項目 | 設定値 |", imported_markdown)
-        self.assertNotIn("should be stripped", imported_markdown)
         self.assertGreaterEqual(res["doctor"]["score"], 70)
 
     def _assert_studio_resists_placeholder_forgery_and_nesting_issue_78(self):
         sec_cases = {
             "nulLink": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00I0\x00)",
-            "nulCf": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)",
+            "nulOtherPrefix": "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)",
             "nulOob": "oob \x00I999\x00 and \x00CF999\x00",
             "nestedUrl": "[docs](https://e.com/`a`/b) and [x]([[a]] onmouseover=alert(1))",
             "glossaryI": ":::glossary\n- I: current\n:::\n\nUse `code` and [l](u) when I is big.",
@@ -856,7 +480,7 @@ class TestAllDocumentFormats(unittest.TestCase):
             "const _sec = {};\n"
             "for (const [k, v] of Object.entries(_cases)) {\n"
             "  const c = compileMd(v);\n"
-            "  _sec[k] = { body: c.bodyHtml, full: c.fullHtml, cf: toConfluence(v) };\n"
+            "  _sec[k] = { body: c.bodyHtml, full: c.fullHtml };\n"
             "}\n"
             "const _secOut = JSON.stringify(_sec);\n"
         )
@@ -865,7 +489,7 @@ class TestAllDocumentFormats(unittest.TestCase):
         sec_res = json.loads(r2.stdout)
 
         for name, out_obj in sec_res.items():
-            for field in ("body", "full", "cf"):
+            for field in ("body", "full"):
                 txt = out_obj[field]
                 self.assertNotIn("\x00", txt, f"NUL leaked in Studio JS {name}.{field}")
                 self.assertNotIn("\\u0000", txt, f"escaped NUL leaked in Studio JS {name}.{field}")
@@ -874,10 +498,7 @@ class TestAllDocumentFormats(unittest.TestCase):
                 self.assertEqual(chk.bad_events, [], f"event attr in Studio JS {name}.{field}: {chk.bad_events}")
                 self.assertEqual(chk.bad_hrefs, [], f"HTML in href in Studio JS {name}.{field}: {chk.bad_hrefs}")
 
-        assert_strict_confluence_xhtml(sec_res["nulCf"]["cf"])
-        assert_strict_confluence_xhtml(sec_res["nestedUrl"]["cf"])
         self.assertNotIn("undefined", sec_res["nulOob"]["body"])
-        self.assertNotIn("undefined", sec_res["nulOob"]["cf"])
         self.assertIn("<code>code</code>", sec_res["glossaryI"]["body"])
         self.assertIn('data-term="glossary-i"', sec_res["glossaryI"]["body"])
         self.assertIn("<code>c</code>", sec_res["nest4"]["body"])
@@ -990,16 +611,6 @@ async function runBrowserSuite() {
   window.showSaveFilePicker = undefined;
   await saveFile();
   assert.deepStrictEqual(handleA.writes, [], 'dropped file must not overwrite previous picker handle');
-
-  // (b) Picker opens Confluence .html -> Save must NOT overwrite .html handle
-  const handleHtml = makeHandle('page.html', '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>Hi</p></ac:rich-text-body></ac:structured-macro>');
-  window.showOpenFilePicker = async () => [handleHtml];
-  await openFile();
-  assert.strictEqual(appState.fileHandle, null);
-  assert.strictEqual(appState.currentName, 'page.md');
-  assert.strictEqual(appState.isDirty, true);
-  await saveFile();
-  assert.deepStrictEqual(handleHtml.writes, [], 'Confluence import must not overwrite original .html');
 
   // (M-A) Event-object argument (e.g. click handler) must trigger normal save, not Save As
   const handleEvt = makeHandle('evt.md', '# Evt');
@@ -1136,16 +747,6 @@ async function runTauriSuite() {
   await saveFile({ type: 'click' });
   assert.strictEqual(tauriCalls.some(c => c.cmd === 'write_text_file'), true, 'Tauri saveFile(MouseEvent) must write_text_file');
   assert.strictEqual(tauriCalls.some(c => c.cmd === 'pick_save_file'), false, 'Tauri saveFile(MouseEvent) must not pick_save_file');
-
-  // (b-native) Native openFile on Confluence .html clears currentPath and never overwrites .html
-  await openByPath('/work/orig.md', 'orig.md');
-  await loadIncomingText('export.html', '<ac:structured-macro ac:name="info"><ac:rich-text-body><p>X</p></ac:rich-text-body></ac:structured-macro>');
-  assert.strictEqual(appState.currentPath, null);
-  assert.strictEqual(appState.currentName, 'export.md');
-  tauriCalls.length = 0;
-  await saveFile();
-  assert.strictEqual(tauriCalls.some(c => c.cmd === 'write_text_file'), false, 'native Confluence import must not overwrite previous or html path');
-  assert.strictEqual(tauriCalls.some(c => c.cmd === 'pick_save_file'), true);
 
   // (#81) Tauri syncs dirty state via set_dirty_state and prompts via confirm_discard_unsaved
   tauriCalls.length = 0;
@@ -1790,114 +1391,6 @@ process.stdout.write('COMMANDS_OK');
                 score, findings = doc_kit.doctor.diagnose_markdown(md)
                 self.assertEqual(js[name], [score, [msg for _cat, msg in findings]], f"Studio Doctor differs from dockit check for {name}")
 
-    def test_confluence_export_keeps_images_nested_and_continued_lists_a_table_after_a_paragraph_strikethrough_link_labels_and_h5_issue_70(
-        self,
-    ):
-        md = (REPO / "tests" / "spec" / "34-confluence-common-syntax.md").read_text(encoding="utf-8")
-        cf = doc_kit.confluence.markdown_to_confluence(md)
-        assert_strict_confluence_xhtml(cf)
-        self.assertIn('<ac:image ac:alt="Diagram"><ri:url ri:value="https://example.com/d.png" /></ac:image>', cf)
-        self.assertIn('<ac:image ac:alt="Local"><ri:attachment ri:filename="shot.png" /></ac:image>', cf)
-        self.assertNotIn("javascript", cf)
-        self.assertNotIn("!<a", cf)
-        self.assertIn(
-            "<ol><li>one<ul><li>sub a</li><li>sub b</li></ul></li><li>two continued line</li><li>three after a blank</li></ol>", cf
-        )
-        self.assertIn("<p>A paragraph right before a table.</p>\n<table>", cf)
-        self.assertIn("<s>gone</s>", cf)
-        self.assertIn('<a href="https://example.com"><strong>bold</strong> link</a>', cf)
-        self.assertNotIn("\x0b", cf)
-        self.assertIn("<h5>Five</h5>", cf)
-        self.assertIn('<ac:parameter ac:name="title">Key takeaways</ac:parameter>', cf)
-        ja = doc_kit.confluence.markdown_to_confluence(":::tldr\n- 要点です\n:::\n\n日本語の文書です。\n")
-        self.assertIn('<ac:parameter ac:name="title">このページでわかること</ac:parameter>', ja)
-
-    def test_confluence_import_keeps_ordered_and_nested_lists_h5_h6_nested_macros_images_links_tasks_and_table_cells_issue_71(self):
-        md = doc_kit.confluence.confluence_to_markdown(CF_HTML_EXPORT_FIXTURE.read_text(encoding="utf-8"))
-        self.assertIn("##### Five\n\n###### Six", md)
-        self.assertIn("1. first\n2. second\n   - b\n   - c\n3. third", md)
-        self.assertIn("- a\n  - b\n  - c\n- d", md)
-        self.assertIn(":::warn\nCareful.\n\nSecond line.\n:::\n\nAfter the callout.", md)
-        self.assertIn("![Shot](attachments/123/shot.png)", md)
-        self.assertIn("- [x] done thing\n- [ ] open thing", md)
-        self.assertIn("| l1 l2 | [link](https://example.com) and `x()` |", md)
-        self.assertIn('```\necho "hi" && ls\n```', md)
-        self.assertNotIn("Document generated by Confluence", md)
-        self.assertNotIn("Space : Runbook", md, "the export chrome (title bar, breadcrumbs, metadata) is not content")
-        md2 = doc_kit.confluence.confluence_to_markdown(CF_STORAGE_SAMPLE)
-        self.assertIn("See the setup page and Other.", md2)
-        self.assertIn("![Diagram](https://example.com/d.png)![](shot.png)", md2)
-        self.assertIn("- [x] done thing\n- [ ] open thing", md2)
-        self.assertIn(":::details More\n:::info\nInner\n:::\n\nOuter tail\n:::", md2)
-
-    def test_studio_confluence_export_and_import_match_the_cli_byte_for_byte_issue_52(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        md_docs = {
-            p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8")
-            for p in sorted(
-                [
-                    *REPO.glob("docs/*.md"),
-                    *REPO.glob("showcase/*.md"),
-                    *(REPO / "tests" / "spec").glob("*.md"),
-                    REPO / "src" / "sample.md",
-                    REPO / "README.md",
-                    KITCHEN_SINK,
-                ]
-            )
-        }
-        html_docs = {f"export:{k}": doc_kit.confluence.markdown_to_confluence(v) for k, v in md_docs.items()}
-        html_docs["escaped_text_same_as_test_py_CF_ESCAPED_TEXT_issue_64"] = (
-            "<h2>a &lt;b&gt; c</h2>"
-            '<p>&lt;div onclick="alert(1)"&gt;x&lt;/div&gt;</p>'
-            '<p>&lt;span class="x"&gt;y&lt;/span&gt; and &amp;lt;b&amp;gt; and AT&amp;amp;T and R&amp;D</p>'
-            '<ac:structured-macro ac:name="info"><ac:rich-text-body>'
-            '<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[if (a &amp;&amp; b) { x <y> }]]></ac:plain-text-body></ac:structured-macro>'
-            "<p>inside &lt;em&gt;</p></ac:rich-text-body></ac:structured-macro>"
-            "<pre>&lt;tag&gt; &amp;amp;</pre><p>Use <code>&lt;x&gt; &amp;amp;</code> here.</p>"
-        )
-        html_docs["fixture:confluence_export.html"] = (REPO / "tests" / "fixtures" / "confluence_export.html").read_text(encoding="utf-8")
-        html_docs["fixture:confluence_html_export.html"] = CF_HTML_EXPORT_FIXTURE.read_text(encoding="utf-8")
-        html_docs["storage_sample"] = CF_STORAGE_SAMPLE
-        html_docs["exported_page"] = (
-            "<html><body><h1>Title &amp; more</h1><p>First paragraph.</p><p>Second &ldquo;quoted&rdquo; paragraph&nbsp;here.</p>"
-            "<h4>Small <em>heading</em></h4><pre>line 1\n  &lt;tag&gt; line 2</pre>"
-            "<blockquote><p>Quoted one.</p><p>Quoted two.</p></blockquote>"
-            '<div class="confluence-information-macro confluence-information-macro-warning"><p>Careful.</p></div>'
-            '<p>Status <ac:structured-macro ac:name="status"><ac:parameter ac:name="title">DONE</ac:parameter></ac:structured-macro> and <code>a &amp;&amp; b</code>.</p>'
-            "<table><tr><th>K</th><th>V</th></tr><tr><td>a &amp; b</td><td>x | y</td></tr></table>"
-            "<ul><li>one <b>bold</b></li><li>two</li></ul><section><span>Loose span text</span></section></body></html>"
-        )
-        harness = (
-            STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-            + "\nconst MD = "
-            + json.dumps(md_docs)
-            + ";\nconst HT = "
-            + json.dumps(html_docs)
-            + ";\nconst out = { to: {}, from: {} };\n"
-            + "for (const [k, v] of Object.entries(MD)) out.to[k] = toConfluence(v);\n"
-            + "for (const [k, v] of Object.entries(HT)) out.from[k] = fromConfluence(v);\n"
-            + "process.stdout.write(JSON.stringify(out));\n"
-        )
-        with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td) / "confluence.js"
-            p.write_text(harness, encoding="utf-8")
-            r = subprocess.run([node_bin, str(p)], capture_output=True, text=True, timeout=30)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        js = json.loads(r.stdout)
-        for name, md in md_docs.items():
-            with self.subTest(export=name):
-                self.assertEqual(
-                    js["to"][name], doc_kit.confluence.markdown_to_confluence(md), f"Studio Confluence export differs for {name}"
-                )
-        for name, cf in html_docs.items():
-            with self.subTest(import_=name):
-                self.assertEqual(
-                    js["from"][name], doc_kit.confluence.confluence_to_markdown(cf), f"Studio Confluence import differs for {name}"
-                )
-
     def _assert_bundle_without_a_const_declared_twice_and_index_html_preview_bridge_parse_as_javascript(self, node_bin: str):
         with tempfile.TemporaryDirectory() as td:
             tdp = pathlib.Path(td)
@@ -2404,7 +1897,7 @@ process.stdout.write(JSON.stringify(out));
         sn_match = re.search(r"const SNIPPETS = \{[\s\S]*?\n\};", palette_src)
         self.assertIsNotNone(sn_match)
 
-        harness_all_4_studio_functions_finish_within_250ms_on_stray_colons_and_every_preset_with_every_snippet_at_eof = (
+        harness_both_studio_functions_finish_within_250ms_on_stray_colons_and_every_preset_with_every_snippet_at_eof = (
             "const assert = require('assert');\n"
             "const vm = require('vm');\n"
             + STUDIO_JS_PREAMBLE
@@ -2445,7 +1938,7 @@ for (const [pk, md] of Object.entries(PRESETS)) {
 
 for (const [name, input] of cases) {
   ctx.__IN__ = input;
-  for (const fn of ['diagnoseMd', 'compileMd', 'toConfluence', 'fromConfluence']) {
+  for (const fn of ['diagnoseMd', 'compileMd']) {
     try {
       vm.runInContext(`${fn}(__IN__)`, ctx, { timeout: 250 });
     } catch (err) {
@@ -2464,7 +1957,7 @@ const parityOut = {
 process.stdout.write(JSON.stringify(parityOut));
 """
         )
-        script = harness_all_4_studio_functions_finish_within_250ms_on_stray_colons_and_every_preset_with_every_snippet_at_eof.replace(
+        script = harness_both_studio_functions_finish_within_250ms_on_stray_colons_and_every_preset_with_every_snippet_at_eof.replace(
             "__COMPILER_SRC_JSON__", json.dumps(compiler_src)
         )
         with tempfile.TemporaryDirectory() as td:
@@ -2487,7 +1980,6 @@ process.stdout.write(JSON.stringify(parityOut));
             "---\ntitle: BOM Title\nlead: Summary line.\n---\n\n# Heading\n\nBody paragraph.\n\n:::warn Heads up\nCheck details.\n:::\n"
         )
         sample_md = (REPO / "src" / "sample.md").read_text(encoding="utf-8").replace("\r\n", "\n")
-        base_cf = doc_kit.confluence.markdown_to_confluence("# T\n\npara one\nline two\n\n```js\nlet a = 1;\nlet b = 2;\n```\n\n- x\n- y\n")
 
         def make_variants(txt: str) -> dict:
             return {
@@ -2501,11 +1993,10 @@ process.stdout.write(JSON.stringify(parityOut));
 
         variants = make_variants(base_md)
         diag_variants = make_variants(sample_md)
-        cf_variants = make_variants(base_cf)
         edge_nul_bom = "\x00\ufeff---\ntitle: Edge\n---\n# H\n"
         edge_double_bom = "\ufeff\ufeff# H\n"
 
-        self._assert_every_python_entrypoint_normalizes_bom_crlf_and_cr_alike(variants, diag_variants, cf_variants)
+        self._assert_every_python_entrypoint_normalizes_bom_crlf_and_cr_alike(variants, diag_variants)
         self._assert_python_strips_a_nul_before_a_bom_and_repeated_leading_boms(edge_nul_bom, edge_double_bom)
         self._assert_dockit_html_leaves_the_bom_source_bytes_on_disk_untouched(variants["bom_crlf"])
 
@@ -2522,8 +2013,6 @@ process.stdout.write(JSON.stringify(parityOut));
             + json.dumps(variants)
             + ";\nconst DIAG_VARIANTS = "
             + json.dumps(diag_variants)
-            + ";\nconst CF_VARIANTS = "
-            + json.dumps(cf_variants)
             + ";\nconst EDGE_NUL_BOM = "
             + json.dumps(edge_nul_bom)
             + ";\nconst EDGE_DOUBLE_BOM = "
@@ -2531,9 +2020,7 @@ process.stdout.write(JSON.stringify(parityOut));
             + ";\n"
             + r"""
 const refCompile = compileMd(VARIANTS.lf);
-const refCf = toConfluence(VARIANTS.lf);
 const refDiag = diagnoseMd(DIAG_VARIANTS.lf);
-const refImp = fromConfluence(CF_VARIANTS.lf);
 
 for (const [name, text] of Object.entries(VARIANTS)) {
   const before = text;
@@ -2543,17 +2030,9 @@ for (const [name, text] of Object.entries(VARIANTS)) {
   assert.strictEqual(c.header, refCompile.header, `JS header mismatch for ${name}`);
   assert.ok(!c.bodyHtml.includes('\ufeff') && !c.bodyHtml.includes('\r'), `BOM/CR leaked in bodyHtml (${name})`);
   assert.ok(!c.bodyHtml.includes('title: BOM Title'), `frontmatter leaked in bodyHtml (${name})`);
-  const cf = toConfluence(text);
-  assert.strictEqual(cf, refCf, `JS toConfluence mismatch for ${name}`);
-  assert.ok(!cf.includes('\ufeff') && !cf.includes('\r'), `BOM/CR leaked in Confluence (${name})`);
 }
 for (const [name, text] of Object.entries(DIAG_VARIANTS)) {
   assert.deepStrictEqual(diagnoseMd(text), refDiag, `JS diagnoseMd mismatch for ${name}`);
-}
-for (const [name, rawCf] of Object.entries(CF_VARIANTS)) {
-  const imp = fromConfluence(rawCf);
-  assert.strictEqual(imp, refImp, `JS fromConfluence mismatch for ${name}`);
-  assert.ok(!imp.includes('\ufeff') && !imp.includes('\r'), `BOM/CR leaked in fromConfluence (${name})`);
 }
 const edgeC = compileMd(EDGE_NUL_BOM);
 assert.ok(!edgeC.bodyHtml.includes('title: Edge'), 'NUL+BOM frontmatter must not leak in JS');
@@ -2566,11 +2045,9 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         r = run_node_script(node_bin, harness_every_studio_entrypoint_normalizes_bom_crlf_and_cr_alike, "test_bom_cr.js")
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def _assert_every_python_entrypoint_normalizes_bom_crlf_and_cr_alike(self, variants, diag_variants, cf_variants):
+    def _assert_every_python_entrypoint_normalizes_bom_crlf_and_cr_alike(self, variants, diag_variants):
         ref_meta, ref_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(variants["lf"])
-        ref_cf = doc_kit.confluence.markdown_to_confluence(variants["lf"])
         ref_doc = doc_kit.doctor.diagnose_markdown(diag_variants["lf"])
-        ref_imp = doc_kit.confluence.confluence_to_markdown(cf_variants["lf"])
         self.assertEqual(ref_meta.get("title"), "BOM Title")
         self.assertEqual(ref_meta.get("lead"), "Summary line.")
 
@@ -2580,14 +2057,8 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             self.assertEqual(body, ref_body, f"Python HTML body mismatch for {name}")
             self.assertNotIn("\ufeff", body, f"BOM leaked into HTML for {name}")
             self.assertNotIn("\r", body, f"CR leaked into HTML for {name}")
-            self.assertEqual(doc_kit.confluence.markdown_to_confluence(text), ref_cf, f"Python Confluence mismatch for {name}")
         for name, text in diag_variants.items():
             self.assertEqual(doc_kit.doctor.diagnose_markdown(text), ref_doc, f"Python doctor mismatch for {name}")
-        for name, raw_cf in cf_variants.items():
-            imp = doc_kit.confluence.confluence_to_markdown(raw_cf)
-            self.assertEqual(imp, ref_imp, f"Python confluence_to_markdown mismatch for {name}")
-            self.assertNotIn("\ufeff", imp)
-            self.assertNotIn("\r", imp)
 
     def _assert_python_strips_a_nul_before_a_bom_and_repeated_leading_boms(self, edge_nul_bom: str, edge_double_bom: str):
         edge_meta, edge_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(edge_nul_bom)
@@ -2838,7 +2309,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "footnote": "[^" * n + "\n" + "[^" * n,
             "image-no-alt": "![](" * n + "\n" + "![](" * n,
             "list-of-brackets": "- [" * n,
-            "import-anchor": '<a href="' * n,
+            "anchor": '<a href="' * n,
             "nested-blockquote-one-line": "> " * n + "x",
             "nested-blockquote-one-level-per-line": "\n".join(">" * depth + " x" for depth in range(1, n // 20)),
             "nested-details": ":::details t\n" * n + "x\n" + ":::\n" * n,
@@ -2847,13 +2318,11 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "nested-list-one-level-per-line": "\n".join(" " * depth + "- x" for depth in range(n // 20)),
             "nested-list-through-blank-lines": "\n\n".join("  " * depth + "1. x" for depth in range(n // 20)),
         }
-        for tag in ("span", "kbd", "ruby", "table", "li", "ac:link"):
+        for tag in ("span", "kbd", "ruby", "table", "li"):
             unclosed = f"<{tag}>" * long_enough_that_studio_quadratic_time_misses_the_bound
             inputs[f"unclosed-{tag}"] = unclosed
             inputs[f"unclosed-{tag}-around-one-closer"] = unclosed + f"</{tag}>" + unclosed
-        callout_div = '<div class="confluence-information-macro"'
-        repeated_in_imports = {
-            "ac:image": "<ac:image>",
+        repeated_tags = {
             "blockquote": "<blockquote>",
             "a-href": '<a href="u">',
             "strong": "<strong>",
@@ -2865,62 +2334,37 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             "style": "<style>",
             "nav": "<nav>",
             "footer": "<footer>",
-            "ac:task-list": "<ac:task-list>",
-            "ac:task": "<ac:task>",
-            "ac:structured-macro": "<ac:structured-macro>",
             "body": "<body>",
             "h1": "<h1>",
             "h6": "<h6>",
             "pre": "<pre>",
-            "sibling-callout-divs": callout_div + ">x</div>",
-            "unclosed-callout-divs": callout_div + ">",
-            "ac:structured-macro-without-a-tag-end": "<ac:structured-macro ",
-            "toc-macro-without-a-tag-end": '<ac:structured-macro ac:name="toc" ',
-            "code-macro-without-a-tag-end": '<ac:structured-macro ac:name="code" ',
             "img-without-a-tag-end": "<img ",
-            "task-list-without-a-tag-end": "<ac:task-list ",
             "div-without-a-tag-end": "<div ",
-            "callout-div-without-a-tag-end": callout_div + " ",
             "p-without-a-tag-end": "<p ",
             "a-without-a-tag-end": '<a href="u" ',
         }
-        for name, repeated in repeated_in_imports.items():
-            inputs[f"import-{name}"] = repeated * long_enough_that_studio_quadratic_time_misses_the_bound
-        for name in ("blockquote", "strong", "script", "ac:task", "ac:structured-macro"):
-            closer = "</" + repeated_in_imports[name][1:]
-            inputs[f"import-{name}-around-one-closer"] = inputs[f"import-{name}"] + closer + inputs[f"import-{name}"]
-        for name in ("toc-macro", "callout-div"):
-            inputs[f"import-{name}-with-one-tag-end"] = inputs[f"import-{name}-without-a-tag-end"] + ">"
+        for name, repeated in repeated_tags.items():
+            inputs[f"tags-{name}"] = repeated * long_enough_that_studio_quadratic_time_misses_the_bound
+        for name in ("blockquote", "strong", "script"):
+            closer = "</" + repeated_tags[name][1:]
+            inputs[f"tags-{name}-around-one-closer"] = inputs[f"tags-{name}"] + closer + inputs[f"tags-{name}"]
         for name, (start, repeated, end) in {
             "li-in-a-list": ("<ul>", "<li>", "</ul>"),
             "tr-in-a-table": ("<table>", "<tr>", "</table>"),
             "td-in-a-table-row": ("<table><tr>", "<td>", "</tr></table>"),
-            "rich-text-body-in-a-macro": ("<ac:structured-macro>", "<ac:rich-text-body>", "</ac:structured-macro>"),
-            "parameter-in-a-macro": ("<ac:structured-macro>", "<ac:parameter>", "</ac:structured-macro>"),
-            "parameter-without-a-tag-end-in-a-macro": ("<ac:structured-macro>", "<ac:parameter ", "</ac:structured-macro>"),
-            "link-body-in-a-page-link": ("<ac:link>", "<ac:link-body>", "</ac:link>"),
-            "task-body-in-a-task": ("<ac:task>", "<ac:task-body>", "</ac:task>"),
             "tag-starts-in-a-heading": ("<h1>", "<x ", "</h1>"),
-            "language-parameters-in-a-code-macro": ('<ac:structured-macro ac:name="code">', 'ac:name="language"', "</ac:structured-macro>"),
-            "cdata-starts-in-a-code-macro": ('<ac:structured-macro ac:name="code">', "<![CDATA[", "</ac:structured-macro>"),
         }.items():
-            inputs[f"import-{name}"] = start + repeated * long_enough_that_studio_quadratic_time_misses_the_bound + end
+            inputs[f"tags-{name}"] = start + repeated * long_enough_that_studio_quadratic_time_misses_the_bound + end
         for name, (opener, closer) in {
-            "ac:structured-macro": ("<ac:structured-macro>", "</ac:structured-macro>"),
-            "info-macros": ('<ac:structured-macro ac:name="info"><ac:rich-text-body>', "</ac:rich-text-body></ac:structured-macro>"),
             "ul-li": ("<ul><li>", "</li></ul>"),
             "ol-li-with-text": ("<ol><li>x", "</li></ol>"),
-            "task-lists": ("<ac:task-list><ac:task><ac:task-body>", "</ac:task-body></ac:task></ac:task-list>"),
-            "callout-divs": (callout_div + ">", "</div>"),
         }.items():
             depth = long_enough_that_studio_quadratic_time_misses_the_bound
-            inputs[f"import-nested-{name}"] = opener * depth + closer * depth
+            inputs[f"tags-nested-{name}"] = opener * depth + closer * depth
         bound_s_generous_for_slow_machines_yet_far_below_quadratic_time = 3.0
         py_entry = {
             "compile": lambda src: doc_kit.markdown.MarkdownCompiler(REPO).compile(src),
-            "confluence": doc_kit.confluence.markdown_to_confluence,
             "doctor": doc_kit.doctor.diagnose_markdown,
-            "import": doc_kit.confluence.confluence_to_markdown,
         }
         python_seconds = {
             f"python {entry} {name}": seconds_to_run(fn, src) for name, src in inputs.items() for entry, fn in py_entry.items()
@@ -2938,7 +2382,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 + "\nconst INPUTS = "
                 + json.dumps(inputs)
                 + ";\nconst out = {};\nfor (const [k, src] of Object.entries(INPUTS)) {\n"
-                + "  for (const [e, f] of [['compile', compileMd], ['confluence', toConfluence], ['doctor', diagnoseMd], ['import', fromConfluence]]) {\n"
+                + "  for (const [e, f] of [['compile', compileMd], ['doctor', diagnoseMd]]) {\n"
                 + "    const t0 = performance.now(); f(src); out[`studio ${e} ${k}`] = (performance.now() - t0) / 1000;\n  }\n}\n"
                 + "process.stdout.write(JSON.stringify(out));\n"
             )
@@ -3000,8 +2444,8 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             + "\nconst INPUTS = "
             + json.dumps({name: md for name, (md, _) in inputs.items()})
             + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
-            + "  const c = compileMd(md), w = [];\n"
-            + "  out[k] = { body: c.bodyHtml, warnings: c.warnings, confluence: toConfluence(md, w), confluenceWarnings: w };\n}\n"
+            + "  const c = compileMd(md);\n"
+            + "  out[k] = { body: c.bodyHtml, warnings: c.warnings };\n}\n"
             + "process.stdout.write(JSON.stringify(out));\n"
         )
         r = run_node_script(node_bin, harness, "nesting.js")
@@ -3011,17 +2455,9 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             with self.subTest(name):
                 compiler = doc_kit.markdown.MarkdownCompiler(REPO)
                 _meta, body = compiler.compile(md)
-                confluence_warnings = []
-                confluence = doc_kit.confluence.markdown_to_confluence(md, confluence_warnings)
-                python = {
-                    "body": body,
-                    "warnings": warnings_as_json(compiler.warnings),
-                    "confluence": confluence,
-                    "confluenceWarnings": warnings_as_json(confluence_warnings),
-                }
+                python = {"body": body, "warnings": warnings_as_json(compiler.warnings)}
                 self.assertEqual(python, studio[name])
                 self.assertEqual([warning.message for warning in compiler.warnings], expected_warnings)
-                self.assertEqual([warning.message for warning in confluence_warnings], expected_warnings)
         blockquote_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["blockquote"][0])[1]
         self.assertEqual(blockquote_body.count("<blockquote>"), cap)
         self.assertTrue(blockquote_body.endswith("&gt; x &lt;b&gt;&amp;</p>" + "</blockquote>" * cap), blockquote_body[-300:])
@@ -3182,7 +2618,7 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual(out["afterScroll"], {"tipHidden": True, "transform": "translate(0px, -321px)"})
         self.assertEqual(out["cleared"], {"hidden": True, "html": "", "tipHidden": True})
 
-    def test_html_and_confluence_read_blocks_with_one_parser_and_differ_only_where_its_syntax_says_issue_52(self):
+    def test_the_block_parser_reads_the_document_into_one_tree_issue_52(self):
         blocks = doc_kit.blocks
         common = (
             "# Title\n\nSome *text*\non two lines\n\n> quoted\n> - item\n\n- [x] done\n  - nested\n\n    indented under it\n"
@@ -3190,7 +2626,6 @@ process.stdout.write(JSON.stringify(out));
             ":::glossary\n- API: interface\n:::\n\n:::flow\nA -> B\n:::\n\n:::cardz\n### not a card\n:::\n\n:::details\n:::\n"
         ).split("\n")
         tree = blocks.parse_blocks(common, blocks.HTML_BLOCK_SYNTAX)
-        self.assertEqual(tree, blocks.parse_blocks(common, blocks.CONFLUENCE_BLOCK_SYNTAX))
         self.assertEqual(
             [type(block).__name__ for block in tree],
             ["Heading", "Paragraph", "Quote", "ListBlock", "ListBlock", "Table", "CodeBlock", "Rule"] + ["Directive"] * 5,
@@ -3202,125 +2637,6 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual((tree[4].ordered, tree[4].start), (True, 3))
         self.assertEqual(tree[9].body, blocks.GlossaryEntries([("API", "interface")]))
         self.assertEqual(tree[12], blocks.Directive("details", "", True, [], len(common) - 2))
-        read_the_same_since_issue_127 = {
-            "a raw HTML block": "<div>\nx\n\n- y\n</div>",
-            "an image on its own line": "a\n![i](https://e.x/i.png)\nb",
-            **{f":::{kind}": f":::{kind} A|B\n### h\n- x\n---\ny\n:::" for kind in ("ba", "lead", "abstract", "how")},
-        }
-        for name, source in read_the_same_since_issue_127.items():
-            with self.subTest(name):
-                lines = source.split("\n")
-                self.assertEqual(
-                    blocks.parse_blocks(lines, blocks.HTML_BLOCK_SYNTAX), blocks.parse_blocks(lines, blocks.CONFLUENCE_BLOCK_SYNTAX)
-                )
-        for kind in ("steps", "picker", "cards"):
-            with self.subTest(f":::{kind}"):
-                lines = f":::{kind} A|B\n### h\n- x\n---\ny\n:::".split("\n")
-                self.assertNotEqual(
-                    blocks.parse_blocks(lines, blocks.HTML_BLOCK_SYNTAX), blocks.parse_blocks(lines, blocks.CONFLUENCE_BLOCK_SYNTAX)
-                )
-        self.assertEqual(
-            set(blocks.HTML_BLOCK_SYNTAX.directive_layouts) - set(blocks.CONFLUENCE_BLOCK_SYNTAX.directive_layouts),
-            {"steps", "picker", "cards"},
-        )
-
-    def test_confluence_gives_lead_raw_html_before_after_and_lone_images_what_they_mean_in_html_issue_127(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        image = '<ac:image ac:alt="Diagram"><ri:url ri:value="https://example.com/d.png" /></ac:image>'
-        expected = {
-            "lead, how and abstract are one paragraph": (
-                ":::lead\n# Not a heading\n- not a list\n:::\n\n:::how\nStep *one*\nthen two\n:::\n\n:::abstract\nShort.\n:::\n",
-                "<p># Not a heading - not a list</p>\n<p>Step <em>one</em> then two</p>\n<p>Short.</p>\n",
-            ),
-            "an empty lead is an empty paragraph, as in HTML": (":::lead\n:::\n", "<p></p>\n"),
-            "raw HTML shows its content without the tags": (
-                'Before.\n<div class="note">\nKept *content*\n</div>\n\n'
-                '<figure role="img">\n  <svg viewBox="0 0 1 1"><rect/></svg>\n  <figcaption>Caption with <b>markup</b>.</figcaption>\n</figure>\n\n'
-                '<details><summary>More</summary>\n\n<p>Inside.</p>\n</details>\n\n<div class="note">One line div.</div>\n',
-                "<p>Before.</p>\n<p>Kept <em>content</em></p>\n<p>Caption with markup.</p>\n<p>More</p>\n<p>Inside.</p>\n<p>One line div.</p>\n",
-            ),
-            "an svg gives its aria-label, not the letters drawn in it": (
-                '<svg viewBox="0 0 240 90" role="img" aria-label="merge graph:  branches joined at M &amp; *kept*">\n'
-                '  <circle cx="34" cy="28" r="6"/>\n  <text x="194" y="16">M</text>\n</svg>\n\nSafe.\n',
-                "<p>merge graph: branches joined at M &amp; *kept*</p>\n<p>Safe.</p>\n",
-            ),
-            "an svg without an aria-label gives its title": (
-                '<svg viewBox="0 0 4 2" aria-label=" "><title>Wheel &lt;diagram&gt;</title><text>MENU</text></svg>\n',
-                "<p>Wheel &lt;diagram&gt;</p>\n",
-            ),
-            "an unnamed svg gives nothing and a figure keeps its figcaption": (
-                '<figure class="dk-fig" role="img" aria-label="Click wheel">\n<svg viewBox="0 0 420 220">\n'
-                '  <text x="210" y="54">Now Playing</text>\n  <text x="210" y="114">MENU</text>\n</svg>\n'
-                "<figcaption>The *front* layout.</figcaption>\n</figure>\n",
-                "<p>The <em>front</em> layout.</p>\n",
-            ),
-            "a one-line svg of shapes gives its aria-label on its side of ba": (
-                ":::ba Old | New\n"
-                '<svg viewBox="0 0 220 76" role="img" aria-label="Old: purple accents"><rect width="220" height="76"/></svg>\n\n'
-                "Crowded.\n---\n"
-                '<svg viewBox="0 0 220 76" role="img" aria-label="New: grey blocks"><rect width="220" height="76"/></svg>\n\n'
-                "Calm.\n:::\n",
-                "<p><strong>Old</strong></p>\n<p>Old: purple accents</p>\n<p>Crowded.</p>\n"
-                "<p><strong>New</strong></p>\n<p>New: grey blocks</p>\n<p>Calm.</p>\n",
-            ),
-            "an img gives its alt, in the line it stands in": (
-                '<table><tr><td><img src="data:image/png;base64,iVBORw0KGgo=" alt="dot"></td></tr></table>\n\n'
-                '<div>See <img src="chart.png" alt="the *chart*"> here<img src="x.png">.</div>\n',
-                "<p>dot</p>\n<p>See the *chart* here.</p>\n",
-            ),
-            "a style block shows nothing, as in HTML": ("A\n\n<style>.x { color: red; }</style>\n\nB\n", "<p>A</p>\n\n<p>B</p>\n"),
-            "raw HTML that could run script is shown as text, as in HTML": (
-                '<section>\n<div onclick="alert(1)">Click</div>\n</section>\n',
-                '<p>&lt;section&gt;\n&lt;div onclick="alert(1)"&gt;Click&lt;/div&gt;\n&lt;/section&gt;</p>\n',
-            ),
-            "ba labels its sides with the HTML words": (
-                ":::ba\nOld *way*\n---\nNew way\n:::\n",
-                "<p><strong>Before</strong></p>\n<p>Old <em>way</em></p>\n<p><strong>After</strong></p>\n<p>New way</p>\n",
-            ),
-            "ba takes its labels from its argument": (
-                ":::ba Was & then | Is\nA\n---\n- B\n:::\n",
-                "<p><strong>Was &amp; then</strong></p>\n<p>A</p>\n<p><strong>Is</strong></p>\n<ul><li>B</li></ul>\n",
-            ),
-            "ba without a rule has an empty after side, as in HTML": (
-                ":::ba\nOnly before\n:::\n",
-                "<p><strong>Before</strong></p>\n<p>Only before</p>\n<p><strong>After</strong></p>\n",
-            ),
-            "ba in a Japanese page uses the Japanese labels": (
-                ":::ba\n手作業で毎日確認する\n---\n自動で通知される\n:::\n",
-                "<p><strong>いま</strong></p>\n<p>手作業で毎日確認する</p>\n<p><strong>こうなる</strong></p>\n<p>自動で通知される</p>\n",
-            ),
-            "an image on its own line ends the paragraph": (
-                "Text before\n![Diagram](https://example.com/d.png)\ntext after\n",
-                f"<p>Text before</p>\n<p>{image}</p>\n<p>text after</p>\n",
-            ),
-            "a lone attachment image and an unsafe one keep their own form": (
-                "a\n![Local](img/shot.png)\n![Alt](javascript:x)\nb\n",
-                '<p>a</p>\n<p><ac:image ac:alt="Local"><ri:attachment ri:filename="shot.png" /></ac:image></p>\n<p>Alt</p>\n<p>b</p>\n',
-            ),
-            "an image inside the text stays inline": (
-                "See ![Diagram](https://example.com/d.png) here\n",
-                f"<p>See {image} here</p>\n",
-            ),
-        }
-        harness = (
-            STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-            + "\nconst INPUTS = "
-            + json.dumps({name: md for name, (md, _) in expected.items()})
-            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) out[k] = toConfluence(md);\n"
-            + "process.stdout.write(JSON.stringify(out));\n"
-        )
-        r = run_node_script(node_bin, harness, "confluence-meaning.js")
-        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-        studio = json.loads(r.stdout)
-        for name, (md, confluence) in expected.items():
-            with self.subTest(name):
-                cf = doc_kit.confluence.markdown_to_confluence(md)
-                assert_strict_confluence_xhtml(cf)
-                self.assertEqual(cf, confluence, "Python")
-                self.assertEqual(studio[name], confluence, "Studio")
 
     def test_warnings_come_in_the_order_of_the_document_though_the_tree_is_built_first_issue_52(self):
         too_deep = "> " * (doc_kit.markdown.MAX_NESTING_DEPTH + 1) + "deep"
@@ -3338,9 +2654,6 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual(len(compiler.warnings), len(in_document_order), compiler.warnings)
         self.assertEqual([warning.message[: len(start)] for warning, start in zip(compiler.warnings, in_document_order)], in_document_order)
         self.assertEqual([warning.line for warning in compiler.warnings], [1, 3, 4, 7, 9, 12])
-        confluence_warnings = []
-        doc_kit.confluence.markdown_to_confluence(source, confluence_warnings)
-        self.assertEqual(confluence_warnings, [doc_kit.markdown.CompileWarning(4, doc_kit.markdown.NESTING_TOO_DEEP_WARNING)])
 
     def test_every_warning_names_its_source_line_alike_in_both_compilers_and_the_cli_prints_it_issue_128(self):
         node_bin = shutil.which("node")
@@ -3398,7 +2711,7 @@ process.stdout.write(JSON.stringify(out));
             + "\nconst INPUTS = "
             + json.dumps(inputs)
             + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
-            + "  const w = [];\n  toConfluence(md, w);\n  out[k] = { html: compileMd(md).warnings, confluence: w };\n}\n"
+            + "  out[k] = { html: compileMd(md).warnings };\n}\n"
             + "process.stdout.write(JSON.stringify(out));\n"
         )
         r = run_node_script(node_bin, harness, "warning_lines.js")
@@ -3409,16 +2722,13 @@ process.stdout.write(JSON.stringify(out));
             for name, md in inputs.items():
                 compiler = doc_kit.markdown.MarkdownCompiler(pathlib.Path(folder_without_images))
                 compiler.compile(md)
-                confluence_warnings = []
-                doc_kit.confluence.markdown_to_confluence(md, confluence_warnings)
-                python[name] = {"html": warnings_as_json(compiler.warnings), "confluence": warnings_as_json(confluence_warnings)}
+                python[name] = {"html": warnings_as_json(compiler.warnings)}
         for name in inputs:
             with self.subTest(name):
                 self.assertEqual(python[name], studio[name])
         self.assertEqual(python["every-kind"]["html"], [{"line": line, "message": message} for line, message in expected])
         self.assertEqual([w["line"] for w in python["crlf-and-bom"]["html"]], [2, 5])
         self.assertEqual(python["nesting-in-a-directive"]["html"], [{"line": 4, "message": doc_kit.markdown.NESTING_TOO_DEEP_WARNING}])
-        self.assertEqual(python["nesting-in-a-directive"]["confluence"], python["nesting-in-a-directive"]["html"])
         self.assertEqual(python["nesting-in-a-list"]["html"][-1], {"line": cap + 1, "message": doc_kit.markdown.NESTING_TOO_DEEP_WARNING})
         layout_lines = [w["line"] for w in python["layouts"]["html"]]
         self.assertEqual(layout_lines, sorted(layout_lines), "warnings come in the order of their lines")
@@ -3431,199 +2741,6 @@ process.stdout.write(JSON.stringify(out));
             self.assertEqual(cli.returncode, 0, cli.stderr)
             printed = [line for line in cli.stderr.splitlines() if line.startswith("dockit: warning: ")]
             self.assertEqual(printed, [f"dockit: warning: doc.md:{line}: {message}" for line, message in expected])
-
-    def test_repeated_and_nested_callout_divs_import_the_same_in_both_compilers_without_overflowing_the_stack_issue_123(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        cap = doc_kit.markdown.MAX_NESTING_DEPTH
-        n = 3000
-        callout = '<div class="confluence-information-macro confluence-information-macro-warning">'
-        inputs = {
-            "unclosed": callout * n + "<p>x</p>",
-            "nested": callout * n + "<p>x</p>" + "</div>" * n,
-            "nested-at-the-cap": callout * cap + "<p>x</p>" + "</div>" * cap,
-            "siblings": (callout + "<p>x</p></div>") * n,
-        }
-        harness = (
-            STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-            + "\nconst INPUTS = "
-            + json.dumps(inputs)
-            + ";\nconst out = {};\nfor (const [k, s] of Object.entries(INPUTS)) out[k] = fromConfluence(s);\n"
-            + "process.stdout.write(JSON.stringify(out));\n"
-        )
-        r = run_node_script(node_bin, harness, "callouts.js")
-        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-        studio = json.loads(r.stdout)
-        python = {name: doc_kit.confluence.confluence_to_markdown(s) for name, s in inputs.items()}
-        self.assertEqual(python, studio)
-        for name in ("unclosed", "nested", "nested-at-the-cap"):
-            with self.subTest(name):
-                self.assertEqual(python[name].count(":::warn\n"), cap)
-                self.assertEqual(python[name].count(":::"), 2 * cap)
-                self.assertIn("\nx\n", python[name])
-        self.assertEqual(python["siblings"].count(":::warn\nx\n:::"), n)
-
-    def test_the_importer_caps_nesting_at_the_markdown_depth_and_shows_the_deeper_levels_as_text_in_both_compilers_issue_124(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        cap = doc_kit.markdown.MAX_NESTING_DEPTH
-        callout = '<div class="confluence-information-macro">'
-        nested = {
-            "macros": ('<ac:structured-macro ac:name="info"><ac:rich-text-body><p>m', "</p></ac:rich-text-body></ac:structured-macro>"),
-            "lists": ("<ul><li>m", "</li></ul>"),
-            "callouts": (callout + "<p>m", "</p></div>"),
-        }
-        inputs = {}
-        for name, (opener, closer) in nested.items():
-            for depth in (cap, cap + 1, 3 * cap):
-                inputs[f"{name}-{depth}"] = opener * depth + "<p>deepest</p>" + closer * depth + "<p>after</p>"
-        inputs["unclosed-macros-before-a-list"] = "<ac:structured-macro>" * (3 * cap) + "<ul><li>a<ul><li>b</li></ul></li></ul>"
-        inputs["unclosed-lists-before-a-list"] = "<ul>" * (3 * cap) + "<ol><li>a</li></ol>"
-        harness = (
-            STUDIO_JS_PREAMBLE
-            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
-            + "\nconst INPUTS = "
-            + json.dumps(inputs)
-            + ";\nconst out = {};\nfor (const [k, s] of Object.entries(INPUTS)) out[k] = fromConfluence(s);\n"
-            + "process.stdout.write(JSON.stringify(out));\n"
-        )
-        r = run_node_script(node_bin, harness, "nesting.js")
-        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-        studio = json.loads(r.stdout)
-        python = {name: doc_kit.confluence.confluence_to_markdown(s) for name, s in inputs.items()}
-        self.assertEqual(python, studio)
-        levels = {
-            "macros": lambda md: md.count(":::info"),
-            "lists": lambda md: len(re.findall(r"(?m)^ *- m", md)),
-            "callouts": lambda md: md.count(":::info"),
-        }
-        for (name, levels_of), depth in itertools.product(levels.items(), (cap, cap + 1, 3 * cap)):
-            with self.subTest(name=name, depth=depth):
-                md = python[f"{name}-{depth}"]
-                self.assertEqual(levels_of(md), cap)
-                self.assertEqual(len(re.findall(r"\bm\b", md)), depth, "the levels beyond the cap keep their text")
-                self.assertIn("deepest", md)
-                self.assertTrue(md.rstrip().endswith("after"), md[-200:])
-        self.assertIn("- a\n  - b", python["unclosed-macros-before-a-list"], "unclosed elements do not count as nesting")
-        self.assertIn("1. a", python["unclosed-lists-before-a-list"], "unclosed elements do not count as nesting")
-
-    def test_the_confluence_importers_differ_on_no_more_of_a_random_corpus_than_the_baseline_issue_126(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        baseline = json.loads(IMPORTER_PARITY_BASELINE.read_text(encoding="utf-8"))
-        corpus = baseline["corpus"]
-        inputs = confluence_import_corpus(corpus["seed"], corpus["flat inputs"], corpus["nested inputs"])
-        dotted_and_dotless_i_as_i = [s.replace("\u0130", "i").replace("\u0131", "i") for s in inputs]
-        studio = studio_imports(node_bin, inputs + dotted_and_dotless_i_as_i)
-        python = [doc_kit.confluence.confluence_to_markdown(s) for s in inputs + dotted_and_dotless_i_as_i]
-        n = len(inputs)
-        held_group = "Python alone reads dotted and dotless i as i"
-        differing = {"unexplained": [], held_group: []}
-        for k in (k for k in range(n) if python[k] != studio[k]):
-            vanishes_with_plain_i = inputs[k] != dotted_and_dotless_i_as_i[k] and python[n + k] == studio[n + k]
-            differing[held_group if vanishes_with_plain_i else "unexplained"].append(inputs[k])
-        self.assertEqual(sorted(baseline["why"]), [held_group], "every held group says why it differs")
-        measured = {group: len(found) for group, found in differing.items()}
-        allowed = baseline["differing inputs"]
-        grew = {
-            counted: (allowed_count, count)
-            for counted, allowed_count, count in (
-                ("all groups", sum(allowed.values()), sum(measured.values())),
-                ("unexplained", allowed["unexplained"], measured["unexplained"]),
-            )
-            if count > allowed_count
-        }
-        self.assertEqual(
-            grew, {}, f"the importers differ on more inputs (baseline, now); first unexplained: {differing['unexplained'][:3]!r}"
-        )
-        self.assertEqual(
-            measured,
-            allowed,
-            f"the importers differ on fewer inputs, or a held group took inputs from unexplained: "
-            f"write the new numbers into {IMPORTER_PARITY_BASELINE.name} in the same change",
-        )
-
-    def test_an_empty_blockquote_imports_as_nothing_in_both_importers_issue_126(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        expected = {
-            "<blockquote></blockquote>": "\n",
-            "<blockquote><p> </p></blockquote><p>after</p>": "after\n",
-            "<p>before</p><blockquote><ul></ul></blockquote>": "before\n",
-            "<blockquote><blockquote></blockquote></blockquote>x": "x\n",
-            "<blockquote><p>q</p></blockquote>": "> q\n",
-        }
-        self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
-        self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
-
-    def test_a_tag_name_ends_and_ignores_case_as_pythons_re_reads_it_in_both_importers_issue_126(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        a_letter_digit_or_underscore_continues_the_name = {
-            "<bré</em>": "&lt;bré\n",
-            "a<bré>b": "ab\n",
-            "<preé>x</pre>": "x\n",
-            "<h1é>T</h1>": "T\n",
-            "<ulé><li>a</li></ul>": "- a\n",
-            '<imgé src="i.png">': "\n",
-            '<a_ href="u">x</a>': "x\n",
-            "<td\u0663>x</td>": "x\n",
-            '<img éalt="a" src="i.png">': "![](i.png)\n",
-            '<ul class="inline-task-list"><li class="checkedé">x</li></ul>': "- [ ] x\n",
-            '<div éclass="confluence-information-macro">x</div>': "x\n",
-        }
-        long_s_and_kelvin_sign_read_as_s_and_k = {
-            "<\u017ftrong>x</\u017ftrong>": "**x**\n",
-            "<\u017fcript>x</\u017fcript>y": "y\n",
-            "<ac:tas\u212a-list><ac:task><ac:task-body>t</ac:task-body></ac:task></ac:tas\u212a-list>": "- [ ] t\n",
-        }
-        expected = {**a_letter_digit_or_underscore_continues_the_name, **long_s_and_kelvin_sign_read_as_s_and_k}
-        self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
-        self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
-
-    def test_both_importers_strip_and_split_the_whitespace_pythons_str_methods_do_issue_126(self):
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("Node.js not available")
-        separators_and_next_line_are_whitespace_and_the_byte_order_mark_is_not = {
-            "\x1f": "\n",
-            "x\ufeff": "x\ufeff\n",
-            "<p>\ufeffx\x1f</p>": "\ufeffx\n",
-            "<h1>\x85T\x1f</h1>": "# T\n",
-            "<table><tr><td>a\x1fb</td><td>\ufeffc</td></tr></table>": "| a b | \ufeffc |\n| --- | --- |\n",
-            "<ul><li>a\x1fb</li></ul>": "- a b\n",
-            "<ac:task-list><ac:task><ac:task-status>complete\x1f</ac:task-status><ac:task-body>t</ac:task-body></ac:task></ac:task-list>": "- [x] t\n",
-            '<div class="x\x1fconfluence-information-macro">y</div>': ":::info\ny\n:::\n",
-            '<div class="x\ufeffconfluence-information-macro">y</div>': "y\n",
-            "<ac:link><ac:plain-text-link-body>\x1f<![CDATA[a<b]]></ac:plain-text-link-body></ac:link>": "a&lt;b\n",
-            '<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">\x1fT\ufeff</ac:parameter>'
-            "<ac:rich-text-body>b</ac:rich-text-body></ac:structured-macro>": ":::info T\ufeff\nb\n:::\n",
-            '<a href="u">\x1fx</a>': "[x](u)\n",
-            '<img src="\x1fi.png" alt="\ufeffa">': "![\ufeffa](i.png)\n",
-            "<pre>\x1fcode\x1f</pre>": "```\ncode\n```\n",
-            '<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">\x1fpy</ac:parameter>'
-            "<ac:plain-text-body><![CDATA[\x1fx]]></ac:plain-text-body></ac:structured-macro>": "```py\nx\n```\n",
-            "<blockquote>\x1fq\ufeff</blockquote>": "> q\ufeff\n",
-        }
-        expected = separators_and_next_line_are_whitespace_and_the_byte_order_mark_is_not
-        self.assertEqual({s: doc_kit.confluence.confluence_to_markdown(s) for s in expected}, expected)
-        self.assertEqual(dict(zip(expected, studio_imports(node_bin, list(expected)))), expected)
-
-    def test_the_confluence_command_prints_the_nesting_warning_issue_113(self):
-        with tempfile.TemporaryDirectory() as td:
-            src = pathlib.Path(td) / "deep.md"
-            src.write_text("> " * 3000 + "x\n", encoding="utf-8")
-            out = pathlib.Path(td) / "deep.confluence.xml"
-            r = run_cli("confluence", str(src), "-o", str(out))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn(f"dockit: warning: deep.md:1: {doc_kit.markdown.NESTING_TOO_DEEP_WARNING}", r.stderr)
-            self.assertTrue(out.is_file())
 
     def _assert_every_spec_expectation_file_has_a_matching_markdown_case(self, spec_dir: pathlib.Path, md_files: list):
         valid_stems = {p.stem for p in md_files}

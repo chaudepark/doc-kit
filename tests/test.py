@@ -42,7 +42,6 @@ sys.path.insert(0, str(REPO))
 
 import doc_kit.check
 import doc_kit.cli
-import doc_kit.confluence
 import doc_kit.css
 import doc_kit.dev
 import doc_kit.doctor
@@ -818,34 +817,6 @@ Second card.
         self.assertEqual(data["search"][0]["sub"], "AT&T © and a bare & here.")
         self.assertEqual(data["terms"]["tip-1"], {"title": "R&D", "desc": "A & B <c>", "href": ""})
 
-    _CF_ESCAPED_TEXT = (
-        "<h2>a &lt;b&gt; c</h2>"
-        '<p>&lt;div onclick="alert(1)"&gt;x&lt;/div&gt;</p>'
-        '<p>&lt;span class="x"&gt;y&lt;/span&gt; and &amp;lt;b&amp;gt; and AT&amp;amp;T and R&amp;D</p>'
-        '<ac:structured-macro ac:name="info"><ac:rich-text-body>'
-        '<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[if (a &amp;&amp; b) { x <y> }]]></ac:plain-text-body></ac:structured-macro>'
-        "<p>inside &lt;em&gt;</p></ac:rich-text-body></ac:structured-macro>"
-        "<pre>&lt;tag&gt; &amp;amp;</pre><p>Use <code>&lt;x&gt; &amp;amp;</code> here.</p>"
-    )
-
-    def test_confluence_import_never_turns_escaped_text_into_markup_through_import_and_the_next_build_issue_64(self):
-        md = doc_kit.confluence.confluence_to_markdown(self._CF_ESCAPED_TEXT)
-        self.assertFalse(re.search(r"(?m)^\s*<(?!tag> )", md), "only the <pre> code line starts with '<'")
-        self.assertNotIn("<span", md)
-        self.assertNotIn("<div", md)
-        self.assertIn("## a &lt;b> c", md)
-        self.assertIn("&lt;div onclick=", md)
-        self.assertIn("AT&amp;amp;T and R&D", md, "a reference in the text stays a reference, a bare & stays bare")
-        self.assertIn("```\nif (a &amp;&amp; b) { x <y> }\n```", md, "CDATA code is kept verbatim, even inside a macro")
-        self.assertIn("```\n<tag> &amp;\n```", md, "<pre> text is decoded once")
-        self.assertIn("`<x> &amp;`", md, "inline code is decoded once")
-        self.assertIn("inside &lt;em>", md)
-        page = doc_kit.markdown.MarkdownCompiler(REPO).compile(md)[1]
-        self.assertNotIn('<span class="x">', page)
-        self.assertIn("&lt;div onclick=", page)
-        self.assertIn("AT&amp;amp;T and R&amp;D", page)
-        self.assertIn(">a &lt;b&gt; c<", page)
-
     def test_directive_inside_a_code_fence_is_code_and_unknown_unclosed_or_stray_directives_warn_issue_66(self):
         md = (
             ":::note Close\n```md\n:::\n```\nafter the fence\n:::\n\n"
@@ -866,9 +837,6 @@ Second card.
                 doc_kit.markdown.CompileWarning(16, ":::deep is never closed: it runs to the end of the document"),
             ],
         )
-        cf = doc_kit.confluence.markdown_to_confluence(md)
-        self.assertIn("<![CDATA[:::]]>", cf, "the Confluence export reads fences the same way")
-        self.assertIn("<p>after the fence</p></ac:rich-text-body>", cf)
 
     def test_headings_lift_the_first_h1_avoid_page_ids_and_speak_the_page_language_issue_67(self):
         kit = BUILT_CSS.read_text(encoding="utf-8").strip()
@@ -904,7 +872,6 @@ Second card.
                 (("check", str(t / "bad.html")), {}, "UTF-8"),
                 (("html", str(bad), "-o", str(t / "o.html")), {}, "UTF-8"),
                 (("check", str(bad)), {}, "UTF-8"),
-                (("confluence", str(bad), "-o", str(t / "o.xml")), {}, "UTF-8"),
                 (("html", str(t / "bad.html"), "-o", str(t / "w.html")), {}, "UTF-8"),
                 (("pdf", str(SRC_SAMPLE), "-o", str(t / "x.pdf")), {"DOCKIT_BROWSER": str(t / "no-such-browser")}, "DOCKIT_BROWSER"),
                 (("pdf", str(SRC_SAMPLE), "-o", str(stale)), {"DOCKIT_BROWSER": str(fake)}, "no PDF"),
@@ -962,7 +929,7 @@ Write Markdown -> Run doctor -> Publish HTML & PDF
 ## Checklist
 
 - [x] Verify tests pass
-- [ ] Export Confluence page
+- [ ] Send the release note
 
 :::warn Caution
 Double-check staging before release.
@@ -1057,30 +1024,6 @@ dockit html release.md
             f"---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n{big_bullets}\n\n:::deep Spec\nDetail.\n:::\n"
         )
         self.assertNotIn("depth", [cat for cat, _ in f_dep_ok])
-
-    def test_confluence_export_and_import_cli_roundtrip(self):
-        with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td)
-            src = p / "rel.md"
-            out_cf = p / "rel.xml"
-            out_rt = p / "roundtrip.md"
-            src.write_text(self._RUNBOOK_MD, encoding="utf-8")
-
-            r_exp = run_cli("confluence", str(src), "-o", str(out_cf))
-            self.assertEqual(r_exp.returncode, 0, r_exp.stderr)
-            cf_xml = out_cf.read_text(encoding="utf-8")
-            self.assertIn('ac:name="warning"', cf_xml)
-            self.assertIn('ac:name="code"', cf_xml)
-            self.assertIn('ac:name="panel"', cf_xml)
-            self.assertIn("☑ Verify tests pass", cf_xml)
-            self.assertIn("☐ Export Confluence page", cf_xml)
-
-            r_imp = run_cli("confluence", str(out_cf), "-o", str(out_rt))
-            self.assertEqual(r_imp.returncode, 0, r_imp.stderr)
-            rt_md = out_rt.read_text(encoding="utf-8")
-            self.assertIn(":::warn Caution", rt_md)
-            self.assertIn("```sh", rt_md)
-            self.assertIn("# Release Runbook", rt_md)
 
     def test_cli_build_neutralizes_javascript_url_in_page(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2026,7 +1969,7 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
         self.assertEqual(chk.bad_events, [], f"unexpected event handler attributes: {chk.bad_events}")
         self.assertEqual(chk.bad_hrefs, [], f"unexpected HTML inside href: {chk.bad_hrefs}")
 
-    def test_python_compiler_and_confluence_block_nul_and_nested_placeholder_injection(self):
+    def test_python_compiler_blocks_nul_and_nested_placeholder_injection(self):
         with tempfile.TemporaryDirectory() as td:
             base = pathlib.Path(td)
             local_svg_with_a_forged_nul_placeholder = base / "nul.svg"
@@ -2052,9 +1995,6 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
                 payload_json = json.dumps(comp.terms_payload, ensure_ascii=False)
                 self.assertNotIn("\x00", payload_json)
                 self.assertNotIn("\\u0000", payload_json)
-
-                cf = doc_kit.confluence.markdown_to_confluence(md)
-                self._assert_safe_html(cf)
 
             comp_m1 = doc_kit.markdown.MarkdownCompiler(base)
             _, body_m1 = comp_m1.compile(":::glossary\n- INL0: token\n:::\n\nUse `code` when INL0 appears.")
@@ -2087,11 +2027,6 @@ class TestPlaceholderInjectionDefense(unittest.TestCase):
             comp_ok = doc_kit.markdown.MarkdownCompiler(base)
             _, body_ok = comp_ok.compile("[`code`](https://example.com)")
             self.assertIn('<a href="https://example.com"><code>code</code></a>', body_ok)
-
-            cf_forged_nul_placeholder = doc_kit.confluence.markdown_to_confluence(
-                "[a](u onmouseover=window.onerror=alert;throw+1 z) [b](\x00CF0\x00)"
-            )
-            self._assert_safe_html(cf_forged_nul_placeholder)
 
 
 class TestTaskListRendering(unittest.TestCase):
@@ -2133,33 +2068,6 @@ class TestTaskListRendering(unittest.TestCase):
 
 
 class TestCliOutputGuards(unittest.TestCase):
-    def test_confluence_to_markdown_never_overwrites_markdown(self):
-        with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td)
-            src = p / "page.html"
-            src.write_text("<h1>Imported</h1><p>Body</p>", encoding="utf-8")
-            existing = p / "page.md"
-            existing.write_text("# Original Markdown\n", encoding="utf-8")
-
-            r = run_cli("confluence", str(src))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("page-2.md", r.stdout, "page.md exists, so the Markdown goes to page-2.md and the run says so")
-            self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
-            self.assertIn("# Imported", (p / "page-2.md").read_text(encoding="utf-8"))
-            r = run_cli("confluence", str(src), "-o", str(existing))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("page-3.md", r.stdout)
-            self.assertEqual(existing.read_text(encoding="utf-8"), "# Original Markdown\n")
-
-            guide = p / "guide.md"
-            guide.write_text("# Guide\n\nBody.\n", encoding="utf-8")
-            self.assertEqual(run_cli("confluence", str(guide)).returncode, 0)
-            self.assertTrue((p / "guide.confluence.xml").is_file())
-            r = run_cli("confluence", str(p / "guide.confluence.xml"))
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertTrue((p / "guide-2.md").is_file(), "exported XML comes back as guide.md, not guide.confluence.md")
-            self.assertEqual(guide.read_text(encoding="utf-8"), "# Guide\n\nBody.\n")
-
     def test_input_overwrite_protection_across_aliases_symlinks_hardlinks_and_commands(self):
         with tempfile.TemporaryDirectory() as td:
             p = pathlib.Path(td)
@@ -2197,9 +2105,6 @@ class TestCliOutputGuards(unittest.TestCase):
             self.assertEqual(other_md.read_text(encoding="utf-8"), "# Other\n")
             self.assertNotEqual(run_cli("html", str(src), "-o", str(p / "new.md")).returncode, 0, "nor into a new .md path")
             self.assertFalse((p / "new.md").exists())
-
-            self.assertNotEqual(run_cli("confluence", str(src), "-o", str(src)).returncode, 0)
-            self.assertEqual(src.read_text(encoding="utf-8"), orig)
 
             frag = p / "body.html"
             frag.write_text("<h1>Frag</h1><p>ok</p>", encoding="utf-8")
@@ -2386,7 +2291,7 @@ class TestFriendlyCli(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertEqual(r.stdout, "")
             self.assertEqual(r.stderr.strip(), doc_kit.cli.SHORT_USAGE.strip())
-            for cmd in ("html", "pdf", "confluence", "check", "preview"):
+            for cmd in ("html", "pdf", "check", "preview"):
                 self._assert_a_command_without_its_file_fails_with_one_line_instead_of_prompting(cmd, td)
             r = self._run("frobnicate", cwd=td)
             self.assertEqual(r.returncode, 2)
@@ -2443,24 +2348,6 @@ class TestFriendlyCli(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue((p / "guide.md").is_file(), "a name without an extension becomes a .md file")
             self.assertEqual(self._run("html", "guide.md", cwd=p).returncode, 0)
-
-    def test_confluence_direction_follows_the_input(self):
-        with tempfile.TemporaryDirectory() as td:
-            p = pathlib.Path(td)
-            (p / "guide.md").write_text("# Guide\n\n:::warn Careful\nMind the gap.\n:::\n", encoding="utf-8")
-            r = self._run("confluence", "guide.md", cwd=p)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn('ac:name="warning"', (p / "guide.confluence.xml").read_text(encoding="utf-8"))
-            r = self._run("confluence", "guide.confluence.xml", "-o", "back.md", cwd=p)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn(":::warn", (p / "back.md").read_text(encoding="utf-8"))
-            r = self._run("confluence", "guide.md", "-o", "out.md", cwd=p)
-            self.assertNotEqual(r.returncode, 0)
-            self.assertFalse((p / "out.md").exists(), "Confluence XML is never written into a .md file")
-            (p / "notes.txt").write_text("x\n", encoding="utf-8")
-            r = self._run("confluence", "notes.txt", cwd=p)
-            self.assertEqual(r.returncode, 2)
-            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
 
     def test_check_reads_markdown_as_readability_and_html_as_the_page_check(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2599,14 +2486,11 @@ class TestInteractiveMenu(unittest.TestCase):
             (p / "guide.md").write_text("# Guide\n\nHello.\n", encoding="utf-8")
             r = TestFriendlyCli._run("html", "guide.md", cwd=p)
             self.assertRegex(r.stdout, r"^built \S*guide\.html \([0-9.]+ KB\) in [0-9.]+ms\n$", "scripts may parse this line")
-            r = TestFriendlyCli._run("confluence", "guide.md", cwd=p)
-            self.assertTrue(r.stdout.startswith("wrote Confluence Storage Format "), r.stdout)
             cases = [
                 (lang, done, argv, name)
                 for lang, done in (("ja_JP.UTF-8", "できました: "), ("en_US.UTF-8", "Done: "))
                 for argv, name in (
                     (["html", str(p / "guide.md")], "guide.html"),
-                    (["confluence", str(p / "guide.md")], "guide.confluence.xml"),
                     (["new", str(p / "n.md")], "n"),
                 )
             ]
