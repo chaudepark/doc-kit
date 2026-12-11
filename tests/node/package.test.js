@@ -85,3 +85,14 @@ test('the packed files run on their own, outside the checkout', () => {
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('the readmes install the package by its npm name, on the node version its engines field asks for', () => {
+  const minimum = MANIFEST.engines.node.replace('>=', '');
+  for (const doc of ['README.md', 'README.ja.md']) {
+    const text = fs.readFileSync(`${REPO}/${doc}`, 'utf-8');
+    assert.ok(text.includes(`npm install -g ${MANIFEST.name}\n`), `${doc} installs ${MANIFEST.name} from npm`);
+    assert.ok(text.includes(`npm install -g ./doc-kit/doc_kit\n`), `${doc} installs from a checkout until #133 publishes`);
+    assert.ok(text.includes(`Node.js ${minimum}`), `${doc} names Node.js ${minimum}`);
+    assert.doesNotMatch(text, /uv tool install|pipx install|pip install|Python 3\.9/, `${doc} no longer installs the retired Python package`);
+  }
+});

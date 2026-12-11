@@ -58,6 +58,6 @@ Both listen on `127.0.0.1` only, with a per-launch token and `Host` and `Origin`
 ## Checking it yourself
 
 ```sh
-make test        # Rust unit tests and both Python suites
+make test        # Rust unit tests, the Python tooling tests and the Node suites (compiler, CLI, Studio, servers)
 make lint-rust   # clippy, rustfmt and the air-gap dependency check
 ```

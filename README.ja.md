@@ -6,7 +6,7 @@
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
+![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
 ![Air-Gapped Offline](https://img.shields.io/badge/Network-0%20Outbound-0f5cc0.svg)
 
 **[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
@@ -15,7 +15,7 @@
 
 ## 特徴
 
-- **1 枚のオフライン HTML**: CSS・SVG・画像をすべて内包します。92 KB のサンプルページのコンパイル・組み立て・検査は 1 プロセス内で約 5 ms、シェルから `dockit html` を 1 回実行すると Python の起動（約 11 ms）と import を含めて約 50 ms です（Apple M3・Python 3.15 で `dockit bench` により実測。[CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
+- **1 枚のオフライン HTML**: CSS・SVG・画像をすべて内包します。92 KB のサンプルページのコンパイル・組み立て・検査は 1 プロセス内で約 3 ms、シェルから `dockit html` を 1 回実行すると Node.js の起動（約 25 ms）と import を含めて約 70 ms です（Apple M3・Node.js 26.15 で `dockit bench` により実測。[CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)）。
 - **デスクトップアプリ（約 1.5 MB）**: Tauri v2 製の **doc-kit Studio**（macOS / Windows / Linux）。OS ネイティブメニュー、Finder / エクスプローラー / Dock からのフォルダ D&D、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、200 ステップの Undo、ファイル内検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）、ペインの幅調整を備えています。
 - **HTML・PDF を手元で変換**: 同じ Markdown から印刷用 PDF（`dockit pdf`）も作れます。すべて手元で完結します。
 - **通信なし・認証情報なし**: 外部通信ゼロ（厳格な CSP）、デスクトップ版は開いたファイルにだけ触れる Rust の `AuthorizedScope`、下書きを `localStorage` に平文で残しません。詳細は [SECURITY.md](SECURITY.md)。
@@ -34,12 +34,22 @@
 ### 2. ブラウザ版 Studio（インストール不要）
 - **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)** でそのまま試せます。
 
-### 3. コマンドライン（Python 3.9+）
+### 3. コマンドライン（Node.js 26.15+）
+
+`dockit` に必要なのは Node.js 26.15.0 以降だけです。依存パッケージもインストールスクリプトもありません。
 
 ```sh
-uv tool install doc-kit-studio
-# または: pipx install doc-kit-studio
+npm install -g doc-kit-studio
 ```
+
+npm パッケージはまだ公開していません（[#133](https://github.com/chaudepark/doc-kit/issues/133)）。それまではチェックアウトから入れてください：
+
+```sh
+git clone https://github.com/chaudepark/doc-kit.git
+npm install -g ./doc-kit/doc_kit
+```
+
+PyPI の Python パッケージ `doc-kit-studio` は 0.11.0 のまま残し、今後は開発しません。`uv tool uninstall doc-kit-studio` または `pipx uninstall doc-kit-studio` で削除できます。
 
 あとは `dockit` と打つだけです。番号つきのメニューが、やりたいこと（Studio を開く・HTML や PDF にする・新しい文書を作る・文章をチェックする）と対象のファイルを聞いてくれます。覚えることはありません。
 
@@ -69,7 +79,7 @@ claude plugin install doc-kit@doc-kit
 ```text
 crates/dockit-core/      # Rust のドメインロジック（フォルダ走査・横断検索・AuthorizedScope）
 desktop/src-tauri/       # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
-doc_kit/                 # dockit CLI の本体の Python パッケージ（コンパイラ・ページ組み立て・チェック・サーバ）
+doc_kit/                 # dockit の npm パッケージ：CLI（bin/・cli/）と、その下で動く Studio のコンパイラ
 doc_kit/assets/          # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
 doc_kit/studio/          # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
 skills/doc-kit/          # Claude Code スキル（SKILL.md）＆ 起動用 scripts/dockit

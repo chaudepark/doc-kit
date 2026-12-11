@@ -36,7 +36,7 @@ gh attestation verify <downloaded-installer> --owner chaudepark
 
 ## Local Build & Run
 
-Requires **Python 3.9+** and **Rust** (`cargo`), plus the WebKitGTK packages on Linux (see [CONTRIBUTING.md](../CONTRIBUTING.md#prerequisites)). The app runs on **macOS 10.15 (Catalina)** or later.
+Requires **Node.js 26.15+** (it builds the Studio bundle), **Python 3.11+** (the bundling scripts) and **Rust** (`cargo`), plus the WebKitGTK packages on Linux (see [CONTRIBUTING.md](../CONTRIBUTING.md#prerequisites)). The app runs on **macOS 10.15 (Catalina)** or later.
 
 ```sh
 make app      # ad-hoc signed macOS .app for local testing

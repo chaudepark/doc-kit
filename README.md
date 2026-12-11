@@ -6,7 +6,7 @@ English | [日本語](README.ja.md)
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)
+![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
 ![Air-Gapped Offline](https://img.shields.io/badge/Network-0%20Outbound-0f5cc0.svg)
 
 **[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
@@ -15,7 +15,7 @@ English | [日本語](README.ja.md)
 
 ## Why doc-kit?
 
-- **One offline HTML file**, with its CSS, SVGs and images inside. Compiling, assembling and checking the 92 KB sample page takes ~5 ms in one process; a whole `dockit html` from the shell takes ~50 ms, of which Python start-up is ~11 ms (Apple M3, Python 3.15, measured with `dockit bench`, see [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)).
+- **One offline HTML file**, with its CSS, SVGs and images inside. Compiling, assembling and checking the 92 KB sample page takes ~3 ms in one process; a whole `dockit html` from the shell takes ~70 ms, of which Node.js start-up is ~25 ms (Apple M3, Node.js 26.15, measured with `dockit bench`, see [CONTRIBUTING.md](CONTRIBUTING.md#maintainer-commands)).
 - **Desktop editor (~1.5 MB)**: **doc-kit Studio** for macOS, Windows and Linux, built with Tauri v2; its interface is in Japanese. Native menus, folder drag-and-drop from Finder, Explorer or the Dock, a `/` block menu, a `⌘K` command palette, 200-step undo, find and replace (`⌘F`), project search (`⇧⌘F`) and resizable panes.
 - **One source → HTML & PDF**: the same Markdown also becomes a print-ready PDF (`dockit pdf`), all on your machine.
 - **No network, no credentials**: no outbound connection, a strict WebView CSP, a Rust `AuthorizedScope` that limits the desktop app to the files you open, and no draft copies in desktop storage. See [SECURITY.md](SECURITY.md).
@@ -34,12 +34,22 @@ Most people never open a terminal: they write in **doc-kit Studio**, the desktop
 ### 2. Browser Studio (Zero Install)
 - Try it in your browser at **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
 
-### 3. Command Line (Python 3.9+)
+### 3. Command Line (Node.js 26.15+)
+
+`dockit` needs only Node.js 26.15.0 or later: no dependencies, no install scripts.
 
 ```sh
-uv tool install doc-kit-studio
-# or: pipx install doc-kit-studio
+npm install -g doc-kit-studio
 ```
+
+The npm package is not published yet ([#133](https://github.com/chaudepark/doc-kit/issues/133)). Until then, install it from a checkout:
+
+```sh
+git clone https://github.com/chaudepark/doc-kit.git
+npm install -g ./doc-kit/doc_kit
+```
+
+The Python package `doc-kit-studio` on PyPI stays at 0.11.0 and is no longer developed; remove it with `uv tool uninstall doc-kit-studio` or `pipx uninstall doc-kit-studio`.
 
 Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, start a new document, check a document) and which file. Nothing to memorize.
 
@@ -69,7 +79,7 @@ claude plugin install doc-kit@doc-kit
 ```text
 crates/dockit-core/      # Rust domain logic (workspace scan, project search, AuthorizedScope)
 desktop/src-tauri/       # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
-doc_kit/                 # Python package behind the dockit CLI (compiler, page, checks, servers)
+doc_kit/                 # The dockit npm package: the CLI (bin/, cli/) over the Studio compiler
 doc_kit/assets/          # Built kit.css (from src/kit.css) and the page script (enhance.js)
 doc_kit/studio/          # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
 skills/doc-kit/          # Claude Code skill (SKILL.md) and its scripts/dockit launcher
