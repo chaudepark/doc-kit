@@ -9,13 +9,13 @@ Write plain Markdown plus the `:::directives` below for any reader, then build i
 
 ## Writing rules
 
-1. **Markdown only.** No hand-written HTML or CSS; the directives below cover the layout.
-2. **Never rely on the reader's memory.** Define each piece of jargon once in a `:::glossary` block: its first use in each section gets a `?` balloon. Use `{漢字|ふりがな}` for hard kanji.
+1. **Markdown only.** Build the layout from the directives below.
+2. **Explain every term where it is read.** Define each piece of jargon once in a `:::glossary` block: its first use in each section gets a `?` balloon. Use `{漢字|ふりがな}` for hard kanji.
 3. **Conclusion first.** Open with frontmatter `lead` and a 3-bullet `:::tldr`; use `==highlight==` and `**bold**` sparingly, and `:::steps` / `:::cards` / `:::ba` instead of walls of text.
 
 ## Commands
 
-Run `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Without a terminal it never asks, so always pass the file.
+Run `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Pass the file every time: outside a terminal, a command missing its file exits 2.
 
 ```sh
 # Markdown -> one self-contained HTML page next to it (README.md -> index.html), checked for WCAG AA,
@@ -26,7 +26,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <doc.md> -o <out.html>
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <folder> -o dist/
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" html README.md 01-intro.md 02-guide.md -o dist/
 
-# An HTML fragment (no <html>) -> a full page: frag.html -> frag.page.html
+# An HTML fragment -> a full page: frag.html -> frag.page.html
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <frag.html>
 
 # .md -> readability findings as file.md:LINE: message, each with a snippet to paste (exit 1 while any remain);
@@ -37,7 +37,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
 # PDF through a local Chrome / Edge / Brave / Chromium (or DOCKIT_BROWSER)
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md|page.html> -o <out.pdf>
 
-# Starter document (never overwrites; Japanese when the locale is ja)
+# Starter document: name-2.md when name.md exists; Japanese when the locale is ja
 node "${CLAUDE_SKILL_DIR}/scripts/dockit" new <name.md>
 
 # Servers that run until stopped: start them only when the user asks, and hand over the URL they print.
@@ -66,7 +66,7 @@ lang: en       # default: detected from the text
 - **Dashes**: ` --- ` → `—`, `4--8px` → `–`
 - **Key cap**: `[[⌘]]` `[[K]]`
 - **Button / badge**: `[Start](#start){.btn-primary}`, `[Docs](#docs){.btn}`, `[beta]{.badge}`
-- **Images**: `![caption](figures/arch.svg)` is embedded when the file is inside the Markdown file's folder tree and at most 5 MB. An image outside the tree, too large or not an image keeps only its alt text, with a warning; a missing file or a remote image URL fails the page check, because the page loads nothing from the network.
+- **Images**: `![caption](figures/arch.svg)` is embedded when the file is inside the Markdown file's folder tree and at most 5 MB. Any other image file keeps only its alt text, with a warning; a missing file or a remote image URL fails the page check.
 
 ### Block directives (`:::name ... :::`)
 - `:::tldr Title` (alias `:::summary`): 3-point summary under the title

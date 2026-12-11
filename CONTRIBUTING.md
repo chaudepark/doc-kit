@@ -12,24 +12,24 @@ The one list of the project's rules: each row names the check that holds it, or 
 
 | Rule | Held by |
 | --- | --- |
-| Rust forbids `unsafe`; desktop crates carry no network, updater or shell capability (the opener is called from Rust only, never granted to the WebView) | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
-| No outbound network from the CLI or Studio | `tests/node/airgap.test.js::cli imports nothing that reaches the network`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
+| Rust forbids `unsafe`; desktop crates pass the air-gap dependency check (network, updater and shell crates fail it), and Rust alone calls the opener | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
+| The CLI and Studio stay offline | `tests/node/airgap.test.js::cli imports nothing that reaches the network`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
 | Desktop runs under a strict offline CSP | `test.py::TestDesktopBundleMetadata.test_desktop_tauri_security_csp_and_bundle_assets` |
-| The Studio preview is an opaque-origin sandbox: no `allow-same-origin`, a nonce-only script CSP, and `postMessage` checked by source, origin, session and shape | `tests/node/compiler-spec.test.js::studio preview messages are checked and narrow` |
-| Desktop `localStorage` holds no drafts or paths | `tests/node/studio-runtime.test.js::desktop localstorage never stores drafts or paths` |
+| The Studio preview is an opaque-origin sandbox (`allow-scripts allow-modals`) with a nonce-only script CSP, and `postMessage` checked by source, origin, session and shape | `tests/node/compiler-spec.test.js::studio preview messages are checked and narrow` |
+| Desktop `localStorage` holds panel sizes only | `tests/node/studio-runtime.test.js::desktop localstorage never stores drafts or paths` |
 | The CLI and Studio neutralize `javascript:`, `vbscript:`, `data:` (except `data:image/`) and `file:` links and image sources | `tests/node/guards.test.js::links and images neutralize all dangerous uri schemes`, `tests/node/studio-runtime.test.js::studio js blocks all dangerous uri schemes` |
-| Raw HTML that could run script is shown as text by the compiler; the page's JSON data island holds no `<`; `dockit check` refuses event-handler attributes and script URLs | `tests/node/compiler.test.js::generated html has no markup injection paths`, `tests/node/compiler.test.js::security and consistency gates refuse bad pages`, `tests/node/studio-runtime.test.js::studio js and the cli share one sanitization` |
-| `dockit html` reads only image files inside the Markdown file's folder tree (no absolute path, `..` or symlink escape; image extension and content; 5 MB cap); a refused image keeps its alt text and warns on stderr | `tests/node/compiler.test.js::local images are confined to the source tree`, `tests/spec/27-image-local-confinement.md` |
+| Raw HTML that could run script is shown as text by the compiler; the page's JSON data island writes every `<` as `\u003c`; `dockit check` refuses event-handler attributes and script URLs | `tests/node/compiler.test.js::generated html has no markup injection paths`, `tests/node/compiler.test.js::security and consistency gates refuse bad pages`, `tests/node/studio-runtime.test.js::studio js and the cli share one sanitization` |
+| `dockit html` reads only image files inside the Markdown file's folder tree (a relative path that leads down and stays inside; image extension and content; 5 MB cap); a refused image keeps its alt text and warns on stderr | `tests/node/compiler.test.js::local images are confined to the source tree`, `tests/spec/27-image-local-confinement.md` |
 | Every relative link on the Pages site (`_site/`) resolves | `scripts/check-site-links.py` (in `make site`), `test.py::TestMakeTargets.test_site_link_check_finds_relative_links_with_no_target` |
-| Built pages are self-contained: no external assets, no inline `style=` | `tests/node/compiler.test.js::security and consistency gates refuse bad pages` |
+| Built pages are self-contained: every asset embedded, every style in `<style>` | `tests/node/compiler.test.js::security and consistency gates refuse bad pages` |
 | `dockit studio` / `dockit preview` serve loopback only, with token, Host and Origin checks | `tests/node/servers.test.js` |
 | Every desktop command that takes a path from the WebView authorizes it through `AuthorizedScope` | `test.py::TestDesktopIpcContracts.test_every_desktop_command_that_takes_a_webview_path_authorizes_it_through_authorized_scope`, `crates/dockit-core/src/scope.rs` |
-| An external link opens only in the user's own browser, after a confirmation that shows the whole URL (punycode host); only `http(s)` without user info or hidden characters; one dialog at a time; the WebView gets no opener permission | `crates/dockit-core/src/external.rs`, `test.py::TestArchitectureInvariants.test_external_links_open_only_after_the_rust_check_and_a_native_confirm`, `tests/node/studio-runtime.test.js::studio external links ask before a new tab in the browser host` |
+| An external link opens only in the user's own browser, after a confirmation that shows the whole URL (punycode host); `http(s)` URLs of visible characters and without user info pass; one dialog at a time; Rust alone holds the opener | `crates/dockit-core/src/external.rs`, `test.py::TestArchitectureInvariants.test_external_links_open_only_after_the_rust_check_and_a_native_confirm`, `tests/node/studio-runtime.test.js::studio external links ask before a new tab in the browser host` |
 | [SECURITY.md](SECURITY.md) names the private reporting channel, and every test and file it cites exists | `test.py::TestRepositoryContracts.test_security_md_names_the_report_channel_and_claims_only_what_checks_hold` |
 | Only `publish-draft` and `publish-npm` get a write scope in `release.yml`, and `publish-npm` only `id-token: write` | `test.py::TestRepositoryContracts.test_only_publish_draft_and_publish_npm_get_a_write_scope_in_release_yml` |
-| The compiler gives the output the spec corpus (`tests/spec/`) and the golden files (`tests/fixtures/golden/`, frozen from the retired Python CLI) record; a golden changes only with the compiler change that explains it (`DOCKIT_UPDATE_GOLDEN=1 make test-node` rewrites them) | `tests/node/compiler-spec.test.js::shared compiler spec corpus`, `tests/node/compiler-spec.test.js::studio js gives the frozen reference output on the repository documents`, `tests/node/golden.js` |
+| The compiler gives the output the spec corpus (`tests/spec/`) and the golden files (`tests/fixtures/golden/`) record; a golden changes only with the compiler change that explains it (`DOCKIT_UPDATE_GOLDEN=1 make test-node` rewrites them) | `tests/node/compiler-spec.test.js::shared compiler spec corpus`, `tests/node/compiler-spec.test.js::studio js gives the frozen reference output on the repository documents`, `tests/node/golden.js` |
 | The CLI (`doc_kit/bin/dockit.js`, over the Studio compiler) says, exits and writes exactly what its golden outcomes record: `html`, `check`, the page `pdf` prints and its browser arguments, usage errors and the menu, on every document of the frozen corpus (`tests/fixtures/corpus/`) | `tests/node/parity.test.js`, `tests/node/menu.test.js`, `make test-node` |
-| The npm package (`doc_kit/package.json`) has no dependencies and no scripts, ships only its `files` allowlist, and is not `private`: `release.yml` publishes it | `tests/node/package.test.js` |
+| The npm package (`doc_kit/package.json`) takes no dependencies and no scripts, ships its `files` allowlist, and is public: `release.yml` publishes it | `tests/node/package.test.js` |
 | Studio compiles a long document within one frame: `compileMd` takes under 16 ms median on a 150 KB long-lined report and on a 5,000-line document (`tests/fixtures/bench/`), scaled by a calibration loop on slower machines; `make bench` prints the numbers, and CI skips the timing | `tests/node/budgets.test.js`, `make bench` |
 | Every text/surface pair passes WCAG AA (≥ 4.5:1) on dark and light | `tests/node/design.test.js::wcag aa contrast all pairs` |
 | Text on the translucent highlight (`--mark-bg`) passes AAA (≥ 7:1) and text on `--accent-surface` passes AA, composited over every surface | `tests/node/design.test.js::wcag audit composites translucent backgrounds on every surface issue 122` |
@@ -39,22 +39,22 @@ The one list of the project's rules: each row names the check that holds it, or 
 | `doc_kit/assets/kit.css` is built from `src/kit.css` | `tests/node/design.test.js::built css matches src`, `make check-drift` (`test.py::TestMakeTargets.test_check_drift_fails_only_for_what_the_build_changed`) |
 | CI only calls make targets; every check runs locally (`make ci`) | `test.py::TestRepositoryContracts.test_ci_only_calls_make_targets_so_every_check_runs_locally` |
 | The npm tarball, installed into a fresh prefix, works outside the checkout | `make smoke-installed`, `test.py::TestMakeTargets.test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships` |
-| Make it self-evident from the repository: names and structure, not comments or explanations | judgment |
+| Make it self-evident from the repository's names and structure | judgment |
 | No comments except `TODO` (tool directives, shebangs and `make help`'s `## ` stay) | `make lint-comments`, `test.py::TestFlatCommentFreeCode.test_lint_comments_keeps_only_todo_and_machine_directives` |
 | Early return: no deep nesting, no `else` after `return` | `make lint-py`, `make lint-js`, `make lint-rust`, `test.py::TestFlatCommentFreeCode.test_nesting_and_else_after_return_are_errors_in_every_language` |
-| CI never cancels a run on `main`, skips the Rust jobs when no Rust, Studio or build file changed, and runs no step that asserts nothing | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |
+| CI finishes every run on `main`, runs the Rust jobs when a Rust, Studio or build file changed, and every step asserts something | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |
 | Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
 | Every commit message is a Conventional Commit | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
 | Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
 | `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks` |
 | Every workflow pins every action to a full commit SHA (`# vX` names the tag), the same pin everywhere | `test.py::TestRepositoryContracts.test_every_workflow_pins_every_action_to_one_commit_sha` |
 | `release.yml` pins every action by SHA and defaults to a read-only token | `test.py::TestRepositoryContracts.test_release_workflow_pins_every_action_by_sha_and_scopes_permissions` |
-| Releases are cut by a `v*` tag; pushing `main` builds no release | `test.py::TestRepositoryContracts.test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand` |
+| A `v*` tag cuts a release; a push to `main` runs CI | `test.py::TestRepositoryContracts.test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand` |
 | A release has commits and CHANGELOG entries, which are its notes | `test.py::TestReleaseAutomation.test_a_release_has_content_and_its_notes_come_from_the_changelog` |
-| A published tag is never released again (tags are also immutable by GitHub ruleset); the release ships the npm tarball `make smoke-installed` installed and ran, and only `publish-npm` publishes to a registry | `test.py::TestReleaseAutomation.test_release_workflow_never_re_releases_a_tag_and_ships_the_smoke_tested_npm_tarball` |
-| `publish-npm` publishes through trusted publishing (OIDC) in the `npm` environment, which waits for the maintainer: it checks out no code, installs nothing, restores no cache, checks the verified tarball against `SHA256SUMS.txt` and the tag, and runs `npm publish --ignore-scripts --provenance`; no npm token is stored | `test.py::TestReleaseAutomation.test_publish_npm_installs_nothing_and_publishes_only_the_checksummed_tarball` |
+| Each tag is released once (a GitHub ruleset also makes tags immutable); the release ships the npm tarball `make smoke-installed` installed and ran, and only `publish-npm` publishes to a registry | `test.py::TestReleaseAutomation.test_release_workflow_never_re_releases_a_tag_and_ships_the_smoke_tested_npm_tarball` |
+| `publish-npm` publishes through trusted publishing (OIDC) in the `npm` environment, which waits for the maintainer; its steps download the verified tarball, set up Node, check the tarball against `SHA256SUMS.txt` and the tag, and run `npm publish --ignore-scripts --provenance`; OIDC is its only npm credential | `test.py::TestReleaseAutomation.test_publish_npm_installs_nothing_and_publishes_only_the_checksummed_tarball` |
 | `smoke-npm` installs the published version from npm into a fresh prefix, runs `dockit --version`, `html` and `check`, and checks that npm serves the released tarball with provenance | `test.py::TestReleaseAutomation.test_smoke_npm_installs_the_published_version_from_the_registry_and_runs_it` |
-| A release never overwrites assets; a published release's npm tarball is checked against its checksum and provenance | `test.py::TestReleaseAutomation.test_release_workflow_gates_publishing_and_skill_dir` |
+| A release adds each asset once (`gh release upload` fails on an existing name); a published release's npm tarball is checked against its checksum and provenance | `test.py::TestReleaseAutomation.test_release_workflow_gates_publishing_and_skill_dir` |
 | The lockfiles (`uv.lock`, `pnpm-lock.yaml`) pin the dev tools; Renovate updates them | `test.py::TestMakeTargets.test_dev_tools_come_from_the_lockfiles` |
 | CI spends runners only where the change needs them: cross-OS Rust lint after the Linux tests pass, macOS only for pull requests (a push to main already ran `make ci` on macOS in pre-push), and Renovate batches updates weekly | `test.py::TestCiPlan` |
 | The tauri-cli version agrees across files | `test.py::TestRepositoryContracts.test_tauri_cli_version_agrees_everywhere` |
@@ -85,7 +85,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 
 ### Test-first (TDD)
 
-Change behaviour test-first: write the test, see it fail, then make it pass. The `pre-commit` gate refuses implementation committed without its test and names the test it wants (`python3 .githooks/tdd-gate table` prints the whole map); it cannot see whether the test came first. For a behaviour-preserving refactor, the gate prints the mark to set.
+Change behaviour test-first: write the test, see it fail, then make it pass. The `pre-commit` gate wants each implementation committed with its test and names that test (`python3 .githooks/tdd-gate table` prints the whole map); it checks the commit, so writing the test first is on you. For a behaviour-preserving refactor, the gate prints the mark to set.
 
 ### Maintainer commands
 
@@ -95,10 +95,8 @@ Change behaviour test-first: write the test, see it fail, then make it pass. The
 
 1. `make release V=X.Y.Z` on a clean `main` that matches `origin/main` bumps the manifests, writes the CHANGELOG section (a committed `docs/release-notes/X.Y.Z.md` goes on top), runs `make ci`, commits and tags. `python3 scripts/release.py --help` lists its options.
 2. `git push origin main --follow-tags`: `release.yml` checks the tag, runs the tests and builds a **draft** GitHub Release with the installers, the npm package tarball (`make smoke-installed` packed, installed and ran it), `SHA256SUMS.txt` and provenance.
-3. Publish the draft: `release.yml` checks that the tag is on `main` and verifies the npm tarball's checksum and attestation. `publish-npm` then waits in the `npm` environment: approve it on the run page, and it publishes that tarball to npm through trusted publishing, with provenance. `smoke-npm` installs the published version from npm and runs it. A broken release is fixed under a new tag; a version on npm is never replaced.
+3. Publish the draft: `release.yml` checks that the tag is on `main` and verifies the npm tarball's checksum and attestation. `publish-npm` then waits in the `npm` environment: approve it on the run page, and it publishes that tarball to npm through trusted publishing, with provenance. `smoke-npm` installs the published version from npm and runs it. A broken release is fixed under a new tag, since an npm version is immutable.
 4. `make promote-stable V=X.Y.Z` moves `stable`, which the plugin marketplace installs, to the tag.
-
-The PyPI package `doc-kit-studio` (0.11.0 and earlier) stays published but is no longer developed; the npm package `doc-kit-studio` (`doc_kit/package.json`) replaces it.
 
 #### npm: first publish (once, by hand)
 
@@ -120,11 +118,8 @@ npm adds a trusted publisher only to a package that exists, so the maintainer pu
 3. On npmjs.com, open `doc-kit-studio` → *Settings* → *Trusted Publisher* → *GitHub Actions*, and enter user `chaudepark`, repository `doc-kit`, workflow filename `release.yml`, environment `npm`. Tick *npm publish*: a new configuration may only stage a version until it is ticked.
 4. In the same settings, under *Publishing access*, choose *Require two-factor authentication and disallow bypass 2fa tokens (recommended)*.
 5. `npm logout`.
-6. Within 2 days, cut the first release through CI ([Releasing](#releasing-maintainers)): a trusted publisher that publishes nothing for 2 days expires, and step 3 is done again.
+6. Within 2 days, cut the first release through CI ([Releasing](#releasing-maintainers)): an unused trusted publisher expires after 2 days, and step 3 is done again.
 
-After that first release is on npm:
-
-1. `npm login`, `npm deprecate doc-kit-studio@0.0.0 "placeholder"`, `npm logout`.
-2. Drop the README note that the package is not published yet, and its line in `tests/node/package.test.js`.
+After the first release is on npm: `npm login`, `npm deprecate doc-kit-studio@0.0.0 "placeholder"`, `npm logout`.
 
 Open a pull request with a brief summary, and a before/after screenshot if you changed visuals.

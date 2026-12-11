@@ -10,7 +10,7 @@ English | [日本語](syntax.md)
 
 :::tldr Key takeaways
 - **Plain Markdown works out of the box** --- headings, lists, tables, and code blocks automatically get a sticky TOC, proportional table columns, reading-time estimates, text scaling, and Web Speech read-aloud.
-- **Zero hand-written HTML/CSS** --- add `:::tldr`, `:::analogy`, `:::cards`, `:::deep`, or `:::glossary` directly inside Markdown.
+- **Directives for the layout** --- add `:::tldr`, `:::analogy`, `:::cards`, `:::deep`, or `:::glossary` directly inside Markdown.
 - **One command, ~3 ms of work** (~70 ms with Node.js start-up) --- `dockit guide.md` writes a single offline HTML file next to it with built-in dark + light WCAG AA (≥ 4.5:1) verification (the desktop **doc-kit Studio** also offers real-time preview editing).
 :::
 
@@ -22,7 +22,7 @@ Start your file with an optional `---` frontmatter block for the eyebrow `badge`
 ---
 badge: doc-kit
 lead: State the main takeaway in one or two crisp sentences right under the title.
-toc: auto       # auto (default: shown with >= 2 H2s) | true (always) | false (no table of contents)
+toc: auto       # auto (default: shown with >= 2 H2s) | true (always) | false (off)
 depth: full     # full (default) | simple (start with :::deep blocks folded)
 title: Tab title # default: the first # heading (browser tab and multi-page index)
 ---
@@ -39,7 +39,7 @@ title: Tab title # default: the first # heading (browser tab and multi-page inde
 
 ## 2. Inline Emphasis, Ruby & `?` Speech Balloons
 
-Designed so readers never stall on jargon, dense terminology, or visual glare.
+Inline syntax for key phrases, hard terms and shortcuts.
 
 | Purpose | Syntax | Rendered UI |
 |---|---|---|
@@ -51,10 +51,10 @@ Designed so readers never stall on jargon, dense terminology, or visual glare.
 | Keyboard key | `[[⌘]] [[K]]` | Tactile keycap (`<kbd>`) |
 | One-off `?` balloon | `[term]{tip="Plain explanation"}` | Circular `?` button + speech balloon (hover, Tab & tap) |
 | Action button | `[Get Started](#start){.btn-primary}` | Accent CTA button (secondary: `{.btn}`) |
-| Static badge | `[beta]{.badge}` | Neutral metadata pill (never accent colored) |
+| Static badge | `[beta]{.badge}` | Neutral metadata pill |
 
 ```markdown
-Jargon like [Optical Alignment]{tip="Adjusting position for how the human eye perceives balance, not raw pixel math."} gets an accessible `?` speech balloon.
+Jargon like [Optical Alignment]{tip="Adjusting position to how the human eye perceives balance."} gets an accessible `?` speech balloon.
 
 Use **bold** for key phrases, *emphasis* for nuance, ==highlights== for conclusions, furigana like {錯視|さくし} for hard-to-read kanji, and [[⌘]] [[K]] for shortcuts.
 ```
@@ -63,16 +63,16 @@ Use **bold** for key phrases, *emphasis* for nuance, ==highlights== for conclusi
 
 ### Auto-Balloon Glossary (`:::glossary`)
 
-Define domain terms once in a `:::glossary` block — `dockit` renders the definition list **and automatically attaches `?` speech balloons to the first occurrence of every term in each section** (so jumping straight to Section 4 still explains forgotten terms without cluttering repeated prose).
+Define domain terms once in a `:::glossary` block — `dockit` renders the definition list **and automatically attaches `?` speech balloons to the first occurrence of every term in each section**, so a reader who jumps straight to Section 4 still gets the explanation.
 
 ```markdown
 :::glossary
 - WCAG AA: International accessibility standard requiring at least 4.5:1 contrast for body text.
-- Optical Alignment | Visual Alignment: Adjusting alignment to match human visual perception rather than raw pixel math (use `|` for aliases).
+- Optical Alignment | Visual Alignment: Adjusting alignment to match human visual perception (use `|` for aliases).
 :::
 ```
 
-Clicking **See in glossary →** inside any balloon or the top-right **`Terms N` button ([[g]] key)** opens a slide-over Glossary Drawer without losing your scroll position — solving both pre-reading prep and mid-reading lookup. Instant in-page search ([[/]] key) is also embedded automatically in the TOC rail.
+Clicking **See in glossary →** inside any balloon or the top-right **`Terms N` button ([[g]] key)** opens a slide-over Glossary Drawer and keeps your scroll position. Instant in-page search ([[/]] key) is also embedded automatically in the TOC rail.
 
 ## 3. Analogies & Callouts (`:::analogy`, `:::info`, `:::warn`, `:::danger`, `:::ok`)
 
@@ -80,7 +80,7 @@ Pair abstract concepts with everyday physical metaphors using `:::analogy`, and 
 
 ```markdown
 :::analogy Think of it like sticky notes inside a book
-Instead of flipping to the back for a dictionary, the definition sits quietly right beside the word.
+The definition sits right beside the word.
 :::
 
 :::info Note
@@ -114,7 +114,7 @@ Use `### 1. Step` for numbered step cards or `### [Title](#anchor)` for interact
 :::
 
 :::ba Before | After
-Walls of dense prose with no clear eye-flow.
+Walls of dense prose.
 
 ---
 
@@ -148,7 +148,7 @@ Show a plain-language summary right here for beginners or readers in a hurry.
 :::
 
 :::deep Technical internals (click Show to peek)
-Detailed specs, tables, or code live here without overwhelming first-time readers.
+Detailed specs, tables, or code live here, folded for first-time readers.
 :::
 ```
 
@@ -166,7 +166,14 @@ Write the folded content here. Lists and code blocks work too.
 ```
 
 ### Automatic image & SVG embedding
-Write plain Markdown such as `![caption](images/chart.png)` or `![diagram](figures/arch.svg)`. At build time PNG/JPEG/WebP files become `data:` URIs and SVG files become inline SVG, so the result is **a single HTML file with no external files**. Only image files (PNG, JPEG, GIF, WebP, AVIF or SVG, checked by their content too) of up to 5 MB inside the Markdown file's own folder tree are read: an absolute path, a `..` that leaves the folder, a symlink pointing outside it or a file that is not an image is never read; its alt text stays and a warning is printed with the file and line (`dockit: warning: guide.md:12: …`). Studio underlines that line in the editor; hover it to read the warning.
+Write plain Markdown such as `![caption](images/chart.png)` or `![diagram](figures/arch.svg)`. At build time raster images become `data:` URIs and SVG files become inline SVG, so the result is **one self-contained HTML file**.
+
+`dockit html` embeds an image file when:
+
+- it is PNG, JPEG, GIF, WebP, AVIF or SVG (checked by its content too), up to 5 MB;
+- its relative path leads down from the Markdown file's folder and stays inside it.
+
+Any other image file keeps its alt text, with a warning that names the file and line (`dockit: warning: guide.md:12: …`); Studio underlines that line. A missing file or a remote URL fails the page check.
 
 ### Multi-chapter book mode
 Pass a folder (its `.md` files, README / index first) or several `.md` files to `dockit html` and the `.md` links between pages are rewritten to `.html`, with "Previous chapter / Contents / Next chapter" navigation added above and below each page.
@@ -177,7 +184,9 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```
 
 ### Auto SVG flow diagrams (`:::flow`) & persistent checklists (`- [ ]`)
-Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes automatically. Each line inside `:::flow` is one row of boxes, and `→` works the same as `->`. Write `-[label]->` to put a label on an arrow, `*Node*` to highlight a box in the accent color, and `Node (sub)` to add a smaller second line under the box name. Top-level `- [ ]` / `- [x]` task items become an interactive checklist saved automatically to `localStorage`, and a list made only of tasks also gets a progress bar (top-level tasks in lists mixed with ordinary items, and in ordered lists, are saved too; nested task items can be checked on screen but are not persisted).
+Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes. Each line inside `:::flow` is one row of boxes, and `→` works the same as `->`. Write `-[label]->` to label an arrow, `*Node*` to highlight a box in the accent color, and `Node (sub)` to add a smaller second line under the box name.
+
+Top-level `- [ ]` / `- [x]` task items become a checklist saved to `localStorage`, in mixed and ordered lists too, and a list made only of tasks gets a progress bar. A nested task item keeps its tick for the current visit.
 
 ```markdown
 :::flow From draft to publication
@@ -186,11 +195,11 @@ Export → HTML / PDF
 :::
 
 - [x] Write the 3-point summary at the top with `:::tldr`
-- [ ] Confirm `dockit check` reports no findings
+- [ ] Run `dockit check` until it exits 0
 ```
 
 ### Readability coach, PDF & Playground
-From the CLI, convert a single Markdown file straight to PDF. The zero-install [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions entirely in the browser.
+From the CLI, convert a single Markdown file straight to PDF. The [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions in the browser.
 
 ```sh
 dockit check guide.md                       # readability findings by line (exit 1 while any remain)
@@ -198,7 +207,7 @@ dockit pdf guide.md                         # clean print-ready PDF for handouts
 ```
 
 :::deep Switch screens within one file (:::home / :::view)
-To flip through one screen at a time, like a manual's quick-reference page, use `:::home` and `:::view slug`. A tab bar is generated in the header automatically, and each screen gets a "← Back" button in its top-left corner (pure CSS routing, no JavaScript).
+To flip through one screen at a time, like a manual's quick-reference page, use `:::home` and `:::view slug`. A tab bar is generated in the header automatically, and each screen gets a "← Back" button in its top-left corner (routed by the CSS `:target` selector).
 
 ```markdown
 :::home
@@ -228,20 +237,20 @@ Use the same words for the card heading and the `##` heading of the screen it op
 | `:::deep Title` | Folded technical detail | Auto-enables `Simple \| Full` toggle |
 | `:::glossary` | Glossary + auto `?` balloons | `- Term \| Alias: Definition` format with jump links |
 | `:::picker Title` | Interactive decision helper | `### Choice` tabs swap answer panels instantly |
-| `### Title [Tag]` in `:::cards` | Filterable card grid | Two or more different `[Tag]`s add filter chips; no argument needed |
+| `### Title [Tag]` in `:::cards` | Filterable card grid | Two or more different `[Tag]`s add filter chips |
 | `:::info` / `warn` / `danger` / `ok` | Semantic callouts | High-contrast neutral body + status bar |
 | `:::cards` / `:::cards 2` | Responsive card grid | `### [Title](#id)` makes clickable cards |
 | `:::ba Left \| Right` | Before → After grid | Split sides with `---` |
 | `:::flow Caption` | Auto SVG flow diagram | `A -> B -> C` renders theme-reactive SVG; `-[label]->`, `*Node*`, `Node (sub)` |
 | `- [ ]` / `- [x]` | Persistent checklist | Live progress bar + `localStorage` persistence |
 | `:::details Summary` | Collapsible `<details>` | Keyboard-accessible disclosure |
-| `:::home` / `:::view slug` | Single-screen views in one file | Auto header tab bar + `← Back` on each view (no JS) |
+| `:::home` / `:::view slug` | Single-screen views in one file | Auto header tab bar + `← Back` on each view (CSS `:target`) |
 | `{漢字\|ふりがな}` | Ruby / Furigana | Phonetic reading above kanji |
 | `[term]{tip="..."}` | Single `?` speech balloon | Unified hover, Tab & tap UI |
 | `==mark==` / `[[Key]]` | Highlight / Keycap | Soft AAA highlight & `<kbd>` |
 | `:::lead` / `:::how` | Lead paragraph / one-line action | Same look as the frontmatter `lead`; a single how-to line |
 | `:::vals` / `:::vals few` | Side-by-side grid | Each block inside (figure, paragraph ...) gets a cell; `few` sizes cells for a handful |
-| `:::section` | Plain `<section>` | Groups content without changing its look |
+| `:::section` | Plain `<section>` | Groups content and keeps its look |
 
 Aliases are read too: `:::note` / `:::tip` (= `info`), `:::warning` (= `warn`), `:::summary` (= `tldr`), `:::abstract` (= `lead`).
 
@@ -250,7 +259,7 @@ Aliases are read too: `:::note` / `:::tip` (= `info`), `:::warning` (= `warn`), 
 doc-kit reads a subset of Markdown plus its own syntax. These are the places where it reads text differently from other Markdown tools:
 
 - **Supported:** link titles (`[text](url "title")`), one pair of parentheses inside a URL (`https://en.wikipedia.org/wiki/Foo_(bar)`), `***bold italic***`, and `\|` for a literal pipe inside a table cell.
-- **Not supported:** autolinks (`<https://example.com>` and bare URLs stay text), backslash escapes outside tables (the backslash stays and `\*x\*` is still emphasis: put such text in backticks), hard line breaks (use `<br>`), column alignment (`:---:` is accepted and ignored), and padding of table rows that have fewer cells.
+- **Read differently:** `<https://example.com>` and bare URLs stay text; outside tables a backslash stays as typed and `\*x\*` is still emphasis (put such text in backticks); a line break needs `<br>`; `:---:` reads as `---`, so columns keep the default alignment; a short table row gets only the cells it lists.
 - **doc-kit syntax that can catch plain text:** `2 * 3 * 4` becomes emphasis, `a == b or c == d` becomes a highlight, `{a|b}` becomes ruby and `array[[0]]` becomes a key cap. Put such text in backticks.
-- **Raw HTML:** a `<div>` block ends at its first closing `</div>` line, so nested raw blocks are not supported. Markup that could run script is shown as text.
-- **Page language:** a page counts as Japanese when Japanese characters are more than about a tenth of its prose letters. Code blocks and inline code are not counted. Chinese text also counts as Japanese. `lang:` in the frontmatter overrides it for the `lang` attribute and the reader bar, contents and reading-time labels; callout default titles (Note, Warning) still follow the detection.
+- **Raw HTML:** a `<div>` block ends at its first closing `</div>` line, so write raw blocks one level deep. Markup that could run script is shown as text.
+- **Page language:** a page counts as Japanese when Japanese characters are more than about a tenth of the letters in its prose, the text outside code blocks and inline code. Chinese text also counts as Japanese. `lang:` in the frontmatter overrides it for the `lang` attribute and the reader bar, contents and reading-time labels; callout default titles (Note, Warning) still follow the detection.
