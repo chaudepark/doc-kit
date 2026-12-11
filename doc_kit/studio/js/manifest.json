@@ -6,6 +6,7 @@
     "compiler.js",
     "history.js",
     "preview.js",
+    "marks.js",
     "find.js",
     "palette.js",
     "workspace.js",

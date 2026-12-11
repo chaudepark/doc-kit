@@ -859,9 +859,11 @@ Second card.
         self.assertEqual(
             comp.warnings,
             [
-                "unknown directive :::warnning: its title is dropped and its body is shown as plain blocks",
-                "a ':::' line closes no directive: it is shown as text",
-                ":::deep is never closed: it runs to the end of the document",
+                doc_kit.markdown.CompileWarning(
+                    8, "unknown directive :::warnning: its title is dropped and its body is shown as plain blocks"
+                ),
+                doc_kit.markdown.CompileWarning(13, "a ':::' line closes no directive: it is shown as text"),
+                doc_kit.markdown.CompileWarning(16, ":::deep is never closed: it runs to the end of the document"),
             ],
         )
         cf = doc_kit.confluence.markdown_to_confluence(md)

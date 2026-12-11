@@ -34,7 +34,8 @@ from .blocks import (
 )
 from .blocks import MAX_NESTING_DEPTH as MAX_NESTING_DEPTH
 from .blocks import NESTING_TOO_DEEP_WARNING as NESTING_TOO_DEEP_WARNING
-from .text import PAGE_IDS, Slugger, is_japanese, parse_frontmatter
+from .blocks import CompileWarning as CompileWarning
+from .text import PAGE_IDS, Slugger, is_japanese, split_frontmatter
 
 _AMPERSAND_NOT_STARTING_A_CHARACTER_REFERENCE = re.compile(r"&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
 
@@ -599,22 +600,27 @@ class MarkdownCompiler:
         self._sec_num = 0
         self._check_seq = 0
         self._pending_search_idx: Optional[int] = None
-        self.warnings: List[str] = []
+        self.warnings: List[CompileWarning] = []
+        self._line = 1
 
     def compile(self, src: str) -> Tuple[Dict[str, str], str]:
-        meta, body = parse_frontmatter(src)
-        self._warn_about_unknown_frontmatter_values(meta)
+        meta, body, key_lines, body_line = split_frontmatter(src)
+        self._warn_about_unknown_frontmatter_values(meta, key_lines)
         self.ja = is_japanese(body)
         lines = body.split("\n")
         self.glossary_entries, self.glossary_by_word = _extract_glossary(lines)
         self._register_glossary_entries()
-        rendered = self._render_blocks(parse_blocks(lines, HTML_BLOCK_SYNTAX), top_level=True)
+        rendered = self._render_blocks(parse_blocks(lines, HTML_BLOCK_SYNTAX, body_line), top_level=True)
+        self.warnings.sort(key=lambda warning: warning.line)
         return meta, rendered
 
-    def _warn_about_unknown_frontmatter_values(self, meta: Dict[str, str]) -> None:
+    def _warn(self, line: int, message: str) -> None:
+        self.warnings.append(CompileWarning(line, message))
+
+    def _warn_about_unknown_frontmatter_values(self, meta: Dict[str, str], key_lines: Dict[str, int]) -> None:
         for key, allowed in _FRONTMATTER_ALLOWED_VALUES:
             if key in meta and meta[key].lower() not in allowed:
-                self.warnings.append(f"frontmatter {key}: {meta[key]!r} is not {', '.join(allowed[:-1])} or {allowed[-1]}")
+                self._warn(key_lines[key], f"frontmatter {key}: {meta[key]!r} is not {', '.join(allowed[:-1])} or {allowed[-1]}")
 
     def _register_glossary_entries(self) -> None:
         for item in self.glossary_entries:
@@ -731,7 +737,7 @@ class MarkdownCompiler:
         return url
 
     def _refuse_image(self, alt: str, target: str, block: bool, reason: str) -> str:
-        self.warnings.append(f"image {target!r} not embedded: {reason}; its alt text is shown instead")
+        self._warn(self._line, f"image {target!r} not embedded: {reason}; its alt text is shown instead")
         text = html.escape(alt, quote=False)
         if not block:
             return text
@@ -768,9 +774,16 @@ class MarkdownCompiler:
         return "\n".join(self._render_block(block, top_level) for block in blocks)
 
     def _render_block(self, block: Block, top_level: bool = False) -> str:
-        if isinstance(block, Heading):
-            return self._heading_html(block, top_level)
-        return self._block_renderers()[type(block)](block)
+        outer_line, self._line = self._line, block.line
+        rendered = self._heading_html(block, top_level) if isinstance(block, Heading) else self._block_renderers()[type(block)](block)
+        self._line = outer_line
+        return rendered
+
+    def _inline_at(self, line: int, text: str, allow_glossary: bool = True) -> str:
+        outer_line, self._line = self._line, line
+        rendered = self._inline(text, allow_glossary)
+        self._line = outer_line
+        return rendered
 
     def _block_renderers(self) -> Dict[type, Callable[[Any], str]]:
         return {
@@ -787,14 +800,14 @@ class MarkdownCompiler:
         }
 
     def _shown_as_text_html(self, block: ShownAsText) -> str:
-        warn_nesting_too_deep(self.warnings)
+        warn_nesting_too_deep(self.warnings, block.line)
         return source_lines_as_text(block.lines)
 
     def _directive_html(self, directive: Directive) -> str:
         if not directive.closed:
-            self.warnings.append(f":::{directive.kind} is never closed: it runs to the end of the document")
+            self._warn(directive.line, f":::{directive.kind} is never closed: it runs to the end of the document")
         if directive.kind not in KNOWN_DIRECTIVES:
-            self.warnings.append(f"unknown directive :::{directive.kind}: its title is dropped and its body is shown as plain blocks")
+            self._warn(directive.line, f"unknown directive :::{directive.kind}: its title is dropped and its body is shown as plain blocks")
         return self._render_directive(directive.kind, directive.arg, directive.body)
 
     def _code_block_html(self, code: CodeBlock) -> str:
@@ -858,25 +871,25 @@ class MarkdownCompiler:
     def _table_html(self, table: Table) -> str:
         table_class, colgroup = self._table_layout(table.header, table.rows)
         header_html = "".join(f"<th>{self._inline(cell, allow_glossary=False)}</th>" for cell in table.header)
-        body_html = "".join(self._table_row_html(row) for row in table.rows)
+        body_html = "".join(self._table_row_html(row, table.line + 2 + position) for position, row in enumerate(table.rows))
         class_attribute = f' class="{table_class}"' if table_class else ""
         return (
             f'<div class="dk-table-wrap"><table{class_attribute}>{colgroup}<thead><tr>{header_html}</tr></thead>'
             f"<tbody>{body_html}</tbody></table></div>"
         )
 
-    def _table_row_html(self, row: List[str]) -> str:
+    def _table_row_html(self, row: List[str], line: int) -> str:
         first_cell_is_row_header = len(row) > 1
         cells = []
         for position, cell in enumerate(row):
             tag = "th" if position == 0 and first_cell_is_row_header else "td"
-            cells.append(f"<{tag}>{self._inline(cell, allow_glossary=False)}</{tag}>")
+            cells.append(f"<{tag}>{self._inline_at(line, cell, allow_glossary=False)}</{tag}>")
         return f"<tr>{''.join(cells)}</tr>"
 
     def _paragraph_html(self, paragraph: Paragraph) -> str:
-        for line in paragraph.lines:
+        for position, line in enumerate(paragraph.lines):
             if _DIRECTIVE_CLOSE.fullmatch(line):
-                self.warnings.append("a ':::' line closes no directive: it is shown as text")
+                self._warn(paragraph.line + position, "a ':::' line closes no directive: it is shown as text")
         paragraph_source = " ".join(paragraph.lines)
         self._describe_pending_search_item_with(paragraph_source)
         return f"<p>{self._inline(paragraph_source)}</p>"
@@ -912,7 +925,7 @@ class MarkdownCompiler:
 
     def _list_entry(self, item: ListItem) -> ListEntry:
         sub_html = "".join(self._render_block(sublist) for sublist in item.sublists) + self._render_blocks(item.blocks)
-        return item.done, self._inline(item.text), sub_html
+        return item.done, self._inline_at(item.line, item.text), sub_html
 
     def _next_checklist_id(self) -> str:
         self._check_seq += 1

@@ -14,6 +14,7 @@ from .blocks import (
     Block,
     BlockImage,
     CodeBlock,
+    CompileWarning,
     Directive,
     DirectiveBody,
     FlowLines,
@@ -29,6 +30,7 @@ from .blocks import (
     ShownAsText,
     Table,
     parse_blocks,
+    print_warnings,
     warn_nesting_too_deep,
 )
 from .files import _guard_output_not_input, _refuse_markdown_output, _resolve_output_path, free_path
@@ -44,7 +46,7 @@ from .markdown import (
     source_lines_as_text,
     sub_lazy_pair_matches,
 )
-from .text import _normalize_text_input, is_japanese, parse_frontmatter
+from .text import _normalize_text_input, is_japanese, split_frontmatter
 
 _CHARACTERS_XML_1_0_FORBIDS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 _SCRIPT_CAPABLE_URL_SCHEME = re.compile(r"(?i)^(?:javascript|vbscript|data|file):")
@@ -153,7 +155,7 @@ def _task_box_symbol(done: Optional[bool]) -> str:
 
 
 class _StorageFormatWriter:
-    def __init__(self, ja: bool, warnings: List[str]) -> None:
+    def __init__(self, ja: bool, warnings: List[CompileWarning]) -> None:
         self.ja = ja
         self.warnings = warnings
 
@@ -180,7 +182,7 @@ class _StorageFormatWriter:
         return renderers[type(block)](block)
 
     def _shown_as_text(self, block: ShownAsText) -> str:
-        warn_nesting_too_deep(self.warnings)
+        warn_nesting_too_deep(self.warnings, block.line)
         return source_lines_as_text(block.lines)
 
     def _directive(self, directive: Directive) -> str:
@@ -299,13 +301,13 @@ def _table(table: Table) -> str:
     return f"<table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table>"
 
 
-def markdown_to_confluence(src: str, warnings: Optional[List[str]] = None) -> str:
-    meta, body = parse_frontmatter(src)
+def markdown_to_confluence(src: str, warnings: Optional[List[CompileWarning]] = None) -> str:
+    meta, body, _key_lines, body_line = split_frontmatter(src)
     writer = _StorageFormatWriter(is_japanese(body), [] if warnings is None else warnings)
     head_parts = []
     if meta.get("lead"):
         head_parts.append(_macro("info", f"<p>{html.escape(meta['lead'])}</p>", meta.get("badge", "")))
-    page = "\n".join(head_parts + [writer.render(parse_blocks(body.split("\n"), CONFLUENCE_BLOCK_SYNTAX))])
+    page = "\n".join(head_parts + [writer.render(parse_blocks(body.split("\n"), CONFLUENCE_BLOCK_SYNTAX, body_line))])
     return _CHARACTERS_XML_1_0_FORBIDS.sub("", page) + "\n"
 
 
@@ -808,10 +810,9 @@ def _markdown_file_to_confluence(args, src: pathlib.Path, t0: float) -> int:
     out = _resolve_output_path(args.out, src.with_name(f"{src.stem}.confluence.xml"), f"{src.stem}.confluence.xml", "confluence")
     _guard_output_not_input(out, [src], "confluence")
     _refuse_markdown_output(out, "confluence")
-    warnings: List[str] = []
+    warnings: List[CompileWarning] = []
     converted = markdown_to_confluence(src.read_text(encoding="utf-8"), warnings)
-    for warning in warnings:
-        print(f"dockit: warning: {src.name}: {warning}", file=sys.stderr)
+    print_warnings(src.name, warnings)
     _write_and_tell(out, converted, "Confluence Storage Format", t0)
     return 0
 

@@ -203,6 +203,14 @@ button, input, select, textarea { font-family: inherit; }
   font: 400 var(--ed-size)/1.8 var(--mono); tab-size: 2; caret-color: var(--acc);
 }
 .st-editor::placeholder { color: var(--mut); }
+.st-editor { position: relative; z-index: 1; }
+.st-ed-marks { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; }
+.st-ed-marks-text { display: block; color: transparent; }
+.st-ed-warn { text-decoration: underline wavy var(--warn); text-decoration-skip-ink: none; text-underline-offset: .3em; }
+.st-ed-tip {
+  position: fixed; z-index: 60; max-width: min(28rem, calc(100vw - 1rem)); padding: .4rem .6rem; border-radius: var(--r-sm);
+  background: var(--s1); color: var(--fg); box-shadow: var(--shadow); font-size: .75rem; line-height: 1.5; white-space: pre-line; pointer-events: none;
+}
 .st-preview { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg); }
 
 .st-find {

@@ -167,6 +167,7 @@ function render() {
   }
 
   updateDoctor(ed.value);
+  markWarningsInEditor(c.warnings);
   updateCursorStats();
   if (findBar.classList.contains('open')) refreshFindMatches(false);
   stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;

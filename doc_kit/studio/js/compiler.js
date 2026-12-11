@@ -12,16 +12,18 @@ function _frontmatterValue(v) {
 function _splitFrontmatter(raw) {
   const src = _normalizeInput(raw);
   const fm = src.match(/^---\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
-  if (!fm) return { meta: {}, body: src };
-  const meta = {};
-  for (const rl of (fm[1] || '').split('\n')) {
+  const noFrontmatter = { meta: {}, body: src, keyLines: {}, bodyLine: 1 };
+  if (!fm) return noFrontmatter;
+  const meta = {}, keyLines = {};
+  for (const [position, rl] of (fm[1] || '').split('\n').entries()) {
     const l = rl.trim();
     if (!l || l.startsWith('#')) continue;
-    if (!/^[^\s:#"'-][^:]*:/.test(l)) return { meta: {}, body: src };
-    const i = l.indexOf(':');
-    meta[l.slice(0, i).trim().toLowerCase()] = _frontmatterValue(l.slice(i + 1));
+    if (!/^[^\s:#"'-][^:]*:/.test(l)) return noFrontmatter;
+    const i = l.indexOf(':'), key = l.slice(0, i).trim().toLowerCase();
+    meta[key] = _frontmatterValue(l.slice(i + 1));
+    keyLines[key] = position + 2;
   }
-  return { meta, body: src.slice(fm[0].length) };
+  return { meta, body: src.slice(fm[0].length), keyLines, bodyLine: fm[0].split('\n').length };
 }
 const _PROSE_STRIP = /<!--(?:(?!<!--)[\s\S])*?-->|<(style|script|pre|code)\b(?:(?!<\1\b)[\s\S])*?<\/\1>|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;/gi;
 function _isJa(body) {
@@ -78,19 +80,41 @@ function _closesDirective(scan, line) {
   return _DIRECTIVE_CLOSER_RE.test(line) && --scan.depth === 0;
 }
 function _directiveBody(ls, start) {
-  const inner = [], scan = { depth: 1, fence: null };
+  const inner = _numbered([], _sourceLine(ls, start)), scan = { depth: 1, fence: null };
   let i = start;
   for (; i < ls.length; i++) {
-    if (_closesDirective(scan, ls[i].trim())) return { inner, next: i + 1 };
+    if (_closesDirective(scan, ls[i].trim())) return { inner, next: i + 1, closed: true };
     inner.push(ls[i]);
   }
-  return { inner, next: i };
+  return { inner, next: i, closed: false };
 }
+const _firstLineOf = new WeakMap();
+function _numbered(lines, first) {
+  _firstLineOf.set(lines, first);
+  return lines;
+}
+const _sourceLine = (ls, i) => _firstLineOf.get(ls) + i;
+function _atLine(ctx, line, render) {
+  const outer = ctx.line;
+  ctx.line = line;
+  try {
+    return render();
+  } finally {
+    ctx.line = outer;
+  }
+}
+const _warn = (ctx, line, message) => ctx.warnings.push({ line, message });
 const MAX_NESTING_DEPTH = 50;
 const _NESTING_TOO_DEEP_WARNING = `lists, blockquotes and ::: blocks nest more than ${MAX_NESTING_DEPTH} deep: the deeper ones are shown as text`;
-function _nestingExceeded(ctx) {
+function _warnNestingTooDeep(warnings, line) {
+  const earlier = warnings.findIndex(w => w.message === _NESTING_TOO_DEEP_WARNING);
+  if (earlier >= 0 && warnings[earlier].line <= line) return;
+  if (earlier >= 0) warnings.splice(earlier, 1);
+  warnings.push({ line, message: _NESTING_TOO_DEEP_WARNING });
+}
+function _nestingExceeded(ctx, line) {
   if (ctx.nesting < MAX_NESTING_DEPTH) return false;
-  if (!ctx.warnings.includes(_NESTING_TOO_DEEP_WARNING)) ctx.warnings.push(_NESTING_TOO_DEEP_WARNING);
+  _warnNestingTooDeep(ctx.warnings, line);
   return true;
 }
 function _insideNesting(ctx, render) {
@@ -468,9 +492,27 @@ function _rewriteLink(u) {
   if (u.includes('\x00')) return '#';
   return /^(?:javascript|vbscript|data|file):/i.test(u.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : u;
 }
-function _localImageRefused(target) {
+const _IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg'];
+function _localImageRefusal(target) {
   const p = target.split(/[?#]/)[0];
-  return /^(?:[/\\~]|[A-Za-z]:)/.test(p) || p.split(/[/\\]/).includes('..') || !/\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(p);
+  if (/^(?:[/\\~]|[A-Za-z]:)/.test(p)) return 'absolute paths are not read';
+  if (p.split(/[/\\]/).includes('..')) return "'..' leaves the document's folder";
+  if (!_IMAGE_EXTENSIONS.some(extension => p.toLowerCase().endsWith(extension))) return `only ${_IMAGE_EXTENSIONS.join(', ')} files are embedded`;
+  return '';
+}
+const _PYTHON_REPR_ESCAPED = /[\\'\t\n\r]|[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
+const _PYTHON_REPR_NAMED_ESCAPES = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
+function _pythonReprEscape(ch, quote) {
+  if (ch === "'") return quote === "'" ? "\\'" : ch;
+  if (Object.hasOwn(_PYTHON_REPR_NAMED_ESCAPES, ch)) return _PYTHON_REPR_NAMED_ESCAPES[ch];
+  const cp = ch.codePointAt(0);
+  if (cp < 0x100) return '\\x' + cp.toString(16).padStart(2, '0');
+  if (cp < 0x10000) return '\\u' + cp.toString(16).padStart(4, '0');
+  return '\\U' + cp.toString(16).padStart(8, '0');
+}
+function _pythonRepr(s) {
+  const quote = s.includes("'") && !s.includes('"') ? '"' : "'";
+  return quote + s.replace(_PYTHON_REPR_ESCAPED, ch => _pythonReprEscape(ch, quote)) + quote;
 }
 const _hasUrlScheme = target => /^[A-Za-z][A-Za-z0-9+.-]+:/.test(target);
 function _scriptSafeImageSource(target) {
@@ -482,10 +524,17 @@ function _altTextInPlaceOfImage(alt, block) {
   if (!block) return text;
   return text ? `<p>${text}</p>` : '';
 }
-function _imageHtml(alt, target, block) {
+function _imageRefusal(target, src) {
+  return src !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : '';
+}
+function _imageHtml(page, alt, target, block) {
   const safeAlt = _escAttr(alt);
   const src = _scriptSafeImageSource(target);
-  if (src !== '#' && !_hasUrlScheme(target) && _localImageRefused(target)) return _altTextInPlaceOfImage(alt, block);
+  const refusal = _imageRefusal(target, src);
+  if (refusal) {
+    _warn(page, page.line, `image ${_pythonRepr(target)} not embedded: ${refusal}; its alt text is shown instead`);
+    return _altTextInPlaceOfImage(alt, block);
+  }
   const img = `<img src="${_escAttr(src)}" alt="${safeAlt}">`;
   return block ? `<figure class="dk-fig">${img}<figcaption>${_escText(alt)}</figcaption></figure>` : img;
 }
@@ -782,16 +831,24 @@ function _collectGlossary(page) {
     names.forEach(w => page.byWord.set(w, item));
   }
 }
+const _FRONTMATTER_ALLOWED_VALUES = [['toc', ['auto', 'true', 'false']], ['depth', ['simple', 'full']]];
+function _warnAboutUnknownFrontmatterValues(page, keyLines) {
+  for (const [key, allowed] of _FRONTMATTER_ALLOWED_VALUES) {
+    if (!Object.hasOwn(page.meta, key) || allowed.includes(page.meta[key].toLowerCase())) continue;
+    _warn(page, keyLines[key], `frontmatter ${key}: ${_pythonRepr(page.meta[key])} is not ${allowed.slice(0, -1).join(', ')} or ${allowed[allowed.length - 1]}`);
+  }
+}
 function _newPage(raw) {
-  const { meta, body } = _splitFrontmatter(raw);
+  const { meta, body, keyLines, bodyLine } = _splitFrontmatter(raw);
   const ja = _isJa(body);
   const page = {
-    meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: body.split('\n'),
+    meta, ja, words: _PAGE_WORDS[_languageOf(ja)], lines: _numbered(body.split('\n'), bodyLine),
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
     h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
-    nesting: 0, warnings: [],
+    nesting: 0, warnings: [], line: bodyLine,
   };
+  _warnAboutUnknownFrontmatterValues(page, keyLines);
   _collectGlossary(page);
   page.glossRe = _glossaryTermPattern(page.byWord);
   page.slug = _makeSlugger(_PAGE_IDS);
@@ -830,7 +887,7 @@ function _inline(page, txt, linkGlossary = true) {
   txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
   txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
   txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(_tipBalloon(page, l, _plainPhText(a || b, ph, 'I'), _plainPhText(l, ph, 'I'))));
-  txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(_plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
+  txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(page, _plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
   txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${_buttonClass(c)}" href="${_linkHref(u)}"${_titleAttr(t)}>${l}</a>`));
   txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
   txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${_linkHref(u)}"${_titleAttr(t)}>${l}</a>`));
@@ -916,10 +973,10 @@ function _linesOfCodeFences(inner) {
   });
 }
 function _sectionsBySubheading(inner) {
-  const intro = [], sections = [], inFence = _linesOfCodeFences(inner);
+  const intro = _numbered([], _sourceLine(inner, 0)), sections = [], inFence = _linesOfCodeFences(inner);
   for (const [k, line] of inner.entries()) {
     const heading = !inFence[k] && line.trim().match(/^###\s+(.+)$/);
-    if (heading) sections.push({ heading: heading[1].trim(), lines: [] });
+    if (heading) sections.push({ heading: heading[1].trim(), lines: _numbered([], _sourceLine(inner, k + 1)) });
     else if (sections.length) sections[sections.length - 1].lines.push(line);
     else intro.push(line);
   }
@@ -1002,7 +1059,7 @@ function _scanItemIndentedBlock(ls, i, base, item, render) {
   while (end < ls.length && _belongsToItemBlock(ls, end, base)) end++;
   const block = ls.slice(i, end);
   const cut = Math.min(...block.filter(b => b.trim()).map(_indentOf));
-  item.sub += render.blocks(block.map(b => b.slice(cut)));
+  item.sub += render.blocks(_numbered(block.map(b => b.slice(cut)), _sourceLine(ls, i)));
   return end;
 }
 function _nextSiblingItem(ls, i, shape) {
@@ -1016,19 +1073,19 @@ function _scanListItems(ls, start, shape, render) {
   while (i < ls.length) {
     const marker = ls[i].match(shape.pattern);
     if (!marker || marker[1].length !== shape.base) break;
-    const item = { text: [marker[2].trim()], sub: '' };
+    const item = { text: [marker[2].trim()], sub: '', line: _sourceLine(ls, i) };
     i = _scanItemLines(ls, i + 1, shape.base, item, render);
     i = _scanItemIndentedBlock(ls, i, shape.base, item, render);
-    items.push(render.item(item.text, item.sub));
+    items.push(render.item(item.text, item.sub, item.line));
     i = _nextSiblingItem(ls, i, shape);
   }
   return { items, next: i };
 }
 
-function _listEntry(page, text, sub) {
+function _listEntry(page, text, sub, line) {
   const joined = text.join(' '), task = joined.match(/^\[([ xX])\]\s+(.*)$/);
-  if (!task) return { done: null, html: _inline(page, joined), sub };
-  return { done: task[1].toLowerCase() === 'x', html: _inline(page, task[2]), sub };
+  if (!task) return { done: null, html: _atLine(page, line, () => _inline(page, joined)), sub };
+  return { done: task[1].toLowerCase() === 'x', html: _atLine(page, line, () => _inline(page, task[2])), sub };
 }
 function _checklistHtml(page, entries) {
   page.chkSeq++;
@@ -1077,7 +1134,7 @@ function _listShownAsText(ls, start) {
   return [_sourceLinesAsText(ls.slice(start, end)), end];
 }
 function _parseList(page, ls, start) {
-  if (_nestingExceeded(page)) return _listShownAsText(ls, start);
+  if (_nestingExceeded(page, _sourceLine(ls, start))) return _listShownAsText(ls, start);
   return _insideNesting(page, () => _parseListWithinTheCap(page, ls, start));
 }
 function _parseListWithinTheCap(page, ls, start) {
@@ -1085,7 +1142,7 @@ function _parseListWithinTheCap(page, ls, start) {
   const render = {
     nested: (lines, i) => _parseList(page, lines, i),
     blocks: lines => _renderBlocks(page, lines),
-    item: (text, sub) => _listEntry(page, text, sub),
+    item: (text, sub, line) => _listEntry(page, text, sub, line),
   };
   const { items, next } = _scanListItems(ls, start, shape, render);
   const isChecklist = !shape.isOl && shape.base === 0 && items.length > 0 && items.every(e => e.done !== null);
@@ -1118,15 +1175,15 @@ function _renderDetails(page, arg, inner) {
 }
 function _renderSteps(page, arg, inner) {
   const parts = [], inFence = _linesOfCodeFences(inner);
-  let pending = [];
+  let pending = _numbered([], _sourceLine(inner, 0));
   for (let k = 0; k < inner.length;) {
     if (inFence[k] || !_isListItem(inner[k])) {
       pending.push(inner[k++]);
       continue;
     }
     parts.push(_renderBlocks(page, pending));
-    pending = [];
     const [listHtml, next] = _parseList(page, inner, k);
+    pending = _numbered([], _sourceLine(inner, next));
     parts.push(listHtml.replace(/^<(?:ol|ul)\b([^>]*)>([\s\S]*)<\/(?:ol|ul)>$/, '<ol class="dk-steps"$1>$2</ol>'));
     k = next;
   }
@@ -1157,7 +1214,8 @@ function _beforeAfterLabels(page, arg) {
 function _splitAtFirstRule(inner) {
   const inFence = _linesOfCodeFences(inner);
   const rule = inner.findIndex((l, k) => !inFence[k] && _HR_RE.test(l.trim()));
-  return rule < 0 ? [inner, []] : [inner.slice(0, rule), inner.slice(rule + 1)];
+  if (rule < 0) return [inner, _numbered([], _sourceLine(inner, inner.length))];
+  return [_numbered(inner.slice(0, rule), _sourceLine(inner, 0)), _numbered(inner.slice(rule + 1), _sourceLine(inner, rule + 1))];
 }
 function _renderBeforeAfter(page, arg, inner) {
   const [before, after] = _beforeAfterLabels(page, arg);
@@ -1222,8 +1280,8 @@ const _directiveRenderer = (renderers, kind, fallback) => (Object.hasOwn(rendere
 function _directiveBlock(ls, i, st) {
   const opener = st.match(_DIR_OPEN_RE);
   if (!opener) return null;
-  const { inner, next } = _directiveBody(ls, i + 1);
-  return { kind: opener[2].toLowerCase(), arg: (opener[3] || '').trim(), inner, next };
+  const { inner, next, closed } = _directiveBody(ls, i + 1);
+  return { kind: opener[2].toLowerCase(), arg: (opener[3] || '').trim(), inner, next, closed, line: _sourceLine(ls, i) };
 }
 function _fencedCode(ls, start, marker) {
   const close = new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`), code = [];
@@ -1232,7 +1290,7 @@ function _fencedCode(ls, start, marker) {
   return { code: code.join('\n'), next: i < ls.length ? i + 1 : i };
 }
 function _quotedLines(ls, i) {
-  const quoted = [];
+  const quoted = _numbered([], _sourceLine(ls, i));
   while (i < ls.length && ls[i].trim().startsWith('>')) quoted.push(ls[i++].replace(/^\s*>\s?/, ''));
   return { quoted, next: i };
 }
@@ -1257,17 +1315,22 @@ function _renderLineSequence(ctx, ls, renderers, renderParagraph, top) {
       i++;
       continue;
     }
-    const block = _firstBlock(ctx, ls, i, st, top, renderers) || renderParagraph(ctx, ls, i);
+    const block = _atLine(ctx, _sourceLine(ls, i), () => _firstBlock(ctx, ls, i, st, top, renderers) || renderParagraph(ctx, ls, i));
     out.push(block.html);
     i = block.next;
   }
   return out.join('\n');
 }
 
+function _warnAboutDirective(page, directive) {
+  if (!directive.closed) _warn(page, directive.line, `:::${directive.kind} is never closed: it runs to the end of the document`);
+  if (!Object.hasOwn(_DIRECTIVE_RENDERERS, directive.kind)) _warn(page, directive.line, `unknown directive :::${directive.kind}: its title is dropped and its body is shown as plain blocks`);
+}
 function _directiveHtml(page, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
   if (!directive) return null;
-  if (_nestingExceeded(page)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
+  if (_nestingExceeded(page, directive.line)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
+  _warnAboutDirective(page, directive);
   const render = _directiveRenderer(_DIRECTIVE_RENDERERS, directive.kind, _renderUnknownDirective);
   return { html: _insideNesting(page, () => render(page, directive.arg, directive.inner, directive.kind)), next: directive.next };
 }
@@ -1296,7 +1359,7 @@ function _rawHtml(page, ls, i, st) {
 function _blockImageHtml(page, ls, i, st) {
   const image = st.match(_BLOCK_IMAGE_RE);
   if (!image) return null;
-  return { html: _imageHtml(_unescapeReferencesTheTextKeeps(image[1]), _unescapeReferencesTheTextKeeps(image[2].trim()), true), next: i + 1 };
+  return { html: _imageHtml(page, _unescapeReferencesTheTextKeeps(image[1]), _unescapeReferencesTheTextKeeps(image[2].trim()), true), next: i + 1 };
 }
 function _listHeading(page, level, sl, plain) {
   const entry = { title: plain, sub: '', href: '#' + sl, q: plain.toLowerCase() };
@@ -1339,7 +1402,7 @@ function _ruleHtml(page, ls, i, st) {
 function _quoteHtml(page, ls, i, st) {
   if (!st.startsWith('>')) return null;
   const { quoted, next } = _quotedLines(ls, i);
-  if (_nestingExceeded(page)) return { html: _sourceLinesAsText(ls.slice(i, next)), next };
+  if (_nestingExceeded(page, _sourceLine(ls, i))) return { html: _sourceLinesAsText(ls.slice(i, next)), next };
   return { html: `<blockquote>${_insideNesting(page, () => _renderBlocks(page, quoted))}</blockquote>`, next };
 }
 function _listHtml(page, ls, i) {
@@ -1353,7 +1416,7 @@ function _tableHtml(page, ls, i) {
   if (!_startsTable(ls, i)) return null;
   const { header, rows, next } = _tableRows(ls, i);
   const [cls, colgroup] = _tableLayout(header, rows);
-  const body = rows.map(r => _tableBodyRow(page, r)).join('');
+  const body = rows.map((r, k) => _atLine(page, _sourceLine(ls, i + 2 + k), () => _tableBodyRow(page, r))).join('');
   return { html: `<div class="dk-table-wrap"><table${cls ? ` class="${cls}"` : ''}>${colgroup}<thead><tr>${header.map(c => `<th>${_inlineTitle(page, c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`, next };
 }
 const _PARAGRAPH_BREAKERS = [_DIR_OPEN_RE, /^(#{1,6}\s|>)/, _FENCE_RE, _RAW_HTML_OPEN, _HR_RE, _BLOCK_IMAGE_RE];
@@ -1377,6 +1440,9 @@ function _completePendingSearch(page, paraRaw) {
 }
 function _paragraphHtml(page, ls, i) {
   const { text, next } = _paragraphLines(ls, i, _endsParagraph);
+  for (let k = i; k < next; k++) {
+    if (_DIRECTIVE_CLOSER_RE.test(ls[k].trim())) _warn(page, _sourceLine(ls, k), "a ':::' line closes no directive: it is shown as text");
+  }
   _completePendingSearch(page, text);
   return { html: `<p>${_inline(page, text)}</p>`, next };
 }
@@ -1584,6 +1650,7 @@ function _assemblePage(page, bodyHtml, fileName) {
 function compileMd(raw, fileName = '') {
   const page = _newPage(raw);
   const bodyHtml = _renderLineSequence(page, page.lines, _HTML_BLOCK_RENDERERS, _paragraphHtml, true);
+  page.warnings.sort((a, b) => a.line - b.line);
   return _assemblePage(page, bodyHtml, fileName);
 }
 
@@ -1633,7 +1700,7 @@ function _cfMacro(name, innerHtml, title) {
 }
 const _taskBoxCf = text => text.replace(/^\[([ xX])\]\s+/, (_, c) => (c.toLowerCase() === 'x' ? '☑ ' : '☐ '));
 function _cfList(cf, ls, start) {
-  if (_nestingExceeded(cf)) return _listShownAsText(ls, start);
+  if (_nestingExceeded(cf, _sourceLine(ls, start))) return _listShownAsText(ls, start);
   return _insideNesting(cf, () => _cfListWithinTheCap(cf, ls, start));
 }
 function _cfListWithinTheCap(cf, ls, start) {
@@ -1696,7 +1763,7 @@ const _CF_DIRECTIVE_RENDERERS = {
 function _cfDirective(cf, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
   if (!directive) return null;
-  if (_nestingExceeded(cf)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
+  if (_nestingExceeded(cf, directive.line)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
   const render = _directiveRenderer(_CF_DIRECTIVE_RENDERERS, directive.kind, _cfUnknownDirective);
   return { html: _insideNesting(cf, () => render(cf, directive.arg, directive.inner, directive.kind)), next: directive.next };
 }
@@ -1759,7 +1826,7 @@ function _cfRule(cf, ls, i, st) {
 function _cfQuote(cf, ls, i, st) {
   if (!st.startsWith('>')) return null;
   const { quoted, next } = _quotedLines(ls, i);
-  if (_nestingExceeded(cf)) return { html: _sourceLinesAsText(ls.slice(i, next)), next };
+  if (_nestingExceeded(cf, _sourceLine(ls, i))) return { html: _sourceLinesAsText(ls.slice(i, next)), next };
   return { html: `<blockquote>${_insideNesting(cf, () => _renderCf(cf, quoted))}</blockquote>`, next };
 }
 const _cfTableRow = (cells, tag) => '<tr>' + cells.map(c => `<${tag}>${_inlineCf(c)}</${tag}>`).join('') + '</tr>';
@@ -1788,10 +1855,10 @@ function _renderCf(cf, ls) {
   return _renderLineSequence(cf, ls, _CF_BLOCK_RENDERERS, _cfParagraph, false);
 }
 function toConfluence(md, warnings = []) {
-  const { meta, body } = _splitFrontmatter(md);
-  const cf = { words: _CONFLUENCE_WORDS[_languageOf(_isJa(body))], nesting: 0, warnings };
+  const { meta, body, bodyLine } = _splitFrontmatter(md);
+  const cf = { words: _CONFLUENCE_WORDS[_languageOf(_isJa(body))], nesting: 0, warnings, line: bodyLine };
   const head = meta.lead ? [_cfMacro('info', `<p>${_escAttr(meta.lead)}</p>`, meta.badge || '')] : [];
-  return [...head, _renderCf(cf, body.split('\n'))].join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '') + '\n';
+  return [...head, _renderCf(cf, _numbered(body.split('\n'), bodyLine))].join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '') + '\n';
 }
 
 function fromConfluence(raw) {

@@ -138,6 +138,7 @@ function markDirty(v = true) {
 function setEditorZoom(delta) {
   appState.edFontSize = delta === 0 ? 14.4 : Math.max(11, Math.min(24, Math.round((appState.edFontSize + delta) * 10) / 10));
   document.documentElement.style.setProperty('--ed-size', appState.edFontSize + 'px');
+  layoutEditorMarks();
   try { localStorage.setItem('dk-ed-size', String(appState.edFontSize)); } catch (_) {}
   showToast(`エディタ文字サイズ ${Math.round(appState.edFontSize)}px`);
 }

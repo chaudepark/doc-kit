@@ -1,6 +1,7 @@
 import re
+import sys
 from dataclasses import dataclass
-from typing import Callable, Dict, List, NamedTuple, Optional, Tuple, TypeVar, Union
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple, TypeVar, Union
 
 _DIRECTIVE_OPEN = re.compile(r"^(:{3,})\s*([a-zA-Z][\w-]*)(?:\s+(.*))?$")
 _DIRECTIVE_CLOSE = re.compile(r":{3,}")
@@ -56,9 +57,33 @@ def directive_body(lines: List[str], start: int) -> Tuple[List[str], int, bool]:
     return inner, len(lines), False
 
 
-def warn_nesting_too_deep(warnings: List[str]) -> None:
-    if NESTING_TOO_DEEP_WARNING not in warnings:
-        warnings.append(NESTING_TOO_DEEP_WARNING)
+class CompileWarning(NamedTuple):
+    line: int
+    message: str
+
+
+class NumberedLines(list):
+    def __init__(self, lines: Iterable[str], first: int) -> None:
+        super().__init__(lines)
+        self.first = first
+
+
+def source_line(lines: List[str], index: int) -> int:
+    return lines.first + index
+
+
+def print_warnings(file_name: str, warnings: List[CompileWarning]) -> None:
+    for warning in warnings:
+        print(f"dockit: warning: {file_name}:{warning.line}: {warning.message}", file=sys.stderr)
+
+
+def warn_nesting_too_deep(warnings: List[CompileWarning], line: int) -> None:
+    earlier = next((warning for warning in warnings if warning.message == NESTING_TOO_DEEP_WARNING), None)
+    if earlier is not None and earlier.line <= line:
+        return
+    if earlier is not None:
+        warnings.remove(earlier)
+    warnings.append(CompileWarning(line, NESTING_TOO_DEEP_WARNING))
 
 
 class NestingDepth:
@@ -192,12 +217,12 @@ def _lines_of_code_fences(inner: List[str]) -> List[bool]:
 
 
 def _split_at_h3_headings(inner: List[str]) -> Tuple[List[str], List[Tuple[str, List[str]]]]:
-    intro: List[str] = []
+    intro: List[str] = NumberedLines([], inner.first)
     sections: List[Tuple[str, List[str]]] = []
-    for line, in_fence in zip(inner, _lines_of_code_fences(inner)):
+    for position, (line, in_fence) in enumerate(zip(inner, _lines_of_code_fences(inner))):
         heading = None if in_fence else _H3_HEADING_LINE.match(line.strip())
         if heading:
-            sections.append((heading.group(1).strip(), []))
+            sections.append((heading.group(1).strip(), NumberedLines([], source_line(inner, position + 1))))
             continue
         lines_of_current_part = sections[-1][1] if sections else intro
         lines_of_current_part.append(line)
@@ -208,8 +233,8 @@ def _split_before_and_after(inner: List[str]) -> Tuple[List[str], List[str]]:
     in_fence = _lines_of_code_fences(inner)
     divider = next((index for index, line in enumerate(inner) if not in_fence[index] and _HR_RE.match(line.strip())), None)
     if divider is None:
-        return inner, []
-    return inner[:divider], inner[divider + 1 :]
+        return inner, NumberedLines([], source_line(inner, len(inner)))
+    return NumberedLines(inner[:divider], inner.first), NumberedLines(inner[divider + 1 :], source_line(inner, divider + 1))
 
 
 def split_table_row(line: str) -> List[str]:
@@ -225,44 +250,51 @@ def split_table_row(line: str) -> List[str]:
 class Heading:
     level: int
     text: str
+    line: int
 
 
 @dataclass
 class Paragraph:
     lines: List[str]
+    line: int
 
 
 @dataclass
 class CodeBlock:
     language: str
     lines: List[str]
+    line: int
 
 
 @dataclass
 class RawHtml:
     markup: str
+    line: int
 
 
 @dataclass
 class BlockImage:
     alt: str
     target: str
+    line: int
 
 
 @dataclass
 class Rule:
-    pass
+    line: int
 
 
 @dataclass
 class Quote:
     blocks: List["Block"]
+    line: int
 
 
 @dataclass
 class Table:
     header: List[str]
     rows: List[List[str]]
+    line: int
 
 
 @dataclass
@@ -271,6 +303,7 @@ class ListItem:
     text: str
     sublists: List["Block"]
     blocks: List["Block"]
+    line: int
 
 
 @dataclass
@@ -279,11 +312,13 @@ class ListBlock:
     indent: int
     start: int
     items: List[ListItem]
+    line: int
 
 
 @dataclass
 class ShownAsText:
     lines: List[str]
+    line: int
 
 
 @dataclass
@@ -328,6 +363,7 @@ class Directive:
     arg: str
     closed: bool
     body: DirectiveBody
+    line: int
 
 
 Block = Union[Heading, Paragraph, CodeBlock, RawHtml, BlockImage, Rule, Quote, Table, ListBlock, Directive, ShownAsText]
@@ -344,7 +380,7 @@ class _BlockParser:
         self.syntax = syntax
         self.nesting = NestingDepth()
 
-    def parse(self, lines: List[str]) -> List[Block]:
+    def parse(self, lines: NumberedLines) -> List[Block]:
         blocks: List[Block] = []
         index = 0
         while index < len(lines):
@@ -379,10 +415,11 @@ class _BlockParser:
             return None
         kind, arg = opener.group(2).lower(), (opener.group(3) or "").strip()
         inner, after, closed = directive_body(lines, index + 1)
+        line = source_line(lines, index)
         if self.nesting.exceeded():
-            return ShownAsText(lines[index:after]), after
+            return ShownAsText(lines[index:after], line), after
         layout = self.syntax.directive_layouts.get(kind, _blocks)
-        return Directive(kind, arg, closed, self.nesting.inside(layout, self, inner)), after
+        return Directive(kind, arg, closed, self.nesting.inside(layout, self, NumberedLines(inner, line + 1)), line), after
 
     def _fenced_code(self, lines: List[str], index: int) -> ParsedBlock:
         fence = _FENCE_RE.match(lines[index].strip())
@@ -390,7 +427,7 @@ class _BlockParser:
             return None
         closing_fence = re.compile(rf"^\s*{re.escape(fence.group(1)[0])}{{{len(fence.group(1))},}}\s*$")
         end = _first_index_where(lines, index + 1, closing_fence.match)
-        return CodeBlock(fence.group(2).strip(), lines[index + 1 : end]), min(end + 1, len(lines))
+        return CodeBlock(fence.group(2).strip(), lines[index + 1 : end], source_line(lines, index)), min(end + 1, len(lines))
 
     def _raw_html(self, lines: List[str], index: int) -> ParsedBlock:
         stripped = lines[index].strip()
@@ -400,33 +437,34 @@ class _BlockParser:
         closing_tag = f"</{raw_open.group(1).lower()}>"
         closes_on_first_line = closing_tag in stripped.lower()
         last = index if closes_on_first_line else _first_index_where(lines, index + 1, lambda line: closing_tag in line.lower())
-        return RawHtml("\n".join(lines[index : last + 1])), min(last + 1, len(lines))
+        return RawHtml("\n".join(lines[index : last + 1]), source_line(lines, index)), min(last + 1, len(lines))
 
     def _block_image(self, lines: List[str], index: int) -> ParsedBlock:
         image = _STANDALONE_IMAGE.fullmatch(lines[index].strip())
         if not image:
             return None
-        return BlockImage(image.group(1), image.group(2).strip()), index + 1
+        return BlockImage(image.group(1), image.group(2).strip(), source_line(lines, index)), index + 1
 
     def _heading(self, lines: List[str], index: int) -> ParsedBlock:
         heading = _HEADING_RE.match(lines[index].strip())
         if not heading:
             return None
-        return Heading(len(heading.group(1)), heading.group(2).strip()), index + 1
+        return Heading(len(heading.group(1)), heading.group(2).strip(), source_line(lines, index)), index + 1
 
     def _rule(self, lines: List[str], index: int) -> ParsedBlock:
         if not _HR_RE.match(lines[index].strip()):
             return None
-        return Rule(), index + 1
+        return Rule(source_line(lines, index)), index + 1
 
     def _quote(self, lines: List[str], index: int) -> ParsedBlock:
         if not lines[index].strip().startswith(">"):
             return None
         end = _first_index_where(lines, index, lambda line: not line.strip().startswith(">"))
+        line = source_line(lines, index)
         if self.nesting.exceeded():
-            return ShownAsText(lines[index:end]), end
-        quoted_lines = [_QUOTE_MARKER.sub("", line) for line in lines[index:end]]
-        return Quote(self.nesting.inside(self.parse, quoted_lines)), end
+            return ShownAsText(lines[index:end], line), end
+        quoted_lines = NumberedLines((_QUOTE_MARKER.sub("", quoted) for quoted in lines[index:end]), line)
+        return Quote(self.nesting.inside(self.parse, quoted_lines), line), end
 
     def _table(self, lines: List[str], index: int) -> ParsedBlock:
         if not _starts_table(lines, index):
@@ -434,7 +472,7 @@ class _BlockParser:
         first_row = index + 2
         end = _first_index_where(lines, first_row, lambda line: not (line.strip() and "|" in line))
         rows = [split_table_row(line.strip()) for line in lines[first_row:end]]
-        return Table(split_table_row(lines[index].strip()), rows), end
+        return Table(split_table_row(lines[index].strip()), rows, source_line(lines, index)), end
 
     def _list_if_any(self, lines: List[str], index: int) -> ParsedBlock:
         if not _starts_list(lines[index]):
@@ -444,7 +482,7 @@ class _BlockParser:
     def list_at(self, lines: List[str], start: int) -> Tuple[Block, int]:
         if self.nesting.exceeded():
             end = end_of_list_shown_as_text(lines, start)
-            return ShownAsText(lines[start:end]), end
+            return ShownAsText(lines[start:end], source_line(lines, start)), end
         return self.nesting.inside(self._list_within_the_cap, lines, start)
 
     def _list_within_the_cap(self, lines: List[str], start: int) -> Tuple[Block, int]:
@@ -455,17 +493,18 @@ class _BlockParser:
             item, index = self._list_item(lines, index, shape)
             items.append(item)
             index = _skip_blank_lines_before_next_sibling(lines, index, shape)
-        return ListBlock(shape.is_ordered, shape.base_indent, shape.start_number, items), index
+        return ListBlock(shape.is_ordered, shape.base_indent, shape.start_number, items, source_line(lines, start)), index
 
     def _list_item(self, lines: List[str], index: int, shape: _ListShape) -> Tuple[ListItem, int]:
+        line = source_line(lines, index)
         first_line_text = shape.marker_pattern.match(lines[index]).group(2).strip()
         text_lines, sublists, index = self._item_text_and_sublists(lines, index + 1, shape)
         blocks, index = self._item_indented_blocks(lines, index, shape)
         item_text = " ".join([first_line_text, *text_lines])
         task = _TASK_ITEM.match(item_text)
         if task:
-            return ListItem(task.group(1).lower() == "x", task.group(2), sublists, blocks), index
-        return ListItem(None, item_text, sublists, blocks), index
+            return ListItem(task.group(1).lower() == "x", task.group(2), sublists, blocks, line), index
+        return ListItem(None, item_text, sublists, blocks, line), index
 
     def _item_text_and_sublists(self, lines: List[str], index: int, shape: _ListShape) -> Tuple[List[str], List[Block], int]:
         text_lines: List[str] = []
@@ -488,11 +527,11 @@ class _BlockParser:
             return [], index
         body = lines[index:end]
         common_indent = min(_indent(line) for line in body if line.strip())
-        return self.parse([line[common_indent:] for line in body]), end
+        return self.parse(NumberedLines((line[common_indent:] for line in body), source_line(lines, index))), end
 
     def _paragraph(self, lines: List[str], index: int) -> Tuple[Block, int]:
         end = next((position for position in range(index, len(lines)) if _interrupts_paragraph(lines, position)), len(lines))
-        return Paragraph([line.strip() for line in lines[index:end]]), end
+        return Paragraph([line.strip() for line in lines[index:end]], source_line(lines, index)), end
 
 
 def _blocks(parser: _BlockParser, inner: List[str]) -> List[Block]:
@@ -510,7 +549,7 @@ def _flow_lines(_parser: _BlockParser, inner: List[str]) -> FlowLines:
 def _steps(parser: _BlockParser, inner: List[str]) -> Steps:
     steps = Steps([], [])
     in_fence = _lines_of_code_fences(inner)
-    lines_between_lists: List[str] = []
+    lines_between_lists = NumberedLines([], inner.first)
     index = 0
     while index < len(inner):
         if in_fence[index] or not _starts_list(inner[index]):
@@ -518,8 +557,8 @@ def _steps(parser: _BlockParser, inner: List[str]) -> Steps:
             index += 1
             continue
         steps.runs.append(parser.parse(lines_between_lists))
-        lines_between_lists = []
         step_list, index = parser.list_at(inner, index)
+        lines_between_lists = NumberedLines([], source_line(inner, index))
         steps.lists.append(step_list)
     steps.runs.append(parser.parse(lines_between_lists))
     return steps
@@ -559,5 +598,5 @@ HTML_BLOCK_SYNTAX = BlockSyntax(
 CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(directive_layouts=_LAYOUTS_BOTH_FORMATS_READ)
 
 
-def parse_blocks(lines: List[str], syntax: BlockSyntax) -> List[Block]:
-    return _BlockParser(syntax).parse(lines)
+def parse_blocks(lines: List[str], syntax: BlockSyntax, first_line: int = 1) -> List[Block]:
+    return _BlockParser(syntax).parse(NumberedLines(lines, first_line))

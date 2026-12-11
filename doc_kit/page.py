@@ -2,10 +2,10 @@ import html
 import json
 import pathlib
 import re
-import sys
 from typing import Dict, List, Optional, Tuple
 
 from . import paths
+from .blocks import print_warnings
 from .markdown import MarkdownCompiler
 from .text import estimate_reading_minutes
 
@@ -303,8 +303,7 @@ def build_markdown_file(
     raw = src_path.read_text(encoding="utf-8")
     compiler = MarkdownCompiler(src_path.parent, book_files=book_files)
     meta, body_html = compiler.compile(raw)
-    for warning in compiler.warnings:
-        print(f"dockit: warning: {src_path.name}: {warning}", file=sys.stderr)
+    print_warnings(src_path.name, compiler.warnings)
     title = meta.get("title") or compiler.h1_text or src_path.stem
     lang = meta.get("lang") or ("ja" if compiler.ja else "en")
     return assemble_document(

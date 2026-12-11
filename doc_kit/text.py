@@ -1,7 +1,7 @@
 import html
 import math
 import re
-from typing import Dict, Tuple
+from typing import Dict, NamedTuple, Tuple
 
 _HTML_COMMENT_SCAN_STOPPING_AT_NEXT_OPENER = r"<!--(?:(?!<!--).)*?-->"
 _STYLE_SCRIPT_PRE_CODE_ELEMENT_SCAN_STOPPING_AT_NEXT_OPENER = r"<(style|script|pre|code)\b(?:(?!<\1\b).)*?</\1>"
@@ -87,18 +87,32 @@ def _is_blank_or_yaml_comment(line: str) -> bool:
     return not line or line.startswith("#")
 
 
-def parse_frontmatter(src: str) -> Tuple[Dict[str, str], str]:
+class Frontmatter(NamedTuple):
+    meta: Dict[str, str]
+    body: str
+    key_lines: Dict[str, int]
+    body_line: int
+
+
+def split_frontmatter(src: str) -> Frontmatter:
     src = _normalize_text_input(src)
     frontmatter_block = _FRONTMATTER_RE.match(src)
     if not frontmatter_block:
-        return {}, src
+        return Frontmatter({}, src, {}, 1)
     meta: Dict[str, str] = {}
-    for raw_line in (frontmatter_block.group(1) or "").split("\n"):
+    key_lines: Dict[str, int] = {}
+    for position, raw_line in enumerate((frontmatter_block.group(1) or "").split("\n")):
         line = raw_line.strip()
         if _is_blank_or_yaml_comment(line):
             continue
         if not _FRONTMATTER_KEY.match(line):
-            return {}, src
+            return Frontmatter({}, src, {}, 1)
         key, value = line.split(":", 1)
         meta[key.strip().lower()] = _frontmatter_value(value)
-    return meta, src[frontmatter_block.end() :]
+        key_lines[key.strip().lower()] = position + 2
+    return Frontmatter(meta, src[frontmatter_block.end() :], key_lines, frontmatter_block.group(0).count("\n") + 1)
+
+
+def parse_frontmatter(src: str) -> Tuple[Dict[str, str], str]:
+    frontmatter = split_frontmatter(src)
+    return frontmatter.meta, frontmatter.body

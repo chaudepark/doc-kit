@@ -347,6 +347,39 @@ def seconds_to_run(fn, argument) -> float:
     return time.perf_counter() - t0
 
 
+MONOSPACE_ADVANCE_PER_FONT_SIZE = 0.6
+LINES_OF_A_LONG_DOCUMENT = (120, 0, 33, 250, 7, 81)
+
+
+def monospace_rows(chars: int, content_width: float, font_size: float) -> int:
+    per_row = max(1, int(content_width // (font_size * MONOSPACE_ADVANCE_PER_FONT_SIZE)))
+    return max(1, -(-chars // per_row))
+
+
+def row_tops(content_width: float, padding_top: float, line_height: float, scroll_top: float, font_size: float) -> list:
+    tops, rows = [], 0
+    for chars in LINES_OF_A_LONG_DOCUMENT:
+        tops.append(round(padding_top + rows * line_height - scroll_top, 6))
+        rows += monospace_rows(chars, content_width, font_size)
+    return tops
+
+
+def rows_and_tops_of_a_monospace_layout(text_style: dict, font_size: float) -> list:
+    pixels = {k: float(str(v).removesuffix("px")) for k, v in text_style.items() if str(v).endswith("px")}
+    translate_y = float(re.search(r"translate\([^,]+, (-?[\d.]+)px\)", text_style["transform"]).group(1))
+    content_width = pixels["width"] - pixels["paddingLeft"] - pixels["paddingRight"]
+    return row_tops(content_width, pixels["paddingTop"], pixels["lineHeight"], -translate_y, font_size)
+
+
+def rows_and_tops_of_a_monospace_textarea(style: dict, box: dict, font_size: float) -> list:
+    content_width = box["clientWidth"] - float(style["paddingLeft"][:-2]) - float(style["paddingRight"][:-2])
+    return row_tops(content_width, float(style["paddingTop"][:-2]), float(style["lineHeight"][:-2]), box["scrollTop"], font_size)
+
+
+def warnings_as_json(warnings: list) -> list:
+    return [{"line": warning.line, "message": warning.message} for warning in warnings]
+
+
 def minutes_in_the_studio_status_bar(shown: dict) -> int:
     return int(re.search(r"· 約 (\d+) 分$", shown["status"]).group(1))
 
@@ -1701,7 +1734,10 @@ process.stdout.write('COMMANDS_OK');
         comp.compile("---\ntoc: maybe\ndepth: deep\n---\nx\n")
         self.assertEqual(
             comp.warnings,
-            ["frontmatter toc: 'maybe' is not auto, true or false", "frontmatter depth: 'deep' is not simple or full"],
+            [
+                doc_kit.markdown.CompileWarning(2, "frontmatter toc: 'maybe' is not auto, true or false"),
+                doc_kit.markdown.CompileWarning(3, "frontmatter depth: 'deep' is not simple or full"),
+            ],
         )
 
     def test_studio_doctor_gives_the_same_score_and_findings_as_dockit_check_on_a_markdown_file_issue_52(self):
@@ -1968,6 +2004,7 @@ const appState = {
 };
 function refreshFindMatches() {}
 function showToast() {}
+function markWarningsInEditor() {}
 function setDocument(opts) { ed.value = opts.text; render(); }
 async function tauriInvoke() { return null; }
 async function applyOpenedFolder() {}
@@ -2070,6 +2107,7 @@ setTimeout(() => {
 const toasts = [];
 function showToast(msg) { toasts.push(msg); }
 function refreshFindMatches() {}
+function markWarningsInEditor() {}
 const IS_TAURI = true;
 const invoked = [];
 let bridgeAnswer = () => true;
@@ -2295,6 +2333,7 @@ process.stdout.write('READTIME_PATCH_OK');
             + r"""
 function showToast() {}
 function refreshFindMatches() {}
+function markWarningsInEditor() {}
 const IS_TAURI = true;
 global.performance = { now: () => 0 };
 global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
@@ -2974,10 +3013,15 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
                 _meta, body = compiler.compile(md)
                 confluence_warnings = []
                 confluence = doc_kit.confluence.markdown_to_confluence(md, confluence_warnings)
-                python = {"body": body, "warnings": compiler.warnings, "confluence": confluence, "confluenceWarnings": confluence_warnings}
+                python = {
+                    "body": body,
+                    "warnings": warnings_as_json(compiler.warnings),
+                    "confluence": confluence,
+                    "confluenceWarnings": warnings_as_json(confluence_warnings),
+                }
                 self.assertEqual(python, studio[name])
-                self.assertEqual(compiler.warnings, expected_warnings)
-                self.assertEqual(confluence_warnings, expected_warnings)
+                self.assertEqual([warning.message for warning in compiler.warnings], expected_warnings)
+                self.assertEqual([warning.message for warning in confluence_warnings], expected_warnings)
         blockquote_body = doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["blockquote"][0])[1]
         self.assertEqual(blockquote_body.count("<blockquote>"), cap)
         self.assertTrue(blockquote_body.endswith("&gt; x &lt;b&gt;&amp;</p>" + "</blockquote>" * cap), blockquote_body[-300:])
@@ -2993,6 +3037,151 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
         )
         self.assertEqual(doc_kit.markdown.MarkdownCompiler(REPO).compile(inputs["ordered-list"][0])[1].count("<ol>"), cap)
 
+    def test_the_editor_underlines_the_line_of_each_warning_in_a_layer_that_wraps_and_scrolls_with_it_issue_128(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        preview_src = (STUDIO_JS_DIR / "preview.js").read_text(encoding="utf-8")
+        self.assertRegex(preview_src, r"const c = compileMd\(ed\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(c\.warnings\);")
+        self.assertNotIn(
+            "markWarningsInEditor", (STUDIO_JS_DIR / "app.js").read_text(encoding="utf-8"), "marks follow a compile, not a keystroke"
+        )
+        css = (REPO / "doc_kit" / "studio" / "styles" / "studio.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.st-ed-marks \{[^}]*position: absolute;[^}]*pointer-events: none;")
+        self.assertRegex(css, r"\.st-ed-marks-text \{[^}]*color: transparent;")
+        self.assertRegex(css, r"\.st-ed-warn \{[^}]*text-decoration: underline wavy var\(--warn\)")
+        page = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(
+            page,
+            r'id="ed-marks" aria-hidden="true" hidden><div class="st-ed-marks-text" id="ed-marks-text"></div></div>\s*<textarea id="ed"',
+        )
+        harness = (
+            STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE
+            + "".join((STUDIO_JS_DIR / name).read_text(encoding="utf-8") for name in ("state.js", "compiler.js", "marks.js"))
+            + r"""
+const out = {};
+const text = ['---', 'toc: maybe', '---', '  - item  <b>&amp;', '\tTab\t![x](/x.png)', '## 長い行です ![y](../y.png)', '', ':::nope', 'x', ':::', 'after'].join('\n');
+ed.value = text;
+const warnings = compileMd(text).warnings;
+out.warnings = warnings;
+out.byLine = [...warningsByLine([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])];
+out.html = editorMarksHtml(text, warningsByLine(warnings));
+out.htmlWithAStaleLine = editorMarksHtml('one\n  two  ', warningsByLine([{ line: 2, message: 'm' }, { line: 9, message: 'gone' }]));
+out.htmlUpToTheLastWarnedLine = editorMarksHtml('a\nb\nc\nd', warningsByLine([{ line: 2, message: 'm' }]));
+
+const fontSizes = [11, 12.9, 14.4, 15.9, 18, 20.25, 24];
+const style = size => ({
+  fontFamily: 'ui-monospace, Menlo', fontSize: `${size}px`, fontStyle: 'normal', fontWeight: '400', fontStretch: '100%', fontVariant: 'normal',
+  fontKerning: 'auto', fontFeatureSettings: 'normal', fontVariationSettings: 'normal', lineHeight: `${size * 1.8}px`, letterSpacing: 'normal',
+  wordSpacing: '0px', tabSize: '2', textIndent: '0px', textTransform: 'none', textRendering: 'auto', direction: 'ltr', whiteSpace: 'pre-wrap',
+  overflowWrap: 'break-word', wordBreak: 'normal', lineBreak: 'auto', hyphens: 'manual',
+  paddingTop: '20px', paddingRight: '36px', paddingBottom: '64px', paddingLeft: '36px',
+});
+const box = (scrollTop, scrollbar) => ({ offsetLeft: 3, offsetTop: 5, clientLeft: 1, clientTop: 2, offsetWidth: 602, clientWidth: 600 - scrollbar, clientHeight: 400, scrollTop, scrollLeft: 0 });
+out.layouts = [];
+for (const size of fontSizes) {
+  for (const [scrollTop, scrollbar] of [[0, 0], [987.5, 15]]) {
+    const s = style(size), b = box(scrollTop, scrollbar);
+    out.layouts.push({ size, scrollTop, scrollbar, style: s, box: b, layout: editorMirrorLayout(s, b) });
+  }
+}
+out.properties = EDITOR_TEXT_LAYOUT_PROPERTIES;
+
+const rect = (left, top, right, bottom) => ({ left, top, right, bottom, height: bottom - top });
+const marks = [{ line: 4, rects: [rect(40, 100, 300, 117)] }, { line: 9, rects: [rect(40, 200, 560, 217), rect(40, 226, 120, 243)] }];
+out.hits = [[50, 108], [50, 97], [50, 92], [301, 108], [100, 235], [130, 235], [10, 108]].map(([x, y]) => lineUnderPointer(marks, x, y, 26));
+
+global.getComputedStyle = () => style(14.4);
+global.window.innerWidth = 1200;
+const marksLayer = document.getElementById('ed-marks'), marksText = document.getElementById('ed-marks-text'), tip = document.getElementById('ed-tip');
+Object.assign(ed, box(0, 0));
+markWarningsInEditor(warnings);
+out.shown = { hidden: marksLayer.hidden, html: marksText.innerHTML, width: marksText.style.width, frameWidth: marksLayer.style.width, transform: marksText.style.transform };
+marksText.querySelectorAll = sel => (sel === '.st-ed-warn' ? [{ dataset: { line: '6' }, getClientRects: () => [rect(40, 140, 300, 157)] }] : []);
+ed.dispatch('mousemove', { clientX: 60, clientY: 150 });
+out.tipOverAMark = { hidden: tip.hidden, text: tip.textContent };
+ed.dispatch('mousemove', { clientX: 60, clientY: 400 });
+out.tipAwayFromMarks = tip.hidden;
+ed.dispatch('mousemove', { clientX: 60, clientY: 150 });
+ed.scrollTop = 321;
+ed.dispatch('scroll', {});
+out.afterScroll = { tipHidden: tip.hidden, transform: marksText.style.transform };
+markWarningsInEditor([]);
+out.cleared = { hidden: marksLayer.hidden, html: marksText.innerHTML, tipHidden: tip.hidden };
+process.stdout.write(JSON.stringify(out));
+"""
+        )
+        r = run_node_script(node_bin, harness, "editor_marks.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+        out = json.loads(r.stdout)
+        text_lines = [
+            "---",
+            "toc: maybe",
+            "---",
+            "  - item  <b>&amp;",
+            "\tTab\t![x](/x.png)",
+            "## 長い行です ![y](../y.png)",
+            "",
+            ":::nope",
+            "x",
+            ":::",
+            "after",
+        ]
+        self.assertEqual([w["line"] for w in out["warnings"]], [2, 5, 6, 8])
+        self.assertEqual(out["byLine"], [[6, ["B", "C"]], [2, ["A"]]])
+        marked = re.findall(r'<span class="st-ed-warn" data-line="(\d+)">(.*?)</span>', out["html"])
+        self.assertEqual(marked, [("2", "toc: maybe"), ("5", "Tab\t![x](/x.png)"), ("6", "## 長い行です ![y](../y.png)"), ("8", ":::nope")])
+        self.assertIn("\t<span", out["html"], "leading whitespace stays outside the underline")
+        self.assertIn("&lt;b&gt;&amp;amp;", out["html"], "the text is escaped once")
+        self.assertEqual(
+            html.unescape(re.sub(r"<[^>]+>", "", out["html"])),
+            "\n".join(text_lines[:8]),
+            "the layer holds the editor's text up to the last marked line",
+        )
+        self.assertEqual(out["htmlWithAStaleLine"], 'one\n  <span class="st-ed-warn" data-line="2">two</span>  ')
+        self.assertEqual(out["htmlUpToTheLastWarnedLine"], 'a\n<span class="st-ed-warn" data-line="2">b</span>')
+        for case in out["layouts"]:
+            with self.subTest(size=case["size"], scroll=case["scrollTop"], scrollbar=case["scrollbar"]):
+                self.assertEqual(
+                    {k: case["layout"]["text"][k] for k in out["properties"]}, {k: case["style"][k] for k in out["properties"]}
+                )
+                self.assertEqual(
+                    rows_and_tops_of_a_monospace_layout(case["layout"]["text"], case["size"]),
+                    rows_and_tops_of_a_monospace_textarea(case["style"], case["box"], case["size"]),
+                )
+                self.assertEqual(
+                    case["layout"]["frame"], {"left": "4px", "top": "7px", "width": f"{case['box']['clientWidth']}px", "height": "400px"}
+                )
+        self.assertTrue(
+            {
+                "fontFamily",
+                "fontSize",
+                "fontWeight",
+                "lineHeight",
+                "letterSpacing",
+                "wordSpacing",
+                "tabSize",
+                "whiteSpace",
+                "overflowWrap",
+                "wordBreak",
+            }
+            | {f"padding{side}" for side in ("Top", "Right", "Bottom", "Left")}
+            <= set(out["properties"])
+        )
+        self.assertEqual(out["hits"], [4, 4, 0, 0, 9, 0, 0])
+        self.assertFalse(out["shown"]["hidden"])
+        self.assertEqual(re.findall(r'data-line="(\d+)"', out["shown"]["html"]), ["2", "5", "6", "8"])
+        self.assertEqual(
+            (out["shown"]["width"], out["shown"]["frameWidth"], out["shown"]["transform"]), ("600px", "600px", "translate(0px, 0px)")
+        )
+        self.assertEqual(
+            out["tipOverAMark"],
+            {"hidden": False, "text": "image '../y.png' not embedded: '..' leaves the document's folder; its alt text is shown instead"},
+        )
+        self.assertTrue(out["tipAwayFromMarks"])
+        self.assertEqual(out["afterScroll"], {"tipHidden": True, "transform": "translate(0px, -321px)"})
+        self.assertEqual(out["cleared"], {"hidden": True, "html": "", "tipHidden": True})
+
     def test_html_and_confluence_read_blocks_with_one_parser_and_differ_only_where_its_syntax_says_issue_52(self):
         blocks = doc_kit.blocks
         common = (
@@ -3006,13 +3195,13 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             [type(block).__name__ for block in tree],
             ["Heading", "Paragraph", "Quote", "ListBlock", "ListBlock", "Table", "CodeBlock", "Rule"] + ["Directive"] * 5,
         )
-        self.assertEqual(tree[1], blocks.Paragraph(["Some *text*", "on two lines"]))
+        self.assertEqual(tree[1], blocks.Paragraph(["Some *text*", "on two lines"], 3))
         done = tree[3].items[0]
         self.assertEqual((done.done, done.text, [type(b).__name__ for b in done.sublists]), (True, "done", ["ListBlock"]))
-        self.assertEqual(done.sublists[0].items[0].blocks, [blocks.Paragraph(["indented under it"])])
+        self.assertEqual(done.sublists[0].items[0].blocks, [blocks.Paragraph(["indented under it"], 12)])
         self.assertEqual((tree[4].ordered, tree[4].start), (True, 3))
         self.assertEqual(tree[9].body, blocks.GlossaryEntries([("API", "interface")]))
-        self.assertEqual(tree[12], blocks.Directive("details", "", True, []))
+        self.assertEqual(tree[12], blocks.Directive("details", "", True, [], len(common) - 2))
         read_the_same_since_issue_127 = {
             "a raw HTML block": "<div>\nx\n\n- y\n</div>",
             "an image on its own line": "a\n![i](https://e.x/i.png)\nb",
@@ -3147,10 +3336,101 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             ":::info is never closed",
         ]
         self.assertEqual(len(compiler.warnings), len(in_document_order), compiler.warnings)
-        self.assertEqual([warning[: len(start)] for warning, start in zip(compiler.warnings, in_document_order)], in_document_order)
+        self.assertEqual([warning.message[: len(start)] for warning, start in zip(compiler.warnings, in_document_order)], in_document_order)
+        self.assertEqual([warning.line for warning in compiler.warnings], [1, 3, 4, 7, 9, 12])
         confluence_warnings = []
         doc_kit.confluence.markdown_to_confluence(source, confluence_warnings)
-        self.assertEqual(confluence_warnings, [doc_kit.markdown.NESTING_TOO_DEEP_WARNING])
+        self.assertEqual(confluence_warnings, [doc_kit.markdown.CompileWarning(4, doc_kit.markdown.NESTING_TOO_DEEP_WARNING)])
+
+    def test_every_warning_names_its_source_line_alike_in_both_compilers_and_the_cli_prints_it_issue_128(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        source = (
+            "---\ntitle: T\ntoc: maybe\n---\n# Head ![h](/abs.png)\n\nFirst line of a paragraph\n"
+            "and an image ![p](../up.png) on its second line\n:::\n\n![block](notes.txt)\n\n"
+            "| a | b |\n| -- | -- |\n| x | ![t](/t.png) |\n\n- item\n  - nested ![l](C:/x.png)\n\n"
+            ":::nope\n> quoted ![q](~/q.png)\n:::\n\n:::info ![c](/c.png)\nbody\n"
+        )
+        refused = "; its alt text is shown instead"
+        absolute = "absolute paths are not read" + refused
+        expected = [
+            (3, "frontmatter toc: 'maybe' is not auto, true or false"),
+            (5, "image '/abs.png' not embedded: " + absolute),
+            (7, "image '../up.png' not embedded: '..' leaves the document's folder" + refused),
+            (9, "a ':::' line closes no directive: it is shown as text"),
+            (11, "image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded" + refused),
+            (15, "image '/t.png' not embedded: " + absolute),
+            (18, "image 'C:/x.png' not embedded: " + absolute),
+            (20, "unknown directive :::nope: its title is dropped and its body is shown as plain blocks"),
+            (21, "image '~/q.png' not embedded: " + absolute),
+            (24, ":::info is never closed: it runs to the end of the document"),
+            (24, "image '/c.png' not embedded: " + absolute),
+        ]
+        cap = doc_kit.markdown.MAX_NESTING_DEPTH
+        image = "![x](/x.png)"
+        inputs = {
+            "every-kind": source,
+            "python-repr-of-the-value": (
+                "---\ntoc: \"it's\"\n---\n![x](/it's.png) ![x](/a\"b'.png) ![x](/n\u00a0b.png) ![x](/z\u200b.png)\n"
+                "![x](/t&#9;ab.png) ![x](/back\\slash.png) ![x](/\U0001f600.png) ![x](/x\U000e0001.png) ![x](/bell&#x7;.png)\n"
+            ),
+            "crlf-and-bom": "\ufeff---\r\ndepth: deep\r\n---\r\n\r\n" + image + "\r\n",
+            "nesting-in-a-directive": "intro\n\n:::info\n" + "> " * (cap + 3) + "deep\n:::\n\n" + "> " * (cap + 1) + "deeper\n",
+            "nesting-in-a-list": "- a\n" + "\n".join("  " * k + "- item " + image for k in range(1, cap + 4)),
+            "layouts": (
+                f":::cards\nintro {image}\n### One {image}\nbody {image}\n### Two\n\n- {image}\n:::\n\n"
+                f":::picker Pick {image}\nintro\n### A {image}\ntext {image}\n### B\n{image}\n:::\n\n"
+                f":::steps\nbefore {image}\n1. one {image}\n2. two\n\n   indented {image}\nbetween {image}\n- x\n:::\n\n"
+                f":::ba Old | New\nold {image}\n---\nnew {image}\n:::\n\n"
+                f":::glossary\n- Term: means {image}\n:::\n\n:::lead\nlead\n{image}\n:::\n\n:::flow {image}\na -> b\n:::\n\n"
+                f"> quote\n>\n> {image}\n> :::\n\n- [ ] task {image}\n  more\n\n  ```\n  ![x](/not-an-image-in-code.png)\n  ```\n"
+            ),
+            **{
+                p.relative_to(REPO).as_posix(): p.read_bytes().decode("utf-8")
+                for p in sorted([*REPO.glob("docs/*.md"), *REPO.glob("showcase/*.md"), REPO / "src" / "sample.md", KITCHEN_SINK])
+            },
+            **{f"spec/{p.name}": p.read_bytes().decode("utf-8") for p in sorted((REPO / "tests" / "spec").glob("*.md"))},
+        }
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + STUDIO_COMPILER_JS.read_text(encoding="utf-8")
+            + "\nconst INPUTS = "
+            + json.dumps(inputs)
+            + ";\nconst out = {};\nfor (const [k, md] of Object.entries(INPUTS)) {\n"
+            + "  const w = [];\n  toConfluence(md, w);\n  out[k] = { html: compileMd(md).warnings, confluence: w };\n}\n"
+            + "process.stdout.write(JSON.stringify(out));\n"
+        )
+        r = run_node_script(node_bin, harness, "warning_lines.js")
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        studio = json.loads(r.stdout)
+        python = {}
+        with tempfile.TemporaryDirectory() as folder_without_images:
+            for name, md in inputs.items():
+                compiler = doc_kit.markdown.MarkdownCompiler(pathlib.Path(folder_without_images))
+                compiler.compile(md)
+                confluence_warnings = []
+                doc_kit.confluence.markdown_to_confluence(md, confluence_warnings)
+                python[name] = {"html": warnings_as_json(compiler.warnings), "confluence": warnings_as_json(confluence_warnings)}
+        for name in inputs:
+            with self.subTest(name):
+                self.assertEqual(python[name], studio[name])
+        self.assertEqual(python["every-kind"]["html"], [{"line": line, "message": message} for line, message in expected])
+        self.assertEqual([w["line"] for w in python["crlf-and-bom"]["html"]], [2, 5])
+        self.assertEqual(python["nesting-in-a-directive"]["html"], [{"line": 4, "message": doc_kit.markdown.NESTING_TOO_DEEP_WARNING}])
+        self.assertEqual(python["nesting-in-a-directive"]["confluence"], python["nesting-in-a-directive"]["html"])
+        self.assertEqual(python["nesting-in-a-list"]["html"][-1], {"line": cap + 1, "message": doc_kit.markdown.NESTING_TOO_DEEP_WARNING})
+        layout_lines = [w["line"] for w in python["layouts"]["html"]]
+        self.assertEqual(layout_lines, sorted(layout_lines), "warnings come in the order of their lines")
+        code_line = inputs["layouts"].split("\n").index("  ![x](/not-an-image-in-code.png)") + 1
+        self.assertNotIn(code_line, layout_lines, "an image in a code block is no image")
+        with tempfile.TemporaryDirectory() as td:
+            src = pathlib.Path(td) / "doc.md"
+            src.write_text(source, encoding="utf-8")
+            cli = run_cli("html", str(src), "-o", str(pathlib.Path(td) / "doc.html"))
+            self.assertEqual(cli.returncode, 0, cli.stderr)
+            printed = [line for line in cli.stderr.splitlines() if line.startswith("dockit: warning: ")]
+            self.assertEqual(printed, [f"dockit: warning: doc.md:{line}: {message}" for line, message in expected])
 
     def test_repeated_and_nested_callout_divs_import_the_same_in_both_compilers_without_overflowing_the_stack_issue_123(self):
         node_bin = shutil.which("node")
@@ -3342,7 +3622,7 @@ assert.ok(VARIANTS.bom_crlf.startsWith('\ufeff'), 'original BOM input must remai
             out = pathlib.Path(td) / "deep.confluence.xml"
             r = run_cli("confluence", str(src), "-o", str(out))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn(f"dockit: warning: deep.md: {doc_kit.markdown.NESTING_TOO_DEEP_WARNING}", r.stderr)
+            self.assertIn(f"dockit: warning: deep.md:1: {doc_kit.markdown.NESTING_TOO_DEEP_WARNING}", r.stderr)
             self.assertTrue(out.is_file())
 
     def _assert_every_spec_expectation_file_has_a_matching_markdown_case(self, spec_dir: pathlib.Path, md_files: list):
