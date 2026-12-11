@@ -3,6 +3,71 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-11
+
+doc-kit is now one JavaScript program. The `dockit` command runs on Node.js 26.15 or later and is installed from npm:
+
+```sh
+npm install -g doc-kit-studio
+```
+
+The npm package has no dependencies and no install scripts, and it is published from GitHub Actions with provenance. The Python package on PyPI (`doc-kit-studio` 0.11.0) stays available but is no longer developed.
+
+What changes for you:
+
+- **Confluence support is gone.** `dockit confluence` stops with a one-line message, and Studio no longer imports or copies Confluence formats. doc-kit makes HTML pages and PDFs.
+- **Doctor gives findings, not a score.** Each finding names its line: `dockit` prints `file.md:12: …` with a snippet to paste, and Studio underlines the line and shows the reason when you hover it or move the cursor onto it.
+- **`dockit check file.md` exits 1 while any finding remains.** `dockit html` and `dockit pdf` still build, and now list the findings too.
+- **The command line speaks English** for findings, warnings and errors. When another program (such as a coding agent) runs `dockit` and the document has findings, the output starts with a short brief on what doc-kit pages are expected to use: a summary first, a glossary, and `:::deep` for the Simple | Full switch.
+- **Long headings wrap in the table of contents** instead of being cut off.
+- **A workspace folder in the desktop app opens only `.md`, `.markdown` and `.txt` files** without asking.
+
+If a script reads `dockit check`'s exit code or its score line, update it: the score is gone and findings now fail the check.
+
+### Breaking Changes
+- **check**: dockit check exits 1 while any Doctor finding remains in a Markdown file (`978978e`)
+- delete the Python package and release the npm tarball instead of PyPI packages (`0861e58`)
+- **cli**: remove dockit confluence and the Python Confluence converter (`73e45d7`)
+- **desktop**: a workspace folder grants only .md, .markdown and .txt files (`29ae4a1`)
+- **studio**: remove Confluence import and copy from Studio and the desktop menus (`ce340da`)
+
+### Features
+- **cli**: print the findings with a snippet to paste after dockit html and pdf, and an agent brief (`dc1bc8c`)
+- **doctor**: name every frequent unexplained term, leftover dockit new text and long list items (`7088a6a`)
+- **studio**: underline Doctor findings in the editor, with the reason by hover or by keyboard (`a666ee3`)
+- **doctor**: give every finding a code and a source line, and drop the readability score (`3993812`)
+- **release**: publish doc-kit-studio to npm through trusted publishing, then smoke-test it (`0ce7fb6`)
+- **npm**: make doc_kit/package.json the dockit package, with a files allowlist and no scripts (`8bc5832`)
+- **cli**: add a Node dockit CLI over the Studio compiler, proven equal to the Python CLI (`aef8686`)
+- **studio**: make the compiler an ES module with the CLI's page options (`95b099b`)
+
+### Fixes
+- **css**: wrap long table-of-contents entries inside the column (#130) (`0cc5c8b`)
+
+### Refactoring
+- **cli**: run the plugin skill, make build and make site on the Node dockit CLI (`9056bc8`)
+- drop the lazy pair matcher's attribute filter only the importers used (`9e14cce`)
+- with one block syntax left, inline it in both compilers (`27fa714`)
+- **studio**: drop the Confluence converters from the Studio compiler (`30634ca`)
+
+### Documentation
+- **release**: write the 0.12.0 release notes intro (`5dde026`)
+- **release**: name npm's publishing-access option as npmjs.com shows it now (`f0fce1b`)
+- **cli**: name the features in dockit --help, and describe check as findings by line (`011124a`)
+- install dockit from npm on Node.js 26.15+, and retire the Python package in the docs (`365bc90`)
+- describe doc-kit as Markdown to HTML and PDF, without Confluence (`1672a12`)
+
+### CI & Build
+- **hooks**: count tests/node/*.test.js as the test of the Node CLI sources (`b5ce3ef`)
+- **deps**: move setup-python to v7, pages artifact to v5, artifacts to v7/v8, and Node to 26.15.0 (`0270982`)
+- **deps**: move checkout to v7, cache to v6, attest to v4, configure-pages to v6, deploy-pages to v5 (`003e719`)
+
+### Tests
+- collide two paths to one file instead of a.md/A.md, which differs by file system (`bee3294`)
+- make the a.md/A.md collision case collide on case-sensitive file systems too (`4341f29`)
+- move the product tests to node --test, against goldens frozen from the Python CLI (`7271199`)
+- drop the Confluence import, export and parity tests (`094cd92`)
+
 ## [0.11.0] - 2026-12-11
 
 The command line is on PyPI as **`doc-kit-studio`**; the command is still `dockit`. v0.10.1 was prepared for that but never published, so this is the first release on PyPI:
