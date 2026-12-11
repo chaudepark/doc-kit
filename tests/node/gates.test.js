@@ -434,7 +434,7 @@ test('pdf cli html input and error paths', () => {
   const htmlIn = `${dir}/page.html`;
   fs.writeFileSync(htmlIn, '<!doctype html><html><body><h1>From HTML</h1></body></html>');
   const mdIn = `${dir}/doc.md`;
-  fs.writeFileSync(mdIn, '# From MD\n\nBody.\n');
+  fs.writeFileSync(mdIn, '# From Markdown\n\nBody.\n');
   const logFile = `${dir}/browser_args.json`;
   const env = { DOCKIT_BROWSER: stubBrowser(dir, logFile) };
 

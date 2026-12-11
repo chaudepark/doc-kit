@@ -158,7 +158,7 @@
   "stderr": "",
   "files": {
    "browser-args.json": "[\n \"--headless=new\",\n \"--disable-gpu\",\n \"--user-data-dir=<TMP>/browser-profile\",\n \"--no-first-run\",\n \"--no-default-browser-check\",\n \"--no-pdf-header-footer\",\n \"--print-to-pdf=<TMP>/print.pdf\",\n \"file://<TMP>/print.html\"\n]",
-   "out.pdf": "sha256:083934a4d0f52df98cdd1d0ef1dd861565745f8c590e9170bd368b412f8fff71 (13755 bytes)"
+   "out.pdf": "sha256:fd7b5aaa852f520cc4203b65d6bca16a3e0e6d970901ce886e958e3f400aba28 (13802 bytes)"
   }
  },
  "pdf tests/fixtures/plain_llm.md": {

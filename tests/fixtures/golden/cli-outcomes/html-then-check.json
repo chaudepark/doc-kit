@@ -140,7 +140,7 @@
   "stdout": "ok (1 page(s), dark+light WCAG AA + self-contained verified in <T>ms)\n",
   "stderr": "",
   "files": {
-   "page.html": "sha256:d8670a58acd8e9473c9215170fd55d50dcba1f44cdc0b74cba2394c5a0a4ec02 (14890 bytes)"
+   "page.html": "sha256:f22aea10f9792b083b53103f8b9f6b8c80dd3721246f9b5f5931c1c4dbf3ad2d (14937 bytes)"
   }
  },
  "check the page of tests/fixtures/plain_llm.md": {
@@ -652,7 +652,7 @@
   "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms\n",
   "stderr": "",
   "files": {
-   "page.html": "sha256:d8670a58acd8e9473c9215170fd55d50dcba1f44cdc0b74cba2394c5a0a4ec02 (14890 bytes)"
+   "page.html": "sha256:f22aea10f9792b083b53103f8b9f6b8c80dd3721246f9b5f5931c1c4dbf3ad2d (14937 bytes)"
   }
  },
  "html tests/fixtures/plain_llm.md": {

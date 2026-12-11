@@ -61,3 +61,30 @@ test('a known term inside a compound word counts as a use of that term issue 144
   assert.deepEqual(findingsOf('# T\n\n本番IAPを使う。IAP認証で守る。本番IAPも。\n\n:::glossary\n- IAP認証: 本人確認をしてからページを開く仕組み。\n:::\n', 'glossary').map(f => f.terms), [[{ term: 'IAP', count: 2 }]], 'IAP outside it still counts');
   assert.deepEqual(findingsOf('# T\n\nIAPトークン and IAPトークン.\n\n:::glossary\n- IAP (Identity-Aware Proxy): Checks who you are.\n:::\n', 'glossary'), []);
 });
+
+test('an unexplained abbreviation used once in the lead, a TL;DR or a heading needs a definition issue 144', () => {
+  const terms = md => findingsOf(md, 'glossary').map(f => [f.line, f.terms]);
+  assert.deepEqual(terms('---\nlead: Move every login to OIDC by March.\n---\n\n# Plan\n\nWe start next week.\n'), [[2, [{ term: 'OIDC', count: 1 }]]], 'the finding points at the lead');
+  assert.deepEqual(terms('# Plan\n\n## RBAC rollout\n\nWe start next week.\n'), [[3, [{ term: 'RBAC', count: 1 }]]]);
+  assert.deepEqual(terms('# Plan\n\n:::tldr\n- Ship the SBOM by Friday.\n:::\n'), [[4, [{ term: 'SBOM', count: 1 }]]]);
+  assert.deepEqual(terms('---\nlead: Move to OIDC.\n---\n\n# Plan\n\nXYZQ and XYZQ, then OIDC.\n'), [[2, [{ term: 'XYZQ', count: 2 }, { term: 'OIDC', count: 2 }]]], 'a term in the lead counts its uses in the body too');
+
+  const [lead] = findingsOf('---\nlead: Move every login to OIDC by March.\n---\n\n# Plan\n\nWe start next week.\n', 'glossary');
+  assert.equal(findingMessage('en', lead), 'terms a newcomer may not know are not explained, some used once in the lead, a TL;DR or a heading: OIDC (1x); define them in :::glossary');
+  assert.equal(findingsOf('# T\n\nXYZQ and XYZQ.\n', 'glossary')[0].inKeyPlaces, undefined, 'a finding of frequent terms only keeps its shape and its words');
+
+  assert.deepEqual(terms('# Plan\n\nUse XYZQ once.\n'), [], 'once in the body is not a key place');
+  assert.deepEqual(terms('# Plan\n\n## HTML output\n\nText.\n'), [], 'a common abbreviation needs no definition');
+  assert.deepEqual(terms('# Plan\n\n## SBOM (Software Bill of Materials)\n\nText.\n'), [], 'an abbreviation expanded in the text is explained');
+  assert.deepEqual(terms('# Plan\n\n## Test-first (TDD)\n\n## SBOM（部品の一覧）\n\nText.\n'), [], 'so is one glossed in parentheses');
+  assert.deepEqual(terms('# Plan\n\n## SBOM\n\nText.\n\n:::glossary\n- SBOM: A list of what a program is built from.\n:::\n'), []);
+  assert.deepEqual(terms('# Plan\n\n```\n## SBOM\n```\n'), [], 'code is not a heading');
+});
+
+test('plain japanese words are never flagged, however often and wherever they appear issue 144', () => {
+  const md = [
+    '---', 'lead: ファイルとデータの扱いをまとめます。', '---', '', '# データの扱い', '', ':::tldr', '- ファイルとデータを分けます。', '- メッセージはサーバーに送ります。', ':::', '',
+    '## ファイルとデータ', '', 'ファイルを開きます。データを読みます。', '', 'ファイルを閉じます。データを書きます。', '', '## ユーザーとページ', '', 'ユーザーがページを開きます。ユーザーがボタンを押します。', '',
+  ].join('\n');
+  assert.deepEqual(findingsOf(md, 'glossary'), []);
+});

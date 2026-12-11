@@ -81,12 +81,12 @@
  },
  "tests/fixtures/kitchen_sink.md": {
   "body": {
-   "sha256": "2edf89347e875704c6fb754bf0da7a44a059b3056ad8d8a93e06df53ab0da705",
-   "bytes": 8470
+   "sha256": "b01c7c7fbb7ea1bd9d07e7aede20e8add102e9f3fc0ae16ac781f9041a384e02",
+   "bytes": 8517
   },
   "page": {
-   "sha256": "8c3eb762dd010a6fcfc41fc246474524fdf31c784e7b9b9e0b9f01bff2a71d14",
-   "bytes": 14881
+   "sha256": "833be5cb1298ebe69fe49c77bd3086e0f7b12a85b1bb766d63c7b3228c8b7b23",
+   "bytes": 14928
   }
  },
  "tests/spec/01-headings-and-paragraphs.md": {

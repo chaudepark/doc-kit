@@ -256,6 +256,7 @@
   "finding.glossary.howEnd": "文書の最後に貼ります。用語を使うたびに、説明の ? バルーンが付きます:",
   "finding.glossary.label": "説明のない専門用語: {terms}",
   "finding.glossary.what": "頻出する略語・専門語が用語集にありません。",
+  "finding.glossary.whatInKeyPlaces": "略語・専門語が用語集にありません（冒頭の要約・TL;DR・見出しで 1 回だけ使うものを含みます）。",
   "finding.heading.fix": "ここは h{next} にします。",
   "finding.heading.hint": "1 段ずつ下げます（## の次は ###）",
   "finding.heading.label": "見出しの階層が飛んでいます",

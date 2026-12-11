@@ -256,6 +256,7 @@
   "finding.glossary.howEnd": "paste at the end of the document; each use of a term then gets a ? balloon that explains it:",
   "finding.glossary.label": "Terms a newcomer may not know: {terms}",
   "finding.glossary.what": "frequent terms a newcomer may not know are not explained",
+  "finding.glossary.whatInKeyPlaces": "terms a newcomer may not know are not explained, some used once in the lead, a TL;DR or a heading",
   "finding.heading.fix": "use h{next} here",
   "finding.heading.hint": "go down one level at a time, ## then ###",
   "finding.heading.label": "Heading levels skip",

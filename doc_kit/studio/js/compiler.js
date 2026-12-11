@@ -828,18 +828,46 @@ function _countAcronymsOfLine(uses, line, index, glossaryUses) {
     uses.set(term, use);
   }
 }
-function _unexplainedAcronyms(prose, known, glossaryUses) {
+function _acronymUses(places, glossaryUses) {
   const uses = new Map();
-  prose.forEach((line, index) => _countAcronymsOfLine(uses, line, index, glossaryUses));
-  const unexplained = [...uses.values()].filter(use => !_WELL_KNOWN_ACRONYMS.has(use.term) && !known.has(use.term.toLowerCase()));
-  return unexplained.sort((x, y) => y.count - x.count).filter(use => use.count >= 2);
+  for (const [line, index] of places) _countAcronymsOfLine(uses, line, index, glossaryUses);
+  return uses;
+}
+function _inSummaryBlock(scan, st) {
+  const opener = st.match(_DIR_OPEN_RE);
+  scan.open = scan.open || Boolean(opener && /^(?:tldr|summary)$/i.test(opener[2]));
+  const inside = scan.open;
+  scan.open = scan.open && !_DIRECTIVE_CLOSER_RE.test(st);
+  return inside;
+}
+function _keyPlaces(doctor) {
+  const scan = { open: false };
+  return [...doctor.lead, ...doctor.places.filter(([line]) => _inSummaryBlock(scan, line.trim()) || _HEADING_RE.test(line.trim()))];
+}
+const _GLOSSED_ACRONYM_RE = /(?<![A-Za-z0-9_])([A-Z][A-Z0-9]+)\s*[（(]|\S\s?[（(]([A-Z][A-Z0-9]+)[)）]/g;
+const _glossedAcronyms = places => places.flatMap(([line]) => [...line.matchAll(_GLOSSED_ACRONYM_RE)].map(m => m[1] || m[2]));
+function _onceInAKeyPlace(doctor, uses, isUnexplained, glossaryUses) {
+  const keyUses = _acronymUses(_keyPlaces(doctor), glossaryUses);
+  const candidates = [...keyUses.keys()].filter(term => !(uses.get(term)?.count >= 2) && isUnexplained(term));
+  if (!candidates.length) return [];
+  const glossed = new Set(_glossedAcronyms([...doctor.lead, ...doctor.places]));
+  const leadUses = _acronymUses(doctor.lead, glossaryUses);
+  const countOf = term => (uses.get(term)?.count || 0) + (leadUses.get(term)?.count || 0);
+  return candidates.filter(term => !glossed.has(term)).map(term => ({ term, count: countOf(term), index: keyUses.get(term).index, keyPlace: true }));
+}
+function _unexplainedAcronyms(doctor, known, glossaryUses) {
+  const isUnexplained = term => !_WELL_KNOWN_ACRONYMS.has(term) && !known.has(term.toLowerCase());
+  const uses = _acronymUses(doctor.places, glossaryUses);
+  const frequent = [...uses.values()].filter(use => use.count >= 2 && isUnexplained(use.term));
+  return [...frequent, ..._onceInAKeyPlace(doctor, uses, isUnexplained, glossaryUses)].sort((x, y) => y.count - x.count);
 }
 function _doctorAcronymFinding(doctor) {
-  const unexplained = _unexplainedAcronyms(doctor.prose, _describedGlossaryWords(doctor.lines), _glossaryUsesPattern(doctor.lines));
+  const unexplained = _unexplainedAcronyms(doctor, _describedGlossaryWords(doctor.lines), _glossaryUsesPattern(doctor.lines));
   if (!unexplained.length) return;
   const glossary = doctor.lines.findIndex(_isGlossaryOpener);
   const terms = unexplained.map(({ term, count }) => ({ term, count }));
-  _found(doctor, 'glossary', Math.min(...unexplained.map(use => use.index)), { terms, glossaryLine: glossary < 0 ? null : doctor.bodyLine + glossary });
+  const keyPlaces = unexplained.some(use => use.keyPlace) ? { inKeyPlaces: true } : {};
+  _found(doctor, 'glossary', Math.min(...unexplained.map(use => use.index)), { terms, glossaryLine: glossary < 0 ? null : doctor.bodyLine + glossary, ...keyPlaces });
 }
 const _isAbbreviation = term => /^[A-Z]{2,}$/.test(term);
 const _SMALL_WORDS = new Set(['a', 'an', 'and', 'by', 'for', 'in', 'of', 'on', 'the', 'to', 'with']);
@@ -878,7 +906,9 @@ function _meaningBefore(term, before) {
 }
 const _MEANING_AFTER_RE = /(?<![A-Za-z0-9_])([A-Z]{2,})(?![A-Za-z0-9_])\s*[（(]([^()（）\n]+)[)）]/g;
 const _ABBREVIATION_IN_PARENS_RE = /[（(]([A-Z]{2,})[)）]/g;
+const _MAY_HAVE_MEANING_RE = /[A-Z]{2}\s*[（(]|[（(][A-Z]{2}/;
 function _meaningsOfLine(line, index) {
+  if (!_MAY_HAVE_MEANING_RE.test(line)) return [];
   const text = line.replace(_NOT_PROSE_RE, ' ');
   const after = [...text.matchAll(_MEANING_AFTER_RE)].map(m => [m.index, _meaningOf(m[1], m[2].trim())]);
   const before = [...text.matchAll(_ABBREVIATION_IN_PARENS_RE)].map(m => [m.index, _meaningBefore(m[1], text.slice(0, m.index))]);
@@ -923,10 +953,13 @@ function _glossaryUsesPattern(lines) {
   const words = _glossaryEntries(lines).filter(g => g.desc).flatMap(g => _balloonWords(_glossaryNames(g.head)));
   return _glossaryTermPattern(new Map(words.map(word => [word, true])));
 }
+function _meaningsIn(lead, places, prose) {
+  const meanings = [...lead, ...places].flatMap(([line, index]) => _meaningsOfLine(line, index));
+  return [...meanings, ..._glossaryEntries(prose).flatMap(_glossaryMeanings)].sort((x, y) => x.index - y.index);
+}
 function _doctorMeaningFindings(doctor) {
-  const meanings = [...doctor.prose.flatMap(_meaningsOfLine), ..._glossaryEntries(doctor.prose).flatMap(_glossaryMeanings)].sort((x, y) => x.index - y.index);
-  for (const term of new Set(meanings.map(meaning => meaning.term))) {
-    const clash = _firstClash(meanings.filter(meaning => meaning.term === term));
+  for (const term of new Set(doctor.meanings.map(meaning => meaning.term))) {
+    const clash = _firstClash(doctor.meanings.filter(meaning => meaning.term === term));
     if (clash) _found(doctor, 'two-meanings', clash[1].index, { term, first: clash[0].text, firstLine: doctor.bodyLine + clash[0].index, second: clash[1].text });
   }
 }
@@ -983,15 +1016,18 @@ const _findingParams = (lang, finding) => ({
 });
 function findingText(lang, finding) {
   const params = _findingParams(lang, finding);
-  return { what: i18nText(lang, `finding.${finding.code}.what`, params), fix: i18nText(lang, `finding.${finding.code}.fix`, params) };
+  return { what: i18nText(lang, `finding.${finding.code}.${finding.inKeyPlaces ? 'whatInKeyPlaces' : 'what'}`, params), fix: i18nText(lang, `finding.${finding.code}.fix`, params) };
 }
 const findingMessage = (lang, finding) => i18nText(lang, 'finding.line', findingText(lang, finding));
 function diagnoseMd(raw) {
   const { meta, body, bodyLine, keyLines } = _splitFrontmatter(raw);
   const lines = body.split('\n');
   const prose = _doctorProseLines(lines);
+  const places = prose.map((line, index) => [line, index]);
+  const lead = meta.lead ? [[meta.lead, keyLines.lead - bodyLine]] : [];
   const doctor = {
-    meta, keyLines, body, bodyLine, lines, prose,
+    meta, keyLines, body, bodyLine, lines, prose, places, lead,
+    meanings: _meaningsIn(lead, places, prose),
     proseWidth: _rawW(prose.join('\n').replace(/\s+/g, '')),
     sections: _doctorSections(prose),
     findings: [],
