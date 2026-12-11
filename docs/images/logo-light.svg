@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80" fill="none" role="img" aria-label="doc-kit">
+  <g transform="translate(2 2) scale(0.59375)">
+    <rect x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" fill="#eff1f5" stroke="#cdd3df" stroke-width="3.8"/>
+    <path d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" fill="#ffffff" stroke="#b4bccb" stroke-width="4.2" stroke-linejoin="round"/>
+    <path d="M84 15V31C84 35.4183 87.5817 39 92 39H108L84 15Z" fill="#e6e9ef" stroke="#b4bccb" stroke-width="3.8" stroke-linejoin="round"/>
+    <path d="M40 13H57V47L48.5 40.5L40 47V13Z" fill="#0f5cc0"/>
+    <rect x="39" y="60" width="53" height="10" rx="3" fill="#14171d"/>
+    <rect x="39" y="78" width="43" height="7" rx="2.5" fill="#434b59"/>
+    <rect x="39" y="91" width="31" height="7" rx="2.5" fill="#596273"/>
+  </g>
+  <text x="86" y="53" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-0.03em" fill="#14171d">doc<tspan fill="#596273" font-weight="500">-kit</tspan></text>
+</svg>
