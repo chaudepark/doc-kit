@@ -328,14 +328,12 @@ class LazyPair(NamedTuple):
     closer: Pattern[str]
     attributes_before_the_body: bool
     body_ends_at: Optional[Pattern[str]] = None
-    attributes_contain: Optional[Pattern[str]] = None
 
 
 class LazyPairMatch(NamedTuple):
     opener: "re.Match[str]"
     end: int
     whole: str
-    attributes: str
     body: str
 
 
@@ -349,20 +347,13 @@ _INLINE_HTML_PAIRS = (
 )
 
 
-def _attributes_hold(pair: LazyPair, attributes_start: int, tag_end: "re.Match[str]", scans: _FirstMatchesFrom) -> bool:
-    if pair.attributes_contain is None:
-        return True
-    found = scans[pair.attributes_contain].at_or_after(attributes_start)
-    return found is not None and found.end() <= tag_end.start()
-
-
 def _lazy_pair_span(candidate: "re.Match[str]", pair: Optional[LazyPair], scans: _FirstMatchesFrom) -> Optional[Tuple[int, int, int]]:
     body_start = candidate.end()
     if pair is None:
         return body_start, body_start, body_start
     if pair.attributes_before_the_body:
         tag_end = scans[_TAG_END].at_or_after(body_start)
-        if tag_end is None or not _attributes_hold(pair, body_start, tag_end, scans):
+        if tag_end is None:
             return None
         body_start = tag_end.end()
     closer = scans[pair.closer].at_or_after(body_start)
@@ -383,8 +374,7 @@ def lazy_pair_matches(text: str, opener: Pattern[str], pairs: Tuple[LazyPair, ..
         if span is None:
             continue
         body_start, body_end, end = span
-        attributes = text[candidate.end() : body_start - 1] if pair and pair.attributes_before_the_body else ""
-        yield LazyPairMatch(candidate, end, text[candidate.start() : end], attributes, text[body_start:body_end])
+        yield LazyPairMatch(candidate, end, text[candidate.start() : end], text[body_start:body_end])
         done = end
 
 

@@ -140,7 +140,7 @@ function _firstMatchFrom(re, text) {
     return found;
   };
 }
-const _lazyPair = (closer, attributesBeforeTheBody, bodyEndsAt = null, attributesContain = null) => ({ closer, attributesBeforeTheBody, bodyEndsAt, attributesContain });
+const _lazyPair = (closer, attributesBeforeTheBody, bodyEndsAt = null) => ({ closer, attributesBeforeTheBody, bodyEndsAt });
 const _TAG_END = />/;
 const _LINE_END = /[\n\r\u2028\u2029]/;
 const _INLINE_HTML_KEPT_WHEN_SAFE = /<(?:(svg)\b|(kbd)\b|(span)\b|(ruby)\b|br\s*\/?>)/g;
@@ -150,16 +150,11 @@ const _INLINE_HTML_PAIRS = [
   _lazyPair(/<\/span>/, true, _LINE_END),
   _lazyPair(/<\/ruby>/, true, _LINE_END),
 ];
-function _attributesHold(pair, attributesStart, tagEnd, scans) {
-  if (!pair.attributesContain) return true;
-  const found = scans.get(pair.attributesContain)(attributesStart);
-  return Boolean(found) && found.index + found[0].length <= tagEnd.index;
-}
 function _lazyPairBodyStart(candidate, pair, scans) {
   const afterName = candidate.index + candidate[0].length;
   if (!pair.attributesBeforeTheBody) return afterName;
   const tagEnd = scans.get(_TAG_END)(afterName);
-  return tagEnd && _attributesHold(pair, afterName, tagEnd, scans) ? tagEnd.index + 1 : -1;
+  return tagEnd ? tagEnd.index + 1 : -1;
 }
 function _lazyPairSpan(candidate, pair, scans) {
   if (!pair) return [0, 0, candidate.index + candidate[0].length];
@@ -187,8 +182,7 @@ function* _lazyPairMatches(text, opener, pairs) {
     const pair = kind < 0 ? null : pairs[kind];
     const span = candidate.index < done ? null : _lazyPairSpan(candidate, pair, scans);
     if (!span) continue;
-    const attributes = pair && pair.attributesBeforeTheBody ? text.slice(candidate.index + candidate[0].length, span[0] - 1) : '';
-    yield { opener: candidate, end: span[2], whole: text.slice(candidate.index, span[2]), attributes, body: text.slice(span[0], span[1]) };
+    yield { opener: candidate, end: span[2], whole: text.slice(candidate.index, span[2]), body: text.slice(span[0], span[1]) };
     done = span[2];
   }
 }
