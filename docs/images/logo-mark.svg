@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="doc-kit">
+  <style>
+    .pile { fill: #181a1e; stroke: #2e343e; }
+    .page { fill: #181a1e; stroke: #3e4450; }
+    .fold { fill: #252931; stroke: #3e4450; }
+    .ribbon { fill: #6eb4ff; }
+    .h1 { fill: #f4f6f9; }
+    .p1 { fill: #b4bac6; }
+    .p2 { fill: #939aa8; }
+    @media (prefers-color-scheme: light) {
+      .pile { fill: #eff1f5; stroke: #cdd3df; }
+      .page { fill: #ffffff; stroke: #b4bccb; }
+      .fold { fill: #e6e9ef; stroke: #b4bccb; }
+      .ribbon { fill: #0f5cc0; }
+      .h1 { fill: #14171d; }
+      .p1 { fill: #434b59; }
+      .p2 { fill: #596273; }
+    }
+  </style>
+  <rect class="pile" x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" stroke-width="3.5"/>
+  <path class="page" d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" stroke-width="4" stroke-linejoin="round"/>
+  <path class="fold" d="M84 15V31C84 35.4183 87.5817 39 92 39H108L84 15Z" stroke-width="3.5" stroke-linejoin="round"/>
+  <path class="ribbon" d="M40 13H57V47L48.5 40.5L40 47V13Z"/>
+  <rect class="h1" x="39" y="60" width="53" height="10" rx="3"/>
+  <rect class="p1" x="39" y="78" width="43" height="7" rx="2.5"/>
+  <rect class="p2" x="39" y="91" width="31" height="7" rx="2.5"/>
+</svg>

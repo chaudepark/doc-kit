@@ -1,4 +1,10 @@
-# doc-kit
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/logo-light.svg">
+    <img alt="doc-kit" src="docs/images/logo-light.svg" height="44">
+  </picture>
+</h1>
 
 English | [日本語](README.ja.md)
 
