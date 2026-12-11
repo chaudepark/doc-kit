@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="dk-studio-token" content="__STUDIO_TOKEN__">
-<title>doc-kit Studio — Low-Cognitive-Load Markdown / PDF / Confluence Editor</title>
+<title>doc-kit Studio — Low-Cognitive-Load Markdown / PDF Editor</title>
 <style>__STUDIO_CSS__</style>
 </head>
 <body>
@@ -49,10 +49,8 @@
           <div class="st-menu-lbl" role="presentation">エクスポート</div>
           <button type="button" class="st-menu-item" id="btn-dl" data-cmd="file-export-html" role="menuitem"><span>単一 HTML を保存</span><span class="st-menu-sub">.html</span></button>
           <button type="button" class="st-menu-item" id="btn-pdf" data-cmd="file-export-pdf" role="menuitem"><span>PDF として印刷・保存</span><span class="st-kbd">⌘P</span></button>
-          <button type="button" class="st-menu-item" id="btn-copy-cf" data-cmd="file-copy-confluence" role="menuitem"><span>Confluence 形式をコピー</span><span class="st-menu-sub">XML</span></button>
           <div class="st-menu-sep" role="separator"></div>
-          <div class="st-menu-lbl" role="presentation">インポート・ファイル</div>
-          <button type="button" class="st-menu-item" id="btn-import-cf" data-cmd="file-import-confluence" role="menuitem"><span>Confluence HTML を取込…</span></button>
+          <div class="st-menu-lbl" role="presentation">ファイル</div>
           <button type="button" class="st-menu-item" id="btn-open" data-cmd="file-open" role="menuitem"><span>ローカルファイルを開く…</span><span class="st-kbd">⌘O</span></button>
           <button type="button" class="st-menu-item" id="btn-open-folder-menu" data-cmd="file-open-folder" role="menuitem"><span>プロジェクトフォルダを開く…</span><span class="st-kbd">⇧⌘O</span></button>
           <button type="button" class="st-menu-item" id="btn-save-as" data-cmd="file-save-as" role="menuitem"><span>名前を付けて保存…</span><span class="st-kbd">⇧⌘S</span></button>
@@ -191,29 +189,6 @@
   </div>
 </div>
 
-<div class="st-modal-bg" id="cf-modal">
-  <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="cf-title">
-    <h2 id="cf-title">Confluence HTML / Storage Format を取り込む</h2>
-    <p>Confluence からエクスポートした HTML や Storage Format（XML）を下に貼り付けると、doc-kit の Markdown へ変換します（変換後も ⌘Z で元に戻せます）。</p>
-    <textarea id="cf-in" aria-label="Confluence HTML / Storage Format" placeholder="<ac:structured-macro ac:name=&quot;info&quot;>...</ac:structured-macro>"></textarea>
-    <div class="st-modal-foot">
-      <button type="button" class="st-btn" id="cf-cancel">キャンセル</button>
-      <button type="button" class="st-btn st-btn-pri" id="cf-apply">Markdown へ変換</button>
-    </div>
-  </div>
-</div>
-
-<div class="st-modal-bg" id="copy-modal">
-  <div class="st-modal" role="dialog" aria-modal="true" aria-labelledby="copy-title">
-    <h2 id="copy-title">Confluence 形式をコピー</h2>
-    <p>自動ではコピーできませんでした。下のテキストは選択してあります。⌘C（Windows / Linux は Ctrl+C）でコピーしてください。</p>
-    <textarea id="copy-out" readonly aria-label="Confluence Storage Format"></textarea>
-    <div class="st-modal-foot">
-      <button type="button" class="st-btn st-btn-pri" id="copy-close">閉じる</button>
-    </div>
-  </div>
-</div>
-
 <div class="st-modal-bg" id="link-modal">
   <div class="st-modal" role="alertdialog" aria-modal="true" aria-labelledby="link-title" aria-describedby="link-msg link-url">
     <h2 id="link-title">外部リンクを開きますか？</h2>
@@ -226,10 +201,10 @@
   </div>
 </div>
 
-<input type="file" id="file-in" accept=".md,.markdown,.txt,.html,.htm,.xml" hidden>
+<input type="file" id="file-in" accept=".md,.markdown,.txt" hidden>
 <div class="st-toast" id="toast" role="status" aria-live="polite"></div>
 <div class="st-drop" id="drop-overlay">
-  <span>フォルダ・.md・Confluence HTML をドロップして開く</span>
+  <span>フォルダ・.md をドロップして開く</span>
   <small>Finder / エクスプローラーから直接ドラッグ＆ドロップできます</small>
 </div>
 

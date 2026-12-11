@@ -10,13 +10,13 @@ toc: true
 :::tldr このページの要点（3行まとめ）
 - **記法を覚えなくてOK** --- 行頭で \`/\` を打つか、上部ツールバー・\`⌘K\` からブロックをすぐ挿入できます。
 - **間違えても安心** --- テンプレート切替や挿入ボタンを押しても、\`⌘Z\` / \`⌘⇧Z\` ですぐ元に戻せます。
-- **どこへでも出力** --- ローカル \`.md\` 保存に加え、単一 HTML・PDF・Confluence 形式へワンクリック変換できます。
+- **どこへでも出力** --- ローカル \`.md\` 保存に加え、単一 HTML・PDF へワンクリックで書き出せます。
 :::
 
 ## しくみ（自動 SVG フロー）
 
 :::flow 執筆から共有までの流れ
-Markdown執筆 (行頭 / で挿入) -> *doc-kit Studio* (約 3ms) -> HTML / PDF / Confluence
+Markdown執筆 (行頭 / で挿入) -> *doc-kit Studio* (約 3ms) -> HTML / PDF
 :::
 
 :::analogy たとえるなら「万能な組版スタジオ」
@@ -42,7 +42,7 @@ Markdown執筆 (行頭 / で挿入) -> *doc-kit Studio* (約 3ms) -> HTML / PDF 
 `,
   en: `---
 badge: doc-kit Studio
-lead: Write clean Markdown on the left to preview a live, WCAG AA verified page on the right — with / slash blocks, ⌘K command palette, full Undo/Redo, PDF, and Confluence export.
+lead: Write clean Markdown on the left to preview a live, WCAG AA verified page on the right — with / slash blocks, ⌘K command palette, full Undo/Redo, and HTML and PDF export.
 toc: true
 ---
 
@@ -51,13 +51,13 @@ toc: true
 :::tldr Key takeaways
 - **Zero syntax memorization** --- type \`/\` on any line or press [[⌘]] [[K]] to insert blocks.
 - **Safe experimentation** --- every toolbar action, template, and import is reversible with [[⌘]] [[Z]].
-- **Export everywhere** --- standalone offline HTML, executive PDF, or Atlassian Confluence macros.
+- **Export anywhere** --- standalone offline HTML or an executive PDF.
 :::
 
 ## How It Works
 
 :::flow One source, every format
-Write Markdown -> *doc-kit Studio* (~3ms) -> HTML / PDF / Confluence
+Write Markdown -> *doc-kit Studio* (~3ms) -> HTML / PDF
 :::
 
 ## Launch Checklist

@@ -313,7 +313,7 @@ async function pickAndOpenFileInDesktopApp() {
 async function pickAndOpenFileInBrowser() {
   if (!(await confirmDiscardUnsaved('discard'))) return;
   try {
-    const [h] = await window.showOpenFilePicker({ types: [{ description: 'Markdown / Confluence', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'], 'text/html': ['.html', '.htm', '.xml'] } }] });
+    const [h] = await window.showOpenFilePicker({ types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'] } }] });
     const f = await h.getFile();
     await loadIncomingText(f.name, await f.text(), h, { skipConfirm: true });
   } catch (e) {
@@ -470,26 +470,9 @@ async function exportHtmlInDesktopApp(htmlName) {
 }
 
 async function loadIncomingText(name, txt, handle = null, { skipConfirm = false } = {}) {
-  const isCf = isConfluenceExport(name, txt);
-  if (!skipConfirm && !(await confirmDiscardUnsaved(isCf ? 'replace' : 'discard'))) return false;
-  setDocument(isCf ? confluenceConvertedToMarkdownDocument(name, txt) : markdownFileDocument(name, txt, handle));
+  if (!skipConfirm && !(await confirmDiscardUnsaved('discard'))) return false;
+  setDocument(markdownFileDocument(name, txt, handle));
   return true;
-}
-
-function isConfluenceExport(name, txt) {
-  return /\.(html|htm|xml)$/i.test(name) || txt.includes('<ac:structured-macro');
-}
-
-function confluenceConvertedToMarkdownDocument(name, txt) {
-  return {
-    name: name.replace(/\.(html|htm|xml)$/i, '.md'),
-    path: null,
-    handle: null,
-    text: fromConfluence(txt),
-    dirty: true,
-    toast: 'Confluence を Markdown に変換しました',
-    keepHistory: true,
-  };
 }
 
 function markdownFileDocument(name, txt, handle) {

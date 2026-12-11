@@ -7,55 +7,15 @@ const HOST = {
 
 const inTextField = () => {
   const a = document.activeElement;
-  return Boolean(a && (a.tagName === 'INPUT' || a === cfIn));
+  return Boolean(a && a.tagName === 'INPUT');
 };
-const undoKeysApply = () => !cmdBg.classList.contains('open') && !cfMod.classList.contains('open') && !inTextField();
+const undoKeysApply = () => !cmdBg.classList.contains('open') && !inTextField();
 
 function printPreview() {
   closeMenus();
   pv.contentWindow?.focus();
   const askedCrossOriginPreviewToPrintItself = postToPreview({ type: 'print' });
   if (!askedCrossOriginPreviewToPrintItself) showToast('プレビューの準備ができてから、もう一度お試しください');
-}
-
-async function copyConfluence() {
-  closeMenus();
-  const xml = toConfluence(ed.value);
-  try {
-    await navigator.clipboard.writeText(xml);
-    showToast('Confluence Storage Format をコピーしました ✓');
-  } catch (_) {
-    openCopyByHand(xml);
-  }
-}
-
-let copyReturnFocus = null;
-function openCopyByHand(text) {
-  copyReturnFocus = document.activeElement;
-  copyOut.value = text;
-  copyMod.classList.add('open');
-  copyOut.focus();
-  copyOut.select();
-}
-
-function closeCopyByHand() {
-  copyMod.classList.remove('open');
-  restoreFocus(copyReturnFocus, ed);
-  copyReturnFocus = null;
-}
-
-let cfReturnFocus = null;
-function openConfluenceImport() {
-  cfReturnFocus = document.activeElement;
-  closeMenus();
-  cfMod.classList.add('open');
-  cfIn.focus();
-}
-
-function closeConfluenceImport() {
-  cfMod.classList.remove('open');
-  restoreFocus(cfReturnFocus, ed);
-  cfReturnFocus = null;
 }
 
 function toggleDoctor() {
@@ -76,8 +36,6 @@ const COMMANDS = [
   { id: 'file-new', label: '白紙ドキュメントを新規作成', group: 'ファイル', keys: ['mod+n'], menu: true, run: async () => { closeMenus(); if (await newDocument()) ed.focus(); } },
   { id: 'file-export-html', label: '単一 HTML として書き出す', group: '書き出し', keys: ['mod+shift+e'], menu: true, run: exportHtml },
   { id: 'file-export-pdf', label: 'PDF として印刷・保存', group: '書き出し', keys: ['mod+p'], menu: true, run: printPreview },
-  { id: 'file-copy-confluence', label: 'Confluence Storage Format をコピー', group: '書き出し', menu: true, run: copyConfluence },
-  { id: 'file-import-confluence', label: 'Confluence HTML / XML を取り込む…', group: 'インポート', menu: true, run: openConfluenceImport },
   { id: 'view-zoom-in', label: '文字サイズを拡大', group: '表示', keys: ['mod+=', 'mod++'], menu: true, run: () => setEditorZoom(1.5) },
   { id: 'view-zoom-out', label: '文字サイズを縮小', group: '表示', keys: ['mod+-'], menu: true, run: () => setEditorZoom(-1.5) },
   { id: 'view-zoom-reset', label: '文字サイズをリセット', group: '表示', keys: ['mod+0'], menu: true, run: () => setEditorZoom(0) },
@@ -186,7 +144,7 @@ function refreshCommandUi() {
 
 function explainBrowserTakesDroppedFilesButNotFolders() {
   const dropMsg = document.querySelector('#drop-overlay span');
-  if (dropMsg) dropMsg.textContent = '.md・Confluence HTML をドロップして開く';
+  if (dropMsg) dropMsg.textContent = '.md をドロップして開く';
   const empty = document.querySelector('#side-list .st-side-empty');
   if (empty && !appState.isStudioServer) empty.textContent = 'フォルダの一覧はデスクトップ版または dockit studio で使えます。.md ファイルはドラッグ＆ドロップで開けます。';
 }

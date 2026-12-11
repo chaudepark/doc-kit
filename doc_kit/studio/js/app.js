@@ -85,15 +85,9 @@ function markdownListEditOnEnter(line, lineStart, pos) {
   return null;
 }
 
-document.getElementById('cf-cancel').addEventListener('click', closeConfluenceImport);
-document.getElementById('cf-apply').addEventListener('click', () => { closeConfluenceImport(); applyEditorValue(fromConfluence(cfIn.value), 'Confluence から取り込みました'); });
-cfMod.addEventListener('keydown', e => trapTab(e, cfMod.querySelector('[role=dialog]')));
-document.getElementById('copy-close').addEventListener('click', closeCopyByHand);
-copyMod.addEventListener('keydown', e => trapTab(e, copyMod.querySelector('[role=dialog]')));
 document.getElementById('link-cancel').addEventListener('click', closeLinkConfirm);
 document.getElementById('link-open').addEventListener('click', confirmLinkOpen);
 linkMod.addEventListener('keydown', e => trapTab(e, linkMod.querySelector('[role=alertdialog]')));
-copyOut.addEventListener('copy', () => { showToast('Confluence Storage Format をコピーしました ✓'); setTimeout(closeCopyByHand, 0); });
 document.getElementById('file-in').addEventListener('change', async e => {
   const f = e.target.files?.[0];
   if (!f) return;
@@ -113,22 +107,12 @@ window.__dkNative = {
   },
   async openFile(payload, opts = {}) {
     if (!payload) return;
-    if (isConfluenceFilePayload(payload)) { await openConfluenceFilePayload(payload, opts); return; }
     await openMarkdownFilePayload(payload, opts);
   },
   action(id) {
     runCommand(id);
   },
 };
-
-function isConfluenceFilePayload(payload) {
-  return /\.(html|htm|xml)$/i.test(payload.name) || (payload.content || '').includes('<ac:structured-macro');
-}
-
-async function openConfluenceFilePayload(payload, opts) {
-  if (!(await loadIncomingText(payload.name, payload.content, null, opts))) return;
-  noteIgnoredPaths(opts.ignored);
-}
 
 async function openMarkdownFilePayload(payload, opts) {
   if (!opts.skipConfirm && !(await confirmDiscardUnsaved('discard'))) return;
@@ -186,8 +170,6 @@ function closeEverythingOpenOnEscape() {
   closeMenus(); closeSlash();
   if (findBar.classList.contains('open')) closeFind();
   docPop.classList.remove('open');
-  if (cfMod.classList.contains('open')) closeConfluenceImport();
-  if (copyMod.classList.contains('open')) closeCopyByHand();
   if (linkMod.classList.contains('open')) closeLinkConfirm();
   if (cmdBg.classList.contains('open')) closeCmd();
 }

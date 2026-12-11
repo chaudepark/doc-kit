@@ -62,18 +62,6 @@ fn build_file_menu(app: &tauri::App) -> tauri::Result<Submenu<tauri::Wry>> {
             "PDF として印刷・保存",
             Some("CmdOrCtrl+P"),
         )?)
-        .item(&menu_item(
-            app,
-            "file-copy-confluence",
-            "Confluence Storage Format をコピー",
-            None,
-        )?)
-        .item(&menu_item(
-            app,
-            "file-import-confluence",
-            "Confluence HTML / XML を取り込む…",
-            None,
-        )?)
         .separator()
         .item(&PredefinedMenuItem::close_window(
             app,

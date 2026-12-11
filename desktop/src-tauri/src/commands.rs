@@ -155,10 +155,7 @@ pub async fn pick_open_file(
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter(
-                "Markdown & Confluence",
-                &["md", "markdown", "txt", "html", "htm", "xml"],
-            )
+            .add_filter("Markdown", &["md", "markdown", "txt"])
             .blocking_pick_file()
     })
     .await
