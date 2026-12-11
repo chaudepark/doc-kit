@@ -84,7 +84,7 @@ lang: en       # default: detected from the text
 - `:::details Summary label`
 - `:::picker Title` with `### Option` headings
 - `:::cards [2]` with `### [Title](#id) [Tag]` headings (two or more tags add filter chips)
-- `:::flow [Caption]` with `A -> B -> C` lines (also `-[label]->`, `*Node*` to highlight, `Node (sub)`)
+- `:::flow [Caption]` with `A -> B -> C` lines (also `-[label]->`, `*Node*` to highlight, `Node (sub)`); boxes with the same name are one node
 - `:::ba Before | After` with `---` between the sides
 - `:::vals [few]`: side-by-side grid; `:::section`: plain grouping
 - `:::home ... :::` + `:::view slug ... :::`: single-screen views in one file

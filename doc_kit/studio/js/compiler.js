@@ -1053,8 +1053,9 @@ function _flowNodeLabel(text, sub, cx, y) {
   if (!sub) return `<text class="dk-flow-label" x="${cx}" y="${y + 32}" text-anchor="middle">${_escAttr(text)}</text>`;
   return `<text class="dk-flow-label" x="${cx}" y="${y + 23}" text-anchor="middle">${_escAttr(text)}</text><text class="dk-flow-sub" x="${cx}" y="${y + 41}" text-anchor="middle">${_escAttr(sub)}</text>`;
 }
+const _flowBoxWidth = (text, sub) => Math.max(116, Math.floor(Math.max(_visW(text) * 8 + 32, sub ? _visW(sub) * 6.5 + 28 : 0)));
 function _drawFlowNode(els, [text, sub, highlighted], x, y) {
-  const bw = Math.max(116, Math.floor(Math.max(_visW(text) * 8 + 32, sub ? _visW(sub) * 6.5 + 28 : 0)));
+  const bw = _flowBoxWidth(text, sub);
   els.push(`<rect class="${highlighted ? 'dk-flow-box-hi' : 'dk-flow-box'}" x="${x}" y="${y}" width="${bw}" height="${_FLOW_BOX_HEIGHT}" rx="8"/>`);
   els.push(_flowNodeLabel(text, sub, _f1(x + bw / 2), y));
   return x + bw;
@@ -1083,11 +1084,203 @@ function _flowSvg(rows) {
   const height = y - 8;
   return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${els.join('')}</svg>`;
 }
+const _FLOW_SLOT = _FLOW_BOX_HEIGHT + 24;
+const _flowRepeats = rows => {
+  const names = rows.flatMap(([nodes]) => nodes.map(([text]) => text)).filter(Boolean);
+  return new Set(names).size < names.length;
+};
+function _flowNodeId(graph, [text, sub, highlighted]) {
+  const key = text ? `=${text}` : `#${graph.nodes.length}`;
+  const id = graph.ids.get(key) ?? graph.nodes.push([text, '', false]) - 1;
+  const [, firstSub, accented] = graph.nodes[id];
+  graph.ids.set(key, id);
+  graph.nodes[id] = [text, firstSub || sub, accented || highlighted];
+  return id;
+}
+function _flowAddEdge(edges, from, to, label) {
+  const key = `${from}>${to}`;
+  const edge = edges.get(key) || { from, to, labels: [] };
+  if (label && !edge.labels.includes(label)) edge.labels.push(label);
+  edges.set(key, edge);
+}
+function _flowGraph(rows) {
+  const graph = { nodes: [], ids: new Map(), edges: new Map() };
+  for (const [nodes, labels] of rows) {
+    const ids = nodes.map(node => _flowNodeId(graph, node));
+    for (let i = 1; i < ids.length; i++) _flowAddEdge(graph.edges, ids[i - 1], ids[i], labels[i - 1] || '');
+  }
+  const edges = [...graph.edges.values()].map(edge => ({ from: edge.from, to: edge.to, label: edge.labels.join(', ') }));
+  return { nodes: graph.nodes, edges };
+}
+function _flowMarkBackEdges(count, edges) {
+  const out = Array.from({ length: count }, () => []);
+  for (const edge of edges) out[edge.from].push(edge);
+  const state = new Array(count).fill(0);
+  const visit = id => {
+    state[id] = 1;
+    for (const edge of out[id]) {
+      edge.back = state[edge.to] === 1;
+      if (!state[edge.to]) visit(edge.to);
+    }
+    state[id] = 2;
+  };
+  for (let id = 0; id < count; id++) if (!state[id]) visit(id);
+}
+function _flowLayers(count, links) {
+  const preds = Array.from({ length: count }, () => []);
+  const succs = Array.from({ length: count }, () => []);
+  for (const [u, v] of links) {
+    preds[v].push(u);
+    succs[u].push(v);
+  }
+  const layerOf = new Array(count).fill(-1);
+  const depth = id => {
+    if (layerOf[id] < 0) layerOf[id] = Math.max(0, ...preds[id].map(p => depth(p) + 1));
+    return layerOf[id];
+  };
+  for (let id = 0; id < count; id++) depth(id);
+  for (let id = 0; id < count; id++) if (!preds[id].length && succs[id].length) layerOf[id] = Math.min(...succs[id].map(s => layerOf[s])) - 1;
+  return layerOf;
+}
+function _flowChain(layerOf, below, [u, v, back]) {
+  const chain = [u];
+  for (let layer = layerOf[u] + 1; layer < layerOf[v]; layer++) chain.push(layerOf.push(layer) - 1);
+  if (back) chain.slice(1).forEach(id => below.add(id));
+  chain.push(v);
+  return chain;
+}
+const _flowSlotY = (lay, id) => {
+  const column = lay.order[lay.layerOf[id]];
+  return (lay.slots - column.length) * _FLOW_SLOT / 2 + column.indexOf(id) * _FLOW_SLOT;
+};
+function _flowBary(lay, id, near) {
+  if (lay.below.has(id)) return Number.MAX_SAFE_INTEGER;
+  if (!near.length) return _flowSlotY(lay, id);
+  return near.reduce((sum, n) => sum + _flowSlotY(lay, n), 0) / near.length;
+}
+function _flowSweep(lay, layers, near) {
+  for (const layer of layers) {
+    const at = new Map(lay.order[layer].map(id => [id, _flowBary(lay, id, near[id])]));
+    lay.order[layer] = [...lay.order[layer]].sort((a, b) => at.get(a) - at.get(b));
+  }
+}
+function _flowOrder(layerOf, chains, below) {
+  const preds = layerOf.map(() => []);
+  const succs = layerOf.map(() => []);
+  for (const chain of chains) {
+    for (let i = 1; i < chain.length; i++) preds[chain[i]].push(chain[i - 1]);
+    for (let i = 1; i < chain.length; i++) succs[chain[i - 1]].push(chain[i]);
+  }
+  const order = Array.from({ length: Math.max(...layerOf) + 1 }, () => []);
+  layerOf.forEach((layer, id) => order[layer].push(id));
+  const lay = { layerOf, order, below, slots: Math.max(...order.map(column => column.length)) };
+  const layers = order.map((_, layer) => layer);
+  for (let pass = 0; pass < 2; pass++) {
+    _flowSweep(lay, layers.slice(1), preds);
+    _flowSweep(lay, [...layers].reverse().slice(1), succs);
+  }
+  return lay;
+}
+function _flowRoute(lay, edge, chain, off) {
+  const last = chain.length - 1;
+  const ys = chain.map((id, i) => lay.top[id] + _FLOW_BOX_HEIGHT / 2 + (i === 0 || i === last ? off : 0));
+  const run = last > 1 ? (edge.back ? last - 1 : 1) : 0;
+  return { chain, ys, back: edge.back, label: edge.label, run, labelAt: edge.back ? last - 1 : 0 };
+}
+const _flowWiden = (gaps, gap, width) => { gaps[gap] = Math.max(gaps[gap], width); };
+function _flowFit(lay, w, gaps, { chain, ys, label, run, labelAt }) {
+  for (let i = 1; i < chain.length; i++) _flowWiden(gaps, lay.layerOf[chain[i - 1]], ys[i] === ys[i - 1] ? 48 : 64);
+  if (!label) return;
+  const [sizes, at] = run ? [w, run] : [gaps, labelAt];
+  _flowWiden(sizes, lay.layerOf[chain[at]], _visW(label) * 7 + 26);
+}
+function _flowColumns(lay, widths, routes) {
+  const w = lay.order.map(column => Math.max(0, ...column.map(id => widths[id] || 0)));
+  const gaps = w.map(() => 48);
+  for (const route of routes) _flowFit(lay, w, gaps, route);
+  const x = [16];
+  for (let layer = 1; layer < w.length; layer++) x.push(x[layer - 1] + w[layer - 1] + gaps[layer - 1]);
+  return { x, w };
+}
+function _flowLayout(graph) {
+  const count = graph.nodes.length;
+  const edges = graph.edges.filter(edge => edge.from !== edge.to);
+  _flowMarkBackEdges(count, edges);
+  const links = edges.map(edge => edge.back ? [edge.to, edge.from, true] : [edge.from, edge.to, false]);
+  const layerOf = _flowLayers(count, links);
+  const below = new Set();
+  const chains = links.map(link => _flowChain(layerOf, below, link));
+  const lay = _flowOrder(layerOf, chains, below);
+  lay.top = layerOf.map((_, id) => 16 + _flowSlotY(lay, id));
+  const pairs = new Set(edges.map(edge => `${edge.from}>${edge.to}`));
+  const offOf = edge => {
+    if (edge.back) return 12;
+    return pairs.has(`${edge.to}>${edge.from}`) ? -12 : 0;
+  };
+  lay.routes = edges.map((edge, i) => _flowRoute(lay, edge, chains[i], offOf(edge)));
+  lay.widths = graph.nodes.map(([text, sub]) => _flowBoxWidth(text, sub));
+  return Object.assign(lay, _flowColumns(lay, lay.widths, lay.routes));
+}
+function _flowPush(points, x, y) {
+  const n = points.length;
+  if (n > 1 && points[n - 1][1] === y && points[n - 2][1] === y) {
+    points[n - 1] = [x, y];
+    return;
+  }
+  if (!n || points[n - 1][0] !== x || points[n - 1][1] !== y) points.push([x, y]);
+}
+const _flowColumnEnd = (lay, id) => lay.x[lay.layerOf[id]] + lay.w[lay.layerOf[id]];
+const _flowLeft = (lay, id) => lay.x[lay.layerOf[id]];
+function _flowRoutePoints(lay, { chain, ys, back }) {
+  const last = chain.length - 1;
+  const start = _flowLeft(lay, chain[0]) + lay.widths[chain[0]] + (back ? 8 : 0);
+  const points = [[start, ys[0]]];
+  for (let i = 1; i <= last; i++) {
+    const end = _flowColumnEnd(lay, chain[i - 1]), left = _flowLeft(lay, chain[i]);
+    _flowPush(points, Math.max(end, start), ys[i - 1]);
+    _flowPush(points, Math.max(end + 8, start), ys[i - 1]);
+    _flowPush(points, left - 16, ys[i]);
+    _flowPush(points, i < last ? left : left - (back ? 0 : 8), ys[i]);
+  }
+  return points;
+}
+const _flowArrow = (x, y, dir) => `<polygon class="dk-flow-arrow" points="${x - 8 * dir},${_f1(y - 4.5)} ${x},${_f1(y)} ${x - 8 * dir},${_f1(y + 4.5)}"/>`;
+function _flowLabelAt(lay, { chain, ys, back, run, labelAt: at }) {
+  if (run) return [_flowLeft(lay, chain[run]) + lay.w[lay.layerOf[chain[run]]] / 2, ys[run] - 8];
+  const x = (_flowColumnEnd(lay, chain[at]) + _flowLeft(lay, chain[at + 1]) + (back ? 4 : -4)) / 2;
+  return [x, back ? Math.max(ys[at], ys[at + 1]) + 16 : Math.min(ys[at], ys[at + 1]) - 8];
+}
+function _drawFlowRoute(els, arrows, lay, route) {
+  const points = _flowRoutePoints(lay, route);
+  els.push(`<polyline class="dk-flow-edge" points="${points.map(([x, y]) => `${x},${y}`).join(' ')}"/>`);
+  const [x, y] = route.back ? points[0] : points.at(-1);
+  arrows.add(route.back ? _flowArrow(x - 8, y, -1) : _flowArrow(x + 8, y, 1));
+  if (!route.label) return;
+  const [lx, ly] = _flowLabelAt(lay, route);
+  els.push(`<text class="dk-flow-edge-lbl" x="${_f1(lx)}" y="${_f1(ly)}" text-anchor="middle">${_escAttr(route.label)}</text>`);
+}
+function _drawFlowSelfLoop(els, label, right, y) {
+  els.push(`<polyline class="dk-flow-edge" points="${right - 16},${y} ${right - 16},${y - 10} ${right - 40},${y - 10} ${right - 40},${y - 8}"/>`);
+  els.push(`<polygon class="dk-flow-arrow" points="${right - 44.5},${y - 8} ${right - 40},${y} ${right - 35.5},${y - 8}"/>`);
+  if (label) els.push(`<text class="dk-flow-edge-lbl" x="${_f1(right - 52)}" y="${_f1(y - 3)}" text-anchor="end">${_escAttr(label)}</text>`);
+}
+function _flowGraphSvg(rows) {
+  const graph = _flowGraph(rows);
+  const lay = _flowLayout(graph);
+  const els = [], arrows = new Set();
+  for (const route of lay.routes) _drawFlowRoute(els, arrows, lay, route);
+  els.push(...arrows);
+  graph.nodes.forEach((node, id) => _drawFlowNode(els, node, _flowLeft(lay, id), lay.top[id]));
+  for (const edge of graph.edges.filter(e => e.from === e.to)) _drawFlowSelfLoop(els, edge.label, _flowLeft(lay, edge.from) + lay.widths[edge.from], lay.top[edge.from]);
+  const last = lay.x.length - 1;
+  const width = lay.x[last] + lay.w[last] + 16, height = 16 + lay.slots * _FLOW_SLOT - 8;
+  return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${els.join('')}</svg>`;
+}
 function _renderFlow(page, cap, inner) {
   const rows = inner.map(l => l.trim()).filter(Boolean).map(l => _flowRow(l)).filter(([nodes]) => nodes.length);
   if (!rows.length) return '';
   const aria = _escAttr(cap || page.words.flowDiagram);
-  return `<figure class="dk-flow" role="img" aria-label="${aria}">${_flowSvg(rows)}${cap ? `<figcaption>${_inlineTitle(page, cap)}</figcaption>` : ''}</figure>`;
+  return `<figure class="dk-flow" role="img" aria-label="${aria}">${_flowRepeats(rows) ? _flowGraphSvg(rows) : _flowSvg(rows)}${cap ? `<figcaption>${_inlineTitle(page, cap)}</figcaption>` : ''}</figure>`;
 }
 
 function _fenceAfter(fence, st) {

@@ -1204,6 +1204,71 @@ test('the syntax guides say how a heading becomes its anchor and the compiler gi
   }
 });
 
+const flowOf = lines => compileMd(`:::flow\n${lines}\n:::\n`).bodyHtml;
+const flowLabelsOf = body => [...body.matchAll(/<text class="dk-flow-label"[^>]*>([^<]*)<\/text>/g)].map(m => m[1]);
+const flowBoxesOf = body => [...body.matchAll(/<rect class="(dk-flow-box(?:-hi)?)" x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)"/g)]
+  .map(([, cls, x, y, w]) => ({ cls, x: Number(x), y: Number(y), w: Number(w) }));
+const flowBoxOf = (body, label) => flowBoxesOf(body)[flowLabelsOf(body).indexOf(label)];
+const pointsOf = text => text.trim().split(/\s+/).map(p => p.split(',').map(Number));
+const flowEdgeEndsOf = body => [...body.matchAll(/<polyline class="dk-flow-edge" points="([^"]+)"/g)].map(m => pointsOf(m[1]).at(-1));
+const flowArrowTipsOf = body => [...body.matchAll(/<polygon class="dk-flow-arrow" points="([^"]+)"/g)].map(m => pointsOf(m[1])[1]);
+const FLOW_SHARED_NODE_EXAMPLES = {
+  'shared node': 'Web -> API -> DB\nBatch -> API',
+  cycle: 'A -> B\nB -> A',
+  'cycle with labels': 'A -[ask]-> B\nB -[answer]-> A',
+  'cycle on one line': 'Plan -> Build -> Check -> Plan',
+  'sub and accent': 'Web -> *API (v2)* -> DB\nBatch -> API',
+  'edge to a node two columns on': 'A -> B -> C -> D\nA -> D',
+  'self loop': 'Retry -[again]-> Retry -> Done',
+  'repeated pair': 'A -[x]-> B\nA -[y]-> B\nA -> B',
+};
+
+test('flow boxes with the same label are one node and the arrows of every line meet there issue 141', () => {
+  const body = flowOf(FLOW_SHARED_NODE_EXAMPLES['shared node']);
+  assert.deepEqual(flowLabelsOf(body).toSorted(), ['API', 'Batch', 'DB', 'Web'], 'one API box');
+  const api = flowBoxOf(body, 'API');
+  const intoApi = flowEdgeEndsOf(body).filter(([x, y]) => x === api.x - 8 && y === api.y + 27);
+  assert.equal(intoApi.length, 2, 'the arrows from Web and from Batch both end at the one API box');
+  assert.equal(flowEdgeEndsOf(body).length, 3, 'Web -> API, API -> DB and Batch -> API');
+  assert.ok(flowArrowTipsOf(body).some(([x, y]) => x === api.x && y === api.y + 27), 'an arrowhead touches the API box');
+  assert.equal(flowOf(FLOW_SHARED_NODE_EXAMPLES['shared node']), body, 'the layout is deterministic');
+});
+
+test('a flow cycle draws both arrows between the same two boxes issue 141', () => {
+  const body = flowOf(FLOW_SHARED_NODE_EXAMPLES.cycle);
+  assert.deepEqual(flowLabelsOf(body), ['A', 'B']);
+  const a = flowBoxOf(body, 'A');
+  const b = flowBoxOf(body, 'B');
+  const tips = flowArrowTipsOf(body);
+  assert.equal(tips.length, 2);
+  assert.ok(tips.some(([x]) => x === b.x), 'A -> B points into B from the left');
+  assert.ok(tips.some(([x]) => x === a.x + a.w), 'B -> A points back into A from the right');
+  assert.equal(new Set(tips.map(([, y]) => y)).size, 2, 'the two arrows do not overlap');
+  const loop = flowOf(FLOW_SHARED_NODE_EXAMPLES['cycle on one line']);
+  assert.deepEqual(flowLabelsOf(loop), ['Plan', 'Build', 'Check'], 'a label repeated on one line closes the loop');
+  assert.equal(flowArrowTipsOf(loop).length, 3);
+});
+
+test('a shared flow node keeps its (sub) and *accent* from any line issue 141', () => {
+  for (const lines of [FLOW_SHARED_NODE_EXAMPLES['sub and accent'], 'Batch -> API\nWeb -> *API (v2)* -> DB']) {
+    const body = flowOf(lines);
+    assert.deepEqual(flowLabelsOf(body).filter(label => label === 'API'), ['API'], lines);
+    assert.equal(flowBoxOf(body, 'API').cls, 'dk-flow-box-hi', lines);
+    assert.deepEqual([...body.matchAll(/<text class="dk-flow-sub"[^>]*>([^<]*)</g)].map(m => m[1]), ['v2'], lines);
+  }
+});
+
+test('a flow whose labels never repeat keeps one row of boxes per line issue 141', () => {
+  const body = flowOf('Web -> API\nBatch -> DB');
+  assert.deepEqual(flowBoxesOf(body).map(({ x, y }) => [x, y]), [[16, 16], [180, 16], [16, 94], [180, 94]]);
+  assert.doesNotMatch(body, /<polyline/);
+});
+
+test('shared flow nodes draw as their golden records issue 141', () => {
+  const drawn = Object.fromEntries(Object.entries(FLOW_SHARED_NODE_EXAMPLES).map(([name, lines]) => [name, flowOf(lines)]));
+  assertGoldenJson('compiler-spec/flow-shared-nodes.json', drawn);
+});
+
 const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from(range(0, 40))]);
 const PAGE_OPTION_IMAGES = {
   'pic.png': PNG,

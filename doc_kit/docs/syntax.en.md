@@ -184,14 +184,14 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```
 
 ### Auto SVG flow diagrams (`:::flow`) & persistent checklists (`- [ ]`)
-Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes. Each line inside `:::flow` is one row of boxes, and `→` works the same as `->`. Write `-[label]->` to label an arrow, `*Node*` to highlight a box in the accent color, and `Node (sub)` to add a smaller second line under the box name.
+Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light and print themes. Each line inside `:::flow` is one row of boxes, and `→` works the same as `->`. Boxes with the same name are one node, and the arrows of every line meet there. Write `-[label]->` to label an arrow, `*Node*` to highlight a box in the accent color, and `Node (sub)` to add a smaller second line under the box name.
 
 Top-level `- [ ]` / `- [x]` task items become a checklist saved to `localStorage`, in mixed and ordered lists too, and a list made only of tasks gets a progress bar. A nested task item keeps its tick for the current visit.
 
 ```markdown
 :::flow From draft to publication
 Write (Markdown) -[dockit check]-> *Fix the findings* -> Export
-Export → HTML / PDF
+Studio → Export → HTML / PDF
 :::
 
 - [x] Write the 3-point summary at the top with `:::tldr`
