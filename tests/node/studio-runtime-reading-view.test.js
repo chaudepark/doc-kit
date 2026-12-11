@@ -171,12 +171,12 @@ __HELPERS__
   assert.strictEqual(mode(), 'preview', 'a folder opens its README in the reading view');
 
   setViewMode('split');
-  sidebarFileButton(FILES[1], false).dispatch('click', {});
+  sidebarFileButton(FILES[1], 0).dispatch('click', {});
   await settle();
   assert.strictEqual(appState.currentPath, '/w/guide.md');
   assert.strictEqual(mode(), 'preview', 'a sidebar file opens in the reading view');
 
-  sidebarFileButton(FILES[2], false).dispatch('click', {});
+  sidebarFileButton(FILES[2], 0).dispatch('click', {});
   await settle();
   assert.strictEqual(appState.currentPath, '/w/empty.md');
   assert.strictEqual(mode(), 'split', 'an empty workspace file opens in the editor');

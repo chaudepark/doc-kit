@@ -204,6 +204,7 @@ function showStudioInItsLanguage() {
 function rewriteTextBuiltFromTheCatalog() {
   if (cmdBg.classList.contains('open')) renderCmdList();
   closeSlash();
+  if (appState.workspaceFiles.length) renderSidebar();
   render();
 }
 

@@ -83,23 +83,52 @@ function openProjectSearch() {
   projSearchIn.select();
 }
 
+const SIDEBAR_ICON_SVG = (cls, name, paths) => `<svg class="${cls}" data-icon="${name}" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+const SIDEBAR_ICONS = {
+  chevron: SIDEBAR_ICON_SVG('st-side-chevron', 'chevron', ['M6 4l4 4-4 4']),
+  folderClosed: SIDEBAR_ICON_SVG('st-side-icon', 'folder-closed', ['M2 4.5A1.5 1.5 0 013.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z']),
+  folderOpen: SIDEBAR_ICON_SVG('st-side-icon', 'folder-open', ['M2 11.5v-7A1.5 1.5 0 013.5 3h2.8l1.4 1.5h4.3A1.5 1.5 0 0113.5 6v1.5', 'M2 11.5l1.6-3.4A1.5 1.5 0 015 7.5h8.7a.8.8 0 01.7 1.1l-1.3 3.3a1.5 1.5 0 01-1.4 1.1H3.5A1.5 1.5 0 012 11.5z']),
+  file: SIDEBAR_ICON_SVG('st-side-icon', 'file', ['M4.5 2h4.3L12.5 5.7v6.8a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 12.5v-9A1.5 1.5 0 014.5 2z', 'M8.5 2v3.5H12', 'M5.5 8.5h4.5M5.5 11h3']),
+};
+
+let sidebarOpenFolders = new Set();
+
 function renderSidebar(files, folderName) {
-  if (Array.isArray(files)) appState.workspaceFiles = files;
+  if (Array.isArray(files)) startSidebarWithTheOpenFileFolderShown(files);
   if (folderName) showText(sideTitle, folderName);
   if (appState.sideTab !== 'files') return;
   const list = sidebarFilesMatchingFilter();
   if (!list.length) { sideList.innerHTML = sidebarNothingToListNotice(); return; }
-  const groups = sidebarFilesByFolder(list);
   sideList.innerHTML = '';
-  const showGroups = filesLieInSubfolders(groups);
-  for (const [dir, items] of groups) {
-    if (showGroups) sideList.appendChild(sidebarFolderHeading(dir));
-    items.forEach(f => sideList.appendChild(sidebarFileButton(f, showGroups)));
-  }
+  appendSidebarRows(sideList, sidebarTree(list), 0);
 }
 
+function startSidebarWithTheOpenFileFolderShown(files) {
+  appState.workspaceFiles = files;
+  sidebarOpenFolders = new Set(sidebarFoldersHoldingTheOpenFile());
+}
+
+function sidebarFoldersHoldingTheOpenFile() {
+  const open = appState.workspaceFiles.find(f => Boolean(appState.currentPath) && f.path === appState.currentPath);
+  return open ? sidebarFoldersAbove(open.name) : [];
+}
+
+function sidebarFoldersAbove(name) {
+  const parts = name.split('/').slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+}
+
+function revealOpenFileInSidebar() {
+  const closed = sidebarFoldersHoldingTheOpenFile().filter(dir => !sidebarOpenFolders.has(dir));
+  if (!closed.length) return;
+  closed.forEach(dir => sidebarOpenFolders.add(dir));
+  renderSidebar();
+}
+
+const sidebarFilterQuery = () => (sideFilter.value || '').trim().toLowerCase();
+
 function sidebarFilesMatchingFilter() {
-  const q = (sideFilter.value || '').trim().toLowerCase();
+  const q = sidebarFilterQuery();
   return q ? appState.workspaceFiles.filter(f => f.name.toLowerCase().includes(q)) : appState.workspaceFiles;
 }
 
@@ -107,40 +136,94 @@ function sidebarNothingToListNotice() {
   return sideNotice(appState.workspaceFiles.length ? 'sidebar.noMatch' : 'sidebar.noFiles');
 }
 
-function sidebarFilesByFolder(list) {
-  const groups = new Map();
-  list.forEach(f => {
-    const idx = f.name.lastIndexOf('/');
-    const dir = idx >= 0 ? f.name.slice(0, idx) : '';
-    const base = idx >= 0 ? f.name.slice(idx + 1) : f.name;
-    if (!groups.has(dir)) groups.set(dir, []);
-    groups.get(dir).push({ ...f, base });
+const sidebarFolder = (dir, name) => ({ dir, name, folders: new Map(), files: [], count: 0 });
+
+function sidebarTree(list) {
+  const root = sidebarFolder('', '');
+  list.forEach(f => placeInSidebarTree(root, f));
+  return root;
+}
+
+function placeInSidebarTree(root, f) {
+  const parts = f.name.split('/');
+  const base = parts.pop();
+  const folder = parts.reduce(sidebarSubfolder, root);
+  folder.files.push({ ...f, base });
+}
+
+function sidebarSubfolder(parent, name) {
+  const dir = parent.dir ? `${parent.dir}/${name}` : name;
+  if (!parent.folders.has(name)) parent.folders.set(name, sidebarFolder(dir, name));
+  const folder = parent.folders.get(name);
+  folder.count++;
+  return folder;
+}
+
+function appendSidebarRows(parent, folder, depth) {
+  folder.folders.forEach(sub => appendSidebarFolder(parent, sub, depth));
+  folder.files.forEach(f => parent.appendChild(sidebarFileButton(f, depth)));
+}
+
+function appendSidebarFolder(parent, folder, depth) {
+  const group = document.createElement('div');
+  group.className = 'st-side-children';
+  parent.appendChild(sidebarFolderButton(folder, depth, group));
+  parent.appendChild(group);
+  appendSidebarRows(group, folder, depth + 1);
+}
+
+function sidebarFolderButton(folder, depth, group) {
+  const b = sidebarRowButton('st-side-folder', depth, folder.dir);
+  b.setAttribute('aria-label', uiCount('sidebar.folder', folder.count, { name: folder.name }));
+  const show = open => showSidebarFolder(b, group, folder, open);
+  show(sidebarOpenFolders.has(folder.dir));
+  b.addEventListener('click', () => show(toggleSidebarFolder(folder.dir)));
+  b.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    show(toggleSidebarFolder(folder.dir));
   });
-  return groups;
+  return b;
 }
 
-function filesLieInSubfolders(groups) {
-  return groups.size > 1 || (groups.size === 1 && !groups.has(''));
+function toggleSidebarFolder(dir) {
+  if (sidebarOpenFolders.delete(dir)) return false;
+  sidebarOpenFolders.add(dir);
+  return true;
 }
 
-function sidebarFolderHeading(dir) {
-  const g = document.createElement('div');
-  g.className = 'st-side-group';
-  if (dir) g.textContent = dir;
-  else showUiText(g, 'sidebar.rootFolder');
-  return g;
+function showSidebarFolder(b, group, folder, open) {
+  b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  b.innerHTML = SIDEBAR_ICONS.chevron + (open ? SIDEBAR_ICONS.folderOpen : SIDEBAR_ICONS.folderClosed)
+    + `<span class="st-side-name">${esc(folder.name)}</span><span class="st-side-count">${folder.count}</span>`;
+  group.hidden = !open;
 }
 
-function sidebarFileButton(f, showGroups) {
+function sidebarRowButton(className, depth, title) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'st-side-item' + (f.path === appState.currentPath ? ' active' : '');
-  b.title = f.path;
-  b.innerHTML = `<span class="st-side-name">${esc(showGroups ? f.base : f.name)}</span>`;
+  b.className = className;
+  b.title = title;
+  b.style.setProperty('--depth', String(depth));
+  return b;
+}
+
+function sidebarFileButton(f, depth) {
+  const b = sidebarRowButton('st-side-item' + (f.path === appState.currentPath ? ' active' : ''), depth, f.path);
+  b.innerHTML = `${SIDEBAR_ICONS.file}<span class="st-side-name">${esc(f.base || f.name)}</span>`;
   b.addEventListener('click', () => openByPath(f.path, f.name));
   return b;
 }
-sideFilter.addEventListener('input', () => renderSidebar());
+
+function openSidebarFoldersHoldingAMatch() {
+  if (!sidebarFilterQuery()) return;
+  sidebarFilesMatchingFilter().forEach(f => sidebarFoldersAbove(f.name).forEach(dir => sidebarOpenFolders.add(dir)));
+}
+
+sideFilter.addEventListener('input', () => {
+  openSidebarFoldersHoldingAMatch();
+  renderSidebar();
+});
 
 async function confirmDiscardUnsaved(kind = 'discard') {
   if (!appState.isDirty) return true;
@@ -188,6 +271,7 @@ function setDocument({ name, path, handle, text = '', dirty, toast, keepHistory,
   ed.selectionStart = 0;
   ed.selectionEnd = 0;
   setFileMeta(name || 'untitled.md', path || null, Boolean(dirty));
+  revealOpenFileInSidebar();
   setViewMode(viewForDocument(text, existingFile));
   recordDocumentInHistory(text, keepHistory);
   render();
