@@ -8,7 +8,7 @@
 
 English | [日本語](README.ja.md)
 
-**Markdown to one checked, self-contained HTML page or a PDF, and doc-kit Studio, a ~1.5 MB offline desktop reader and editor.**
+**Turn a stack of Markdown into one book that leaves no reader behind: checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -16,8 +16,6 @@ English | [日本語](README.ja.md)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
 **[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
-
-![doc-kit header, reader controls, and TL;DR preview](docs/images/01-header-tldr.png)
 
 ## When it helps
 
@@ -37,25 +35,31 @@ And next week someone new joins the team, with their own experience, age and str
 
 Documents that leave no reader behind, starting today.
 
-## Why doc-kit?
+## Quick start
 
-- **One offline HTML file** with its CSS, SVGs and images inside. `dockit html` builds the 92 KB sample page in ~70 ms (Apple M3, measured with `dockit bench`).
-- **doc-kit Studio (~1.5 MB)** for macOS, Windows and Linux, built with Tauri v2. Studio, its menus and `dockit` on a terminal follow your system language (English or Japanese, switchable from Studio's status bar), while scripts, CI and AI agents get English. A file opens as a page, and `⌘E` brings the editor beside it. Native menus, folder drag-and-drop, a `/` block menu, a `⌘K` command palette, find and replace (`⌘F`) and project search (`⇧⌘F`).
-- **HTML and PDF from one source**: `dockit pdf` makes a print-ready PDF on your machine.
-- **Offline by design**: a strict WebView CSP, and a Rust `AuthorizedScope` limits the desktop app to the files you open. See [SECURITY.md](SECURITY.md).
-- **SVG flows and checklists**: `A -> B -> C` inside `:::flow` draws a diagram in the page's theme; `- [ ]` / `- [x]` lists become checklists with a progress bar.
-- **Readability findings by line**: a summary first, glossary terms, `:::deep` on long pages, short paragraphs, heading levels, leftover template text. `dockit check` exits 1 until they are fixed, and Studio underlines the lines.
-- **WCAG AA (≥ 4.5:1) on dark and light, checked on every build**, following the OS theme. Jargon balloons and a glossary drawer (`g`), `/` search, a `Simple | Full` switch (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` text size and read-aloud.
+### With an AI agent
 
-## Install
+An AI coding agent such as Claude Code can write that onboarding guide for you. Open your project and give it this prompt:
 
-### Desktop app
+```text
+Read this project's README, docs/ and source, and write an onboarding guide
+for a new developer as docs/onboarding.md, following
+https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
+until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
+```
 
-Installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). [desktop/README.md](desktop/README.md) covers verifying a download and the first launch on macOS.
+The agent keeps fixing findings (each printed with a snippet to paste) until `dockit check` exits 0, then outputs a self-contained HTML page. In Claude Code, you can also install the plugin so the same guide is available as a skill:
 
-### Browser Studio
+```sh
+claude plugin marketplace add chaudepark/doc-kit
+claude plugin install doc-kit@doc-kit
+```
 
-Open **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)**.
+### Desktop app & Browser Studio
+
+- **Browser Studio (zero install)**: open [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html).
+- **Desktop app (macOS / Windows / Linux)**: installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). See [desktop/README.md](desktop/README.md) for download verification and first launch on macOS.
 
 ### Command line (Node.js 22.24.0 or later: the 22, 24 and 26 LTS lines)
 
@@ -63,24 +67,24 @@ Open **[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.
 npm install -g doc-kit-studio
 ```
 
-### Claude Code plugin
-
-```sh
-claude plugin marketplace add chaudepark/doc-kit
-claude plugin install doc-kit@doc-kit
-```
-
-## Command line
-
-Type `dockit` for a numbered menu, or run a command. A document takes four steps:
+Type `dockit` for a numbered menu, or run four steps:
 
 ```sh
 dockit new              # writes doc.md from a template
                         # edit doc.md in any editor, or in Studio
 dockit check doc.md     # lists what to fix, by line; exits 1 until nothing is left
 dockit html doc.md      # writes doc.html, one offline page
-dockit --help           # every command, option and exit code
 ```
+
+## Features
+
+- **Built for every reader**: WCAG AA (≥ 4.5:1) on both dark and light themes, checked on every build. Includes `?` jargon balloons, glossary drawer (`g`), `/` search, `Simple | Full` depth toggle (`:::deep`), `{ruby|furigana}`, `A / A+ / A++` text scaling and read-aloud.
+- **Line-by-line readability checks**: catches missing summaries, unexplained terms, long pages without `:::deep`, long paragraphs, heading skips and leftover template text. `dockit check` exits 1 until fixed, and Studio underlines each line.
+- **One offline HTML file or PDF**: bundles CSS, SVGs and images into a single file (~70 ms for the 92 KB sample on Apple M3). Supports `:::flow` SVG diagrams and progress checklists, and `dockit pdf` prints the same source to PDF locally.
+- **doc-kit Studio (~1.5 MB)**: Tauri v2 desktop app. Studio, its menus and `dockit` on a terminal follow your system language (English or Japanese, switchable from Studio's status bar), while scripts, CI and AI agents get English. Opens files as pages with `⌘E` side-by-side editing, native menus, folder drag-and-drop, `/` block insertion, `⌘K` command palette, find & replace (`⌘F`) and project search (`⇧⌘F`).
+- **Offline by design**: a strict WebView CSP and a Rust `AuthorizedScope` that confines the desktop app to files you explicitly open. See [SECURITY.md](SECURITY.md).
+
+## Command reference
 
 | Command | What it does |
 | --- | --- |
@@ -93,23 +97,9 @@ dockit --help           # every command, option and exit code
 | `dockit studio .` | Studio in your browser, saving to your files |
 | `dockit preview guide.md` | Live preview that reloads when you save |
 
-`-o OUT` sets where output goes; by default it lands next to the input.
+`-o OUT` sets the output path (defaults to next to the input). Run `dockit --help` for all options and exit codes.
 
-## With an AI agent
-
-The guide for that new teammate can be written by an AI agent. Open your project in a coding agent such as Claude Code and give it this prompt:
-
-```text
-Read this project's README, docs/ and source, and write an onboarding guide
-for a new developer as docs/onboarding.md, following
-https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
-Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
-until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
-```
-
-The agent reads the project, writes the guide and keeps fixing it until `dockit check` finds nothing left. The result opens with its conclusion, explains its terms where they appear and lets readers choose Simple or Full. Run by an agent, `dockit` starts its output with a short brief on what a doc-kit page needs, and each finding comes with a snippet to paste. In Claude Code, the plugin above gives the agent the same guide as a skill.
-
-## Repository Layout
+## Repository layout
 
 ```text
 crates/dockit-core/      # Rust domain logic (workspace scan, project search, AuthorizedScope)
@@ -121,10 +111,6 @@ skills/doc-kit/          # Claude Code skill (SKILL.md) and its scripts/dockit l
 src/                     # Design system CSS source (kit.css) and the sample page (sample.md)
 docs/ & showcase/        # Syntax guides (English and Japanese) and example pages
 ```
-
-## Examples
-
-[iPod classic](https://chaudepark.github.io/doc-kit/showcase/ipod-classic.html) · [Git merge vs rebase](https://chaudepark.github.io/doc-kit/showcase/git-rebase.html) · [Miso Soup Recipe](https://chaudepark.github.io/doc-kit/showcase/dashi-miso-soup.html)
 
 ## Contributing & License
 
