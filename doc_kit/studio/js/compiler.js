@@ -26,11 +26,24 @@ function _splitFrontmatter(raw) {
   return { meta, body: src.slice(fm[0].length), keyLines, bodyLine: fm[0].split('\n').length };
 }
 const _PROSE_STRIP = /<!--(?:(?!<!--)[\s\S])*?-->|<(style|script|pre|code)\b(?:(?!<\1\b)[\s\S])*?<\/\1>|(?:^|\n)[ \t]*(`{3,}(?!`)|~{3,}(?!~))[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)|`[^`\n]+`|<[^<>]*>|&#?[0-9a-z]+;/gi;
+const _JAPANESE = 1, _LATIN_LETTER = 2, _LATIN_DIGIT = 4, _LATIN_WORD = _LATIN_LETTER | _LATIN_DIGIT;
+const _CODE_UNIT_CLASS = new Uint8Array(0x10000);
+for (const [from, to, cls] of [[0x3040, 0x30ff, _JAPANESE], [0x4e00, 0x9fff, _JAPANESE], [0x41, 0x5a, _LATIN_LETTER], [0x61, 0x7a, _LATIN_LETTER], [0x30, 0x39, _LATIN_DIGIT]]) _CODE_UNIT_CLASS.fill(cls, from, to + 1);
+function _proseCounts(prose) {
+  const classOf = _CODE_UNIT_CLASS, length = prose.length;
+  let japanese = 0, latinLetters = 0, latinWords = 0, inWord = false;
+  for (let k = 0; k < length; k++) {
+    const cls = classOf[prose.charCodeAt(k)], wordUnit = (cls & _LATIN_WORD) !== 0;
+    japanese += cls === _JAPANESE ? 1 : 0;
+    latinLetters += cls === _LATIN_LETTER ? 1 : 0;
+    latinWords += wordUnit && !inWord ? 1 : 0;
+    inWord = wordUnit;
+  }
+  return { japanese, latinLetters, latinWords };
+}
 function _isJa(body) {
-  const prose = body.replace(_PROSE_STRIP, ' ');
-  const jp = (prose.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
-  const lat = (prose.match(/[A-Za-z]/g) || []).length;
-  return jp * 10 > jp + lat;
+  const { japanese, latinLetters } = _proseCounts(body.replace(_PROSE_STRIP, ' '));
+  return japanese * 10 > japanese + latinLetters;
 }
 function _splitGlossaryEntry(line) {
   const e = line.trim().replace(/^[-*+]\s+/, '');
@@ -199,9 +212,18 @@ function _subLazyPairMatches(text, opener, pairs, repl) {
 function _subLazyPairs(text, opener, pairs, repl) {
   return _subLazyPairMatches(text, opener, pairs, match => repl(match.whole, match.body));
 }
-const _escAttr = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
-const _escText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const _escDocText = s => String(s).replace(/&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const _ATTR_SPECIALS = /[&<>"']/;
+const _TEXT_SPECIALS = /[&<>]/;
+const _escapedAttr = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const _escapedText = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const _escapedDocText = s => s.replace(/&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const _whenAny = (specials, escape) => s => {
+  const text = String(s);
+  return specials.test(text) ? escape(text) : text;
+};
+const _escAttr = _whenAny(_ATTR_SPECIALS, _escapedAttr);
+const _escText = _whenAny(_TEXT_SPECIALS, _escapedText);
+const _escDocText = _whenAny(_TEXT_SPECIALS, _escapedDocText);
 const _HTML5_NAMED_REFERENCES = {
   Aacute: 'Á', aacute: 'á', Abreve: 'Ă', abreve: 'ă', ac: '∾', acd: '∿', acE: '∾\u0333', Acirc: 'Â', acirc: 'â', acute: '´', Acy: 'А',
   acy: 'а', AElig: 'Æ', aelig: 'æ', af: '\u2061', Afr: '𝔄', afr: '𝔞', Agrave: 'À', agrave: 'à', alefsym: 'ℵ', aleph: 'ℵ', Alpha: 'Α',
@@ -649,8 +671,12 @@ function _tableLayout(header, rows) {
 }
 const _RAW_HTML_OPEN = /^<(svg|figure|div|section|nav|header|footer|aside|details|style|table|dl)\b/i;
 const _HR_RE = /^(?:[-*_]\s*){3,}$/;
-const _visW = s => [...String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim()].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-const _rawW = s => [...s].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+function _rawW(s) {
+  let width = 0;
+  for (const c of s) width += c > '\u2e7f' ? 2 : 1;
+  return width;
+}
+const _visW = s => _rawW(String(s).replace(/<[^>]+>|[`*~[\]]/g, '').trim());
 
 const _NEW_DOCUMENT_TEMPLATE_JA = `---
 badge: v1.0
@@ -908,9 +934,15 @@ function diagnoseMd(raw) {
   return { findings: doctor.findings.sort((a, b) => a.line - b.line) };
 }
 
+const _placeholderPatterns = new Map();
+function _placeholderPattern(tag) {
+  if (!_placeholderPatterns.has(tag)) _placeholderPatterns.set(tag, new RegExp(`\\x00${tag}(\\d{1,6})\\x00`, 'g'));
+  return _placeholderPatterns.get(tag);
+}
 function _restorePh(s, ph, tag) {
-  const re = new RegExp(`\\x00${tag}(\\d{1,6})\\x00`, 'g');
   const marker = `\x00${tag}`;
+  if (!s.includes(marker)) return s;
+  const re = _placeholderPattern(tag);
   const limit = ph.length + 1;
   for (let k = 0; k < limit && s.includes(marker); k++) {
     const next = s.replace(re, (_, i) => {
@@ -1033,31 +1065,32 @@ function _linkGlossaryTerms(page, txt, hold) {
     idx % 2 === 1 ? seg : seg.replace(page.glossRe, word => _glossaryBalloonOnce(page, word, hold))
   )).join('');
 }
+const _INLINE_IMAGE_RE = _linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g');
+const _INLINE_BUTTON_RE = _linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g');
+const _INLINE_LINK_RE = _linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g');
 const _linkHref = (page, u) => _escAttr(_rewriteLink(_unescapeHtml(u.trim()), page.bookFiles));
 const _buttonClass = variant => (variant === 'btn-primary' ? 'dk-btn dk-btn-primary' : 'dk-btn');
+const _whenFound = (txt, found, step) => (found ? step(txt) : txt);
 function _inline(page, txt, linkGlossary = true) {
-  txt = txt.replace(/\x00/g, '');
+  txt = _whenFound(txt, txt.includes('\x00'), t => t.replace(/\x00/g, ''));
   const ph = [];
   const hold = s => { ph.push(s); return `\x00I${ph.length - 1}\x00`; };
-  txt = txt.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`));
-  txt = _subLazyPairs(txt, _INLINE_HTML_KEPT_WHEN_SAFE, _INLINE_HTML_PAIRS, m => (_rawHtmlSafe(m) ? hold(m) : m));
+  txt = _whenFound(txt, txt.includes('`'), t => t.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${_escAttr(c)}</code>`)));
+  txt = _whenFound(txt, txt.includes('<'), t => _subLazyPairs(t, _INLINE_HTML_KEPT_WHEN_SAFE, _INLINE_HTML_PAIRS, m => (_rawHtmlSafe(m) ? hold(m) : m)));
   txt = _escDocText(txt);
-  txt = txt.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`));
-  txt = txt.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`));
-  txt = txt.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(_tipBalloon(page, l, _plainPhText(a || b, ph, 'I'), _plainPhText(l, ph, 'I'))));
-  txt = txt.replace(_linkRe(String.raw`!\[([^\[\]]*)\]`, '', 'g'), (_, alt, u) => hold(_imageHtml(page, _plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false)));
-  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, String.raw`\{\.(btn-primary|btn)\}`, 'g'), (_, l, u, t, c) => hold(`<a class="${_buttonClass(c)}" href="${_linkHref(page, u)}"${_titleAttr(t)}>${l}</a>`));
-  txt = txt.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`));
-  txt = txt.replace(_linkRe(String.raw`\[([^\[\]]+)\]`, '', 'g'), (_, l, u, t) => hold(`<a href="${_linkHref(page, u)}"${_titleAttr(t)}>${l}</a>`));
+  txt = _whenFound(txt, txt.includes('{'), t => t.replace(/\{([^|{}\n]+)\|([^|{}\n]+)\}/g, (_, a, b) => hold(`<ruby>${a}<rp>(</rp><rt>${b}</rt><rp>)</rp></ruby>`)));
+  txt = _whenFound(txt, txt.includes('[['), t => t.replace(/\[\[([^\[\]]+)\]\]/g, (_, k) => hold(`<kbd class="dk-kbd">${k}</kbd>`)));
+  txt = _whenFound(txt, txt.includes('{tip='), t => t.replace(/\[([^\[\]]+)\]\{tip=(?:"([^"]+)"|'([^']+)')\}/g, (_, l, a, b) => hold(_tipBalloon(page, l, _plainPhText(a || b, ph, 'I'), _plainPhText(l, ph, 'I')))));
+  txt = _whenFound(txt, txt.includes('!['), t => t.replace(_INLINE_IMAGE_RE, (_, alt, u) => hold(_imageHtml(page, _plainPhText(alt, ph, 'I'), _unescapeHtml(u.trim()), false))));
+  txt = _whenFound(txt, txt.includes('{.btn'), t => t.replace(_INLINE_BUTTON_RE, (_, l, u, title, c) => hold(`<a class="${_buttonClass(c)}" href="${_linkHref(page, u)}"${_titleAttr(title)}>${l}</a>`)));
+  txt = _whenFound(txt, txt.includes('{.badge}'), t => t.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_, l) => hold(`<span class="dk-badge">${l}</span>`)));
+  txt = _whenFound(txt, txt.includes(']('), t => t.replace(_INLINE_LINK_RE, (_, l, u, title) => hold(`<a href="${_linkHref(page, u)}"${_titleAttr(title)}>${l}</a>`)));
   if (linkGlossary && page.glossRe) txt = _linkGlossaryTerms(page, txt, hold);
-  txt = txt.replace(/(?:^|\s)(?:---|—)(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>'));
-  txt = txt.replace(/(?<=\d)--(?=\d)/g, '–');
-  txt = txt.replace(/\s--\s/g, ' – ');
-  txt = txt.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>');
-  txt = txt.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-  txt = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  txt = txt.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
-  txt = txt.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  txt = _whenFound(txt, txt.includes('---') || txt.includes('—'), t => t.replace(/(?:^|\s)(?:---|—)(?:\s|$)/g, () => hold('<span class="dk-dash" aria-hidden="true">—</span>')));
+  txt = _whenFound(txt, txt.includes('--'), t => t.replace(/(?<=\d)--(?=\d)/g, '–').replace(/\s--\s/g, ' – '));
+  txt = _whenFound(txt, txt.includes('=='), t => t.replace(/==(.+?)==/g, '<mark class="dk-mark">$1</mark>'));
+  txt = _whenFound(txt, txt.includes('*'), t => t.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>'));
+  txt = _whenFound(txt, txt.includes('~~'), t => t.replace(/~~(.+?)~~/g, '<del>$1</del>'));
   return _restorePh(txt, ph, 'I');
 }
 const _inlineTitle = (page, text) => _inline(page, text, false);
@@ -1669,10 +1702,8 @@ function _fileStem(fileName) {
   return dot > 0 ? base.slice(0, dot) : base;
 }
 function _readingMinutes(markup) {
-  const prose = markup.replace(_PROSE_STRIP, ' ');
-  const japaneseMinutes = (prose.match(/[぀-ヿ一-鿿]/g) || []).length / 500;
-  const latinMinutes = (prose.match(/[A-Za-z0-9]+/g) || []).length / 220;
-  return Math.max(1, Math.ceil(japaneseMinutes + latinMinutes));
+  const { japanese, latinWords } = _proseCounts(markup.replace(_PROSE_STRIP, ' '));
+  return Math.max(1, Math.ceil(japanese / 500 + latinWords / 220));
 }
 function _endOfDivWhoseContentStartsAt(markup, contentStart) {
   const tags = /<div(?![\p{L}\p{N}_])|<\/div>/giu;
