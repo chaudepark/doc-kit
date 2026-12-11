@@ -121,14 +121,13 @@ check-drift: ## Verify make build changes no file in the working tree (your own 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
 	mkdir -p _site/showcase
-	$(DOCKIT) html $(WEB)/index.md -o _site/index.html
-	$(DOCKIT) html $(WEB)/index.ja.md -o _site/ja.html
+	cp $(WEB)/index.html $(WEB)/site.css $(WEB)/site.js _site/
 	$(DOCKIT) html $(WEB)/sample.md -o _site/sample.html
 	$(DOCKIT) html docs/syntax.en.md -o _site/syntax.en.html
 	$(DOCKIT) html docs/syntax.md -o _site/syntax.html
 	$(DOCKIT) playground -o _site/playground.html
 	$(DOCKIT) html $(SHOWCASE_SRCS) -o _site/showcase
-	$(DOCKIT) check _site/index.html _site/ja.html _site/sample.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
+	$(DOCKIT) check _site/sample.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 	$(PYTHON) scripts/check-site-links.py _site
 
 smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
