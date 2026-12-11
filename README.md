@@ -68,7 +68,7 @@ Codex, GitHub Copilot CLI and Gemini CLI install the same skill from this reposi
 ### Desktop app & Browser Studio
 
 - **Browser Studio (zero install)**: open [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html).
-- **Desktop app (macOS / Windows / Linux)**: installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). See [desktop/README.md](desktop/README.md) for download verification and first launch on macOS.
+- **Desktop app (macOS / Windows / Linux)**: installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). See [apps/desktop/README.md](apps/desktop/README.md) for download verification and first launch on macOS.
 
 ### Command line (Node.js 22.24.0 or later: the 22, 24 and 26 LTS lines)
 
@@ -120,15 +120,16 @@ dockit html doc.md      # writes doc.html, one offline page
 ## Repository layout
 
 ```text
+apps/desktop/src-tauri/  # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
+apps/web/                # The Pages site's own sources (make site): the sample page (sample.md) and example pages (showcase/)
 crates/dockit-core/      # Rust domain logic (workspace scan, project search, AuthorizedScope)
-desktop/src-tauri/       # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
 packages/cli/            # The dockit npm package: the CLI (bin/, cli/) over the Studio compiler
 packages/cli/src/        # Design system CSS source (kit.css)
 packages/cli/assets/     # Built kit.css (from src/kit.css) and the page script (enhance.js)
 packages/cli/studio/     # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
 skills/doc-kit/          # Agent skill (SKILL.md) and the scripts/dockit launcher the Claude Code plugin runs
-apps/web/                # The Pages site's own sources (make site): the sample page (sample.md) and example pages (showcase/)
 docs/                    # Syntax guides (English and Japanese)
+scripts/                 # CI, release and desktop build scripts the make targets run
 ```
 
 ## Contributing & License

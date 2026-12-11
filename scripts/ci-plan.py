@@ -16,8 +16,11 @@ RUST_BUILD_INPUT_FILES = {
     "rustfmt.toml",
     "clippy.toml",
     ".gitattributes",
+    "scripts/bundle-macos-app.py",
+    "scripts/check-airgap-deps.py",
+    "scripts/collect-release-assets.py",
 }
-RUST_BUILD_INPUT_FOLDERS = ("crates/", "desktop/", "packages/cli/")
+RUST_BUILD_INPUT_FOLDERS = ("crates/", "apps/desktop/", "packages/cli/")
 CI_PLUMBING_FILES = {"Makefile", ".github/workflows/test.yml", "scripts/ci-plan.py"}
 ZERO_SHA = "0" * 40
 

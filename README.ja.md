@@ -68,7 +68,7 @@ Codex・GitHub Copilot CLI・Gemini CLI もこのリポジトリから同じス�
 ### ブラウザ・デスクトップアプリで開く
 
 - **ブラウザ版 Studio（インストール不要）**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
-- **デスクトップアプリ（macOS / Windows / Linux）**: [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) から `.dmg`・`.exe`・`.deb`・`.rpm` を入手できます。ダウンロード検証と macOS の初回起動は [desktop/README.md](desktop/README.md) をご覧ください。
+- **デスクトップアプリ（macOS / Windows / Linux）**: [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) から `.dmg`・`.exe`・`.deb`・`.rpm` を入手できます。ダウンロード検証と macOS の初回起動は [apps/desktop/README.md](apps/desktop/README.md) をご覧ください。
 
 ### コマンドラインで使う（Node.js 22.24.0 以降。LTS の 22・24・26 系）
 
@@ -120,15 +120,16 @@ dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
 ## リポジトリ構成
 
 ```text
+apps/desktop/src-tauri/  # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
+apps/web/                # Pages サイト専用のソース（make site）：サンプルページ（sample.md）＆ ジャンル別の例（showcase/）
 crates/dockit-core/      # Rust のドメインロジック（フォルダ走査・横断検索・AuthorizedScope）
-desktop/src-tauri/       # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
 packages/cli/            # dockit の npm パッケージ：CLI（bin/・cli/）と、その下で動く Studio のコンパイラ
 packages/cli/src/        # デザインシステム CSS のソース（kit.css）
 packages/cli/assets/     # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
 packages/cli/studio/     # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
 skills/doc-kit/          # エージェント用スキル（SKILL.md）＆ Claude Code プラグインの起動用 scripts/dockit
-apps/web/                # Pages サイト専用のソース（make site）：サンプルページ（sample.md）＆ ジャンル別の例（showcase/）
 docs/                    # 日英の書き方ガイド
+scripts/                 # make のターゲットが動かす CI・リリース・デスクトップのビルド用スクリプト
 ```
 
 ## コントリビュート・ライセンス

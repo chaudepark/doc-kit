@@ -12,7 +12,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 
 | Rule | Held by |
 | --- | --- |
-| Rust forbids `unsafe`; desktop crates pass the air-gap dependency check (network, updater and shell crates fail it), and Rust alone calls the opener | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `desktop/scripts/check-airgap-deps.py` |
+| Rust forbids `unsafe`; desktop crates pass the air-gap dependency check (network, updater and shell crates fail it), and Rust alone calls the opener | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `scripts/check-airgap-deps.py` |
 | The CLI and Studio stay offline | `tests/node/airgap.test.js::cli imports nothing that reaches the network`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
 | Desktop runs under a strict offline CSP | `test.py::TestDesktopBundleMetadata.test_desktop_tauri_security_csp_and_bundle_assets` |
 | The Studio preview is an opaque-origin sandbox (`allow-scripts allow-modals`) with a nonce-only script CSP, and `postMessage` checked by source, origin, session and shape | `tests/node/compiler-spec.test.js::studio preview messages are checked and narrow` |
@@ -42,6 +42,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | CI only calls make targets; every check runs locally (`make ci`) | `test.py::TestRepositoryContracts.test_ci_only_calls_make_targets_so_every_check_runs_locally` |
 | The npm tarball, installed into a fresh prefix, works outside the checkout; pnpm, yarn 1 and bun, each when on PATH, install the same tarball into a throwaway home and run `dockit --version` and `dockit html` (the README lists only these) | `make smoke-installed`, `test.py::TestMakeTargets.test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships`, `test.py::TestMakeTargets.test_smoke_installed_also_installs_the_tarball_with_pnpm_yarn_and_bun_into_a_throwaway_home_issue_137` |
 | Make it self-evident from the repository's names and structure | judgment |
+| Apps live in `apps/` (`apps/desktop/`, and `apps/web/` for what only the Pages site is built from), the npm package in `packages/cli/` (its kit.css source in `packages/cli/src/`), build and release scripts in `scripts/`; `doc_kit/`, `desktop/`, `src/` and `showcase/` stay gone | `test.py::TestRepositoryContracts.test_the_repository_is_laid_out_in_apps_and_packages_issue_150` |
 | No comments except `TODO` (tool directives, shebangs and `make help`'s `## ` stay) | `make lint-comments`, `test.py::TestFlatCommentFreeCode.test_lint_comments_keeps_only_todo_and_machine_directives` |
 | Early return: no deep nesting, no `else` after `return` | `make lint-py`, `make lint-js`, `make lint-rust`, `test.py::TestFlatCommentFreeCode.test_nesting_and_else_after_return_are_errors_in_every_language` |
 | CI finishes every run on `main`, runs the Rust jobs when a Rust, Studio or build file changed, and every step asserts something | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |

@@ -14,7 +14,7 @@ COMMENT_SCOPE ?=
 PY_FILES ?=
 JS_FILES ?= packages/cli/studio/js packages/cli/assets packages/cli/cli packages/cli/bin tests/node
 
-desktop/dist/index.html: $(STUDIO_SRCS)
+apps/desktop/dist/index.html: $(STUDIO_SRCS)
 	$(DOCKIT) playground -o $@
 
 help: ## Show available targets and descriptions
@@ -55,9 +55,9 @@ lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skil
 	@for f in packages/cli/studio/js/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
 	$(OXLINT) --deny-warnings $(JS_FILES)
 
-lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
+lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
 	cargo clippy --workspace --all-targets -- -D warnings
-	$(PYTHON) desktop/scripts/check-airgap-deps.py
+	$(PYTHON) scripts/check-airgap-deps.py
 
 lint-rustfmt: ## Run rustfmt --check only (no build, no system libraries)
 	cargo fmt --all -- --check
@@ -96,9 +96,9 @@ bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (test
 dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
 	$(DOCKIT) $(ARGS)
 
-build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
+build: ## Rebuild minified kit.css and Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
 	$(DOCKIT) minify
-	$(DOCKIT) playground -o desktop/dist/index.html
+	$(DOCKIT) playground -o apps/desktop/dist/index.html
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
 
@@ -124,12 +124,12 @@ ci: check-hooks lint test test-node-lts check-drift site smoke-installed ## Run 
 ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
 	$(PYTHON) scripts/ci-plan.py
 
-studio: desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
+studio: apps/desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
 	cargo run -p doc-kit-studio
 
-app: desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app bundle
+app: apps/desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app bundle
 	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
-	$(PYTHON) desktop/scripts/bundle-macos-app.py
+	$(PYTHON) scripts/bundle-macos-app.py
 
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi

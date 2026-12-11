@@ -7,8 +7,8 @@ import shutil
 import subprocess
 import sys
 
-REPO = pathlib.Path(__file__).resolve().parent.parent.parent
-SRC_TAURI = REPO / "desktop" / "src-tauri"
+REPO = pathlib.Path(__file__).resolve().parent.parent
+SRC_TAURI = REPO / "apps" / "desktop" / "src-tauri"
 BIN = REPO / "target" / "release" / "doc-kit-studio"
 
 

@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "crates/dockit-core",
-    "desktop/src-tauri",
+    "apps/desktop/src-tauri",
 ]
 resolver = "2"
 

@@ -214,10 +214,10 @@ class TestVersionConsistency(unittest.TestCase):
             self.assertEqual(listed[:4], ["codex", "copilot", "gemini", "gh"], f"{readme} has one row per agent")
 
     def test_tauri_conf_omits_version_and_bundle_script_reads_workspace(self):
-        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        tauri_conf = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         self.assertNotIn("version", tauri_conf)
 
-        bundle_path = REPO / "desktop" / "scripts" / "bundle-macos-app.py"
+        bundle_path = REPO / "scripts" / "bundle-macos-app.py"
         spec = importlib.util.spec_from_file_location("bundle_macos_app", str(bundle_path))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -227,7 +227,7 @@ class TestVersionConsistency(unittest.TestCase):
 class TestDesktopBundleMetadata(unittest.TestCase):
     @staticmethod
     def _load_bundle_script():
-        bundle_path = REPO / "desktop" / "scripts" / "bundle-macos-app.py"
+        bundle_path = REPO / "scripts" / "bundle-macos-app.py"
         spec = importlib.util.spec_from_file_location("bundle_macos_app_meta", str(bundle_path))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -237,7 +237,7 @@ class TestDesktopBundleMetadata(unittest.TestCase):
         mod = self._load_bundle_script()
         tauri_conf = mod.read_tauri_config()
         version = mod.read_workspace_version()
-        with (REPO / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
+        with (REPO / "apps" / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
             base_plist = plistlib.load(f)
 
         merged = mod.build_info_plist(base_plist, tauri_conf, version)
@@ -262,8 +262,8 @@ class TestDesktopBundleMetadata(unittest.TestCase):
                 mod.verify_no_host_path_embedded(dirty_bin, REPO)
 
     def test_info_plist_matches_tauri_file_associations_and_retains_folder(self):
-        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
-        with (REPO / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
+        tauri_conf = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        with (REPO / "apps" / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
             plist = plistlib.load(f)
 
         doc_types = plist.get("CFBundleDocumentTypes", [])
@@ -287,7 +287,7 @@ class TestDesktopBundleMetadata(unittest.TestCase):
         self.assertIn("--features tauri/custom-protocol", m.group(0))
 
     def test_tauri_bundle_targets_and_adhoc_signing(self):
-        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        tauri_conf = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         bundle = tauri_conf["bundle"]
         self.assertEqual(bundle.get("targets"), ["dmg", "nsis", "deb", "rpm"])
         self.assertEqual(
@@ -297,7 +297,7 @@ class TestDesktopBundleMetadata(unittest.TestCase):
         )
 
     def test_collect_release_assets_sanitizes_names_and_checks_host_path(self):
-        script_path = REPO / "desktop" / "scripts" / "collect-release-assets.py"
+        script_path = REPO / "scripts" / "collect-release-assets.py"
         spec = importlib.util.spec_from_file_location("collect_release_assets", str(script_path))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -331,7 +331,7 @@ class TestDesktopBundleMetadata(unittest.TestCase):
                 mod.verify_no_host_path_embedded(dirty_bin, root)
 
     def test_desktop_tauri_security_csp_and_bundle_assets(self):
-        tauri_cfg = REPO / "desktop" / "src-tauri" / "tauri.conf.json"
+        tauri_cfg = REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json"
         self.assertTrue(tauri_cfg.exists())
         cfg_text = tauri_cfg.read_text(encoding="utf-8")
         self.assertIn("doc-kit Studio", cfg_text)
@@ -345,14 +345,14 @@ class TestDesktopBundleMetadata(unittest.TestCase):
         script_src = csp_directives.get("script-src", [])
         for forbidden in ("'unsafe-eval'", "http:", "https:", "*"):
             self.assertNotIn(forbidden, script_src)
-        lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        lib_rs = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         self.assertIn(".on_navigation(", lib_rs)
         self.assertIn("is_allowed_webview_navigation(", lib_rs)
-        info_plist = REPO / "desktop" / "src-tauri" / "Info.plist"
+        info_plist = REPO / "apps" / "desktop" / "src-tauri" / "Info.plist"
         self.assertTrue(info_plist.exists())
         self.assertIn("public.folder", info_plist.read_text(encoding="utf-8"))
         for ico in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns"):
-            self.assertTrue((REPO / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
+            self.assertTrue((REPO / "apps" / "desktop" / "src-tauri" / "icons" / ico).exists(), f"missing desktop icon {ico}")
 
 
 class TestReleaseAutomation(unittest.TestCase):
@@ -783,11 +783,19 @@ class TestReleaseAutomation(unittest.TestCase):
 class TestRepositoryContracts(unittest.TestCase):
     def test_the_repository_is_laid_out_in_apps_and_packages_issue_150(self):
         tracked = set(subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\0"))
-        retired = sorted({rel.split("/")[0] for rel in tracked} & {"doc_kit", "src", "showcase"})
+        retired = sorted({rel.split("/")[0] for rel in tracked} & {"desktop", "doc_kit", "src", "showcase"})
         self.assertEqual(
-            retired, [], "these moved: doc_kit/ to packages/cli/, src/ to packages/cli/src/ and apps/web/, showcase/ to apps/web/"
+            retired,
+            [],
+            "these moved: desktop/ to apps/desktop/ (its scripts/ to scripts/), doc_kit/ to packages/cli/, "
+            "src/ to packages/cli/src/ and apps/web/, showcase/ to apps/web/",
         )
         for rel in (
+            "apps/desktop/src-tauri/Cargo.toml",
+            "apps/desktop/README.md",
+            "scripts/bundle-macos-app.py",
+            "scripts/check-airgap-deps.py",
+            "scripts/collect-release-assets.py",
             "packages/cli/package.json",
             "packages/cli/bin/dockit.js",
             "packages/cli/src/kit.css",
@@ -933,7 +941,7 @@ class TestRepositoryContracts(unittest.TestCase):
 
         claim = re.search(r"(?m)^- \*\*No network crates in the shipped desktop builds\*\*:([^\n]*)$", sec)
         self.assertIsNotNone(claim, "SECURITY.md states that the desktop build has no network crates")
-        self.assertIn("`python3 desktop/scripts/check-airgap-deps.py`", claim.group(1), "the claim names the check that holds it")
+        self.assertIn("`python3 scripts/check-airgap-deps.py`", claim.group(1), "the claim names the check that holds it")
         suites = "".join(p.read_text(encoding="utf-8") for p in (REPO / "tests").glob("test*.py"))
         cited = set(re.findall(r"`(?:test\w*\.py::)?(Test\w+|test_\w+)`", sec))
         node_cited = re.findall(r"`(tests/node/[\w.-]+\.test\.js)::([^`]+)`", sec)
@@ -942,7 +950,7 @@ class TestRepositoryContracts(unittest.TestCase):
             {t for t in cited if not re.search(rf"\b(?:def|class) {t}\(", suites)}, set(), "SECURITY.md cites a test that does not exist"
         )
         self.assertEqual([ref for ref in node_cited if not node_test_exists(*ref)], [], "SECURITY.md cites a node test that does not exist")
-        for path in re.findall(r"`((?:crates|desktop|packages|tests)/[\w./-]+)`", sec):
+        for path in re.findall(r"`((?:apps|crates|packages|scripts|tests)/[\w./-]+)`", sec):
             self.assertTrue((REPO / path).exists(), f"SECURITY.md names {path}, which does not exist")
 
     def test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand(self):
@@ -958,7 +966,7 @@ class TestRepositoryContracts(unittest.TestCase):
     def test_tauri_cli_version_agrees_everywhere(self):
         read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
         tauri = re.search(r'(?m)^  TAURI_CLI_VERSION: "(\S+)"$', read(".github/workflows/release.yml")).group(1)
-        for rel in ("desktop/README.md",):
+        for rel in ("apps/desktop/README.md",):
             found = set(re.findall(r"tauri-cli --version (\d+\.\d+\.\d+)", read(rel)))
             self.assertTrue(found, f"{rel} no longer names the tauri-cli version; drop this check with it")
             self.assertEqual(found - {tauri}, set(), f"{rel} names a tauri-cli other than release.yml's {tauri}")
@@ -1029,8 +1037,14 @@ class TestCiPlan(unittest.TestCase):
         plan = self._plan()
         everywhere = ["ubuntu-22.04", "macos-latest", "windows-latest"]
         self.assertEqual(plan.rust_runner_oses("pull_request", ["crates/dockit-core/src/lib.rs"]), everywhere)
-        self.assertEqual(plan.rust_runner_oses("push", ["desktop/src-tauri/src/commands.rs"]), ["ubuntu-22.04", "windows-latest"])
+        self.assertEqual(plan.rust_runner_oses("push", ["apps/desktop/src-tauri/src/commands.rs"]), ["ubuntu-22.04", "windows-latest"])
         self.assertEqual(plan.rust_runner_oses("push", ["packages/cli/studio/js/app.js", "README.md"]), ["ubuntu-22.04", "windows-latest"])
+
+    def test_the_desktop_build_scripts_in_scripts_still_run_the_rust_jobs_issue_150(self):
+        plan = self._plan()
+        for script in ("bundle-macos-app.py", "check-airgap-deps.py", "collect-release-assets.py"):
+            self.assertEqual(plan.rust_runner_oses("push", [f"scripts/{script}"]), ["ubuntu-22.04", "windows-latest"], script)
+        self.assertEqual(plan.rust_runner_oses("push", ["scripts/release.py"]), [])
 
     def test_a_change_to_the_ci_plumbing_alone_lints_rust_on_linux_only(self):
         plan = self._plan()
@@ -1789,7 +1803,7 @@ class TestArchitectureInvariants(unittest.TestCase):
             "url is already in the desktop tree through tauri and parses external links strictly (#109)",
         )
 
-        studio_toml = REPO / "desktop" / "src-tauri" / "Cargo.toml"
+        studio_toml = REPO / "apps" / "desktop" / "src-tauri" / "Cargo.toml"
         studio_text = studio_toml.read_text(encoding="utf-8")
         self.assertRegex(studio_text, r"(?ms)^\[lints\]\s*\nworkspace\s*=\s*true\b")
         self.assertEqual(
@@ -1816,23 +1830,23 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertRegex(studio_text, r'(?m)^tauri-plugin-opener = "2"$')
         self.assertRegex(studio_text, r'(?m)^tauri-build\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}')
 
-        cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
+        cap = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
         self.assertEqual(
             cap.get("permissions"),
             [],
             "Studio invokes only the app's own commands and Rust drives the dialog and opener plugins: the WebView gets no permission",
         )
-        lib_rs = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        lib_rs = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         self.assertNotIn("tauri_plugin_opener", lib_rs, "the opener is not registered as a plugin: Rust calls its free function")
-        rust_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "desktop" / "src-tauri" / "src").glob("*.rs")))
+        rust_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "apps" / "desktop" / "src-tauri" / "src").glob("*.rs")))
         self.assertEqual(re.findall(r"tauri_plugin_opener::\w+", rust_src), ["tauri_plugin_opener::open_url"])
 
-        tauri_conf = json.loads((REPO / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        tauri_conf = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         self.assertFalse(tauri_conf.get("app", {}).get("withGlobalTauri", False))
 
     def test_external_links_open_only_after_the_rust_check_and_a_native_confirm(self):
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
-        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         start = cmd_src.index("pub async fn open_external_url(")
         body = cmd_src[start : cmd_src.index("\n}\n", start)]
         steps = [
@@ -1855,7 +1869,7 @@ class TestArchitectureInvariants(unittest.TestCase):
         self.assertIn("tauri_plugin_opener::open_url(url.as_str(), None::<&str>)", opener[: opener.index("\n}\n")])
         self.assertEqual(cmd_src.count("open_url("), 1)
         self.assertRegex(lib_src, r"\.manage\(ExternalLinkState::default\(\)\)")
-        cap = json.loads((REPO / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
+        cap = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
         self.assertEqual(
             cap.get("permissions"), [], "the untrusted WebView gets no permission, so it cannot reach the opener plugin itself"
         )
@@ -1889,7 +1903,7 @@ class TestArchitectureInvariants(unittest.TestCase):
                 self.assertIn(key, allowed_storage_keys, f"unexpected localStorage key {key!r} in {rel}")
 
     def test_airgap_dep_checker_script_and_clippy_env_guard(self):
-        script_path = REPO / "desktop" / "scripts" / "check-airgap-deps.py"
+        script_path = REPO / "scripts" / "check-airgap-deps.py"
         loader = importlib.machinery.SourceFileLoader("check_airgap_deps", str(script_path))
         spec = importlib.util.spec_from_loader("check_airgap_deps", loader)
         mod = importlib.util.module_from_spec(spec)
@@ -1911,8 +1925,8 @@ class TestArchitectureInvariants(unittest.TestCase):
         makefile_text = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(
             makefile_text,
-            r"(?m)^lint-rust:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*desktop/scripts/check-airgap-deps\.py",
-            "Makefile lint-rust target must invoke desktop/scripts/check-airgap-deps.py",
+            r"(?m)^lint-rust:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts/check-airgap-deps\.py",
+            "Makefile lint-rust target must invoke scripts/check-airgap-deps.py",
         )
 
         clippy_toml = (REPO / "clippy.toml").read_text(encoding="utf-8")
@@ -2037,7 +2051,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         return re.search(rf"\b(?:PathBuf::from|Path::new)\(&?{re.escape(param)}\b", body) is not None
 
     def test_every_desktop_command_that_takes_a_webview_path_authorizes_it_through_authorized_scope(self):
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         commands = self._tauri_commands_with_webview_params_and_body(cmd_src)
         self.assertGreater(len(commands), 5)
         file_io = r"\b(?:read_verified|write_verified|write_explicit_atomic|list_markdown|search_files)\("
@@ -2064,11 +2078,11 @@ class TestDesktopIpcContracts(unittest.TestCase):
         return calls
 
     def test_tauri_commands_and_camelcase_arguments_match_studio_js(self):
-        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
 
         hm = re.search(r"tauri::generate_handler!\s*\[", lib_src)
-        self.assertIsNotNone(hm, "missing tauri::generate_handler![] in desktop/src-tauri/src/lib.rs")
+        self.assertIsNotNone(hm, "missing tauri::generate_handler![] in apps/desktop/src-tauri/src/lib.rs")
         handler_body = self._extract_balanced(lib_src, hm.end() - 1, "[", "]", quotes='"')
         registered = set(re.findall(r"commands::([a-z_][a-z0-9_]*)", handler_body))
         self.assertTrue(registered, "expected at least one registered Tauri command")
@@ -2122,7 +2136,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertNotRegex(self._native_menu()["flat"], r"PredefinedMenuItem::\w+\(app,None", "OS-provided items need catalog text")
 
     def test_native_menu_ids_and_dk_native_bridge_match_studio_js(self):
-        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
         app_js = (REPO / "packages" / "cli" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         commands_js = (REPO / "packages" / "cli" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
 
@@ -2185,8 +2199,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
         )
 
     def test_non_unicode_launch_arguments_and_os_open_requests_reach_studio_once_and_report_extra_paths_issue_104(self):
-        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         app_js = (REPO / "packages" / "cli" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         desktop_src = lib_src + cmd_src
         self.assertNotRegex(desktop_src, r"\benv::args\(\)", "std::env::args() panics on a non-UTF-8 argument; use args_os()")
@@ -2206,8 +2220,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn("noteIgnoredPaths(init.ignored)", boot[:600], "an initial target's extra paths are reported too")
 
     def test_file_work_runs_off_the_main_thread_and_studio_shows_limits_issue_98(self):
-        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         workspace_js = (REPO / "packages" / "cli" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         app_js = (REPO / "packages" / "cli" / "studio" / "js" / "app.js").read_text(encoding="utf-8")
         commands = re.findall(r"#\[tauri::command\]\s*pub\s+(async\s+)?fn\s+([a-z_][a-z0-9_]*)", cmd_src)
@@ -2253,7 +2267,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn("res.truncated", workspace_js, "a capped project search listing says so")
 
     def test_project_search_outside_the_grant_is_an_error_toast_not_an_empty_no_matches_result_issue_87(self):
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         workspace_js = (REPO / "packages" / "cli" / "studio" / "js" / "workspace.js").read_text(encoding="utf-8")
         m = re.search(r"pub async fn search_in_folder\([^)]*\) -> Result<Vec<SearchHit>, String> \{", cmd_src)
         self.assertIsNotNone(m)
@@ -2266,8 +2280,8 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertRegex(workspace_js, r"catch \(e\) \{\s*hits = \[\];\s*if \(seq === projSeq\) showToast\(")
 
     def test_os_opens_ask_about_unsaved_edits_in_rust_once_before_replacing_the_workspace_grant_issue_96(self):
-        lib_src = (REPO / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-        cmd_src = (REPO / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
+        lib_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cmd_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "commands.rs").read_text(encoding="utf-8")
         m = re.search(r"fn open_after_confirm\([^)]*\) \{", lib_src)
         self.assertIsNotNone(m, "lib.rs must route OS opens through open_after_confirm")
         body = self._extract_balanced(lib_src, m.end() - 1, "{", "}")
@@ -2306,7 +2320,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
 
     def test_desktop_rust_ui_has_no_hard_coded_user_facing_text_issue_114(self):
         sources = [
-            *sorted((REPO / "desktop" / "src-tauri" / "src").glob("*.rs")),
+            *sorted((REPO / "apps" / "desktop" / "src-tauri" / "src").glob("*.rs")),
             *sorted((REPO / "crates" / "dockit-core" / "src").glob("*.rs")),
         ]
         found = [
@@ -2320,7 +2334,10 @@ class TestDesktopIpcContracts(unittest.TestCase):
         catalogs = i18n_catalogs()
         rust = "\n".join(
             path.read_text(encoding="utf-8")
-            for path in [*(REPO / "desktop" / "src-tauri" / "src").glob("*.rs"), *(REPO / "crates" / "dockit-core" / "src").glob("*.rs")]
+            for path in [
+                *(REPO / "apps" / "desktop" / "src-tauri" / "src").glob("*.rs"),
+                *(REPO / "crates" / "dockit-core" / "src").glob("*.rs"),
+            ]
         )
         named = set(re.findall(r'"(desktop\.[a-z0-9.-]+)"', rust))
         self.assertGreater(len(named), 20)
@@ -2332,7 +2349,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
 
     @staticmethod
     def _native_menu() -> dict:
-        menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
+        menu_src = (REPO / "apps" / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         flat = re.sub(r"\s+", "", menu_src)
         items = dict(re.findall(r'\bitem\(app,lang,"([^"]+)",(None|Some\("[^"]*"\)),?\)', flat))
         predefined = re.findall(r'PredefinedMenuItem::(\w+)\(app,Some\(&predefined\(app,lang,"([\w-]+)"\)\)', flat)
@@ -2370,7 +2387,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn('lang.text(&format!("desktop.menu.title.{name}"))', src)
 
     def test_the_desktop_language_follows_the_os_locale_and_studio_set_language_rebuilds_the_menus_issue_114(self):
-        src_dir = REPO / "desktop" / "src-tauri" / "src"
+        src_dir = REPO / "apps" / "desktop" / "src-tauri" / "src"
         lib_src = (src_dir / "lib.rs").read_text(encoding="utf-8")
         cmd_src = (src_dir / "commands.rs").read_text(encoding="utf-8")
         locale_src = re.sub(r"\s+", " ", (src_dir / "locale.rs").read_text(encoding="utf-8"))
@@ -2396,7 +2413,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         for call in ("discard_prompt(", "handle_quit_request", "handle_close_request"):
             self.assertIn(call, lib_src + cmd_src)
         self.assertNotIn('"doc-kit Studio"', lib_src + cmd_src, "dialog titles read the product name from tauri.conf.json")
-        with (REPO / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
+        with (REPO / "apps" / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
             plist = plistlib.load(f)
         self.assertIs(
             plist.get("CFBundleAllowMixedLocalizations"),
@@ -2406,7 +2423,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertNotIn("CFBundleLocalizations", plist, "a new catalog in packages/cli/i18n needs no Info.plist edit")
 
     def test_desktop_crate_builds_no_mobile_scaffolding_no_library_and_only_the_icons_it_uses_issue_103(self):
-        src_tauri = REPO / "desktop" / "src-tauri"
+        src_tauri = REPO / "apps" / "desktop" / "src-tauri"
         cargo = (src_tauri / "Cargo.toml").read_text(encoding="utf-8")
         self.assertRegex(cargo, r'(?m)^crate-type\s*=\s*\["rlib"\]\s*$')
         rust_src = "".join(p.read_text(encoding="utf-8") for p in sorted((src_tauri / "src").glob("*.rs")))

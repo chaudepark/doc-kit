@@ -16,7 +16,6 @@ target-version = "py39"
 line-length = 140
 include = [
   "tests/*.py",
-  "desktop/scripts/*.py",
   "scripts/*.py",
   ".githooks/commit-msg",
   ".githooks/tdd-gate",

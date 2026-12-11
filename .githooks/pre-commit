@@ -32,12 +32,12 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    *.rs|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|crates/*/Cargo.toml|desktop/src-tauri/Cargo.toml|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist)
+    *.rs|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|crates/*/Cargo.toml|apps/desktop/src-tauri/Cargo.toml|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist)
       HAS_RS=1
       ;;
   esac
   case "$f" in
-    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
+    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
       HAS_CORE=1
       ;;
   esac

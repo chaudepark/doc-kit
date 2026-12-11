@@ -16,10 +16,9 @@ RULES: List[Tuple[str, re.Pattern, str]] = [
     ("packages/cli/studio/index.html", re.compile(r"^packages/cli/studio/index\.html$"), "suites"),
     ("skills/doc-kit/scripts/dockit", re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
     ("scripts/*.py", re.compile(r"^scripts/[^/]+\.py$"), "suites"),
-    ("desktop/scripts/*.py", re.compile(r"^desktop/scripts/[^/]+\.py$"), "suites"),
     (".githooks/*", re.compile(r"^\.githooks/[^/]+$"), "suites"),
     ("crates/*/src/**/*.rs", re.compile(r"^crates/[^/]+/src/.+\.rs$"), "rust"),
-    ("desktop/src-tauri/src/**/*.rs", re.compile(r"^desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
+    ("apps/desktop/src-tauri/src/**/*.rs", re.compile(r"^apps/desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
 ]
 TESTS_OF = {
     "suites": "a change to `tests/test.py`, `tests/node/*.test.js`, `tests/spec/` or `tests/fixtures/`",

@@ -133,7 +133,7 @@ jobs:
 
       - name: Build doc-kit Studio static bundle
         shell: bash
-        run: node packages/cli/bin/dockit.js playground -o desktop/dist/index.html
+        run: node packages/cli/bin/dockit.js playground -o apps/desktop/dist/index.html
 
       - name: Install Linux WebKitGTK dependencies
         if: runner.os == 'Linux'
@@ -186,7 +186,7 @@ jobs:
           echo "$ver" | grep -Fq "${TAURI_CLI_VERSION}"
 
       - name: Build Tauri v2 desktop bundle
-        working-directory: desktop/src-tauri
+        working-directory: apps/desktop/src-tauri
         shell: bash
         run: |
           if [ -n "${{ matrix.rust_target }}" ]; then
@@ -198,7 +198,7 @@ jobs:
       - name: Collect and verify release bundle artifacts
         shell: bash
         run: |
-          python desktop/scripts/collect-release-assets.py \
+          python scripts/collect-release-assets.py \
             --bundles "${{ matrix.bundles }}" \
             --rust-target "${{ matrix.rust_target }}" \
             --runner-os "${{ runner.os }}" \

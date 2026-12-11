@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from typing import List, Optional, Set
 
-REPO = pathlib.Path(__file__).resolve().parent.parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent
 
 BUNDLE_EXT_MAP = {
     "dmg": ("dmg", ".dmg"),

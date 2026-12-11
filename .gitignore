@@ -3,7 +3,7 @@ __pycache__/
 .ruff_cache/
 dist/
 target/
-desktop/src-tauri/gen/
+apps/desktop/src-tauri/gen/
 _site/
 apps/web/showcase/local/
 node_modules/

@@ -250,7 +250,7 @@ test('the native menu and the command table agree on every item and the reading 
   const result = runNodeScript(studioScriptWith(COMMAND_TABLE_JSON_HARNESS, {}), 'test_command_table_json.cjs');
   assert.equal(result.code, 0, result.stderr);
   const commands = JSON.parse(result.stdout);
-  const menuSrc = fs.readFileSync(`${REPO}/desktop/src-tauri/src/menu.rs`, 'utf-8');
+  const menuSrc = fs.readFileSync(`${REPO}/apps/desktop/src-tauri/src/menu.rs`, 'utf-8');
   const native = nativeMenuItems(menuSrc).filter(i => i.id !== 'app-quit');
   const table = commands.filter(c => c.menu).map(c => ({ id: c.id, label: c.label, key: c.keys[0] || '' }));
   const byId = list => [...list].sort((a, b) => a.id.localeCompare(b.id));
