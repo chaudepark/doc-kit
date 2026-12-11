@@ -4,7 +4,7 @@
   "stdout": "",
   "stderr": "",
   "files": {
-   "menu.json": "{\n \"rc\": 0,\n \"menu\": \"doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  0) Quit\\nType a number and press Enter: There are no .md / .markdown files in this folder.\\nPath to the file (Enter to go back): \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  0) Quit\\nType a number and press Enter: \",\n \"opened\": []\n}"
+   "menu.json": "{\n \"rc\": 0,\n \"menu\": \"doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  h) Help\\n  0) Quit\\nType a number and press Enter: There are no .md / .markdown files in this folder.\\nPath to the file (Enter to go back): \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  h) Help\\n  0) Quit\\nType a number and press Enter: \",\n \"opened\": []\n}"
   }
  }
 }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../doc_kit/cli/css.js';
 import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
-import { SHORT_USAGE } from '../../doc_kit/cli/main.js';
+import { shortUsage } from '../../doc_kit/cli/main.js';
 import { buildMarkdownFile } from '../../doc_kit/cli/page.js';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../doc_kit/cli/studio.js';
 import { PY_SPACE } from '../../doc_kit/cli/text.js';
@@ -39,7 +39,7 @@ function runWithoutTerminal(args, { cwd = REPO, env = {} } = {}) {
 }
 
 const PARSER_PROBE = `
-import { dispatch, SHORT_USAGE } from ${JSON.stringify(`${PACKAGE_DIR}/cli/main.js`)};
+import { dispatch, shortUsage } from ${JSON.stringify(`${PACKAGE_DIR}/cli/main.js`)};
 const commands = JSON.parse(process.argv[1]);
 const candidates = JSON.parse(process.argv[2]);
 const reply = process.stdout.write.bind(process.stdout);
@@ -89,10 +89,10 @@ test('user cli has only these commands and no flag but out', () => {
   }
   for (const name of USER_COMMANDS) assert.ok(probe.help.includes(name), name);
   for (const name of MAINTAINER_COMMANDS) assert.ok(!probe.help.includes(name), 'maintainer commands stay out of --help');
-  const usageLines = SHORT_USAGE.trim().split('\n').length;
-  assert.ok(usageLines >= 5 && usageLines <= 8, SHORT_USAGE);
-  for (const name of USER_COMMANDS) assert.ok(SHORT_USAGE.includes(`dockit ${name}`), name);
-  for (const name of MAINTAINER_COMMANDS) assert.ok(!SHORT_USAGE.includes(name), name);
+  const usageLines = shortUsage().trim().split('\n').length;
+  assert.ok(usageLines >= 5 && usageLines <= 8, shortUsage());
+  for (const name of USER_COMMANDS) assert.ok(shortUsage().includes(`dockit ${name}`), name);
+  for (const name of MAINTAINER_COMMANDS) assert.ok(!shortUsage().includes(name), name);
 });
 
 test('help says what each exit code means', () => {
@@ -123,7 +123,7 @@ test('dockit --help names the features a document is expected to use, in one sho
   const named = [...paragraph.matchAll(/:::([a-z]+)/g)].map(m => m[1]);
   assert.deepEqual(named.filter(name => !directiveIsKnownToTheCompiler(name)), []);
   assert.match(help, /\n {4}check {8}findings by line \(\.md\) or page check \(\.html\)\n/);
-  assert.ok(SHORT_USAGE.includes('dockit check <file>                  findings by line (.md) or page check (.html)'), SHORT_USAGE);
+  assert.ok(shortUsage().includes('dockit check <file>                  findings by line (.md) or page check (.html)'), shortUsage());
 });
 
 test('the skill and the syntax guides name every directive the compiler knows', () => {
@@ -244,7 +244,7 @@ test('without a terminal dockit never prompts', async t => {
   const bare = runWithoutTerminal([], { cwd: td });
   assert.equal(bare.code, 2);
   assert.equal(bare.stdout, '');
-  assert.equal(bare.stderr.trim(), SHORT_USAGE.trim());
+  assert.equal(bare.stderr.trim(), shortUsage().trim());
   for (const cmd of ['html', 'pdf', 'check', 'preview']) {
     await t.test(cmd, () => {
       const r = runWithoutTerminal([cmd], { cwd: td });

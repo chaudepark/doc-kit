@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { compileMd } from '../studio/js/compiler.js';
 import { I18N_BASE_LANGUAGE, i18nLanguages, i18nTemplate } from '../studio/js/i18n.js';
 import { decodeUtf8Sig, readText } from './io.js';
+import { cliLang } from './lang.js';
 import { baseName, exists, isFile, joinPath, parentOf, resolvePath } from './paths.js';
 
 const READER_TEXT_LINES = [
@@ -44,10 +45,10 @@ function isInsideFolder(folder, file) {
 }
 
 function localImageFileRefusal(folder, file) {
-  if (!isInsideFolder(folder, file)) return "it resolves outside the document's folder";
-  if (!isFile(file)) return 'it is not a file';
-  if (fs.statSync(file).size > MAX_IMAGE_BYTES) return `it is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`;
-  return '';
+  if (!isInsideFolder(folder, file)) return { key: 'outsideFolder' };
+  if (!isFile(file)) return { key: 'notAFile' };
+  if (fs.statSync(file).size > MAX_IMAGE_BYTES) return { key: 'tooLarge', params: { mb: MAX_IMAGE_BYTES / (1024 * 1024) } };
+  return null;
 }
 
 export function localImageReader(documentFolder) {
@@ -76,6 +77,7 @@ export function buildMarkdownFile(src, { kitCss, bookFiles = {}, bookNav = '', e
     enableToc,
     reloadScript: devReload ? PREVIEW_RELOAD_SCRIPT : '',
     readLocalImage: localImageReader(parentOf(src)),
+    messageLang: cliLang(),
   });
   printWarnings(baseName(src), page.warnings);
   return page.fullHtml;

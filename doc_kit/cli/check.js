@@ -1,5 +1,6 @@
 import { unescapeHtml } from '../studio/js/compiler.js';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, auditWcagCss, pyCodePointPrefix, pyIgnoreCase, pySplit, purpleColors } from './css.js';
+import { cliText } from './lang.js';
 import { PY_SPACE, pyStrip } from './text.js';
 
 const SPACE = `[${PY_SPACE}]`;
@@ -314,7 +315,7 @@ class PageInspector {
   }
 
   located(message) {
-    return `${message} (line ${this.parser.lineno})`;
+    return cliText('cli.page.atLine', { what: message, line: this.parser.lineno });
   }
 
   handleStartTag(tag, attrs) {
@@ -479,9 +480,9 @@ function fetchesItsValue(tag, name, pointsOutside) {
 
 function kitStylesheetProblems(inspector, expectedKit) {
   const kitStyles = inspector.styles.filter(([isKit]) => isKit).map(([, css]) => css);
-  if (!kitStyles.length) return ['missing <style data-doc-kit>: build with dockit html'];
+  if (!kitStyles.length) return [cliText('cli.page.noKitStyle')];
   const problems = [];
-  if (expectedKit !== null && pyStrip(kitStyles[0]) !== pyStrip(expectedKit)) problems.push('kit.css is outdated: rebuild with dockit html');
+  if (expectedKit !== null && pyStrip(kitStyles[0]) !== pyStrip(expectedKit)) problems.push(cliText('cli.page.kitOutdated'));
   problems.push(...auditWcagCss(kitStyles[0]));
   return problems;
 }
@@ -489,14 +490,14 @@ function kitStylesheetProblems(inspector, expectedKit) {
 function styleElementProblems(css) {
   const withoutCssComments = css.replace(CSS_COMMENT, '');
   const problems = [];
-  if (IMPORT_AT_RULE.test(withoutCssComments)) problems.push('external @import in <style>');
+  if (IMPORT_AT_RULE.test(withoutCssComments)) problems.push(cliText('cli.page.externalImport'));
   problems.push(
     ...cssUrlAddresses(withoutCssComments)
       .filter(address => !isInternalUri(address))
-      .map(address => `external url(${pyCodePointPrefix(address, 40)}) in <style>`),
+      .map(address => cliText('cli.page.externalUrl', { address: pyCodePointPrefix(address, 40) })),
   );
   const purple = purpleColors(css);
-  if (purple.length) problems.push(`purple colour in <style> (keep to the neutral palette): ${purple.slice(0, SHOWN_LOCATIONS_PER_PROBLEM).join(', ')}`);
+  if (purple.length) problems.push(cliText('cli.page.purple', { where: purple.slice(0, SHOWN_LOCATIONS_PER_PROBLEM).join(', ') }));
   return problems;
 }
 
@@ -504,24 +505,24 @@ const scriptProblems = scripts =>
   scripts
     .map(js => NETWORK_JS.exec(js))
     .filter(Boolean)
-    .map(call => `network call in <script> forbidden (page must be self-contained): ${call[0]}`);
+    .map(call => cliText('cli.page.networkCall', { call: call[0] }));
 
 function forbiddenMarkupProblems(inspector) {
   const reports = [
-    ['inline style= forbidden (use kit tokens/classes): ', inspector.inlineStyles],
-    ['script-capable markup forbidden (event handlers, script URLs): ', inspector.scriptMarkup],
-    ['external fetch forbidden (page must be self-contained): ', inspector.externalFetches],
+    ['cli.page.inlineStyle', inspector.inlineStyles],
+    ['cli.page.scriptMarkup', inspector.scriptMarkup],
+    ['cli.page.externalFetch', inspector.externalFetches],
   ];
-  return reports.filter(([, locations]) => locations.length).map(([message, locations]) => message + locations.slice(0, SHOWN_LOCATIONS_PER_PROBLEM).join(', '));
+  return reports.filter(([, locations]) => locations.length).map(([key, locations]) => cliText(key, { where: locations.slice(0, SHOWN_LOCATIONS_PER_PROBLEM).join(', ') }));
 }
 
 function anchorProblems(inspector) {
   return [
-    ...inspector.duplicateIds.map(duplicate => `duplicate id: ${duplicate}`),
-    ...inspector.internalLinks.filter(([target]) => !inspector.ids.has(target)).map(([target, lineNo]) => `broken internal link #${target} (line ${lineNo})`),
+    ...inspector.duplicateIds.map(duplicate => cliText('cli.page.duplicateId', { id: duplicate })),
+    ...inspector.internalLinks.filter(([target]) => !inspector.ids.has(target)).map(([target, lineNo]) => cliText('cli.page.brokenLink', { target, line: lineNo })),
     ...inspector.cardLinks
       .filter(([target, cardTitle]) => inspector.viewHeadings.has(target) && cardTitle !== inspector.viewHeadings.get(target))
-      .map(([target, cardTitle]) => `card heading '${cardTitle}' != view #${target} heading '${inspector.viewHeadings.get(target)}'`),
+      .map(([target, cardTitle]) => cliText('cli.page.cardHeading', { card: cardTitle, target, view: inspector.viewHeadings.get(target) })),
   ];
 }
 

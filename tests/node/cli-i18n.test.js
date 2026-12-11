@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { AGENT_BRIEF } from '../../doc_kit/cli/findings.js';
+import { PARSER_USAGES } from '../../doc_kit/cli/help.js';
+import { PYTHON_ERROR_PAGE } from '../../doc_kit/cli/studio.js';
+import { cliLang, uiLang } from '../../doc_kit/cli/lang.js';
+import { compileMd, findingText } from '../../doc_kit/studio/js/compiler.js';
+import { i18nText } from '../../doc_kit/studio/js/i18n.js';
+import { userFacingLiterals } from './i18n-scan.js';
+import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
+
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+const LOCALE_AND_CI = ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE', 'CI', 'NO_COLOR'];
+const baseEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !LOCALE_AND_CI.includes(key)));
+
+const ON_A_TERMINAL = `
+process.stdout.isTTY = true;
+process.stdin.isTTY = true;
+const { main } = await import(${JSON.stringify(`${REPO}/doc_kit/cli/main.js`)});
+process.exitCode = await main(process.argv.slice(1));
+`;
+
+function onTerminal(args, { cwd, env = {} }) {
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', ON_A_TERMINAL, '--', ...args], {
+    cwd,
+    env: { ...baseEnv(), DOCKIT_BROWSER: NO_BROWSER, NO_COLOR: '1', ...env },
+    input: '',
+    encoding: 'utf-8',
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+const notOnTerminal = (args, { cwd, env = {} }) => dockit(args, { cwd, env: { ...baseEnv(), ...env } });
+
+const FINDINGS_MD = '# Guide\n\nIntro.\n\n#### Skipped level\n\nText.\n\n:::bogus\nText.\n:::\n';
+
+function folderWithFindings() {
+  const dir = tempDir('dockit-i18n-cli-');
+  fs.writeFileSync(`${dir}/guide.md`, FINDINGS_MD);
+  return dir;
+}
+
+const CLI_SOURCES = () => fs.readdirSync(`${REPO}/doc_kit/cli`).filter(name => name.endsWith('.js')).map(name => `doc_kit/cli/${name}`);
+const HTTP_PROTOCOL_TEXT = ['Not found', PYTHON_ERROR_PAGE('{}', '{}', '{}'), 'Unsupported method ({})', 'Server does not support this operation'];
+
+test('the terminal language comes from LC_ALL, then LC_MESSAGES, then LANG, for every catalog', () => {
+  assert.equal(uiLang({ LANG: 'ja_JP.UTF-8' }), 'ja');
+  assert.equal(uiLang({ LC_MESSAGES: 'en_US.UTF-8', LANG: 'ja_JP.UTF-8' }), 'en');
+  assert.equal(uiLang({ LC_ALL: 'ja_JP.UTF-8', LC_MESSAGES: 'en_US.UTF-8' }), 'ja');
+  assert.equal(uiLang({ LC_ALL: '', LANG: 'ja' }), 'ja', 'an empty variable is skipped');
+  assert.equal(uiLang({ LANG: 'fr_FR.UTF-8' }), 'en', 'a language without a catalog reads english');
+  assert.equal(uiLang({ LANG: 'C.UTF-8' }), 'en');
+  assert.equal(uiLang({}), 'en');
+  assert.equal(cliLang(), 'en', 'the test runner is not a terminal, so messages stay english');
+});
+
+test('on a japanese terminal the findings, warnings, errors and help are japanese', () => {
+  const cwd = folderWithFindings();
+  const env = { LANG: 'ja_JP.UTF-8' };
+  const checked = onTerminal(['check', 'guide.md'], { cwd, env });
+  assert.equal(checked.code, 1);
+  assert.ok(checked.stdout.includes(findingText('ja', { code: 'heading', line: 5, from: 1, to: 4, text: 'Skipped level' }).what), checked.stdout);
+  assert.ok(!checked.stdout.includes(AGENT_BRIEF), 'a person on a terminal gets no agent brief');
+  assert.doesNotMatch(checked.stdout, /heading level skips/);
+  const built = onTerminal(['html', 'guide.md'], { cwd, env });
+  assert.equal(built.code, 0, built.stderr);
+  assert.ok(built.stderr.includes(i18nText('ja', 'warning.unknownDirective', { kind: 'bogus' })), built.stderr);
+  assert.match(built.stdout, /できました: guide\.html/);
+  const missing = onTerminal(['check', 'nope.md'], { cwd, env });
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, JAPANESE);
+  const help = onTerminal(['--help'], { cwd, env });
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, JAPANESE);
+  assert.ok(help.stdout.startsWith('usage: dockit [-h] [-V] <command> ...\n'), 'the usage syntax is the same in every language');
+  const commandHelp = onTerminal(['html', '--help'], { cwd, env });
+  assert.equal(commandHelp.stdout, i18nText('ja', 'cli.help.html', { usage: 'usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]' }));
+  assert.equal(notOnTerminal(['html', '--help'], { cwd, env }).stdout, i18nText('en', 'cli.help.html', { usage: 'usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]' }), 'agents read the english help');
+  const usage = onTerminal(['html', '--bogus'], { cwd, env });
+  assert.equal(usage.code, 2);
+  assert.match(usage.stderr, JAPANESE);
+});
+
+test('on an english terminal the messages are the english catalog text', () => {
+  const cwd = folderWithFindings();
+  const checked = onTerminal(['check', 'guide.md'], { cwd, env: { LANG: 'en_US.UTF-8' } });
+  assert.ok(checked.stdout.includes(findingText('en', { code: 'heading', line: 5, from: 1, to: 4, text: 'Skipped level' }).what), checked.stdout);
+  assert.doesNotMatch(checked.stdout + checked.stderr, JAPANESE);
+});
+
+test('without a terminal, or with CI set, every message stays english', () => {
+  const cwd = folderWithFindings();
+  const env = { LANG: 'ja_JP.UTF-8' };
+  for (const run of [args => notOnTerminal(args, { cwd, env }), args => onTerminal(args, { cwd, env: { ...env, CI: '1' } })]) {
+    const checked = run(['check', 'guide.md']);
+    assert.equal(checked.code, 1);
+    assert.match(checked.stdout, /heading level skips from h1 to h4/);
+    const built = run(['html', 'guide.md']);
+    assert.match(built.stderr, /unknown directive :::bogus/);
+    const missing = run(['check', 'nope.md']);
+    assert.match(missing.stderr, /^dockit check: file not found: /);
+    for (const out of [checked, built, missing]) assert.doesNotMatch(out.stdout + out.stderr, JAPANESE);
+  }
+});
+
+test('compile warnings read in the language the caller asks for, english by default', () => {
+  const md = '# T\n\n:::bogus\nx\n';
+  assert.deepEqual(compileMd(md, 't.md').warnings.map(w => w.message), compileMd(md, 't.md', { messageLang: 'en' }).warnings.map(w => w.message));
+  const ja = compileMd(md, 't.md', { messageLang: 'ja' }).warnings;
+  assert.equal(ja.length, 2);
+  for (const warning of ja) assert.match(warning.message, JAPANESE);
+});
+
+test('the cli holds no hard-coded user-facing text: it comes from the catalogs', () => {
+  const allowed = [AGENT_BRIEF, ...HTTP_PROTOCOL_TEXT, ...PARSER_USAGES];
+  for (const file of [...CLI_SOURCES(), 'doc_kit/bin/dockit.js', 'doc_kit/studio/js/compiler.js']) {
+    const found = userFacingLiterals(fs.readFileSync(`${REPO}/${file}`, 'utf-8'), allowed);
+    assert.deepEqual(found, [], `${file}: move these into doc_kit/i18n/en.json and ja.json`);
+  }
+});

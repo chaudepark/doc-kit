@@ -117,18 +117,20 @@ function _atLine(ctx, line, render) {
     ctx.line = outer;
   }
 }
-const _warn = (ctx, line, message) => ctx.warnings.push({ line, message });
+const _warningText = (ctx, key, params) => i18nText(ctx.messageLang, `warning.${key}`, params);
+const _warn = (ctx, line, key, params) => ctx.warnings.push({ line, message: _warningText(ctx, key, params) });
 const MAX_NESTING_DEPTH = 50;
-const _NESTING_TOO_DEEP_WARNING = `lists, blockquotes and ::: blocks nest more than ${MAX_NESTING_DEPTH} deep: the deeper ones are shown as text`;
-function _warnNestingTooDeep(warnings, line) {
-  const earlier = warnings.findIndex(w => w.message === _NESTING_TOO_DEEP_WARNING);
+function _warnNestingTooDeep(ctx, line) {
+  const { warnings } = ctx;
+  const message = _warningText(ctx, 'nestingTooDeep', { depth: MAX_NESTING_DEPTH });
+  const earlier = warnings.findIndex(w => w.message === message);
   if (earlier >= 0 && warnings[earlier].line <= line) return;
   if (earlier >= 0) warnings.splice(earlier, 1);
-  warnings.push({ line, message: _NESTING_TOO_DEEP_WARNING });
+  warnings.push({ line, message });
 }
 function _nestingExceeded(ctx, line) {
   if (ctx.nesting < MAX_NESTING_DEPTH) return false;
-  _warnNestingTooDeep(ctx.warnings, line);
+  _warnNestingTooDeep(ctx, line);
   return true;
 }
 function _insideNesting(ctx, render) {
@@ -509,10 +511,10 @@ function _rewriteLink(u, bookFiles = {}) {
 const _IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg'];
 function _localImageRefusal(target) {
   const p = target.split(/[?#]/)[0];
-  if (/^(?:[/\\~]|[A-Za-z]:)/.test(p)) return 'absolute paths are not read';
-  if (p.split(/[/\\]/).includes('..')) return "'..' leaves the document's folder";
-  if (!_IMAGE_EXTENSIONS.some(extension => p.toLowerCase().endsWith(extension))) return `only ${_IMAGE_EXTENSIONS.join(', ')} files are embedded`;
-  return '';
+  if (/^(?:[/\\~]|[A-Za-z]:)/.test(p)) return { key: 'absolutePath' };
+  if (p.split(/[/\\]/).includes('..')) return { key: 'parentFolder' };
+  if (!_IMAGE_EXTENSIONS.some(extension => p.toLowerCase().endsWith(extension))) return { key: 'extension', params: { extensions: _IMAGE_EXTENSIONS.join(', ') } };
+  return null;
 }
 const _PYTHON_REPR_ESCAPED = /[\\'\t\n\r]|[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
 const _PYTHON_REPR_NAMED_ESCAPES = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
@@ -539,10 +541,10 @@ function _altTextInPlaceOfImage(alt, block) {
   return text ? `<p>${text}</p>` : '';
 }
 function _imageRefusal(target, src) {
-  return src !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : '';
+  return src !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : null;
 }
 function _refusedImage(page, alt, target, block, refusal) {
-  _warn(page, page.line, `image ${_pythonRepr(target)} not embedded: ${refusal}; its alt text is shown instead`);
+  _warn(page, page.line, 'imageNotEmbedded', { target: _pythonRepr(target), reason: _warningText(page, `image.${refusal.key}`, refusal.params) });
   return _altTextInPlaceOfImage(alt, block);
 }
 const _bytesStartWith = (bytes, at, signature) => signature.every((b, k) => bytes[at + k] === b);
@@ -598,7 +600,7 @@ function _dataUriImage(bytes, mime, alt, block) {
 function _embeddedImage(page, alt, target, block, file) {
   if (file.refusal) return _refusedImage(page, alt, target, block, file.refusal);
   const mime = _sniffImageMime(file.bytes);
-  if (!mime) return _refusedImage(page, alt, target, block, 'its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image');
+  if (!mime) return _refusedImage(page, alt, target, block, { key: 'notAnImage' });
   const svg = mime === 'image/svg+xml' ? _svgMarkupWhenSafe(file) : null;
   return svg === null ? _dataUriImage(file.bytes, mime, alt, block) : _inlineSvgImage(svg, alt, block);
 }
@@ -962,10 +964,10 @@ const _FRONTMATTER_ALLOWED_VALUES = [['toc', ['auto', 'true', 'false']], ['depth
 function _warnAboutUnknownFrontmatterValues(page, keyLines) {
   for (const [key, allowed] of _FRONTMATTER_ALLOWED_VALUES) {
     if (!Object.hasOwn(page.meta, key) || allowed.includes(page.meta[key].toLowerCase())) continue;
-    _warn(page, keyLines[key], `frontmatter ${key}: ${_pythonRepr(page.meta[key])} is not ${allowed.slice(0, -1).join(', ')} or ${allowed[allowed.length - 1]}`);
+    _warn(page, keyLines[key], 'frontmatterValue', { key, value: _pythonRepr(page.meta[key]), choices: allowed.slice(0, -1).join(', '), last: allowed[allowed.length - 1] });
   }
 }
-function _newPage(raw, { bookFiles = {}, readLocalImage = null } = {}) {
+function _newPage(raw, { bookFiles = {}, readLocalImage = null, messageLang = I18N_BASE_LANGUAGE } = {}) {
   const { meta, body, keyLines, bodyLine } = _splitFrontmatter(raw);
   const ja = _isJa(body);
   const page = {
@@ -973,7 +975,7 @@ function _newPage(raw, { bookFiles = {}, readLocalImage = null } = {}) {
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: null,
     h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
-    nesting: 0, warnings: [], line: bodyLine,
+    nesting: 0, warnings: [], line: bodyLine, messageLang,
   };
   _warnAboutUnknownFrontmatterValues(page, keyLines);
   _collectGlossary(page);
@@ -1449,8 +1451,8 @@ function _renderLineSequence(ctx, ls, top) {
 }
 
 function _warnAboutDirective(page, directive) {
-  if (!directive.closed) _warn(page, directive.line, `:::${directive.kind} is never closed: it runs to the end of the document`);
-  if (!Object.hasOwn(_DIRECTIVE_RENDERERS, directive.kind)) _warn(page, directive.line, `unknown directive :::${directive.kind}: its title is dropped and its body is shown as plain blocks`);
+  if (!directive.closed) _warn(page, directive.line, 'unclosedDirective', { kind: directive.kind });
+  if (!Object.hasOwn(_DIRECTIVE_RENDERERS, directive.kind)) _warn(page, directive.line, 'unknownDirective', { kind: directive.kind });
 }
 function _directiveHtml(page, ls, i, st) {
   const directive = _directiveBlock(ls, i, st);
@@ -1567,7 +1569,7 @@ function _completePendingSearch(page, paraRaw) {
 function _paragraphHtml(page, ls, i) {
   const { text, next } = _paragraphLines(ls, i, _endsParagraph);
   for (let k = i; k < next; k++) {
-    if (_DIRECTIVE_CLOSER_RE.test(ls[k].trim())) _warn(page, _sourceLine(ls, k), "a ':::' line closes no directive: it is shown as text");
+    if (_DIRECTIVE_CLOSER_RE.test(ls[k].trim())) _warn(page, _sourceLine(ls, k), 'strayCloser');
   }
   _completePendingSearch(page, text);
   return { html: `<p>${_inline(page, text)}</p>`, next };

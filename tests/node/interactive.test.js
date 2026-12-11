@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { parserUsage } from '../../doc_kit/cli/help.js';
 import { uiLang } from '../../doc_kit/cli/interactive.js';
+import { i18nText } from '../../doc_kit/studio/js/i18n.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, tempDir } from './run.js';
 
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
@@ -152,6 +154,18 @@ test('results speak the menu language at a terminal and stay plain for scripts',
         assert.ok(!printed.includes(p), 'a person sees the file name, not the full path');
       });
     }
+  }
+});
+
+test('the menu shows the help of dockit --help under h and comes back', () => {
+  const p = tempDir();
+  for (const lang of ['ja', 'en']) {
+    const { rc, shown } = menu(p, 'h\n0\n', lang);
+    assert.equal(rc, 0);
+    const help = i18nText(lang, 'cli.help.top', { usage: parserUsage('top') });
+    assert.ok(shown.includes(`  h) ${i18nText(lang, 'cli.menu.item.help')}\n`), shown);
+    assert.ok(shown.includes(help), shown);
+    assert.equal(shown.split(i18nText(lang, 'cli.menu.title', { folder: p })).length, 3, 'the menu shows again after the help');
   }
 });
 

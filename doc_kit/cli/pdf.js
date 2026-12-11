@@ -6,6 +6,7 @@ import { guardOutputNotInput, resolveOutputPath } from './files.js';
 import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
 import { needFile, tellWritten } from './interactive.js';
 import { fail, writeText } from './io.js';
+import { cliText } from './lang.js';
 import { buildMarkdownFile } from './page.js';
 import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.js';
 import { PY_SPACE, formatFixed, startTimer } from './text.js';
@@ -43,7 +44,7 @@ export function which(name) {
 
 function browserFromEnvironment(chosen) {
   const found = which(chosen);
-  if (!found) throw fail(`dockit pdf: DOCKIT_BROWSER is set but is not a runnable browser: ${chosen}`);
+  if (!found) throw fail(cliText('cli.pdf.badBrowser', { browser: chosen }));
   return found;
 }
 
@@ -76,10 +77,10 @@ const collapseSpace = text => text.split(new RegExp(`[${PY_SPACE}]+`)).filter(Bo
 const wroteAPdf = pdfPath => isFile(pdfPath) && fs.statSync(pdfPath).size > 0;
 
 function browserFailure(result, pdfPath) {
-  if (result.error?.code === 'ETIMEDOUT') return `dockit pdf: browser did not finish within ${BROWSER_TIMEOUT_MS / 1000} s, no PDF written`;
+  if (result.error?.code === 'ETIMEDOUT') return cliText('cli.pdf.timeout', { seconds: BROWSER_TIMEOUT_MS / 1000 });
   if (result.status === 0 && wroteAPdf(pdfPath)) return '';
-  const detail = [...collapseSpace(result.stderr ?? '')].slice(0, 200).join('') || 'it wrote no PDF';
-  return `dockit pdf: browser failed (${result.status ?? 'None'}), no PDF written: ${detail}`;
+  const detail = [...collapseSpace(result.stderr ?? '')].slice(0, 200).join('') || cliText('cli.pdf.wroteNothing');
+  return cliText('cli.pdf.browserFailed', { status: result.status ?? 'None', detail });
 }
 
 function printableHtmlFile(src, tempDir) {
@@ -108,18 +109,18 @@ function printWithBrowser(browser, src, out) {
 export async function cmdPdf(args) {
   const timer = startTimer();
   const src = resolvePath(args.input || await needFile('pdf', PRINTABLE_EXTS, 'guide.md'));
-  if (!isFile(src)) throw fail(`dockit pdf: file not found: ${src}`);
+  if (!isFile(src)) throw fail(cliText('cli.error.fileNotFound', { command: 'pdf', path: src }));
   const out = resolvePath(resolveOutputPath(args.out, withSuffix(src, '.pdf'), `${stemOf(src)}.pdf`, 'pdf'));
   guardOutputNotInput(out, [src], 'pdf');
   const browser = findBrowser();
-  if (!browser) throw fail('dockit pdf: no Chromium-family browser found (install Chrome/Brave/Edge/Chromium or set DOCKIT_BROWSER)');
+  if (!browser) throw fail(cliText('cli.pdf.noBrowser'));
   fs.mkdirSync(parentOf(out), { recursive: true });
   printWithBrowser(browser, src, out);
   const size = fs.statSync(out).size;
   const elapsed = timer();
   const reports = diagnoseFiles([src]);
   printFindings(reports);
-  tellWritten(`exported ${out} (${formatFixed(size / 1024, 1)} KB) in ${formatFixed(elapsed, 0)}ms`, out, size);
-  printFindingsFooter('pdf', reports, 'the PDF is built');
+  tellWritten(cliText('cli.pdf.exported', { path: out, kb: formatFixed(size / 1024, 1), ms: formatFixed(elapsed, 0) }), out, size);
+  printFindingsFooter('pdf', reports, 'cli.findings.builtPdf');
   return 0;
 }

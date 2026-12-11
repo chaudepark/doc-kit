@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import { pythonRepr } from '../studio/js/compiler.js';
 import { loadKitCss, minifyCss } from './css.js';
 import { needFile } from './interactive.js';
-import { CliExit, UnicodeDecodeError, fail, isOsError, osErrorMessage, readText } from './io.js';
+import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.js';
+import { cliLang, cliText } from './lang.js';
 import { PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from './page.js';
 import { baseName, exists, resolvePath } from './paths.js';
 import {
@@ -56,8 +57,8 @@ function invalidSequenceEnd(bytes, start) {
 }
 
 function decodeErrorEnd(bytes, { reason, start }) {
-  if (reason === 'invalid start byte') return start + 1;
-  if (reason === 'unexpected end of data') return bytes.length;
+  if (reason === 'invalid-start-byte') return start + 1;
+  if (reason === 'unexpected-end-of-data') return bytes.length;
   return invalidSequenceEnd(bytes, start);
 }
 
@@ -65,8 +66,8 @@ function unicodeDecodeErrorText(error, src) {
   const bytes = readBytesOrEmpty(src);
   const end = decodeErrorEnd(bytes, error);
   const byteHex = (bytes[error.start] ?? 0).toString(16).padStart(2, '0');
-  const where = end - error.start === 1 ? `byte 0x${byteHex} in position ${error.start}` : `bytes in position ${error.start}-${end - 1}`;
-  return `UnicodeDecodeError: 'utf-8' codec can't decode ${where}: ${error.reason}`;
+  const where = end - error.start === 1 ? cliText('cli.preview.byteAt', { hex: byteHex, start: error.start }) : cliText('cli.preview.bytesAt', { start: error.start, end: end - 1 });
+  return `UnicodeDecodeError: ${cliText('cli.preview.undecodable', { where, reason: decodeReasonText(error.reason) })}`;
 }
 
 function osErrorText(error) {
@@ -84,9 +85,9 @@ function pythonExceptionText(error, src) {
 export function buildErrorPage(src, errorText) {
   const detail = escapeHtml(errorText);
   return (
-    '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head>'
-    + `<body><main><h1>dockit preview: build failed</h1><p>${escapeHtml(baseName(src))} did not build:</p><pre>${detail}</pre>`
-    + `<p>Fix the file and save it; this page reloads by itself.</p></main>${RELOAD_JS}</body></html>\n`
+    `<!doctype html>\n<html lang="${cliLang()}"><head><meta charset="utf-8"><title>${escapeHtml(cliText('cli.preview.failedTitle'))}</title></head>`
+    + `<body><main><h1>${escapeHtml(cliText('cli.preview.failedTitle'))}</h1><p>${escapeHtml(cliText('cli.preview.didNotBuild', { file: baseName(src) }))}</p><pre>${detail}</pre>`
+    + `<p>${escapeHtml(cliText('cli.preview.fixAndSave'))}</p></main>${RELOAD_JS}</body></html>\n`
   );
 }
 
@@ -116,7 +117,7 @@ class LivePreview {
   showBuildFailureUntilNextSave(error) {
     const text = pythonExceptionText(error, this.src);
     this.pageHtml = buildErrorPage(this.src, text);
-    process.stderr.write(`[preview] ${this.name} did not build: ${text}\n`);
+    process.stderr.write(cliText('cli.preview.failedLog', { file: this.name, error: text }) + '\n');
   }
 
   rebuild() {
@@ -130,7 +131,7 @@ class LivePreview {
       return;
     }
     this.pageHtml = rendered;
-    if (!this.quiet) process.stdout.write(`[preview] rebuilt ${this.name} in ${formatFixed(timer(), 2)}ms\n`);
+    if (!this.quiet) process.stdout.write(cliText('cli.preview.rebuilt', { file: this.name, ms: formatFixed(timer(), 2) }) + '\n');
   }
 
   rebuildAndRecordSignatures() {
@@ -159,7 +160,7 @@ class LivePreview {
     } catch (error) {
       if (error instanceof CliExit) this.stopped = true;
       if (isOsError(error) || error instanceof CliExit) return;
-      process.stderr.write(`[preview] watching ${this.name}: ${pythonExceptionText(error, this.src)}\n`);
+      process.stderr.write(cliText('cli.preview.watchFailed', { file: this.name, error: pythonExceptionText(error, this.src) }) + '\n');
     }
   }
 
@@ -230,10 +231,10 @@ export async function makeDevServer(src, { port = 0, pollInterval = 0.12, quiet 
 export async function cmdPreview(args) {
   const rawIn = args.input || await needFile('preview', ['.md', '.markdown'], 'guide.md');
   const src = resolvePath(rawIn);
-  if (!exists(src)) throw fail(`dockit preview: file not found: ${src}`);
+  if (!exists(src)) throw fail(cliText('cli.error.fileNotFound', { command: 'preview', path: src }));
   const { server, stop } = await serveOnFreePort(port => makeDevServer(src, { port }), 4173);
   const url = `http://127.0.0.1:${server.address().port}`;
-  process.stdout.write(`[preview] serving ${baseName(src)} at ${url} (Ctrl+C to stop)\n`);
+  process.stdout.write(cliText('cli.preview.serving', { file: baseName(src), url }) + '\n');
   try {
     openWhileServing(server, url, false);
     await serveUntilInterrupted('preview');

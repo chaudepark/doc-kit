@@ -7,6 +7,7 @@ import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
 import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutputPath } from './files.js';
 import { needFile, tellWritten } from './interactive.js';
 import { CliExit, fail, readText, writeText } from './io.js';
+import { cliText } from './lang.js';
 import { ENHANCE_JS, buildMarkdownFile } from './page.js';
 import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.js';
 import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.js';
@@ -30,13 +31,13 @@ const compareKeys = (a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : Number(a[1] > b
 
 function markdownFilesInFolderIndexFirst(folder) {
   const files = fs.readdirSync(folder).map(name => joinPath(folder, name)).filter(isVisibleMarkdownFile);
-  if (!files.length) throw fail(`dockit html: no Markdown files in ${folder}`);
+  if (!files.length) throw fail(cliText('cli.html.noMarkdown', { folder }));
   return files.sort((a, b) => compareKeys(sortKey(a), sortKey(b))).map(resolvePath);
 }
 
 function existingInputFile(raw) {
   const resolved = resolvePath(raw);
-  if (!isFile(resolved)) throw fail(`dockit html: file not found: ${resolved}`);
+  if (!isFile(resolved)) throw fail(cliText('cli.error.fileNotFound', { command: 'html', path: resolved }));
   return resolved;
 }
 
@@ -68,21 +69,21 @@ function fragmentTitle(body) {
 function wrapFragment(src, kitCss) {
   const body = readText(src);
   if (WHOLE_PAGE.test(body)) {
-    process.stderr.write(`dockit html: ${baseName(src)} is already a whole page; check it with: dockit check ${baseName(src)}\n`);
+    process.stderr.write(cliText('cli.html.wholePage', { file: baseName(src) }) + '\n');
     throw new CliExit('', 2);
   }
   const title = fragmentTitle(body);
-  if (!title) throw fail(`dockit html: ${baseName(src)} has no <h1> with text`);
+  if (!title) throw fail(cliText('cli.html.noTitle', { file: baseName(src) }));
   return pageAroundFragment(pyStrip(body), title, isJapanese(body) ? 'ja' : 'en', { kitCss, kitJs: ENHANCE_JS }).fullHtml;
 }
 
 function sharedOutputDirectory(outArg, many, mdInputs) {
   if (many && outArg) {
     const outDir = pyPath(outArg);
-    if (exists(outDir) && !isDir(outDir)) throw fail(`dockit html: output directory path is an existing file: ${outDir}`);
+    if (exists(outDir) && !isDir(outDir)) throw fail(cliText('cli.error.outputDirIsFile', { command: 'html', path: outDir }));
     return outDir;
   }
-  if (many && new Set(mdInputs.map(parentOf)).size > 1) throw fail('dockit html: these files are in different folders; put their pages together with -o DIR');
+  if (many && new Set(mdInputs.map(parentOf)).size > 1) throw fail(cliText('cli.html.differentFolders'));
   return null;
 }
 
@@ -98,9 +99,9 @@ function planHtmlOutputs(inputs, outDir, many, outArg) {
   return inputs.map(src => {
     const outPath = htmlOutputPath(src, outDir, many, outArg);
     const key = normFilenameKey(joinPath(resolvePath(parentOf(outPath)), baseName(outPath)));
-    if (sourceByOutputKey.has(key)) throw fail(`dockit html: output filename collision: ${baseName(outPath)} (from ${sourceByOutputKey.get(key)} and ${src})`);
+    if (sourceByOutputKey.has(key)) throw fail(cliText('cli.html.collision', { name: baseName(outPath), first: sourceByOutputKey.get(key), second: src }));
     sourceByOutputKey.set(key, src);
-    if (isDir(outPath)) throw fail(`dockit html: output path is an existing directory: ${outPath}`);
+    if (isDir(outPath)) throw fail(cliText('cli.error.outputIsDir', { command: 'html', path: outPath }));
     guardOutputNotInput(outPath, inputs, 'html');
     refuseMarkdownOutput(outPath, 'html');
     return [src, outPath];
@@ -177,8 +178,8 @@ export async function cmdHtml(args) {
   printFindings(reports);
   for (const [outPath, page] of outputs) {
     const size = Buffer.byteLength(page, 'utf-8');
-    tellWritten(`built ${outPath} (${formatFixed(size / 1024, 1)} KB) in ${formatFixed(elapsed, 2)}ms`, outPath, size);
+    tellWritten(cliText('cli.html.built', { path: outPath, kb: formatFixed(size / 1024, 1), ms: formatFixed(elapsed, 2) }), outPath, size);
   }
-  printFindingsFooter('html', reports, outputs.length > 1 ? 'the pages are built' : 'the page is built');
+  printFindingsFooter('html', reports, outputs.length > 1 ? 'cli.findings.builtPages' : 'cli.findings.builtPage');
   return rc;
 }
