@@ -51,6 +51,7 @@ function placeImages(cwd) {
 
 function placeTroublesomeInputs(cwd) {
   write(`${cwd}/a.md`, '# A\n\nText.\n');
+  if (!fs.existsSync(`${cwd}/A.md`)) write(`${cwd}/A.md`, '# A\n\nText.\n');
   write(`${cwd}/b.md`, '# B\n\nText.\n');
   fs.mkdirSync(`${cwd}/empty`);
   write(`${cwd}/empty/c.md`, '# C\n');
