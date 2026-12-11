@@ -30,6 +30,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | The compiler gives the output the spec corpus (`tests/spec/`) and the golden files (`tests/fixtures/golden/`, frozen from the retired Python CLI) record; a golden changes only with the compiler change that explains it (`DOCKIT_UPDATE_GOLDEN=1 make test-node` rewrites them) | `tests/node/compiler-spec.test.js::shared compiler spec corpus`, `tests/node/compiler-spec.test.js::studio js gives the frozen reference output on the repository documents`, `tests/node/golden.js` |
 | The CLI (`doc_kit/bin/dockit.js`, over the Studio compiler) says, exits and writes exactly what its golden outcomes record: `html`, `check`, the page `pdf` prints and its browser arguments, usage errors and the menu, on every document of the frozen corpus (`tests/fixtures/corpus/`) | `tests/node/parity.test.js`, `tests/node/menu.test.js`, `make test-node` |
 | The npm package (`doc_kit/package.json`) has no dependencies and no scripts, ships only its `files` allowlist, and is not `private`: `release.yml` publishes it | `tests/node/package.test.js` |
+| Studio compiles a long document within one frame: `compileMd` takes under 16 ms median on a 150 KB long-lined report and on a 5,000-line document (`tests/fixtures/bench/`), scaled by a calibration loop on slower machines; `make bench` prints the numbers, and CI skips the timing | `tests/node/budgets.test.js`, `make bench` |
 | Every text/surface pair passes WCAG AA (≥ 4.5:1) on dark and light | `tests/node/design.test.js::wcag aa contrast all pairs` |
 | Text on the translucent highlight (`--mark-bg`) passes AAA (≥ 7:1) and text on `--accent-surface` passes AA, composited over every surface | `tests/node/design.test.js::wcag audit composites translucent backgrounds on every surface issue 122` |
 | Spacing tokens are multiples of 4px (`0.25rem`) | `tests/node/design.test.js::spacing tokens are multiples of 4px in rem` |
@@ -88,7 +89,7 @@ Change behaviour test-first: write the test, see it fail, then make it pass. The
 
 ### Maintainer commands
 
-`dockit playground`, `dockit minify` and `dockit bench` build this repository and stay out of `dockit --help`; `make build` runs the first two. `make dockit ARGS="bench [file.md]"` gives the timings the README quotes.
+`dockit playground`, `dockit minify` and `dockit bench` build this repository and stay out of `dockit --help`; `make build` runs the first two. `make dockit ARGS="bench [file.md]"` gives the timings the README quotes. `make bench` times `compileMd` and `dockit html` on the fixed inputs in `tests/fixtures/bench/` (`node tests/node/bench.js --write-inputs` regenerates the two synthetic ones from `small.md.txt`, a copy of `docs/syntax.md`) and prints them against their budgets.
 
 ### Releasing (maintainers)
 

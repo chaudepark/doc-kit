@@ -1,4 +1,4 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-rust test-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan dockit
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-rust test-node bench build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan dockit
 
 PYTHON ?= python3
 NODE ?= node
@@ -82,6 +82,9 @@ test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/
 	node --test tests/node/
 
 test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
+
+bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (tests/fixtures/bench/) and print them against their budgets
+	$(NODE) tests/node/bench.js
 
 dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
 	$(DOCKIT) $(ARGS)
