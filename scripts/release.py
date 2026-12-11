@@ -17,6 +17,7 @@ RELEASE_FILES = (
     "pyproject.toml",
     "uv.lock",
     ".claude-plugin/plugin.json",
+    "doc_kit/package.json",
     "CHANGELOG.md",
 )
 UV_LOCK_PROJECT = "doc-kit-studio"
@@ -123,10 +124,10 @@ def update_pyproject_text(text: str, new_version: str, major: int) -> str:
     return updated
 
 
-def update_plugin_json_text(text: str, new_version: str) -> str:
+def update_plugin_json_text(text: str, new_version: str, label: str = ".claude-plugin/plugin.json") -> str:
     data = json.loads(text)
     if not isinstance(data, dict) or "version" not in data:
-        raise ValueError("missing top-level version in .claude-plugin/plugin.json")
+        raise ValueError(f"missing top-level version in {label}")
     data["version"] = new_version
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
@@ -267,6 +268,7 @@ def manifest_versions(repo: pathlib.Path) -> Dict[str, str]:
         "Cargo.toml": read_section_version(read("Cargo.toml"), "[workspace.package]"),
         "pyproject.toml": read_section_version(read("pyproject.toml"), "[project]"),
         ".claude-plugin/plugin.json": json.loads(read(".claude-plugin/plugin.json"))["version"],
+        "doc_kit/package.json": json.loads(read("doc_kit/package.json"))["version"],
     }
     for name, version in re.findall(r'(?m)^name = "([^"]+)"\nversion = "([^"]+)"', read("Cargo.lock")):
         if name in ("dockit-core", "doc-kit-studio"):
@@ -356,6 +358,7 @@ def run_release(
     pyproject_path = repo / "pyproject.toml"
     uv_lock_path = repo / "uv.lock"
     plugin_path = repo / ".claude-plugin" / "plugin.json"
+    npm_package_path = repo / "doc_kit" / "package.json"
     changelog_path = repo / "CHANGELOG.md"
 
     cargo_text = cargo_path.read_text(encoding="utf-8")
@@ -373,6 +376,7 @@ def run_release(
     new_pyproject = update_pyproject_text(pyproject_path.read_text(encoding="utf-8"), version, major)
     new_uv_lock = update_uv_lock_text(uv_lock_path.read_text(encoding="utf-8"), version)
     new_plugin = update_plugin_json_text(plugin_path.read_text(encoding="utf-8"), version)
+    new_npm_package = update_plugin_json_text(npm_package_path.read_text(encoding="utf-8"), version, "doc_kit/package.json")
     existing_changelog = changelog_path.read_text(encoding="utf-8") if changelog_path.exists() else "# Changelog\n"
     new_changelog = prepend_changelog(existing_changelog, section, version)
 
@@ -387,6 +391,7 @@ def run_release(
         pyproject_path.write_text(new_pyproject, encoding="utf-8")
         uv_lock_path.write_text(new_uv_lock, encoding="utf-8")
         plugin_path.write_text(new_plugin, encoding="utf-8")
+        npm_package_path.write_text(new_npm_package, encoding="utf-8")
         changelog_path.write_text(new_changelog, encoding="utf-8")
 
         refresh_cargo_lock(repo)

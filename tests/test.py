@@ -2727,6 +2727,9 @@ class TestVersionConsistency(unittest.TestCase):
         plugin_data = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin_data.get("version"), cargo_ver)
 
+        npm_package = json.loads((REPO / "doc_kit" / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(npm_package.get("version"), cargo_ver)
+
         lock_vers = self._read_cargo_lock_versions({"dockit-core", "doc-kit-studio"})
         self.assertEqual(lock_vers, {"dockit-core": cargo_ver, "doc-kit-studio": cargo_ver})
 
@@ -3039,6 +3042,7 @@ class TestReleaseAutomation(unittest.TestCase):
                 "pyproject.toml",
                 "uv.lock",
                 ".claude-plugin/plugin.json",
+                "doc_kit/package.json",
                 "CHANGELOG.md",
             ):
                 src = REPO / rel
@@ -3100,6 +3104,18 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertIn('version = "1.0.0"', (dst / "pyproject.toml").read_text(encoding="utf-8"))
             self.assertEqual(mod.manifest_versions(dst)["uv.lock (doc-kit-studio)"], "1.0.0")
             self.assertEqual(json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"], "1.0.0")
+            npm_package = (dst / "doc_kit" / "package.json").read_text(encoding="utf-8")
+            self.assertEqual(json.loads(npm_package)["version"], "1.0.0")
+            self.assertEqual(
+                npm_package,
+                (REPO / "doc_kit" / "package.json")
+                .read_text(encoding="utf-8")
+                .replace(
+                    f'"version": "{mod.read_section_version((REPO / "pyproject.toml").read_text(encoding="utf-8"), "[project]")}"',
+                    '"version": "1.0.0"',
+                ),
+                "only the version changes",
+            )
             self.assertIn("## [1.0.0] - 2026-12-07", (dst / "CHANGELOG.md").read_text(encoding="utf-8"))
             self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "v1.0.0")
             self.assertEqual(
@@ -3111,7 +3127,7 @@ class TestReleaseAutomation(unittest.TestCase):
         mod = self._load_release_script()
         with tempfile.TemporaryDirectory() as td:
             dst = pathlib.Path(td) / "repo"
-            for rel in ("Cargo.toml", "Cargo.lock", "pyproject.toml", "uv.lock", ".claude-plugin/plugin.json"):
+            for rel in ("Cargo.toml", "Cargo.lock", "pyproject.toml", "uv.lock", ".claude-plugin/plugin.json", "doc_kit/package.json"):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 (dst / rel).write_bytes((REPO / rel).read_bytes())
             version = mod.read_section_version((dst / "pyproject.toml").read_text(encoding="utf-8"), "[project]")
@@ -3121,11 +3137,12 @@ class TestReleaseAutomation(unittest.TestCase):
             subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=dst, check=True)
             self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), [])
             problems = mod.check_tag(dst, "9.9.9", skip_fetch=True)
-            self.assertEqual(len(problems), 6, problems)
+            self.assertEqual(len(problems), 7, problems)
             for label in (
                 "Cargo.toml",
                 "pyproject.toml",
                 "plugin.json",
+                "doc_kit/package.json",
                 "Cargo.lock (dockit-core)",
                 "Cargo.lock (doc-kit-studio)",
                 "uv.lock (doc-kit-studio)",

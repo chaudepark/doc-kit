@@ -2,5 +2,40 @@
   "name": "doc-kit-studio",
   "version": "0.11.0",
   "private": true,
-  "type": "module"
+  "description": "dockit: Markdown to a self-contained, accessible HTML page or a PDF, with the compiler doc-kit Studio runs",
+  "keywords": [
+    "markdown",
+    "html",
+    "pdf",
+    "documentation",
+    "accessibility",
+    "wcag",
+    "offline"
+  ],
+  "homepage": "https://github.com/chaudepark/doc-kit#readme",
+  "bugs": "https://github.com/chaudepark/doc-kit/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chaudepark/doc-kit.git",
+    "directory": "doc_kit"
+  },
+  "license": "MIT",
+  "author": "chaudepark",
+  "type": "module",
+  "bin": {
+    "dockit": "bin/dockit.js"
+  },
+  "files": [
+    "bin/dockit.js",
+    "cli/*.js",
+    "assets/enhance.js",
+    "assets/kit.css",
+    "studio/index.html",
+    "studio/js/*.js",
+    "studio/js/manifest.json",
+    "studio/styles/studio.css"
+  ],
+  "engines": {
+    "node": ">=26.15.0"
+  }
 }
