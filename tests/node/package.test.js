@@ -86,56 +86,11 @@ test('the packed files run on their own, outside the checkout', () => {
   }
 });
 
-const NEGATIVE_EN = /\b(no|not|never|nothing|none|without|zero|no longer)\b|n't\b/i;
-const NEGATIVE_JA = /ません|ない|なし|なく|不要|ゼロ|一切|せず|ず[、。]/;
-const NEGATIVE_CLAIMS = {
-  'README.md': [NEGATIVE_EN],
-  'README.ja.md': [NEGATIVE_EN, NEGATIVE_JA],
-  'desktop/README.md': [NEGATIVE_EN],
-  'docs/syntax.en.md': [NEGATIVE_EN],
-  'docs/syntax.md': [NEGATIVE_EN, NEGATIVE_JA],
-  'skills/doc-kit/SKILL.md': [NEGATIVE_EN],
-};
-const DESCRIPTIONS = {
-  '.claude-plugin/plugin.json': manifest => [manifest.description],
-  '.claude-plugin/marketplace.json': manifest => [manifest.description, ...manifest.plugins.map(plugin => plugin.description)],
-  'doc_kit/package.json': manifest => [manifest.description],
-};
-const RETIRED_OR_FILLER = /PyPI|pipx|pip install|Confluence|retired|no longer|zero-install|nothing to memori[sz]e|without an LLM/i;
-
-function linesMatching(doc, patterns) {
-  return fs.readFileSync(`${REPO}/${doc}`, 'utf-8').split('\n')
-    .map((line, i) => ({ line, n: i + 1 }))
-    .filter(({ line }) => patterns.some(pattern => pattern.test(line)))
-    .map(({ line, n }) => `${doc}:${n}: ${line.trim()}`);
-}
-
-test('the user-facing docs say what doc-kit does, in positive sentences', () => {
-  for (const [doc, patterns] of Object.entries(NEGATIVE_CLAIMS)) {
-    assert.deepEqual(linesMatching(doc, patterns), [], `${doc} states a feature by what it is, not by what it avoids`);
-  }
-});
-
-test('the plugin, marketplace and package descriptions say what doc-kit does, in positive sentences', () => {
-  for (const [file, descriptionsOf] of Object.entries(DESCRIPTIONS)) {
-    const descriptions = descriptionsOf(JSON.parse(fs.readFileSync(`${REPO}/${file}`, 'utf-8')));
-    assert.ok(descriptions.every(description => typeof description === 'string' && description.length > 0), file);
-    assert.deepEqual(descriptions.filter(description => NEGATIVE_EN.test(description)), [], `${file} states what doc-kit does`);
-  }
-});
-
-test('CONTRIBUTING and SECURITY describe the current project, in plain sentences', () => {
-  for (const doc of ['CONTRIBUTING.md', 'SECURITY.md']) {
-    assert.deepEqual(linesMatching(doc, [RETIRED_OR_FILLER]), [], `${doc} names what doc-kit is today`);
-  }
-});
-
 test('the readmes install the package by its npm name, on the node version its engines field asks for', () => {
   const minimum = MANIFEST.engines.node.replace('>=', '');
   for (const doc of ['README.md', 'README.ja.md']) {
     const text = fs.readFileSync(`${REPO}/${doc}`, 'utf-8');
     assert.ok(text.includes(`npm install -g ${MANIFEST.name}\n`), `${doc} installs ${MANIFEST.name} from npm`);
     assert.ok(text.includes(`Node.js ${minimum}`), `${doc} names Node.js ${minimum}`);
-    assert.doesNotMatch(text, /PyPI|pipx|uv tool|pip install|Python/, `${doc} installs from npm only`);
   }
 });

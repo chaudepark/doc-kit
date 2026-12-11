@@ -9,7 +9,7 @@ English | [日本語](README.ja.md)
 ![Node.js 26.15+](https://img.shields.io/badge/Node.js-26.15%2B-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
-**[▶ Online Studio](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
+**[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
 
 ![doc-kit header, reader controls, and TL;DR preview](docs/images/01-header-tldr.png)
 
