@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>doc-kit — Documents that leave no reader behind</title>
 <meta name="description" content="Turn a stack of Markdown into one book that leaves no reader behind: checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">
+<link rel="stylesheet" href="tides.css">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -13,13 +14,13 @@
   <div class="wrap nav-inner">
     <a class="brand" href="#top" aria-label="doc-kit">
       <svg class="brand-mark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
-        <rect x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" fill="#181a1e" stroke="#2e343e" stroke-width="4.5"/>
-        <path d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" fill="#181a1e" stroke="#3e4450" stroke-width="5" stroke-linejoin="round"/>
-        <path d="M84 15V31C84 35.4183 87.5817 39 92 39H108L84 15Z" fill="#252931" stroke="#3e4450" stroke-width="4.5" stroke-linejoin="round"/>
-        <path d="M40 13H57V47L48.5 40.5L40 47V13Z" fill="#7cc2e6"/>
-        <rect x="39" y="60" width="53" height="10" rx="3" fill="#f4f6f9"/>
-        <rect x="39" y="78" width="43" height="7" rx="2.5" fill="#b4bac6"/>
-        <rect x="39" y="91" width="31" height="7" rx="2.5" fill="#939aa8"/>
+        <rect x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" fill="var(--brand-mark-sheet)" stroke="var(--brand-mark-sheet-edge)" stroke-width="4.5"/>
+        <path d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" fill="var(--brand-mark-sheet)" stroke="var(--brand-mark-page-edge)" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M84 15V31C84 35.4183 87.5817 39 92 39H108L84 15Z" fill="var(--brand-mark-fold)" stroke="var(--brand-mark-page-edge)" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M40 13H57V47L48.5 40.5L40 47V13Z" fill="var(--brand-mark-ribbon)"/>
+        <rect x="39" y="60" width="53" height="10" rx="3" fill="var(--brand-mark-line-1)"/>
+        <rect x="39" y="78" width="43" height="7" rx="2.5" fill="var(--brand-mark-line-2)"/>
+        <rect x="39" y="91" width="31" height="7" rx="2.5" fill="var(--brand-mark-line-3)"/>
       </svg>
       <svg class="brand-word" viewBox="80 18 155 42" fill="none" aria-hidden="true">
         <g fill="currentColor" fill-rule="evenodd">
@@ -57,20 +58,26 @@
 
 <main id="top">
   <section class="hero">
-    <div class="wrap hero-inner">
-      <div class="hero-badge">
-        <span class="hero-dot" aria-hidden="true"></span>
-        <span>MIT Open Source · ~1.5 MB · 100% Offline</span>
-      </div>
-      <h1 data-ja="読む人を置いていかない資料を。" data-en="Documents that leave no reader behind.">読む人を置いていかない資料を。</h1>
-      <p class="hero-lead" data-ja="散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。" data-en="Turn a stack of Markdown into one book people can actually read. Checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。</p>
+    <div class="hero-stage">
+      <canvas class="hero-sea" aria-hidden="true"></canvas>
+      <div class="wrap hero-inner">
+        <div class="hero-badge">
+          <span class="hero-dot" aria-hidden="true"></span>
+          <span>MIT Open Source · ~1.5 MB · 100% Offline</span>
+        </div>
+        <p class="hero-tagline" lang="en">documents come in like tides</p>
+        <h1 data-ja="読む人を置いていかない資料を。" data-en="Documents that leave no reader behind.">読む人を置いていかない資料を。</h1>
+        <p class="hero-lead" data-ja="散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。" data-en="Turn a stack of Markdown into one book people can actually read. Checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。</p>
 
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="playground.html" data-ja="ブラウザで Studio を開く" data-en="Open Browser Studio">ブラウザで Studio を開く</a>
-        <a class="btn btn-ghost" href="#download" data-ja="ダウンロード（約 1.5 MB）" data-en="Download (~1.5 MB)">ダウンロード（約 1.5 MB）</a>
-        <a class="btn btn-ghost" href="sample.html" data-ja="サンプルページを見る" data-en="See Live Sample">サンプルページを見る</a>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="playground.html" data-ja="ブラウザで Studio を開く" data-en="Open Browser Studio">ブラウザで Studio を開く</a>
+          <a class="btn btn-ghost" href="#download" data-ja="ダウンロード（約 1.5 MB）" data-en="Download (~1.5 MB)">ダウンロード（約 1.5 MB）</a>
+          <a class="btn btn-ghost" href="sample.html" data-ja="サンプルページを見る" data-en="See Live Sample">サンプルページを見る</a>
+        </div>
       </div>
+    </div>
 
+    <div class="wrap hero-demo">
       <div class="demo-win" aria-label="Interactive doc-kit preview">
         <div class="demo-bar">
           <div class="demo-bar-left">
@@ -397,5 +404,6 @@ dockit html doc.md</pre>
 </footer>
 
 <script src="site.js"></script>
+<script src="tides-sea.js"></script>
 </body>
 </html>

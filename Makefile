@@ -121,7 +121,7 @@ check-drift: ## Verify make build changes no file in the working tree (your own 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
 	mkdir -p _site/showcase
-	cp $(WEB)/index.html $(WEB)/site.css $(WEB)/site.js _site/
+	cp $(WEB)/index.html $(WEB)/tides.css $(WEB)/site.css $(WEB)/site.js $(WEB)/tides-sea.js _site/
 	$(DOCKIT) html $(WEB)/sample.md -o _site/sample.html
 	$(DOCKIT) html docs/syntax.en.md -o _site/syntax.en.html
 	$(DOCKIT) html docs/syntax.md -o _site/syntax.html

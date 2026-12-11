@@ -1,0 +1,96 @@
+:root {
+  --tide-abyss: #071226;
+  --tide-navy: #0d1d38;
+  --tide-navy-2: #12264a;
+  --tide-deep: #14305f;
+  --tide-midnight: #0c2149;
+  --tide-slate: #44597a;
+  --tide-steel: #5a7599;
+  --tide-blue: #4a8bd6;
+  --tide-mist: #93acc9;
+  --tide-shallow: #8dbbe8;
+  --tide-spray: #b8d4f0;
+  --tide-foam: #c9dcf2;
+  --tide-sand: #e6dcc2;
+  --tide-cream: #f2ead6;
+  --tide-shell: #faf6ec;
+
+  --brand-mark-sheet: #181a1e;
+  --brand-mark-sheet-edge: #2e343e;
+  --brand-mark-page-edge: #3e4450;
+  --brand-mark-fold: #252931;
+  --brand-mark-ribbon: #7cc2e6;
+  --brand-mark-line-1: #f4f6f9;
+  --brand-mark-line-2: #b4bac6;
+  --brand-mark-line-3: #939aa8;
+
+  color-scheme: dark;
+  --bg: var(--tide-abyss);
+  --bg-elev: var(--tide-navy);
+  --bg-card: var(--tide-navy);
+  --bg-subtle: var(--tide-navy-2);
+  --border: color-mix(in srgb, var(--tide-foam) 14%, transparent);
+  --border-strong: var(--tide-steel);
+  --ink: var(--tide-cream);
+  --ink-body: var(--tide-foam);
+  --ink-muted: var(--tide-mist);
+  --accent: var(--tide-shallow);
+  --accent-hover: var(--tide-spray);
+  --accent-ink: var(--tide-abyss);
+  --accent-soft: color-mix(in srgb, var(--tide-shallow) 14%, transparent);
+  --accent-border: color-mix(in srgb, var(--tide-shallow) 42%, transparent);
+  --shadow-lg: 0 28px 70px color-mix(in srgb, var(--tide-abyss) 62%, transparent);
+  --shadow-pop: 0 14px 36px color-mix(in srgb, var(--tide-abyss) 65%, transparent);
+  --nav-bg: color-mix(in srgb, var(--tide-abyss) 78%, transparent);
+
+  --hero-bg: var(--tide-abyss);
+  --hero-sky: var(--tide-deep);
+  --hero-grad: radial-gradient(130% 78% at 50% 100%, var(--tide-shallow) 0%, var(--tide-blue) 22%, var(--tide-deep) 52%, var(--tide-abyss) 88%);
+  --hero-shore: linear-gradient(180deg, transparent, var(--tide-abyss));
+  --hero-scrim: color-mix(in srgb, var(--tide-abyss) 42%, transparent);
+  --hero-ink: var(--tide-cream);
+  --hero-ink-strong: var(--tide-shell);
+  --hero-ink-soft: color-mix(in srgb, var(--tide-cream) 92%, transparent);
+  --hero-badge-ink: var(--tide-foam);
+  --hero-rule: color-mix(in srgb, var(--tide-cream) 14%, transparent);
+  --hero-tagline-glow: color-mix(in srgb, var(--tide-cream) 60%, transparent);
+  --hero-tagline-line: color-mix(in srgb, var(--tide-cream) 80%, transparent);
+  --hero-title-glow: color-mix(in srgb, var(--tide-blue) 75%, transparent);
+  --hero-text-shadow: color-mix(in srgb, var(--tide-abyss) 60%, transparent);
+  --hero-lead-shadow: color-mix(in srgb, var(--tide-abyss) 90%, transparent);
+  --hero-dot: var(--tide-shallow);
+  --hero-glass: color-mix(in srgb, var(--tide-abyss) 35%, transparent);
+  --hero-glass-strong: color-mix(in srgb, var(--tide-abyss) 55%, transparent);
+  --hero-glass-border: color-mix(in srgb, var(--tide-cream) 30%, transparent);
+  --hero-ghost-border: color-mix(in srgb, var(--tide-cream) 45%, transparent);
+  --hero-ghost-border-hover: color-mix(in srgb, var(--tide-cream) 70%, transparent);
+  --hero-cta: var(--tide-cream);
+  --hero-cta-hover: var(--tide-shell);
+  --hero-cta-ink: var(--tide-abyss);
+  --hero-cta-glow: color-mix(in srgb, var(--tide-shallow) 45%, transparent);
+
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--tide-cream);
+  --bg-elev: var(--tide-shell);
+  --bg-card: var(--tide-shell);
+  --bg-subtle: var(--tide-sand);
+  --border: color-mix(in srgb, var(--tide-abyss) 12%, transparent);
+  --border-strong: var(--tide-steel);
+  --ink: var(--tide-abyss);
+  --ink-body: var(--tide-deep);
+  --ink-muted: var(--tide-slate);
+  --accent: var(--tide-deep);
+  --accent-hover: var(--tide-midnight);
+  --accent-ink: var(--tide-shell);
+  --accent-soft: color-mix(in srgb, var(--tide-blue) 14%, transparent);
+  --accent-border: color-mix(in srgb, var(--tide-blue) 55%, transparent);
+  --shadow-lg: 0 24px 60px color-mix(in srgb, var(--tide-abyss) 14%, transparent);
+  --shadow-pop: 0 12px 32px color-mix(in srgb, var(--tide-abyss) 18%, transparent);
+  --nav-bg: color-mix(in srgb, var(--tide-cream) 82%, transparent);
+}
