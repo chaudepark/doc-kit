@@ -8,7 +8,7 @@
 
 [English](README.md) | 日本語
 
-**Markdown から、検査済みで 1 枚に完結した HTML と PDF を作ります。doc-kit Studio は約 1.5 MB のオフラインで動くデスクトップ用リーダー兼エディタです。**
+**Markdown の山を、読む人を置いていかない「1 冊」に変えます。検査済みで 1 枚に完結した HTML・PDF と、約 1.5 MB のオフライン Studio。**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -16,8 +16,6 @@
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
 **[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
-
-![doc-kit 表紙ヘッダー・操作バー・3行まとめの表示例](docs/images/01-header-tldr.png)
 
 ## こんなときに
 
@@ -37,50 +35,56 @@ AI が書いた設計書、議事録、調査レポート、手順書。どれ�
 
 読む人を置いていかない資料を、今日から。
 
-## 特徴
+## すぐ試す
 
-- **1 枚のオフライン HTML**: CSS・SVG・画像をすべて内包します。92 KB のサンプルページを `dockit html` で約 70 ms で作ります（Apple M3、`dockit bench` で実測）。
-- **doc-kit Studio（約 1.5 MB）**: Tauri v2 製のデスクトップアプリ（macOS / Windows / Linux）。開いたファイルはページとして表示され、`⌘E` で横にエディタが開きます。OS ネイティブメニュー、フォルダのドラッグ＆ドロップ、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）。
-- **HTML と PDF を 1 つの原稿から**: `dockit pdf` で印刷用 PDF を手元で作れます。
-- **オフライン前提の設計**: 厳格な WebView CSP と、デスクトップ版が触れるファイルを開いたものに限る Rust の `AuthorizedScope`。詳細は [SECURITY.md](SECURITY.md)。
-- **SVG フロー図とチェックリスト**: `:::flow` に `A -> B -> C` と書くとテーマに合わせた図になり、`- [ ]` / `- [x]` は進捗バー付きのチェックリストになります。
-- **行ごとの読みやすさの指摘**: 冒頭の要約、用語集、長いページの `:::deep`、短い段落、見出しの階層、ひな形の消し忘れ。`dockit check` は直るまで終了コード 1 を返し、Studio は該当行に波線を引きます。
-- **ダーク・ライトとも WCAG AA（4.5:1 以上）をビルドのたびに検証**し、OS のテーマに合わせて表示します。`?` バルーンと用語集ドロワー（`g`）、`/` 検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` の文字拡大、読み上げ。
+### AI エージェントに書いてもらう
 
-## インストール
+新しい仲間のための説明書は、Claude Code などのコーディングエージェントにそのまま任せられます。プロジェクトを開いて次のプロンプトを渡してください（英語のほうが LLM によく効きます）：
 
-### デスクトップアプリ
-
-インストーラ（`.dmg`・`.exe`・`.deb`・`.rpm`）は [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) にあります。ダウンロードの検証と macOS の初回起動は [desktop/README.md](desktop/README.md) を見てください。
-
-### ブラウザ版 Studio
-
-**[chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)** を開きます。
-
-### コマンドライン（Node.js 26.15.0 以降）
-
-```sh
-npm install -g doc-kit-studio
+```text
+Read this project's README, docs/ and source, and write an onboarding guide
+for a new developer as docs/onboarding.md, following
+https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
+Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
+until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
 ```
 
-### Claude Code プラグイン
+エージェントは `dockit check` の指摘（貼り付け用の修正例付き）が 0 になるまで直し、1 枚のオフライン HTML を仕上げます。Claude Code ではプラグインとして入れておくと、同じ手順をスキルとして使えます：
 
 ```sh
 claude plugin marketplace add chaudepark/doc-kit
 claude plugin install doc-kit@doc-kit
 ```
 
-## コマンドライン
+### ブラウザ・デスクトップアプリで開く
 
-`dockit` と打つと番号つきのメニューが出ます。コマンドでも使えます。文書は 4 ステップで作れます：
+- **ブラウザ版 Studio（インストール不要）**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
+- **デスクトップアプリ（macOS / Windows / Linux）**: [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) から `.dmg`・`.exe`・`.deb`・`.rpm` を入手できます。ダウンロード検証と macOS の初回起動は [desktop/README.md](desktop/README.md) をご覧ください。
+
+### コマンドラインで使う（Node.js 26.15.0 以降）
+
+```sh
+npm install -g doc-kit-studio
+```
+
+`dockit` だけで番号つきメニューが出ます。コマンドなら 4 ステップです：
 
 ```sh
 dockit new              # 雛形から doc.md を作る
                         # doc.md を好きなエディタか Studio で書く
 dockit check doc.md     # 直すところを行ごとに出す（残っているあいだは終了コード 1）
 dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
-dockit --help           # すべてのコマンド・オプション・終了コード
 ```
+
+## 主な特徴
+
+- **読む人に合わせた表示**: ダーク・ライトとも WCAG AA（4.5:1 以上）をビルドごとに検証し、OS のテーマに合わせます。`?` 用語バルーンと用語集ドロワー（`g`）、`/` 検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` の文字拡大、読み上げに対応。
+- **行ごとの読みやすさ検査**: 冒頭の要約、用語集、長いページの `:::deep`、短い段落、見出し階層、雛形の消し忘れを指摘します。`dockit check` は直るまで終了コード 1 を返し、Studio は該当行に波線を引きます。
+- **1 枚のオフライン HTML と PDF**: CSS・SVG・画像をすべて内包します（92 KB のサンプルページを Apple M3 で約 70 ms で生成）。`:::flow` の SVG フロー図や進捗バー付きチェックリストも描け、`dockit pdf` で同じ原稿から印刷用 PDF を作れます。
+- **約 1.5 MB のデスクトップ Studio**: Tauri v2 製。開いたファイルはページとして表示され、`⌘E` で横にエディタが開きます。OS ネイティブメニュー、フォルダのドラッグ＆ドロップ、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）。
+- **オフライン前提のセキュリティ**: 厳格な WebView CSP と、デスクトップ版が触れるファイルを開いたものに限る Rust の `AuthorizedScope`。詳細は [SECURITY.md](SECURITY.md)。
+
+## コマンド一覧
 
 | コマンド | すること |
 | --- | --- |
@@ -93,21 +97,7 @@ dockit --help           # すべてのコマンド・オプション・終了コ
 | `dockit studio .` | ブラウザで Studio を開き、ファイルに直接保存 |
 | `dockit preview guide.md` | 保存するたびに自動で再読み込みするプレビュー |
 
-`-o OUT` で出力先を指定できます。指定しなければ元のファイルの隣に出力します。
-
-## AI エージェントと使う
-
-新しい仲間のための説明書は、AI エージェントに書いてもらえます。Claude Code などのコーディングエージェントでプロジェクトを開き、次のプロンプトを渡します（英語のほうが LLM によく効きます）：
-
-```text
-Read this project's README, docs/ and source, and write an onboarding guide
-for a new developer as docs/onboarding.md, following
-https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
-Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
-until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
-```
-
-エージェントはプロジェクトを読んで説明書を書き、`dockit check` の指摘がなくなるまで直します。できあがるのは、結論から始まり、言葉にはその場で説明が付き、「かんたん / くわしく」を読む人が選べる 1 冊です。エージェントが `dockit` を実行すると、出力の冒頭に doc-kit のページに必要なものの短い説明が付き、指摘ごとに貼り付け用の例が出ます。Claude Code では、上のプラグインを入れると同じ内容をスキルとして読めます。
+`-o OUT` で出力先を指定できます（省略時は元のファイルの隣）。すべてのオプションと終了コードは `dockit --help` で確認できます。
 
 ## リポジトリ構成
 
@@ -121,10 +111,6 @@ skills/doc-kit/          # Claude Code スキル（SKILL.md）＆ 起動用 scri
 src/                     # デザインシステム CSS のソース（kit.css）＆ サンプルページ（sample.md）
 docs/ & showcase/        # 日英の書き方ガイド ＆ ジャンル別の例
 ```
-
-## 例
-
-[iPod classic 早見表](https://chaudepark.github.io/doc-kit/showcase/ipod-classic.html) · [Git merge vs rebase](https://chaudepark.github.io/doc-kit/showcase/git-rebase.html) · [基本の味噌汁レシピ](https://chaudepark.github.io/doc-kit/showcase/dashi-miso-soup.html)
 
 ## コントリビュート・ライセンス
 
