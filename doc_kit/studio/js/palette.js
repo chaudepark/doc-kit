@@ -1,34 +1,25 @@
-const SNIPPETS = {
-  h2: ['\n## ', '見出し', '\n'],
-  bold: ['**', '重要な言葉', '**'],
-  mark: ['==', 'ハイライト', '=='],
-  code: ['`', 'code', '`'],
-  ruby: ['{', '漢字', '|ふりがな}'],
-  kbd: ['[[', '⌘', ']]'],
-  tldr: ['\n:::tldr 3行まとめ\n- **要点 1** --- ', '結論を1文で書く', '\n- **要点 2** --- 次のポイント\n:::\n'],
-  analogy: ['\n:::analogy たとえるなら「身近な例」\n', '抽象的な仕組みを日常の例にたとえて説明します。', '\n:::\n'],
-  steps: ['\n:::steps\n1. **手順 1** --- ', 'まず行う操作', '\n2. **手順 2** --- 次の操作\n:::\n'],
-  flow: ['\n:::flow 処理の流れ\n', '入力 -> *doc-kit* -> 出力', '\n:::\n'],
-  check: ['\n- [ ] ', '確認する項目 1', '\n- [ ] 確認する項目 2\n'],
-  deep: ['\n:::deep くわしい仕様\n', '細かい仕様やコマンドをここに書きます。', '\n:::\n'],
-  warn: ['\n:::warn 注意\n', '気をつけるポイントを書きます。', '\n:::\n'],
-  info: ['\n:::info 補足\n', '知っておくと役立つ補足情報を書きます。', '\n:::\n'],
-  ba: ['\n:::ba いま | こうなる\n', '変更前のやり方', '\n\n---\n\n改善後のやり方\n:::\n'],
-  glossary: ['\n:::glossary\n- ', '用語名 | 別名: 専門知識がなくてもわかるやさしい説明。', '\n:::\n'],
-};
+const SNIPPET_NAMES = new Set(['h2', 'bold', 'mark', 'code', 'ruby', 'kbd', 'tldr', 'analogy', 'steps', 'flow', 'check', 'deep', 'warn', 'info', 'ba', 'glossary']);
+const SELECTION_IN_A_SNIPPET = '{text}';
 
-const SLASH_ITEMS = [
-  { key: 'tldr', name: '3行まとめ', sub: ':::tldr', kw: 'tldr summary 要約 まとめ' },
-  { key: 'flow', name: '自動 SVG フロー図', sub: ':::flow', kw: 'flow diagram フロー 図' },
-  { key: 'check', name: '永続チェックリスト', sub: '- [ ]', kw: 'check todo task チェック タスク' },
-  { key: 'steps', name: '番号付き手順', sub: ':::steps', kw: 'steps 手順 ステップ' },
-  { key: 'analogy', name: 'たとえ話ブロック', sub: ':::analogy', kw: 'analogy たとえ 例え' },
-  { key: 'deep', name: 'くわしい詳細（折りたたみ）', sub: ':::deep', kw: 'deep detail 詳細 仕様' },
-  { key: 'warn', name: '注意コールアウト', sub: ':::warn', kw: 'warn warning 注意 警告' },
-  { key: 'info', name: '補足コールアウト', sub: ':::info', kw: 'info note 補足 メモ' },
-  { key: 'ba', name: 'Before → After 比較', sub: ':::ba', kw: 'ba before after 比較' },
-  { key: 'glossary', name: '用語集（自動 ? バルーン）', sub: ':::glossary', kw: 'glossary 用語 辞書' },
+function snippetParts(name) {
+  const [before, after] = studioTemplate(`snippet.${name}`).split(SELECTION_IN_A_SNIPPET);
+  return [before, studioTemplate(`snippet.${name}.text`), after];
+}
+
+const SLASH_BLOCKS = [
+  { key: 'tldr', sub: ':::tldr' },
+  { key: 'flow', sub: ':::flow' },
+  { key: 'check', sub: '- [ ]' },
+  { key: 'steps', sub: ':::steps' },
+  { key: 'analogy', sub: ':::analogy' },
+  { key: 'deep', sub: ':::deep' },
+  { key: 'warn', sub: ':::warn' },
+  { key: 'info', sub: ':::info' },
+  { key: 'ba', sub: ':::ba' },
+  { key: 'glossary', sub: ':::glossary' },
 ];
+
+const slashItems = () => SLASH_BLOCKS.map(it => ({ ...it, name: ui(`block.${it.key}`), kw: ui(`block.${it.key}.keywords`) }));
 
 let slashStart = -1, slashIdx = 0, slashFiltered = [];
 
@@ -44,8 +35,8 @@ function closeSlash() {
 }
 
 function insertSnippet(key, replaceSlash = false) {
-  const sn = SNIPPETS[key];
-  if (!sn) return;
+  if (!SNIPPET_NAMES.has(key)) return;
+  const sn = snippetParts(key);
   pushHistory(true);
   let s = ed.selectionStart, e = ed.selectionEnd;
   if (replaceSlash && slashStart >= 0) { s = slashStart; e = ed.selectionEnd; }
@@ -65,7 +56,7 @@ document.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click',
 
 function renderSlash(q) {
   const ql = q.toLowerCase();
-  slashFiltered = SLASH_ITEMS.filter(it => !ql || it.kw.toLowerCase().includes(ql) || it.name.includes(q) || it.key.includes(ql));
+  slashFiltered = slashItems().filter(it => !ql || it.kw.toLowerCase().includes(ql) || it.name.includes(q) || it.key.includes(ql));
   if (!slashFiltered.length) { closeSlash(); return; }
   slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
   slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
@@ -80,7 +71,7 @@ function checkSlashTrigger() {
   const pos = ed.selectionStart;
   if (pos !== ed.selectionEnd) { closeSlash(); return; }
   const lineStart = ed.value.lastIndexOf('\n', pos - 1) + 1;
-  const m = ed.value.slice(lineStart, pos).match(/^\/([a-zA-Z0-9\u3040-\u30ff\u4e00-\u9fff]*)$/);
+  const m = ed.value.slice(lineStart, pos).match(/^\/([\p{L}\p{N}]*)$/u);
   if (m) { slashStart = lineStart; slashIdx = 0; renderSlash(m[1]); }
   else closeSlash();
 }
@@ -130,8 +121,8 @@ let cmdItems = [], cmdIdx = 0;
 function buildCmdItems() {
   return [
     ...paletteCommands(),
-    ...SLASH_ITEMS.map(it => ({ label: `ブロック挿入：${it.name}`, group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
-    ...appState.workspaceFiles.map(f => ({ label: `ファイルを開く：${f.name}`, group: 'ワークスペース', kbd: '', run: () => openByPath(f.path, f.name) })),
+    ...slashItems().map(it => ({ label: ui('palette.insertBlock', { name: it.name }), group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
+    ...appState.workspaceFiles.map(f => ({ label: ui('palette.openFile', { name: f.name }), group: ui('sidebar.title'), kbd: '', run: () => openByPath(f.path, f.name) })),
   ];
 }
 
@@ -140,7 +131,7 @@ function renderCmdList() {
   const all = buildCmdItems();
   cmdItems = q ? all.filter(x => (x.label + ' ' + x.group + ' ' + (x.kw || '')).toLowerCase().includes(q)) : all.slice(0, 18);
   cmdIdx = Math.max(0, Math.min(cmdIdx, cmdItems.length - 1));
-  if (!cmdItems.length) { cmdList.innerHTML = '<div class="st-side-empty">一致するコマンドがありません</div>'; return; }
+  if (!cmdItems.length) { cmdList.innerHTML = `<div class="st-side-empty">${esc(ui('palette.noMatch'))}</div>`; return; }
   cmdList.innerHTML = cmdItems.map((it, i) => `<button type="button" class="st-cmd-item${i === cmdIdx ? ' active' : ''}" data-cmd-i="${i}"><span>${esc(it.label)}</span><span class="st-cmd-meta"><span>${esc(it.group)}</span>${it.kbd ? `<span class="st-kbd">${esc(it.kbd)}</span>` : ''}</span></button>`).join('');
   cmdList.querySelectorAll('[data-cmd-i]').forEach(b => b.addEventListener('click', () => { const it = cmdItems[+b.dataset.cmdI]; closeCmd(); it?.run(); }));
 }

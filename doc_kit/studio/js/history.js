@@ -7,7 +7,7 @@ let lastTypeAt = 0;
 function updateHistUI() {
   undoBtn.disabled = histIdx <= 0;
   redoBtn.disabled = histIdx < 0 || histIdx >= hist.length - 1;
-  statHist.textContent = `履歴 ${histIdx + 1}/${hist.length}`;
+  showUiText(statHist, 'status.history', { step: histIdx + 1, steps: hist.length });
 }
 
 function resetHistory(val) {
@@ -56,7 +56,7 @@ function applyEditorValue(newVal, label = '', selStart = null, selEnd = null) {
   pushHistory(true);
   markDirty(true);
   render();
-  if (label) showToast(label + '（⌘Z で元に戻せます）');
+  if (label) showToast(ui('toast.undoable', { action: label }));
 }
 
 function doUndo() {
@@ -70,7 +70,7 @@ function doUndo() {
   markDirty(true);
   updateHistUI();
   render();
-  showToast('元に戻しました ↶');
+  showToast(ui('toast.undone'));
 }
 
 function doRedo() {
@@ -84,7 +84,7 @@ function doRedo() {
   markDirty(true);
   updateHistUI();
   render();
-  showToast('やり直しました ↷');
+  showToast(ui('toast.redone'));
 }
 
 undoBtn.addEventListener('click', doUndo);

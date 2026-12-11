@@ -1,189 +1,190 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="dk-studio-token" content="__STUDIO_TOKEN__">
-<title>doc-kit Studio — Low-Cognitive-Load Markdown / PDF Editor</title>
+<title>doc-kit Studio</title>
 <style>__STUDIO_CSS__</style>
 </head>
 <body>
 <div class="st">
   <header class="st-bar">
     <div class="st-left">
-      <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-side" data-cmd="view-sidebar" title="サイドバー切替 (⌘\)">
+      <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-side" data-cmd="view-sidebar" data-i18n-title="sidebar.toggle">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg>
       </button>
       <span class="st-logo">
         <svg viewBox="0 0 128 128" fill="none"><rect x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" fill="#181a1e" stroke="#2e343e" stroke-width="4.5"/><path d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" fill="#181a1e" stroke="#3e4450" stroke-width="5" stroke-linejoin="round"/><path d="M84 15V31C84 35.4183 87.5817 39 92 39H108L84 15Z" fill="#252931" stroke="#3e4450" stroke-width="4.5" stroke-linejoin="round"/><path d="M40 13H57V47L48.5 40.5L40 47V13Z" fill="#6eb4ff"/><rect x="39" y="60" width="53" height="10" rx="3" fill="#f4f6f9"/><rect x="39" y="78" width="43" height="7" rx="2.5" fill="#b4bac6"/><rect x="39" y="91" width="31" height="7" rx="2.5" fill="#939aa8"/></svg>
         <span>doc-kit</span>
       </span>
-      <button type="button" class="st-crumb" id="file-label" data-cmd="file-open" title="クリックでファイルを開く (⌘O)">
+      <button type="button" class="st-crumb" id="file-label" data-cmd="file-open">
         <span class="st-dot"></span>
-        <span class="st-crumb-txt" id="file-name">untitled.md</span>
+        <span class="st-crumb-txt" id="file-name"></span>
       </button>
-      <span class="st-env" id="env-badge">Studio</span>
+      <span class="st-env" id="env-badge" data-i18n="env.browser"></span>
     </div>
 
     <div class="st-center">
-      <div class="st-seg" role="group" aria-label="表示モード">
-        <button type="button" data-view="edit" data-cmd="view-mode-edit" aria-pressed="false">編集</button>
-        <button type="button" data-view="split" data-cmd="view-mode-split" aria-pressed="false">分割</button>
-        <button type="button" data-view="preview" data-cmd="view-mode-preview" aria-pressed="true">プレビュー</button>
+      <div class="st-seg" role="group" data-i18n-label="view.modes">
+        <button type="button" data-view="edit" data-cmd="view-mode-edit" aria-pressed="false"><span data-i18n="view.edit"></span></button>
+        <button type="button" data-view="split" data-cmd="view-mode-split" aria-pressed="false"><span data-i18n="view.split"></span></button>
+        <button type="button" data-view="preview" data-cmd="view-mode-preview" aria-pressed="true"><span data-i18n="view.preview"></span></button>
       </div>
     </div>
 
     <div class="st-right">
-      <button type="button" class="st-btn st-btn-ghost" id="btn-cmd" data-cmd="view-cmd" title="コマンドパレット (⌘K)">
+      <button type="button" class="st-btn st-btn-ghost" id="btn-cmd" data-cmd="view-cmd" data-i18n-title="palette.buttonHint">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>
-        <span>コマンド</span>
+        <span data-i18n="palette.button"></span>
         <span class="st-kbd">⌘K</span>
       </button>
-      <button type="button" class="st-btn" id="btn-save" data-cmd="file-save" title="Markdown を保存 (⌘S)">保存</button>
+      <button type="button" class="st-btn" id="btn-save" data-cmd="file-save" data-i18n="save.button" data-i18n-title="save.hint"></button>
       <div class="st-menu-wrap">
         <button type="button" class="st-btn st-btn-pri" id="btn-export-menu" aria-haspopup="menu" aria-expanded="false">
-          <span>書き出し</span>
+          <span data-i18n="export.button"></span>
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.5 6.5L8 10l3.5-3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="st-menu" id="export-menu" role="menu">
-          <div class="st-menu-lbl" role="presentation">エクスポート</div>
-          <button type="button" class="st-menu-item" id="btn-dl" data-cmd="file-export-html" role="menuitem"><span>単一 HTML を保存</span><span class="st-menu-sub">.html</span></button>
-          <button type="button" class="st-menu-item" id="btn-pdf" data-cmd="file-export-pdf" role="menuitem"><span>PDF として印刷・保存</span><span class="st-kbd">⌘P</span></button>
+          <div class="st-menu-lbl" role="presentation" data-i18n="menu.exportLabel"></div>
+          <button type="button" class="st-menu-item" id="btn-dl" data-cmd="file-export-html" role="menuitem"><span data-i18n="menu.exportHtml"></span><span class="st-menu-sub">.html</span></button>
+          <button type="button" class="st-menu-item" id="btn-pdf" data-cmd="file-export-pdf" role="menuitem"><span data-i18n="command.file-export-pdf"></span><span class="st-kbd">⌘P</span></button>
           <div class="st-menu-sep" role="separator"></div>
-          <div class="st-menu-lbl" role="presentation">ファイル</div>
-          <button type="button" class="st-menu-item" id="btn-open" data-cmd="file-open" role="menuitem"><span>ローカルファイルを開く…</span><span class="st-kbd">⌘O</span></button>
-          <button type="button" class="st-menu-item" id="btn-open-folder-menu" data-cmd="file-open-folder" role="menuitem"><span>プロジェクトフォルダを開く…</span><span class="st-kbd">⇧⌘O</span></button>
-          <button type="button" class="st-menu-item" id="btn-save-as" data-cmd="file-save-as" role="menuitem"><span>名前を付けて保存…</span><span class="st-kbd">⇧⌘S</span></button>
-          <button type="button" class="st-menu-item" id="btn-new" data-cmd="file-new" role="menuitem"><span>白紙ドキュメントを新規作成</span><span class="st-kbd">⌘N</span></button>
+          <div class="st-menu-lbl" role="presentation" data-i18n="group.file"></div>
+          <button type="button" class="st-menu-item" id="btn-open" data-cmd="file-open" role="menuitem"><span data-i18n="command.file-open"></span><span class="st-kbd">⌘O</span></button>
+          <button type="button" class="st-menu-item" id="btn-open-folder-menu" data-cmd="file-open-folder" role="menuitem"><span data-i18n="command.file-open-folder"></span><span class="st-kbd">⇧⌘O</span></button>
+          <button type="button" class="st-menu-item" id="btn-save-as" data-cmd="file-save-as" role="menuitem"><span data-i18n="command.file-save-as"></span><span class="st-kbd">⇧⌘S</span></button>
+          <button type="button" class="st-menu-item" id="btn-new" data-cmd="file-new" role="menuitem"><span data-i18n="command.file-new"></span><span class="st-kbd">⌘N</span></button>
           <div class="st-menu-sep" role="separator"></div>
-          <div class="st-menu-lbl" role="presentation">テンプレート（⌘Z で戻せます）</div>
-          <button type="button" class="st-menu-item" data-cmd="help-welcome" role="menuitem"><span>雛形：日本語ガイド</span></button>
-          <button type="button" class="st-menu-item" data-cmd="template-en" role="menuitem"><span>Template: English Guide</span></button>
-          <button type="button" class="st-menu-item" data-cmd="help-runbook" role="menuitem"><span>雛形：障害対応 Runbook</span></button>
+          <div class="st-menu-lbl" role="presentation" data-i18n="menu.templates"></div>
+          <button type="button" class="st-menu-item" data-cmd="help-welcome" role="menuitem"><span data-i18n="menu.template.guide"></span></button>
+          <button type="button" class="st-menu-item" data-cmd="template-en" role="menuitem"><span data-i18n="menu.template.en"></span></button>
+          <button type="button" class="st-menu-item" data-cmd="help-runbook" role="menuitem"><span data-i18n="menu.template.runbook"></span></button>
         </div>
       </div>
     </div>
   </header>
 
   <div class="st-body no-side" id="st-body">
-    <aside class="st-side" aria-label="ファイル一覧">
+    <aside class="st-side" data-i18n-label="sidebar.label">
       <div class="st-side-head">
-        <span class="st-side-title" id="side-title">ワークスペース</span>
+        <span class="st-side-title" id="side-title" data-i18n="sidebar.title"></span>
         <div class="st-side-acts">
-          <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-folder" data-cmd="file-open-folder" title="フォルダを開く">
+          <button type="button" class="st-btn st-btn-ghost st-btn-icon" id="btn-folder" data-cmd="file-open-folder" data-i18n-title="sidebar.openFolder">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4.5A1.5 1.5 0 013.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z"/></svg>
           </button>
         </div>
       </div>
       <div class="st-side-tabs" role="tablist">
-        <button type="button" class="st-side-tab" id="tab-files" role="tab" aria-selected="true" aria-controls="side-list" tabindex="0">ファイル</button>
-        <button type="button" class="st-side-tab" id="tab-search" role="tab" aria-selected="false" aria-controls="side-list" tabindex="-1">プロジェクト検索</button>
+        <button type="button" class="st-side-tab" id="tab-files" role="tab" aria-selected="true" aria-controls="side-list" tabindex="0" data-i18n="sidebar.files"></button>
+        <button type="button" class="st-side-tab" id="tab-search" role="tab" aria-selected="false" aria-controls="side-list" tabindex="-1" data-i18n="sidebar.search"></button>
       </div>
-      <div class="st-side-filter" id="side-filter-wrap"><input type="search" id="side-filter" aria-label="ファイルを絞り込む" placeholder="ファイルを絞り込む…"></div>
-      <div class="st-side-filter" id="proj-search-wrap" hidden><input type="search" id="proj-search-in" aria-label="プロジェクト内を検索" placeholder="プロジェクト内を検索 (⇧⌘F)…"></div>
+      <div class="st-side-filter" id="side-filter-wrap"><input type="search" id="side-filter" data-i18n-label="sidebar.filter" data-i18n-placeholder="sidebar.filterPlaceholder"></div>
+      <div class="st-side-filter" id="proj-search-wrap" hidden><input type="search" id="proj-search-in" data-i18n-label="search.input" data-i18n-placeholder="search.placeholder"></div>
       <div class="st-side-list" id="side-list" role="tabpanel" aria-labelledby="tab-files">
-        <div class="st-side-empty">Finder / エクスプローラーからフォルダをそのままドラッグ＆ドロップすると、プロジェクト内の .md 一覧を開けます。</div>
+        <div class="st-side-empty" data-i18n="sidebar.dropHint"></div>
       </div>
     </aside>
 
-    <div class="st-resizer" id="side-handle" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅" aria-controls="st-body" tabindex="0" title="ドラッグか ← → キーでサイドバー幅を調整（ダブルクリックでリセット）"></div>
+    <div class="st-resizer" id="side-handle" role="separator" aria-orientation="vertical" aria-controls="st-body" tabindex="0" data-i18n-label="resize.sidebar" data-i18n-title="resize.sidebarHint"></div>
 
     <div class="st-split" id="st-split" data-mode="preview">
       <section class="st-pane st-pane-ed">
-        <div class="st-ribbon" aria-label="書式とブロック挿入">
+        <div class="st-ribbon" data-i18n-label="ribbon.label">
           <div class="st-tools">
-            <button type="button" class="st-tool" id="btn-undo" title="元に戻す (⌘Z)" disabled>
+            <button type="button" class="st-tool" id="btn-undo" data-i18n-title="ribbon.undo" disabled>
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.5 6.5H10a3.25 3.25 0 110 6.5H7.5M4.5 6.5L7 4M4.5 6.5L7 9" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <button type="button" class="st-tool" id="btn-redo" title="やり直す (⌘⇧Z)" disabled>
+            <button type="button" class="st-tool" id="btn-redo" data-i18n-title="ribbon.redo" disabled>
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M11.5 6.5H6a3.25 3.25 0 100 6.5h2.5M11.5 6.5L9 4M11.5 6.5L9 9" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <span class="st-tool-sep"></span>
-            <button type="button" class="st-tool" data-ins="h2" title="見出し 2">H2</button>
-            <button type="button" class="st-tool" data-ins="bold" title="太字 (⌘B)"><b>B</b></button>
-            <button type="button" class="st-tool" data-ins="mark" title="ハイライト (⌘⇧H)">==</button>
-            <button type="button" class="st-tool" data-ins="code" title="コード">&lt;/&gt;</button>
-            <button type="button" class="st-tool" data-ins="ruby" title="ふりがな">{ルビ}</button>
-            <button type="button" class="st-tool" data-ins="kbd" title="キー表記">[[Key]]</button>
+            <button type="button" class="st-tool" data-ins="h2" data-i18n-title="ribbon.heading">H2</button>
+            <button type="button" class="st-tool" data-ins="bold" data-i18n-title="ribbon.bold"><b>B</b></button>
+            <button type="button" class="st-tool" data-ins="mark" data-i18n-title="ribbon.highlight">==</button>
+            <button type="button" class="st-tool" data-ins="code" data-i18n-title="ribbon.code">&lt;/&gt;</button>
+            <button type="button" class="st-tool" data-ins="ruby" data-i18n="ribbon.rubyButton" data-i18n-title="ribbon.ruby"></button>
+            <button type="button" class="st-tool" data-ins="kbd" data-i18n="ribbon.kbdButton" data-i18n-title="ribbon.kbd"></button>
             <span class="st-tool-sep"></span>
-            <button type="button" class="st-tool st-tool-accent" data-ins="tldr">+ 要約</button>
-            <button type="button" class="st-tool st-tool-accent" data-ins="flow">+ フロー</button>
-            <button type="button" class="st-tool st-tool-accent" data-ins="check">+ チェック</button>
-            <button type="button" class="st-tool st-tool-accent" data-ins="deep">+ 詳細</button>
+            <button type="button" class="st-tool st-tool-accent" data-ins="tldr" data-i18n="ribbon.tldr"></button>
+            <button type="button" class="st-tool st-tool-accent" data-ins="flow" data-i18n="ribbon.flow"></button>
+            <button type="button" class="st-tool st-tool-accent" data-ins="check" data-i18n="ribbon.check"></button>
+            <button type="button" class="st-tool st-tool-accent" data-ins="deep" data-i18n="ribbon.deep"></button>
             <div class="st-menu-wrap">
-              <button type="button" class="st-tool" id="btn-more-blocks" aria-haspopup="menu" aria-expanded="false">+ 他 ▾</button>
+              <button type="button" class="st-tool" id="btn-more-blocks" aria-haspopup="menu" aria-expanded="false" data-i18n="ribbon.more"></button>
               <div class="st-menu left" id="more-blocks-menu" role="menu">
-                <div class="st-menu-lbl" role="presentation">doc-kit ブロック（本文で / でも挿入可）</div>
-                <button type="button" class="st-menu-item" data-ins="analogy" role="menuitem"><span>たとえ話</span><span class="st-menu-sub">:::analogy</span></button>
-                <button type="button" class="st-menu-item" data-ins="steps" role="menuitem"><span>番号付き手順</span><span class="st-menu-sub">:::steps</span></button>
-                <button type="button" class="st-menu-item" data-ins="warn" role="menuitem"><span>注意コールアウト</span><span class="st-menu-sub">:::warn</span></button>
-                <button type="button" class="st-menu-item" data-ins="info" role="menuitem"><span>補足コールアウト</span><span class="st-menu-sub">:::info</span></button>
-                <button type="button" class="st-menu-item" data-ins="ba" role="menuitem"><span>Before → After 比較</span><span class="st-menu-sub">:::ba</span></button>
-                <button type="button" class="st-menu-item" data-ins="glossary" role="menuitem"><span>用語集（自動 ? バルーン）</span><span class="st-menu-sub">:::glossary</span></button>
+                <div class="st-menu-lbl" role="presentation" data-i18n="ribbon.moreLabel"></div>
+                <button type="button" class="st-menu-item" data-ins="analogy" role="menuitem"><span data-i18n="ribbon.analogy"></span><span class="st-menu-sub">:::analogy</span></button>
+                <button type="button" class="st-menu-item" data-ins="steps" role="menuitem"><span data-i18n="block.steps"></span><span class="st-menu-sub">:::steps</span></button>
+                <button type="button" class="st-menu-item" data-ins="warn" role="menuitem"><span data-i18n="block.warn"></span><span class="st-menu-sub">:::warn</span></button>
+                <button type="button" class="st-menu-item" data-ins="info" role="menuitem"><span data-i18n="block.info"></span><span class="st-menu-sub">:::info</span></button>
+                <button type="button" class="st-menu-item" data-ins="ba" role="menuitem"><span data-i18n="block.ba"></span><span class="st-menu-sub">:::ba</span></button>
+                <button type="button" class="st-menu-item" data-ins="glossary" role="menuitem"><span data-i18n="block.glossary"></span><span class="st-menu-sub">:::glossary</span></button>
               </div>
             </div>
           </div>
-          <span class="st-hint" id="ed-hint">行頭で <code>/</code> 挿入 · Esc → Tab でエディタの外へ</span>
+          <span class="st-hint" id="ed-hint"><span data-i18n="editor.hintBefore"></span> <code>/</code> <span data-i18n="editor.hintAfter"></span></span>
         </div>
 
         <div class="st-editor-wrap">
-          <div class="st-find" id="find-bar" role="dialog" aria-label="検索と置換">
+          <div class="st-find" id="find-bar" role="dialog" data-i18n-label="find.label">
             <div class="st-find-row">
-              <button type="button" class="st-tool" id="find-toggle-rep" title="置換を表示/非表示">▸</button>
-              <input type="search" class="st-find-in" id="find-in" aria-label="ファイル内を検索" placeholder="ファイル内を検索…">
+              <button type="button" class="st-tool" id="find-toggle-rep" data-i18n-title="find.toggleReplace">▸</button>
+              <input type="search" class="st-find-in" id="find-in" data-i18n-label="find.input" data-i18n-placeholder="find.placeholder">
               <span class="st-find-cnt" id="find-cnt">0/0</span>
-              <button type="button" class="st-tool" id="find-case" aria-pressed="false" title="大文字/小文字を区別">Aa</button>
-              <button type="button" class="st-tool" id="find-prev" title="前へ (⇧Enter)">↑</button>
-              <button type="button" class="st-tool" id="find-next" title="次へ (Enter)">↓</button>
-              <button type="button" class="st-tool" id="find-close" title="閉じる (Esc)">✕</button>
+              <button type="button" class="st-tool" id="find-case" aria-pressed="false" data-i18n-title="find.matchCase">Aa</button>
+              <button type="button" class="st-tool" id="find-prev" data-i18n-title="find.previous">↑</button>
+              <button type="button" class="st-tool" id="find-next" data-i18n-title="find.next">↓</button>
+              <button type="button" class="st-tool" id="find-close" data-i18n-title="find.close">✕</button>
             </div>
             <div class="st-find-row st-find-rep">
-              <input type="text" class="st-find-in" id="rep-in" aria-label="置換後のテキスト" placeholder="置換後のテキスト…">
-              <button type="button" class="st-btn st-btn-sm" id="rep-one">置換</button>
-              <button type="button" class="st-btn st-btn-sm" id="rep-all">すべて</button>
+              <input type="text" class="st-find-in" id="rep-in" data-i18n-label="find.replaceInput" data-i18n-placeholder="find.replacePlaceholder">
+              <button type="button" class="st-btn st-btn-sm" id="rep-one" data-i18n="find.replaceOne"></button>
+              <button type="button" class="st-btn st-btn-sm" id="rep-all" data-i18n="find.replaceAll"></button>
             </div>
           </div>
           <div class="st-ed-marks" id="ed-marks" aria-hidden="true" hidden><div class="st-ed-marks-text" id="ed-marks-text"></div></div>
-          <textarea id="ed" class="st-editor" spellcheck="false" aria-label="Markdown editor" aria-describedby="ed-hint" aria-controls="slash-menu" placeholder="# タイトル&#10;&#10;行頭で / を押すと doc-kit ブロックをすぐ挿入できます…"></textarea>
-          <div class="st-slash" id="slash-menu" role="listbox" aria-label="ブロック挿入メニュー"></div>
+          <textarea id="ed" class="st-editor" spellcheck="false" data-i18n-label="editor.label" aria-describedby="ed-hint" aria-controls="slash-menu" data-i18n-placeholder="editor.placeholder"></textarea>
+          <div class="st-slash" id="slash-menu" role="listbox" data-i18n-label="slash.label"></div>
           <div class="st-ed-tip" id="ed-tip" role="tooltip" aria-live="polite" hidden></div>
         </div>
       </section>
 
-      <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" aria-label="エディタとプレビューの幅" aria-controls="st-split" tabindex="0" title="ドラッグか ← → キーで分割幅を調整（ダブルクリックでリセット）"></div>
+      <div class="st-resizer" id="split-handle" role="separator" aria-orientation="vertical" aria-controls="st-split" tabindex="0" data-i18n-label="resize.split" data-i18n-title="resize.splitHint"></div>
 
       <section class="st-pane st-pane-pv">
-        <iframe id="pv" class="st-preview" title="Live preview" sandbox="allow-scripts allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
+        <iframe id="pv" class="st-preview" data-i18n-title="preview.label" sandbox="allow-scripts allow-modals" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
       </section>
     </div>
   </div>
 
   <footer class="st-foot">
     <div class="st-foot-l">
-      <span id="stat-sec" class="st-sec" hidden title="外部通信ゼロ・認証情報不要・ローカル下書き非保存">🔒 完全オフライン</span>
-      <span id="stat-pos">Ln 1, Col 1</span>
-      <span id="stat-count">0 文字 · 約 1 分</span>
-      <span id="stat-hist" title="Undo / Redo 履歴">履歴 1</span>
+      <span id="stat-sec" class="st-sec" hidden data-i18n="status.offline" data-i18n-title="status.offlineHint"></span>
+      <span id="stat-pos"></span>
+      <span id="stat-count"></span>
+      <span id="stat-hist" data-i18n-title="status.historyHint"></span>
     </div>
     <div class="st-foot-r">
-      <button type="button" class="st-foot-btn" id="btn-sync" aria-pressed="true" title="エディタとプレビューのスクロールを連動">連動スクロール ON</button>
-      <span id="stat">ready</span>
-      <button type="button" class="st-doc-btn" id="btn-doctor" data-cmd="view-doctor" aria-expanded="false">Doctor ✓</button>
+      <button type="button" class="st-foot-btn" id="btn-sync" aria-pressed="true" data-i18n="sync.on" data-i18n-title="sync.hint"></button>
+      <select id="lang-pick" class="st-foot-sel" data-i18n-label="language.label" data-i18n-title="language.label"></select>
+      <span id="stat"></span>
+      <button type="button" class="st-doc-btn" id="btn-doctor" data-cmd="view-doctor" aria-expanded="false"></button>
     </div>
   </footer>
 </div>
 
-<div class="st-pop" id="doc-pop" role="dialog" aria-label="可読性診断">
-  <h3 id="doc-pop-title">doc-kit Doctor</h3>
+<div class="st-pop" id="doc-pop" role="dialog" data-i18n-label="doctor.label">
+  <h3 id="doc-pop-title"></h3>
   <div id="doc-pop-body"></div>
 </div>
 
 <div class="st-cmd-bg" id="cmd-palette">
-  <div class="st-cmd" role="dialog" aria-modal="true" aria-label="コマンドパレット">
-    <input type="search" class="st-cmd-in" id="cmd-in" aria-label="コマンドを検索" placeholder="コマンド・ブロック挿入・ワークスペース内ファイルを検索…">
+  <div class="st-cmd" role="dialog" aria-modal="true" data-i18n-label="palette.label">
+    <input type="search" class="st-cmd-in" id="cmd-in" data-i18n-label="palette.input" data-i18n-placeholder="palette.placeholder">
     <div class="st-cmd-list" id="cmd-list"></div>
     <div class="st-cmd-foot">
-      <span>↑↓ 移動 · Enter 実行 · Esc 閉じる</span>
+      <span data-i18n="palette.keys"></span>
       <span>doc-kit Studio</span>
     </div>
   </div>
@@ -191,12 +192,12 @@
 
 <div class="st-modal-bg" id="link-modal">
   <div class="st-modal" role="alertdialog" aria-modal="true" aria-labelledby="link-title" aria-describedby="link-msg link-url">
-    <h2 id="link-title">外部リンクを開きますか？</h2>
-    <p id="link-msg">次の URL を新しいタブで開きます:</p>
+    <h2 id="link-title" data-i18n="link.title"></h2>
+    <p id="link-msg" data-i18n="link.message"></p>
     <p class="st-link-url" id="link-url"></p>
     <div class="st-modal-foot">
-      <button type="button" class="st-btn" id="link-cancel">キャンセル</button>
-      <button type="button" class="st-btn st-btn-pri" id="link-open">開く</button>
+      <button type="button" class="st-btn" id="link-cancel" data-i18n="link.cancel"></button>
+      <button type="button" class="st-btn st-btn-pri" id="link-open" data-i18n="link.open"></button>
     </div>
   </div>
 </div>
@@ -204,8 +205,8 @@
 <input type="file" id="file-in" accept=".md,.markdown,.txt" hidden>
 <div class="st-toast" id="toast" role="status" aria-live="polite"></div>
 <div class="st-drop" id="drop-overlay">
-  <span>フォルダ・.md をドロップして開く</span>
-  <small>Finder / エクスプローラーから直接ドラッグ＆ドロップできます</small>
+  <span data-i18n="drop.title"></span>
+  <small data-i18n="drop.hint"></small>
 </div>
 
 <script id="kit-css" type="text/plain">__KIT_CSS__</script>

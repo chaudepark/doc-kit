@@ -91,12 +91,12 @@ linkMod.addEventListener('keydown', e => trapTab(e, linkMod.querySelector('[role
 document.getElementById('file-in').addEventListener('change', async e => {
   const f = e.target.files?.[0];
   if (!f) return;
-  try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast('開けませんでした: ' + errorText(err)); }
+  try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast(ui('toast.openFailed', { error: errorText(err) })); }
   e.target.value = '';
 });
 
 function noteIgnoredPaths(n) {
-  if (n > 0) showToast(`ほかの ${n} 件は開いていません（一度に開けるのは 1 つです）`);
+  if (n > 0) showToast(uiCount('toast.ignoredPaths', n));
 }
 
 window.__dkNative = {
@@ -122,7 +122,7 @@ async function openMarkdownFilePayload(payload, opts) {
     handle: null,
     text: payload.content,
     dirty: false,
-    toast: payload.name + ' を開きました',
+    toast: ui('toast.opened', { name: payload.name }),
     existingFile: true,
   });
   noteIgnoredPaths(opts.ignored);
@@ -137,12 +137,12 @@ function wireBrowserFileDropAndUnsavedChangesWarning() {
   window.addEventListener('drop', async e => {
     e.preventDefault(); dragN = 0; dropEl.classList.remove('open');
     if (droppedAFolder(e)) {
-      showToast('フォルダはここでは開けません。.md ファイルをドロップするか、デスクトップ版で開いてください');
+      showToast(ui('toast.folderDropped'));
       return;
     }
     const f = e.dataTransfer?.files?.[0];
     if (!f) return;
-    try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast('開けませんでした: ' + errorText(err)); }
+    try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast(ui('toast.openFailed', { error: errorText(err) })); }
   });
   window.addEventListener('beforeunload', e => {
     if (!appState.isDirty) return;
@@ -183,21 +183,52 @@ function shortcutIsSwitchedOffHere(cmd) {
   return Boolean(cmd.keyWhen) && !cmd.keyWhen();
 }
 
+const langPick = document.getElementById('lang-pick');
+
+function languagePickerOptions() {
+  const automatic = ui('language.auto', { name: i18nText(automaticStudioLanguage(), 'language.name') });
+  return [['', automatic], ...i18nLanguages().map(lang => [lang, i18nText(lang, 'language.name')])];
+}
+
+function fillLanguagePicker() {
+  langPick.innerHTML = languagePickerOptions().map(([value, name]) => `<option value="${esc(value)}"${value === studioLangChoice ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  langPick.value = studioLangChoice;
+}
+
+function showStudioInItsLanguage() {
+  translateStudioPage();
+  fillLanguagePicker();
+}
+
+function rewriteTextBuiltFromTheCatalog() {
+  if (cmdBg.classList.contains('open')) renderCmdList();
+  closeSlash();
+  render();
+}
+
+function switchStudioLanguage(choice) {
+  chooseStudioLanguage(choice);
+  showStudioInItsLanguage();
+  rewriteTextBuiltFromTheCatalog();
+}
+langPick.addEventListener('change', () => switchStudioLanguage(langPick.value));
+
+showStudioInItsLanguage();
 refreshCommandUi();
 
 async function startStudio() {
   if (IS_TAURI) { await startDesktopStudio(); return; }
   if (servedByStudioServer() && (await openedStudioServerWorkspaceDocument())) return;
-  setDocument({ name: 'untitled.md', path: null, handle: null, text: savedBrowserDraft() || PRESETS.ja, dirty: false });
+  setDocument({ name: 'untitled.md', path: null, handle: null, text: savedBrowserDraft() || presetText('guide'), dirty: false });
 }
 
 async function startDesktopStudio() {
-  envBadge.textContent = 'Desktop';
+  showUiText(envBadge, 'env.desktop');
   const offlineBadge = document.getElementById('stat-sec');
   if (offlineBadge) offlineBadge.hidden = false;
   forgetDraftAndFolderLeftInDesktopWebViewStorage();
   if (await openedDesktopLaunchTarget()) return;
-  setDocument({ name: 'untitled.md', path: null, handle: null, text: PRESETS.ja, dirty: false });
+  setDocument({ name: 'untitled.md', path: null, handle: null, text: presetText('guide'), dirty: false });
 }
 
 async function openedDesktopLaunchTarget() {
@@ -205,7 +236,7 @@ async function openedDesktopLaunchTarget() {
     const init = await tauriInvoke('get_initial_target');
     if (init && init.kind === 'folder') { await openDesktopLaunchFolder(init); return true; }
     if (init && init.kind === 'file') { await window.__dkNative.openFile(init, { ignored: init.ignored }); return true; }
-  } catch (e) { showToast('開けませんでした: ' + errorText(e)); }
+  } catch (e) { showToast(ui('toast.openFailed', { error: errorText(e) })); }
   return false;
 }
 
@@ -228,7 +259,7 @@ async function openedStudioServerWorkspaceDocument() {
     const d = await r.json();
     appState.isStudioServer = true;
     refreshCommandUi();
-    envBadge.textContent = 'Local';
+    showUiText(envBadge, 'env.local');
     bodyEl.classList.remove('no-side');
     renderSidebar(d.files, d.root);
     if (!d.active) return false;

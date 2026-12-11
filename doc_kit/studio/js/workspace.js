@@ -46,21 +46,23 @@ async function runProjectSearch() {
     hits = await tauriInvoke('search_in_folder', { root: appState.workspaceRoot, query: q });
   } catch (e) {
     hits = [];
-    if (seq === projSeq) showToast('検索に失敗しました: ' + errorText(e));
+    if (seq === projSeq) showToast(ui('toast.searchFailed', { error: errorText(e) }));
   }
   if (seq !== projSeq || appState.sideTab !== 'search') return;
   showProjectSearchHits(hits);
 }
 
+const sideNotice = key => `<div class="st-side-empty" data-i18n="${key}">${esc(ui(key))}</div>`;
+
 function projectSearchCannotRunNotice(q) {
-  if (!appState.workspaceRoot) return '<div class="st-side-empty">フォルダを開くとプロジェクト全体を横断検索できます。</div>';
-  if (!q) return '<div class="st-side-empty">キーワードを入力するとプロジェクト内の全 .md を検索します。</div>';
-  if (!IS_TAURI) return '<div class="st-side-empty">プロジェクト横断検索はデスクトップ版で利用できます。</div>';
+  if (!appState.workspaceRoot) return sideNotice('search.needsFolder');
+  if (!q) return sideNotice('search.needsQuery');
+  if (!IS_TAURI) return sideNotice('search.desktopOnly');
   return '';
 }
 
 function showProjectSearchHits(hits) {
-  if (!hits.length) { sideList.innerHTML = '<div class="st-side-empty">一致する箇所がありません</div>'; return; }
+  if (!hits.length) { sideList.innerHTML = sideNotice('search.noMatch'); return; }
   sideList.innerHTML = '';
   hits.forEach(h => sideList.appendChild(projectSearchHitButton(h)));
 }
@@ -83,7 +85,7 @@ function openProjectSearch() {
 
 function renderSidebar(files, folderName) {
   if (Array.isArray(files)) appState.workspaceFiles = files;
-  if (folderName) sideTitle.textContent = folderName;
+  if (folderName) showText(sideTitle, folderName);
   if (appState.sideTab !== 'files') return;
   const list = sidebarFilesMatchingFilter();
   if (!list.length) { sideList.innerHTML = sidebarNothingToListNotice(); return; }
@@ -102,7 +104,7 @@ function sidebarFilesMatchingFilter() {
 }
 
 function sidebarNothingToListNotice() {
-  return `<div class="st-side-empty">${appState.workspaceFiles.length ? '一致するファイルがありません' : '.md ファイルが見つかりませんでした'}</div>`;
+  return sideNotice(appState.workspaceFiles.length ? 'sidebar.noMatch' : 'sidebar.noFiles');
 }
 
 function sidebarFilesByFolder(list) {
@@ -124,7 +126,8 @@ function filesLieInSubfolders(groups) {
 function sidebarFolderHeading(dir) {
   const g = document.createElement('div');
   g.className = 'st-side-group';
-  g.textContent = dir || 'ROOT';
+  if (dir) g.textContent = dir;
+  else showUiText(g, 'sidebar.rootFolder');
   return g;
 }
 
@@ -145,13 +148,11 @@ async function confirmDiscardUnsaved(kind = 'discard') {
     try {
       return Boolean(await tauriInvoke('confirm_discard_unsaved', { kind }));
     } catch (e) {
-      showToast('未保存の変更を確認できませんでした: ' + errorText(e));
+      showToast(ui('toast.confirmFailed', { error: errorText(e) }));
       return false;
     }
   }
-  const msg = kind === 'replace'
-    ? '未保存の変更があります。現在の内容を置き換えますか？'
-    : '未保存の変更があります。破棄して続けますか？';
+  const msg = ui(kind === 'replace' ? 'confirm.replace' : 'confirm.discard');
   return typeof window.confirm === 'function' ? window.confirm(msg) : true;
 }
 
@@ -161,7 +162,7 @@ async function applyOpenedFolder(res, { skipConfirm = false } = {}) {
   showOpenedFolderInSidebar(res);
   const pick = readmeOrFirstFile(res.files);
   if (pick && (await openByPath(pick.path, pick.name, { skipConfirm: true }))) return true;
-  setDocument({ name: 'untitled.md', text: PRESETS.blank });
+  setDocument({ name: 'untitled.md', text: presetText('blank') });
   return true;
 }
 
@@ -171,8 +172,8 @@ function showOpenedFolderInSidebar(res) {
   sideFilter.value = '';
   setSideTab('files');
   renderSidebar(res.files, res.name);
-  const more = res.truncated ? '。多すぎるため一部だけ表示しています' : '';
-  showToast(`📁 ${res.name}（${res.files.length} 件の .md${more}）を開きました`);
+  const opened = { name: res.name, count: res.files.length };
+  showToast(res.truncated ? ui('toast.folderOpenedPartly', opened) : uiCount('toast.folderOpened', opened.count, opened));
 }
 
 function readmeOrFirstFile(files) {
@@ -200,7 +201,7 @@ function recordDocumentInHistory(text, keepHistory) {
 
 function announceDocument(toast, keepHistory) {
   if (!toast) return;
-  showToast(keepHistory ? toast + '（⌘Z で元に戻せます）' : toast);
+  showToast(keepHistory ? ui('toast.undoable', { action: toast }) : toast);
 }
 
 async function newDocument() {
@@ -209,22 +210,22 @@ async function newDocument() {
     name: 'untitled.md',
     path: null,
     handle: null,
-    text: PRESETS.blank,
+    text: presetText('blank'),
     dirty: false,
-    toast: '新規ドキュメントを作成しました',
+    toast: ui('toast.newDocument'),
     keepHistory: true,
   });
   return true;
 }
 
-async function loadPreset(key, toast = 'テンプレートを読み込みました') {
-  if (!Object.prototype.hasOwnProperty.call(PRESETS, key)) return false;
+async function loadPreset(name, toast = ui('toast.template'), lang = studioLang) {
+  if (!STUDIO_TEMPLATES.has(name)) return false;
   if (!(await confirmDiscardUnsaved('replace'))) return false;
   setDocument({
     name: 'untitled.md',
     path: null,
     handle: null,
-    text: PRESETS[key],
+    text: presetText(name, lang),
     dirty: false,
     toast,
     keepHistory: true,
@@ -246,7 +247,7 @@ async function openByPath(path, name, { skipConfirm = false } = {}) {
     });
     return true;
   } catch (e) {
-    showToast('読み込みに失敗しました: ' + errorText(e));
+    showToast(ui('toast.readFailed', { error: errorText(e) }));
     return false;
   }
 }
@@ -308,7 +309,7 @@ async function openFile() {
 async function pickAndOpenFileInDesktopApp() {
   if (!(await confirmDiscardUnsaved('discard'))) return;
   let res = null;
-  try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast('開けませんでした: ' + errorText(e)); }
+  try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast(ui('toast.openFailed', { error: errorText(e) })); }
   if (res) await window.__dkNative.openFile(res, { skipConfirm: true });
 }
 
@@ -319,7 +320,7 @@ async function pickAndOpenFileInBrowser() {
     const f = await h.getFile();
     await loadIncomingText(f.name, await f.text(), h, { skipConfirm: true });
   } catch (e) {
-    if (!userClosedFilePicker(e)) showToast('開けませんでした: ' + errorText(e));
+    if (!userClosedFilePicker(e)) showToast(ui('toast.openFailed', { error: errorText(e) }));
   }
 }
 
@@ -327,13 +328,13 @@ async function openFolder() {
   closeMenus();
   if (IS_TAURI) { await pickAndOpenFolderInDesktopApp(); return; }
   if (appState.isStudioServer) { await listStudioServerFolderInSidebar(); return; }
-  showToast('フォルダ一覧は Tauri デスクトップ版または dockit studio で利用できます');
+  showToast(ui('unavailable.folders'));
 }
 
 async function pickAndOpenFolderInDesktopApp() {
   if (!(await confirmDiscardUnsaved('discard'))) return;
   let res = null;
-  try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast('開けませんでした: ' + errorText(e)); }
+  try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast(ui('toast.openFailed', { error: errorText(e) })); }
   if (res) await applyOpenedFolder(res, { skipConfirm: true });
 }
 
@@ -345,7 +346,7 @@ async function listStudioServerFolderInSidebar() {
     bodyEl.classList.remove('no-side');
     renderSidebar(d.files, d.root);
   } catch (e) {
-    showToast('フォルダ一覧の取得に失敗しました: ' + errorText(e));
+    showToast(ui('toast.listFailed', { error: errorText(e) }));
   }
 }
 
@@ -369,7 +370,7 @@ async function saveFile(forceSaveAs = false) {
   try {
     await saveFileNow(forceSaveAs);
   } catch (e) {
-    if (!userClosedFilePicker(e)) showToast('保存に失敗しました: ' + errorText(e));
+    if (!userClosedFilePicker(e)) showToast(ui('toast.saveFailed', { error: errorText(e) }));
   }
 }
 
@@ -382,7 +383,7 @@ async function saveFileNow(forceSaveAs) {
   if (window.showSaveFilePicker) { await saveFileWithBrowserPicker(saving); return; }
   downloadBlob(appState.currentName, new Blob([saving.content], { type: 'text/markdown;charset=utf-8' }));
   saving.markCleanIfStillSameDocumentAndText();
-  showToast(appState.currentName + ' をダウンロードしました');
+  showToast(ui('toast.downloaded', { name: appState.currentName }));
 }
 
 function trackSaveOfCurrentText(content) {
@@ -414,13 +415,13 @@ async function saveFileInDesktopApp(asNew, saving) {
   if (!asNew && appState.currentPath) {
     await tauriInvoke('write_text_file', { path: appState.currentPath, content });
     saving.markCleanIfStillSameDocumentAndText();
-    showToast('保存しました ✓');
+    showToast(ui('toast.saved'));
     return;
   }
   const saved = await tauriInvoke('pick_save_file', { defaultName: appState.currentName, content });
   if (!saved) return;
   saving.showSavedFileIfStillSameDocument(saved.name, saved.path, null);
-  showToast(saved.name + ' に保存しました ✓');
+  showToast(ui('toast.savedAs', { name: saved.name }));
 }
 
 async function saveFileOnStudioServer(saving) {
@@ -431,11 +432,11 @@ async function saveFileOnStudioServer(saving) {
       headers: studioApiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ path: appState.currentPath, content }),
     });
-    if (!r.ok) { showToast('保存に失敗しました (HTTP ' + r.status + ')'); return; }
+    if (!r.ok) { showToast(ui('toast.saveFailedHttp', { status: r.status })); return; }
     saving.markCleanIfStillSameDocumentAndText();
-    showToast('保存しました ✓');
+    showToast(ui('toast.saved'));
   } catch (e) {
-    showToast('保存に失敗しました: ' + errorText(e));
+    showToast(ui('toast.saveFailed', { error: errorText(e) }));
   }
 }
 
@@ -443,7 +444,7 @@ async function saveFileToOpenedFileHandle(saving) {
   const w = await appState.fileHandle.createWritable();
   await w.write(saving.content); await w.close();
   saving.markCleanIfStillSameDocumentAndText();
-  showToast('保存しました ✓');
+  showToast(ui('toast.saved'));
 }
 
 async function saveFileWithBrowserPicker(saving) {
@@ -451,7 +452,7 @@ async function saveFileWithBrowserPicker(saving) {
   const w = await h.createWritable();
   await w.write(saving.content); await w.close();
   saving.showSavedFileIfStillSameDocument(h.name, null, h);
-  showToast(h.name + ' に保存しました ✓');
+  showToast(ui('toast.savedAs', { name: h.name }));
 }
 
 async function exportHtml() {
@@ -459,15 +460,15 @@ async function exportHtml() {
   const htmlName = appState.currentName.replace(/\.(md|markdown|txt)$/i, '') + '.html';
   if (IS_TAURI) { await exportHtmlInDesktopApp(htmlName); return; }
   downloadBlob(htmlName, new Blob([appState.lastHtml], { type: 'text/html;charset=utf-8' }));
-  showToast(htmlName + ' を出力しました ✓');
+  showToast(ui('toast.exported', { name: htmlName }));
 }
 
 async function exportHtmlInDesktopApp(htmlName) {
   try {
     const saved = await tauriInvoke('pick_save_html', { defaultName: htmlName, content: appState.lastHtml });
-    if (saved) showToast(saved.name + ' を出力しました ✓');
+    if (saved) showToast(ui('toast.exported', { name: saved.name }));
   } catch (e) {
-    showToast('書き出しに失敗しました: ' + errorText(e));
+    showToast(ui('toast.exportFailed', { error: errorText(e) }));
   }
 }
 
@@ -484,7 +485,7 @@ function markdownFileDocument(name, txt, handle) {
     handle: handle || null,
     text: txt,
     dirty: false,
-    toast: name + ' を開きました',
+    toast: ui('toast.opened', { name }),
     keepHistory: false,
     existingFile: true,
   };

@@ -3,6 +3,7 @@
   "modules": [
     "i18n.js",
     "state.js",
+    "language.js",
     "presets.js",
     "compiler.js",
     "history.js",

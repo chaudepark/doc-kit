@@ -32,7 +32,7 @@ doc-kit never asks for, stores or sends a token, password, cookie or OAuth crede
 
 ### 4. Desktop storage
 
-Desktop `localStorage` holds panel sizes only, and launch removes the keys older versions wrote: `tests/node/studio-runtime.test.js::desktop localstorage never stores drafts or paths`, `test_studio_js_airgap_network_and_storage_static_contract`.
+Desktop `localStorage` holds panel sizes, the editor text size and the language choice only, and launch removes the keys older versions wrote: `tests/node/studio-runtime.test.js::desktop localstorage never stores drafts or paths`, `test_studio_js_airgap_network_and_storage_static_contract`.
 
 ### 5. Pages `dockit html` writes
 

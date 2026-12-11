@@ -11,7 +11,7 @@ import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../doc
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, tempDir } from './run.js';
-import { STUDIO_I18N_PRELUDE } from './studio-dom.js';
+import { STUDIO_I18N_PRELUDE, studioLanguageScriptFollowing } from './studio-dom.js';
 
 const STUDIO_JS_PREAMBLE = "const KIT_CSS = ''; const KIT_JS = '';\nconst esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n";
 
@@ -151,19 +151,20 @@ global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage 
 global.document = { getElementById: id => (id === 'pv-bridge' ? { textContent: '/*bridge*/' } : null) };
 const ed = { value: '# Title\\n\\n## Features\\n\\nBody', selectionStart: 0, scrollHeight: 300, clientHeight: 100, scrollTop: 100, addEventListener() {} };
 const stat = { textContent: '' };
-const statPos = { textContent: '' };
-const statCount = { textContent: '' };
-const docBtn = { textContent: '', classList: { toggle() {} } };
-const docTitle = { textContent: '' };
+const statPos = { textContent: '', dataset: {} };
+const statCount = { textContent: '', dataset: {} };
+const docBtn = { textContent: '', dataset: {}, classList: { toggle() {} } };
+const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
-const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
+const syncBtn = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
 const appState = { lastHtml: '', syncScroll: true, scrollRaf: 0, pvLoaded: false, pvSig: '', pvSession: '', pvScrollY: 0, currentName: 'README.md' };
 const posted = [];
 const frameWin = { postMessage: (m, o) => posted.push([m, o]) };
 const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
 
 __COMPILER_SRC__
+__LANGUAGE_SRC__
 __PREVIEW_SRC__
 __LINKS_SRC__
 const PV_BRIDGE_SOURCE = __PV_BRIDGE_SOURCE__;
@@ -319,17 +320,18 @@ global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage 
 global.document = { getElementById: () => null };
 const ed = { value: '', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
 const stat = { textContent: '' };
-const statPos = { textContent: '' };
-const statCount = { textContent: '' };
-const docBtn = { textContent: '', classList: { toggle() {} } };
-const docTitle = { textContent: '' };
+const statPos = { textContent: '', dataset: {} };
+const statCount = { textContent: '', dataset: {} };
+const docBtn = { textContent: '', dataset: {}, classList: { toggle() {} } };
+const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
-const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
+const syncBtn = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
 const appState = { lastHtml: '', syncScroll: false, scrollRaf: 0, pvLoaded: false, pvShell: '', pvSession: '', pvScrollY: 0, currentName: 'doc.md' };
 const frameWin = { postMessage() {} };
 const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
 __COMPILER_SRC__
+__LANGUAGE_SRC__
 __PREVIEW_SRC__
 const DOCS = __DOCS__;
 const header = () => appState.lastHtml.match(/<span class="dk-readtime" data-mins-full="(\\d+)" data-mins-simple="(\\d+)">([^<]*)<\\/span>/);
@@ -544,6 +546,7 @@ function previewBridgeScriptTag() {
 test('studio preview messages are checked and narrow', () => {
   const script = "const assert = require('assert');\n" + STUDIO_JS_PREAMBLE + fill(HARNESS_STUDIO_HEARS_ONLY_ITS_OPAQUE_PREVIEW_FRAMES_MESSAGES_OF_A_KNOWN_SHAPE, {
     __COMPILER_SRC__: studioScript(COMPILER_JS),
+    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja']),
     __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
     __LINKS_SRC__: read(`${STUDIO_JS_DIR}/links.js`),
     __PV_BRIDGE_SOURCE__: JSON.stringify(previewBridgeScriptTag()),
@@ -580,6 +583,7 @@ function readingTimeDockitHtmlPutsInThePageHeader(md) {
 test('the status bar shows the reading time the page header shows issue 128', async t => {
   const script = STUDIO_JS_PREAMBLE + fill(HARNESS_THE_STATUS_BAR_READING_TIME_OF_EACH_DOCUMENT_AND_DEPTH, {
     __COMPILER_SRC__: studioScript(COMPILER_JS),
+    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja']),
     __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
     __DOCS__: JSON.stringify(STATUS_BAR_DOCS),
   });
@@ -599,11 +603,30 @@ test('the status bar shows the reading time the page header shows issue 128', as
   assert.equal(minutesInTheStudioStatusBar(studio.deepAfterPickingSimple), Number(studio.deep.simple));
 });
 
+const STUDIO_TEMPLATE = /^template\.studio\.([^.]+)$/;
+const STUDIO_SNIPPET = /^template\.snippet\.([^.]+)$/;
+
+const snippetParts = (catalog, key) => [catalog[key].split('{text}')[0], catalog[`${key}.text`], catalog[key].split('{text}')[1]];
+
+function studioTemplatesOf(lang, catalog) {
+  const keys = Object.keys(catalog);
+  return {
+    presets: keys.filter(key => STUDIO_TEMPLATE.test(key)).map(key => [`${lang}_${STUDIO_TEMPLATE.exec(key)[1]}`, catalog[key]]),
+    snippets: keys.filter(key => STUDIO_SNIPPET.test(key)).map(key => [`${lang}_${STUDIO_SNIPPET.exec(key)[1]}`, snippetParts(catalog, key)]),
+  };
+}
+
+function studioTemplatesInEveryCatalog() {
+  const catalogs = fs.readdirSync(`${REPO}/doc_kit/i18n`).filter(name => name.endsWith('.json'));
+  const each = catalogs.map(file => studioTemplatesOf(file.slice(0, -'.json'.length), JSON.parse(read(`doc_kit/i18n/${file}`))));
+  return { presets: Object.fromEntries(each.flatMap(of => of.presets)), snippets: Object.fromEntries(each.flatMap(of => of.snippets)) };
+}
+
 test('studio js compiler terminates and matches cli on stray colons', () => {
-  const snippets = read(`${STUDIO_JS_DIR}/palette.js`).match(/const SNIPPETS = \{[\s\S]*?\n\};/);
-  assert.ok(snippets, 'palette.js declares SNIPPETS');
+  const { presets, snippets } = studioTemplatesInEveryCatalog();
+  assert.ok(Object.keys(presets).length >= 6 && Object.keys(snippets).length >= 32, 'every catalog holds the Studio templates and snippets');
   const harness = HARNESS_BOTH_STUDIO_FUNCTIONS_FINISH_WITHIN_250MS_ON_STRAY_COLONS_AND_EVERY_PRESET_WITH_EVERY_SNIPPET_AT_EOF;
-  const script = "const assert = require('assert');\nconst vm = require('vm');\n" + STUDIO_JS_PREAMBLE + read(`${STUDIO_JS_DIR}/presets.js`) + '\n' + snippets[0] + '\n'
+  const script = "const assert = require('assert');\nconst vm = require('vm');\n" + STUDIO_JS_PREAMBLE + `const PRESETS = ${JSON.stringify(presets)};\nconst SNIPPETS = ${JSON.stringify(snippets)};\n`
     + fill(harness, { __COMPILER_SRC_JSON__: JSON.stringify(studioScript(COMPILER_JS)) });
   const r = runNodeScript(script, 'test_termination.js');
   assert.equal(r.code, 0, r.stderr);

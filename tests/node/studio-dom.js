@@ -20,6 +20,10 @@ export function studioScript(file) {
   return (IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source) ? STUDIO_I18N_PRELUDE : '') + classicScriptSource(source);
 }
 
+export const studioLanguageScriptFollowing = languages =>
+  `Object.defineProperty(globalThis, 'navigator', { value: { languages: ${JSON.stringify(languages)}, language: ${JSON.stringify(languages[0])}, platform: '', userAgent: '' }, configurable: true, writable: true });\n`
+  + studioScript(`${STUDIO_JS_DIR}/language.js`);
+
 export const studioJsModulesInTheLoadOrderDockitBundlesWith = () => JSON.parse(fs.readFileSync(`${STUDIO_JS_DIR}/manifest.json`, 'utf-8')).modules;
 
 export function studioJsSourceInManifestOrder(leavingOutModulesTheHarnessStubs = []) {
@@ -87,7 +91,14 @@ global.document = {
   addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
   dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
 };
-global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const storedForTheStub = new Map(Object.entries(typeof STUB_STORAGE !== 'undefined' ? STUB_STORAGE : {}));
+global.localStorage = {
+  getItem: k => (storedForTheStub.has(k) ? storedForTheStub.get(k) : null),
+  setItem(k, v) { storedForTheStub.set(k, String(v)); },
+  removeItem(k) { storedForTheStub.delete(k); },
+};
+const browserLanguagesForTheStub = typeof STUB_LANGUAGES !== 'undefined' ? STUB_LANGUAGES : ['en-US'];
+Object.defineProperty(globalThis, 'navigator', { value: { languages: browserLanguagesForTheStub, language: browserLanguagesForTheStub[0], platform: '', userAgent: '' }, configurable: true, writable: true });
 function render() {}
 function updateCursorStats() {}
 function toggleSyncScroll() {}

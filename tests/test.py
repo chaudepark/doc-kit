@@ -1651,7 +1651,7 @@ class TestArchitectureInvariants(unittest.TestCase):
         )
 
     def test_studio_js_airgap_network_and_storage_static_contract(self):
-        allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft"}
+        allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft", "dk-studio-lang"}
         studio_sources = [REPO / "doc_kit" / "studio" / "index.html", *sorted((REPO / "doc_kit" / "studio" / "js").glob("*.js"))]
         for src_file in studio_sources:
             text = src_file.read_text(encoding="utf-8")
@@ -1894,8 +1894,10 @@ class TestDesktopIpcContracts(unittest.TestCase):
         page = (REPO / "doc_kit" / "studio" / "index.html").read_text(encoding="utf-8")
         menu_src = (REPO / "desktop" / "src-tauri" / "src" / "menu.rs").read_text(encoding="utf-8")
         commands_js = (REPO / "doc_kit" / "studio" / "js" / "commands.js").read_text(encoding="utf-8")
-        self.assertRegex(page, r'<html lang="ja"', "the Studio page is Japanese, so the native menu is too")
-        js_labels = dict(re.findall(r"^\s*\{\s*id:\s*'([^']+)',\s*label:\s*'([^']+)'", commands_js, flags=re.M))
+        ja_catalog = json.loads((REPO / "doc_kit" / "i18n" / "ja.json").read_text(encoding="utf-8"))
+        self.assertRegex(page, r'<html lang="en"', "the page starts in the base language; Studio sets <html lang> to the catalog it shows")
+        self.assertIn("const commandLabel = c => ui(`command.${c.id}`);", commands_js, "Studio labels each command from the catalog")
+        js_labels = {key.removeprefix("studio.command."): text for key, text in ja_catalog.items() if key.startswith("studio.command.")}
         native = dict(re.findall(r'menu_item\(\s*app\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"', menu_src))
         self.assertTrue(native)
         japanese = re.compile(r"[぀-ヿ一-鿿]")
@@ -2036,7 +2038,9 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertIn('format!("{}: {e}", request.path.display())', cmd_src, "a drive root or / has no file name: name the whole path")
         self.assertRegex(app_js, r"notice\(message\)\s*\{\s*showToast\(")
         self.assertRegex(
-            app_js, r"catch \(e\) \{ showToast\('開けませんでした: ' \+ errorText\(e\)\); \}", "Studio's own failed calls show a toast"
+            app_js,
+            r"catch \(e\) \{ showToast\(ui\('toast\.openFailed', \{ error: errorText\(e\) \}\)\); \}",
+            "Studio's own failed calls show a toast",
         )
         self.assertIn("const seq = ++projSeq;", workspace_js)
         self.assertIn("if (seq !== projSeq", workspace_js, "an answer to an older project search never overwrites a newer one")
@@ -2074,7 +2078,7 @@ class TestDesktopIpcContracts(unittest.TestCase):
         self.assertRegex(folder_body, r"if \(pick && \(await openByPath\(")
         self.assertRegex(
             folder_body,
-            r"setDocument\(\{ name: 'untitled\.md', text: PRESETS\.blank \}\)",
+            r"setDocument\(\{ name: 'untitled\.md', text: presetText\('blank'\) \}\)",
             "a new folder that opens no document starts a blank one, not the replaced workspace's unsaveable path",
         )
 

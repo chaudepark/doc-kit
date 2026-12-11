@@ -15,7 +15,7 @@ function printPreview() {
   closeMenus();
   pv.contentWindow?.focus();
   const askedCrossOriginPreviewToPrintItself = postToPreview({ type: 'print' });
-  if (!askedCrossOriginPreviewToPrintItself) showToast('プレビューの準備ができてから、もう一度お試しください');
+  if (!askedCrossOriginPreviewToPrintItself) showToast(ui('toast.previewNotReady'));
 }
 
 function toggleDoctor() {
@@ -25,47 +25,48 @@ function toggleDoctor() {
 }
 
 const COMMANDS = [
-  { id: 'edit-find', label: 'ファイル内を検索…', group: '検索', keys: ['mod+f'], menu: true, run: () => openFind(false) },
-  { id: 'edit-replace', label: 'ファイル内を検索して置換…', group: '検索', keys: ['mod+alt+f'], menu: true, run: () => openFind(true) },
-  { id: 'edit-find-project', label: 'プロジェクト内を横断検索…', group: '検索', keys: ['mod+shift+f'], menu: true, when: HOST.desktop, unavailable: 'プロジェクト横断検索はデスクトップ版で利用できます', run: openProjectSearch },
-  { id: 'edit-undo', label: '元に戻す (Undo)', group: '編集', keys: ['mod+z'], menu: true, keyWhen: undoKeysApply, run: () => (inTextField() ? document.execCommand('undo') : doUndo()) },
-  { id: 'edit-redo', label: 'やり直す (Redo)', group: '編集', keys: ['mod+shift+z', 'mod+y'], menu: true, keyWhen: undoKeysApply, run: () => (inTextField() ? document.execCommand('redo') : doRedo()) },
-  { id: 'file-save', label: 'Markdown を保存', group: 'ファイル', keys: ['mod+s'], menu: true, run: () => saveFile() },
-  { id: 'file-save-as', label: '名前を付けて保存…', group: 'ファイル', keys: ['mod+shift+s'], menu: true, run: saveFileAs },
-  { id: 'file-open', label: 'ローカルファイルを開く…', group: 'ファイル', keys: ['mod+o'], menu: true, run: openFile },
-  { id: 'file-open-folder', label: 'プロジェクトフォルダを開く…', group: 'ファイル', keys: ['mod+shift+o'], menu: true, when: HOST.folders, unavailable: 'フォルダ一覧は Tauri デスクトップ版または dockit studio で利用できます', run: openFolder },
-  { id: 'file-new', label: '白紙ドキュメントを新規作成', group: 'ファイル', keys: ['mod+n'], menu: true, run: async () => { closeMenus(); if (await newDocument()) ed.focus(); } },
-  { id: 'file-export-html', label: '単一 HTML として書き出す', group: '書き出し', keys: ['mod+shift+e'], menu: true, run: exportHtml },
-  { id: 'file-export-pdf', label: 'PDF として印刷・保存', group: '書き出し', keys: ['mod+p'], menu: true, run: printPreview },
-  { id: 'view-zoom-in', label: '文字サイズを拡大', group: '表示', keys: ['mod+=', 'mod++'], menu: true, run: () => setEditorZoom(1.5) },
-  { id: 'view-zoom-out', label: '文字サイズを縮小', group: '表示', keys: ['mod+-'], menu: true, run: () => setEditorZoom(-1.5) },
-  { id: 'view-zoom-reset', label: '文字サイズをリセット', group: '表示', keys: ['mod+0'], menu: true, run: () => setEditorZoom(0) },
-  { id: 'view-sync-scroll', label: '連動スクロールを切替', group: '表示', menu: true, run: toggleSyncScroll },
-  { id: 'view-mode-split', label: '表示：分割モード', group: '表示', keys: ['mod+1'], menu: true, run: () => setViewMode('split') },
-  { id: 'view-mode-edit', label: '表示：編集に集中', group: '表示', keys: ['mod+2'], menu: true, run: () => setViewMode('edit') },
-  { id: 'view-mode-preview', label: '表示：プレビュー全画面', group: '表示', keys: ['mod+3'], menu: true, run: () => setViewMode('preview') },
-  { id: 'view-mode-toggle', label: '表示：プレビューと分割を切替', group: '表示', keys: ['mod+e'], menu: true, run: toggleReadingView },
-  { id: 'view-sidebar', label: 'サイドバーを開閉', group: '表示', keys: ['mod+\\'], menu: true, run: () => bodyEl.classList.toggle('no-side') },
-  { id: 'view-doctor', label: '可読性診断 (Doctor) を開閉', group: '表示', keys: ['mod+shift+m'], menu: true, run: toggleDoctor },
-  { id: 'view-cmd', label: 'コマンドパレット', group: '表示', keys: ['mod+k'], menu: true, palette: false, run: () => (cmdBg.classList.contains('open') ? closeCmd() : openCmd()) },
-  { id: 'format-bold', label: '太字', group: '書式', keys: ['mod+b'], keyWhen: () => document.activeElement === ed, run: () => insertSnippet('bold') },
-  { id: 'format-mark', label: 'ハイライト', group: '書式', keys: ['mod+shift+h'], keyWhen: () => document.activeElement === ed, run: () => insertSnippet('mark') },
-  { id: 'help-welcome', label: '雛形：日本語ガイドを読み込む', group: 'テンプレート', menu: true, run: () => loadPreset('ja', '日本語ガイド雛形を読み込みました') },
-  { id: 'template-en', label: '雛形：English Guide を読み込む', group: 'テンプレート', run: () => loadPreset('en', 'English template loaded') },
-  { id: 'help-runbook', label: '雛形：障害対応 Runbook を読み込む', group: 'テンプレート', menu: true, run: () => loadPreset('runbook', 'Runbook 雛形を読み込みました') },
+  { id: 'edit-find', group: 'find', keys: ['mod+f'], menu: true, run: () => openFind(false) },
+  { id: 'edit-replace', group: 'find', keys: ['mod+alt+f'], menu: true, run: () => openFind(true) },
+  { id: 'edit-find-project', group: 'find', keys: ['mod+shift+f'], menu: true, when: HOST.desktop, unavailable: 'unavailable.projectSearch', run: openProjectSearch },
+  { id: 'edit-undo', group: 'edit', keys: ['mod+z'], menu: true, keyWhen: undoKeysApply, run: () => (inTextField() ? document.execCommand('undo') : doUndo()) },
+  { id: 'edit-redo', group: 'edit', keys: ['mod+shift+z', 'mod+y'], menu: true, keyWhen: undoKeysApply, run: () => (inTextField() ? document.execCommand('redo') : doRedo()) },
+  { id: 'file-save', group: 'file', keys: ['mod+s'], menu: true, run: () => saveFile() },
+  { id: 'file-save-as', group: 'file', keys: ['mod+shift+s'], menu: true, run: saveFileAs },
+  { id: 'file-open', group: 'file', keys: ['mod+o'], menu: true, run: openFile },
+  { id: 'file-open-folder', group: 'file', keys: ['mod+shift+o'], menu: true, when: HOST.folders, unavailable: 'unavailable.folders', run: openFolder },
+  { id: 'file-new', group: 'file', keys: ['mod+n'], menu: true, run: async () => { closeMenus(); if (await newDocument()) ed.focus(); } },
+  { id: 'file-export-html', group: 'export', keys: ['mod+shift+e'], menu: true, run: exportHtml },
+  { id: 'file-export-pdf', group: 'export', keys: ['mod+p'], menu: true, run: printPreview },
+  { id: 'view-zoom-in', group: 'view', keys: ['mod+=', 'mod++'], menu: true, run: () => setEditorZoom(1.5) },
+  { id: 'view-zoom-out', group: 'view', keys: ['mod+-'], menu: true, run: () => setEditorZoom(-1.5) },
+  { id: 'view-zoom-reset', group: 'view', keys: ['mod+0'], menu: true, run: () => setEditorZoom(0) },
+  { id: 'view-sync-scroll', group: 'view', menu: true, run: toggleSyncScroll },
+  { id: 'view-mode-split', group: 'view', keys: ['mod+1'], menu: true, run: () => setViewMode('split') },
+  { id: 'view-mode-edit', group: 'view', keys: ['mod+2'], menu: true, run: () => setViewMode('edit') },
+  { id: 'view-mode-preview', group: 'view', keys: ['mod+3'], menu: true, run: () => setViewMode('preview') },
+  { id: 'view-mode-toggle', group: 'view', keys: ['mod+e'], menu: true, run: toggleReadingView },
+  { id: 'view-sidebar', group: 'view', keys: ['mod+\\'], menu: true, run: () => bodyEl.classList.toggle('no-side') },
+  { id: 'view-doctor', group: 'view', keys: ['mod+shift+m'], menu: true, run: toggleDoctor },
+  { id: 'view-cmd', group: 'view', keys: ['mod+k'], menu: true, palette: false, run: () => (cmdBg.classList.contains('open') ? closeCmd() : openCmd()) },
+  { id: 'format-bold', group: 'format', keys: ['mod+b'], keyWhen: () => document.activeElement === ed, run: () => insertSnippet('bold') },
+  { id: 'format-mark', group: 'format', keys: ['mod+shift+h'], keyWhen: () => document.activeElement === ed, run: () => insertSnippet('mark') },
+  { id: 'help-welcome', group: 'template', menu: true, run: () => loadPreset('guide', ui('toast.template.guide')) },
+  { id: 'template-en', group: 'template', run: () => loadPreset('guide', ui('toast.template.en'), I18N_BASE_LANGUAGE) },
+  { id: 'help-runbook', group: 'template', menu: true, run: () => loadPreset('runbook', ui('toast.template.runbook')) },
 ];
 const COMMAND_BY_ID = new Map(COMMANDS.map(c => [c.id, c]));
 
 const commandAvailable = c => Boolean(c) && (!c.when || c.when());
+const commandLabel = c => ui(`command.${c.id}`);
 
 function runCommand(id) {
   const c = COMMAND_BY_ID.get(id);
   if (!c) return;
   if (!commandAvailable(c)) {
-    if (c.unavailable) showToast(c.unavailable);
+    if (c.unavailable) showToast(ui(c.unavailable));
     return Promise.resolve();
   }
-  const showFailureThatEscapedTheCommand = e => showToast(`「${c.label}」を実行できませんでした: ${errorText(e)}`);
+  const showFailureThatEscapedTheCommand = e => showToast(ui('toast.commandFailed', { command: commandLabel(c), error: errorText(e) }));
   try {
     return Promise.resolve(c.run()).catch(showFailureThatEscapedTheCommand);
   } catch (e) {
@@ -132,7 +133,7 @@ function commandForKey(e) {
 function paletteCommands() {
   return COMMANDS
     .filter(c => c.palette !== false && commandAvailable(c))
-    .map(c => ({ label: c.label, group: c.group, kbd: formatKeys(c.keys && c.keys[0]), run: () => runCommand(c.id) }));
+    .map(c => ({ label: commandLabel(c), group: ui(`group.${c.group}`), kbd: formatKeys(c.keys && c.keys[0]), run: () => runCommand(c.id) }));
 }
 
 function refreshCommandUi() {
@@ -146,9 +147,9 @@ function refreshCommandUi() {
 
 function explainBrowserTakesDroppedFilesButNotFolders() {
   const dropMsg = document.querySelector('#drop-overlay span');
-  if (dropMsg) dropMsg.textContent = '.md をドロップして開く';
+  if (dropMsg) showUiText(dropMsg, 'drop.titleFiles');
   const empty = document.querySelector('#side-list .st-side-empty');
-  if (empty && !appState.isStudioServer) empty.textContent = 'フォルダの一覧はデスクトップ版または dockit studio で使えます。.md ファイルはドラッグ＆ドロップで開けます。';
+  if (empty && !appState.isStudioServer) showUiText(empty, 'sidebar.browserHint');
 }
 
 document.querySelectorAll('[data-cmd]').forEach(el => el.addEventListener('click', () => {
