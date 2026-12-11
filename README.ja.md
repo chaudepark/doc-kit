@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-**Markdown から、検査済みで 1 枚に完結した HTML・PDF・Confluence を作ります。デスクトップエディタ doc-kit Studio（約 1.5 MB）は外部と一切通信しません。**
+**Markdown から、検査済みで 1 枚に完結した HTML と PDF を作ります。デスクトップエディタ doc-kit Studio（約 1.5 MB）は外部と一切通信しません。**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -41,7 +41,7 @@ uv tool install doc-kit-studio
 # または: pipx install doc-kit-studio
 ```
 
-あとは `dockit` と打つだけです。番号つきのメニューが、やりたいこと（Studio を開く・HTML や PDF にする・Confluence と変換する・新しい文書を作る・文章をチェックする）と対象のファイルを聞いてくれます。覚えることはありません。
+あとは `dockit` と打つだけです。番号つきのメニューが、やりたいこと（Studio を開く・HTML や PDF にする・新しい文書を作る・文章をチェックする）と対象のファイルを聞いてくれます。覚えることはありません。
 
 コマンドで使う場合、オプションは `-o OUT`（出力先）ひとつです。指定しなければ元のファイルの隣に出力します。
 

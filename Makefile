@@ -87,7 +87,7 @@ test-py-floor: ## Run the Python suites on the oldest supported Python (PYTHON_F
 
 test: test-rust test-py ## Run all Rust and Python test suites
 
-test-formats: ## Run multi-format HTML/Confluence/PDF/Studio runtime tests
+test-formats: ## Run multi-format HTML/PDF/Studio runtime tests
 	$(PYTHON) tests/test_formats.py
 
 build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)

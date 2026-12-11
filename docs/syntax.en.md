@@ -182,7 +182,7 @@ Write `A -> B -> C` to generate an SVG flow diagram that follows the dark, light
 ```markdown
 :::flow From draft to publication
 Write (Markdown) -[dockit check]-> *Fix the findings* -> Export
-Export → HTML / PDF / Confluence
+Export → HTML / PDF
 :::
 
 - [x] Write the 3-point summary at the top with `:::tldr`

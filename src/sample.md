@@ -1,6 +1,6 @@
 ---
 badge: doc-kit
-lead: 老若男女だれが読んでも迷わず、書く人も疲れない超高速ドキュメント基盤。Markdown だけでなく Confluence 相互変換・PDF 出力・自動 SVG フロー図・永続チェックリスト・可読性診断・完全オフラインのデスクトップ／ブラウザ Studio をゼロ依存・数ミリ秒で提供します。
+lead: 老若男女だれが読んでも迷わず、書く人も疲れない超高速ドキュメント基盤。Markdown から HTML・PDF 出力・自動 SVG フロー図・永続チェックリスト・可読性診断・完全オフラインのデスクトップ／ブラウザ Studio をゼロ依存・数ミリ秒で提供します。
 toc: true
 ---
 
@@ -38,7 +38,7 @@ toc: true
 :::
 
 :::flow ひとつの文章から、すべての届け先へ（自動 SVG フロー図）
-Markdown / Confluence -> doc-kit (数ms・完全オフライン) -> HTML / PDF / Confluence
+Markdown -> doc-kit (数ms・完全オフライン) -> HTML / PDF
 :::
 
 ### まずは動かしてみる（永続チェックリスト）

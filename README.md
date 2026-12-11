@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-**Markdown to one checked, self-contained HTML page, a PDF or Confluence — and doc-kit Studio, a ~1.5 MB desktop editor that makes no network connection.**
+**Markdown to one checked, self-contained HTML page or a PDF — and doc-kit Studio, a ~1.5 MB desktop editor that makes no network connection.**
 
 [![Test](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml/badge.svg)](https://github.com/chaudepark/doc-kit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -41,7 +41,7 @@ uv tool install doc-kit-studio
 # or: pipx install doc-kit-studio
 ```
 
-Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, convert to or from Confluence, start a new document, check a document) and which file. Nothing to memorize.
+Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, start a new document, check a document) and which file. Nothing to memorize.
 
 If you prefer commands, `-o OUT` is the only option, and output goes next to the input:
 

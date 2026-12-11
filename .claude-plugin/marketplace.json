@@ -1,6 +1,6 @@
 {
   "name": "doc-kit",
-  "description": "Markdown to a self-contained HTML page, a PDF or Confluence.",
+  "description": "Markdown to a self-contained HTML page or a PDF.",
   "owner": {
     "name": "chaudepark",
     "url": "https://github.com/chaudepark"
@@ -13,7 +13,7 @@
         "repo": "chaudepark/doc-kit",
         "ref": "stable"
       },
-      "description": "Markdown to one checked, self-contained HTML page (WCAG AA contrast on dark and light), a PDF or Confluence.",
+      "description": "Markdown to one checked, self-contained HTML page (WCAG AA contrast on dark and light) or a PDF.",
       "category": "documentation"
     }
   ]

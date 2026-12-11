@@ -182,7 +182,7 @@ dockit html README.md 01-intro.md 02-guide.md -o dist/
 ```markdown
 :::flow 公開までの流れ
 執筆 (Markdown) -[dockit check]-> *指摘を直す* -> 出力
-出力 → HTML / PDF / Confluence
+出力 → HTML / PDF
 :::
 
 - [x] `:::tldr` で冒頭の 3 行まとめを書く

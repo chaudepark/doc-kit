@@ -1,6 +1,6 @@
 ---
 name: doc-kit
-description: Build Markdown with doc-kit's :::directives into one checked, self-contained HTML page, a PDF, or Confluence Storage Format (and Confluence back to Markdown) with the dockit CLI. Use when asked to write or build a document page, guide, runbook or report with doc-kit, or to convert Markdown to or from Confluence.
+description: Build Markdown with doc-kit's :::directives into one checked, self-contained HTML page or a PDF with the dockit CLI. Use when asked to write or build a document page, guide, runbook or report with doc-kit.
 ---
 
 # doc-kit
@@ -35,10 +35,6 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
 
 # PDF through a local Chrome / Edge / Brave / Chromium (or DOCKIT_BROWSER)
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md|page.html> -o <out.pdf>
-
-# Confluence: .md -> Storage Format XML; Confluence .html / .htm / .xml -> Markdown
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" confluence <doc.md> -o <out.xml>
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" confluence <confluence.html|xml> -o <out.md>
 
 # Starter document (never overwrites; Japanese when the locale is ja)
 python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" new <name.md>
