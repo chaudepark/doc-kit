@@ -66,7 +66,6 @@ line-length = 140
 include = [
   "tests/*.py",
   "doc_kit/**/*.py",
-  "skills/doc-kit/scripts/dockit",
   "desktop/scripts/*.py",
   "scripts/*.py",
   ".githooks/commit-msg",

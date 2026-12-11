@@ -7,7 +7,7 @@ STAGED=$(git diff --cached --name-only --diff-filter=ACMRD)
 python3 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
-PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^skills/doc-kit/scripts/dockit$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
+PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
 JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(doc_kit/(studio/js|assets|cli|bin)|tests/node)/[^/]*\.js$' | tr '\n' ' ' || true)
 
 HAS_PY_CONFIG=0
@@ -27,7 +27,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    *.py|skills/doc-kit/scripts/dockit|.githooks/commit-msg|.githooks/tdd-gate|.githooks/pre-push|pyproject.toml)
+    *.py|.githooks/commit-msg|.githooks/tdd-gate|.githooks/pre-push|pyproject.toml)
       HAS_CORE=1
       ;;
   esac
@@ -37,12 +37,12 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|src/kit.css|src/sample.md|doc_kit/*|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md|showcase/*.md)
+    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|desktop/src-tauri/tauri.conf.json|desktop/src-tauri/Info.plist|src/kit.css|src/sample.md|doc_kit/*|skills/doc-kit/scripts/dockit|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md|showcase/*.md)
       HAS_CORE=1
       ;;
   esac
   case "$f" in
-    src/kit.css|src/sample.md|doc_kit/*|docs/*.md|showcase/*.md|skills/doc-kit/scripts/dockit)
+    src/kit.css|src/sample.md|doc_kit/*|docs/*.md|showcase/*.md)
       HAS_SITE=1
       ;;
   esac

@@ -1,11 +1,2 @@
-#!/usr/bin/env python3
-import pathlib
-import sys
-
-CHECKOUT_ROOT_HOLDING_DOC_KIT = pathlib.Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(CHECKOUT_ROOT_HOLDING_DOC_KIT))
-
-from doc_kit.cli import main
-
-if __name__ == "__main__":
-    main()
+#!/usr/bin/env node
+import '../../../doc_kit/bin/dockit.js';

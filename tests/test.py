@@ -1103,14 +1103,15 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
             shutil.copy(REPO / ".uncomment.toml", root)
-            (root / "dockit").write_text(self.COMMENTED_PYTHON, encoding="utf-8")
+            (root / "tdd-gate").write_text(self.COMMENTED_PYTHON, encoding="utf-8")
+            (root / "dockit").write_text("#!/usr/bin/env node\n// plain\n// TODO: kept\nimport './main.js';\n", encoding="utf-8")
             (root / "Makefile").write_text("help: ## Show help\n\t@echo help\n# plain\n", encoding="utf-8")
             (root / "app.js").write_text("// plain\n// TODO: kept\n// oxlint-disable-next-line max-depth\nconst a = 1;\n", encoding="utf-8")
             r = self._uv_run(root, "uncomment", "--check", "--format", "json", ".")
         self.assertEqual(r.returncode, 1, r.stderr)
         flagged = {(v["path"], v["excerpt"]) for v in json.loads(r.stdout)["violations"]}
-        expected = {("dockit", text) for text in ('"""Docstring."""', "# FIXME: removed", "# HACK: removed", "# XXX: removed", "# plain")}
-        self.assertEqual(flagged, expected | {("Makefile", "# plain"), ("app.js", "// plain")})
+        expected = {("tdd-gate", text) for text in ('"""Docstring."""', "# FIXME: removed", "# HACK: removed", "# XXX: removed", "# plain")}
+        self.assertEqual(flagged, expected | {("Makefile", "# plain"), ("app.js", "// plain"), ("dockit", "// plain")})
 
     def test_nesting_and_else_after_return_are_errors_in_every_language(self):
         pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
@@ -1217,7 +1218,7 @@ class TestTddGate(unittest.TestCase):
     def _repo(self, td: str) -> pathlib.Path:
         repo = pathlib.Path(td).resolve()
         files = {
-            "skills/doc-kit/scripts/dockit": "#!/usr/bin/env python3\n",
+            "skills/doc-kit/scripts/dockit": "#!/usr/bin/env node\n",
             "doc_kit/cli.py": "# cli\n",
             "doc_kit/assets/enhance.js": "// enhance\n",
             "doc_kit/studio/js/app.js": "// app\n",

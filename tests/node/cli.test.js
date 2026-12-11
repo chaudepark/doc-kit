@@ -509,3 +509,25 @@ test('get version precedence', async t => {
     assert.equal(versionIn(packageLayout({})), '0.0.0+unknown');
   });
 });
+
+const SKILL_LAUNCHER = `${REPO}/skills/doc-kit/scripts/dockit`;
+
+function runWithOnlyNode(args, cwd) {
+  const nodeOnly = tempDir('dockit-node-only-');
+  fs.symlinkSync(process.execPath, `${nodeOnly}/node`);
+  return spawnSync(SKILL_LAUNCHER, args, { cwd, env: { PATH: nodeOnly, HOME: cwd, CI: '1', DOCKIT_BROWSER: NO_BROWSER }, encoding: 'utf-8' });
+}
+
+test('the skill launcher is a node script that runs this checkout cli with only node on the path', () => {
+  assert.match(fs.readFileSync(SKILL_LAUNCHER, 'utf-8'), /^#!\/usr\/bin\/env node\n/);
+  fs.accessSync(SKILL_LAUNCHER, fs.constants.X_OK);
+  const work = tempDir('dockit-skill-');
+  fs.writeFileSync(`${work}/guide.md`, '# Guide\n\nText.\n');
+  const version = runWithOnlyNode(['--version'], work);
+  assert.equal(version.status, 0, version.stderr);
+  assert.equal(version.stdout, dockit(['--version']).stdout);
+  const built = runWithOnlyNode(['guide.md'], work);
+  assert.equal(built.status, 0, built.stderr);
+  assert.match(built.stdout, /^built .*guide\.html/);
+  assert.equal(dockit(['check', `${work}/guide.html`]).code, 0);
+});

@@ -15,9 +15,15 @@ preserve_patterns = ["# v", "# master", "# release/"]
 [languages.python_extensionless]
 name = "python"
 extensions = []
-filenames = ["dockit", "commit-msg", "pre-push", "tdd-gate"]
+filenames = ["commit-msg", "pre-push", "tdd-gate"]
 comment_nodes = ["comment"]
 doc_comment_nodes = ["string"]
+
+[languages.javascript_extensionless]
+name = "javascript"
+extensions = []
+filenames = ["dockit"]
+comment_nodes = ["comment"]
 
 [languages.shell_extensionless]
 name = "bash"

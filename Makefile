@@ -1,8 +1,10 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-node dockit-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan dockit
 
 PYTHON ?= python3
+NODE ?= node
+DOCKIT := $(NODE) doc_kit/bin/dockit.js
 PYTHON_FLOOR := 3.9
-STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_kit/studio/js/manifest.json doc_kit/studio/styles/*.css doc_kit/assets/* doc_kit/*.py) src/kit.css skills/doc-kit/scripts/dockit
+STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_kit/studio/js/manifest.json doc_kit/studio/styles/*.css doc_kit/assets/* doc_kit/cli/*.js doc_kit/bin/*.js) src/kit.css
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
@@ -13,7 +15,7 @@ PY_FILES ?=
 JS_FILES ?= doc_kit/studio/js doc_kit/assets doc_kit/cli doc_kit/bin tests/node
 
 desktop/dist/index.html: $(STUDIO_SRCS)
-	$(PYTHON) skills/doc-kit/scripts/dockit playground -o $@
+	$(DOCKIT) playground -o $@
 
 help: ## Show available targets and descriptions
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -49,8 +51,8 @@ $(OXLINT): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
-lint-js: $(OXLINT) ## Syntax-check the Studio, page and Node CLI scripts (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
-	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js doc_kit/cli/*.js doc_kit/bin/*.js tests/node/*.js; do node --check "$$f" || exit 1; done
+lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
+	@for f in doc_kit/studio/js/*.js doc_kit/assets/*.js doc_kit/cli/*.js doc_kit/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
 	$(OXLINT) --deny-warnings $(JS_FILES)
 
 lint-rust: desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
@@ -89,12 +91,12 @@ test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/
 
 test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
 
-dockit-node: ## Run the Node dockit CLI beside the Python one (usage: make dockit-node ARGS="html guide.md")
-	node doc_kit/bin/dockit.js $(ARGS)
+dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
+	$(DOCKIT) $(ARGS)
 
 build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
-	$(PYTHON) skills/doc-kit/scripts/dockit minify
-	$(PYTHON) skills/doc-kit/scripts/dockit playground -o desktop/dist/index.html
+	$(DOCKIT) minify
+	$(DOCKIT) playground -o desktop/dist/index.html
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(PYTHON) scripts/check-drift.py $(MAKE) --no-print-directory build
@@ -102,12 +104,12 @@ check-drift: ## Verify make build changes no file in the working tree (your own 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
 	mkdir -p _site/showcase
-	$(PYTHON) skills/doc-kit/scripts/dockit html src/sample.md -o _site/index.html
-	$(PYTHON) skills/doc-kit/scripts/dockit html docs/syntax.en.md -o _site/syntax.en.html
-	$(PYTHON) skills/doc-kit/scripts/dockit html docs/syntax.md -o _site/syntax.html
-	$(PYTHON) skills/doc-kit/scripts/dockit playground -o _site/playground.html
-	$(PYTHON) skills/doc-kit/scripts/dockit html $(SHOWCASE_SRCS) -o _site/showcase
-	$(PYTHON) skills/doc-kit/scripts/dockit check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
+	$(DOCKIT) html src/sample.md -o _site/index.html
+	$(DOCKIT) html docs/syntax.en.md -o _site/syntax.en.html
+	$(DOCKIT) html docs/syntax.md -o _site/syntax.html
+	$(DOCKIT) playground -o _site/playground.html
+	$(DOCKIT) html $(SHOWCASE_SRCS) -o _site/showcase
+	$(DOCKIT) check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 	$(PYTHON) scripts/check-site-links.py _site
 
 smoke-installed: ## Build the sdist and wheel, install the wheel in a fresh venv, run its dockit outside the checkout (DIST_DIR=dist keeps them)

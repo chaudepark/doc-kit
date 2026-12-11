@@ -16,7 +16,6 @@ RUST_BUILD_INPUT_FILES = {
     "rustfmt.toml",
     "clippy.toml",
     ".gitattributes",
-    "skills/doc-kit/scripts/dockit",
     "src/kit.css",
 }
 RUST_BUILD_INPUT_FOLDERS = ("crates/", "desktop/", "doc_kit/")

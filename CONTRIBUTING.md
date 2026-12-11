@@ -88,7 +88,7 @@ Change behaviour test-first: write the test, see it fail, then make it pass. The
 
 ### Maintainer commands
 
-`dockit playground`, `dockit minify` and `dockit bench` build this repository and stay out of `dockit --help`; `make build` runs the first two. `python3 skills/doc-kit/scripts/dockit bench [file.md]` gives the timings the README quotes.
+`dockit playground`, `dockit minify` and `dockit bench` build this repository and stay out of `dockit --help`; `make build` runs the first two. `make dockit ARGS="bench [file.md]"` gives the timings the README quotes.
 
 ### Releasing (maintainers)
 

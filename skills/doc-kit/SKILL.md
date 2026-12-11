@@ -15,33 +15,33 @@ Write plain Markdown plus the `:::directives` below for any reader, then build i
 
 ## Commands
 
-Run `python3 "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Without a terminal it never asks, so always pass the file.
+Run `node "${CLAUDE_SKILL_DIR}/scripts/dockit"` (or `dockit`); `--help` lists the options and exit codes. Commands: `dockit html`, `dockit check`, `dockit pdf`, `dockit new`, `dockit studio`, `dockit preview`. Without a terminal it never asks, so always pass the file.
 
 ```sh
 # Markdown -> one self-contained HTML page next to it (README.md -> index.html), checked for WCAG AA,
 # self-containment and anchors. The page is written even when the check fails (exit 1).
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html <doc.md> -o <out.html>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <doc.md> -o <out.html>
 
 # A book (prev/next/contents, .md links -> .html): a folder, or several files.
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html <folder> -o dist/
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html README.md 01-intro.md 02-guide.md -o dist/
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <folder> -o dist/
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" html README.md 01-intro.md 02-guide.md -o dist/
 
 # An HTML fragment (no <html>) -> a full page: frag.html -> frag.page.html
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" html <frag.html>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" html <frag.html>
 
 # .md -> readability score 0-100 and findings; .html -> the page check (exit 1 on problems)
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" check <doc.md>
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <doc.md>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" check <page.html>
 
 # PDF through a local Chrome / Edge / Brave / Chromium (or DOCKIT_BROWSER)
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md|page.html> -o <out.pdf>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" pdf <doc.md|page.html> -o <out.pdf>
 
 # Starter document (never overwrites; Japanese when the locale is ja)
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" new <name.md>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" new <name.md>
 
 # Servers that run until stopped: start them only when the user asks, and hand over the URL they print.
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
-python3 "${CLAUDE_SKILL_DIR}/scripts/dockit" preview <doc.md>
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" studio [file_or_dir]
+node "${CLAUDE_SKILL_DIR}/scripts/dockit" preview <doc.md>
 ```
 
 ## Authoring Syntax
