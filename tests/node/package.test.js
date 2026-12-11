@@ -91,7 +91,7 @@ test('the readmes install the package by its npm name, on the node version its e
   for (const doc of ['README.md', 'README.ja.md']) {
     const text = fs.readFileSync(`${REPO}/${doc}`, 'utf-8');
     assert.ok(text.includes(`npm install -g ${MANIFEST.name}\n`), `${doc} installs ${MANIFEST.name} from npm`);
-    assert.ok(text.includes(`npm install -g ./doc-kit/doc_kit\n`), `${doc} installs from a checkout until #133 publishes`);
+    assert.doesNotMatch(text, /not published yet|まだ公開していません/, `${doc} no longer says the npm package is unpublished`);
     assert.ok(text.includes(`Node.js ${minimum}`), `${doc} names Node.js ${minimum}`);
     assert.doesNotMatch(text, /uv tool install|pipx install|pip install|Python 3\.9/, `${doc} no longer installs the retired Python package`);
   }

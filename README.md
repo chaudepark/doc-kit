@@ -42,13 +42,6 @@ Most people never open a terminal: they write in **doc-kit Studio**, the desktop
 npm install -g doc-kit-studio
 ```
 
-The npm package is not published yet ([#133](https://github.com/chaudepark/doc-kit/issues/133)). Until then, install it from a checkout:
-
-```sh
-git clone https://github.com/chaudepark/doc-kit.git
-npm install -g ./doc-kit/doc_kit
-```
-
 The Python package `doc-kit-studio` on PyPI stays at 0.11.0 and is no longer developed; remove it with `uv tool uninstall doc-kit-studio` or `pipx uninstall doc-kit-studio`.
 
 Then just type `dockit`. A numbered menu asks what you want (open Studio, make HTML or PDF, start a new document, check a document) and which file. Nothing to memorize.

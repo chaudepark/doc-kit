@@ -42,13 +42,6 @@
 npm install -g doc-kit-studio
 ```
 
-npm パッケージはまだ公開していません（[#133](https://github.com/chaudepark/doc-kit/issues/133)）。それまではチェックアウトから入れてください：
-
-```sh
-git clone https://github.com/chaudepark/doc-kit.git
-npm install -g ./doc-kit/doc_kit
-```
-
 PyPI の Python パッケージ `doc-kit-studio` は 0.11.0 のまま残し、今後は開発しません。`uv tool uninstall doc-kit-studio` または `pipx uninstall doc-kit-studio` で削除できます。
 
 あとは `dockit` と打つだけです。番号つきのメニューが、やりたいこと（Studio を開く・HTML や PDF にする・新しい文書を作る・文章をチェックする）と対象のファイルを聞いてくれます。覚えることはありません。
