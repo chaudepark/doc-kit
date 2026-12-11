@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80" fill="none" role="img" aria-label="doc-kit">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 242 80" width="242" height="80" fill="none" role="img" aria-label="doc-kit">
   <g transform="translate(2 2) scale(0.59375)">
     <rect x="18" y="18" width="82" height="94" rx="14" transform="rotate(-7 64 64)" fill="#eff1f5" stroke="#cdd3df" stroke-width="3.8"/>
     <path d="M38 15H84L108 39V98C108 106.284 101.284 113 93 113H38C29.7157 113 23 106.284 23 98V30C23 21.7157 29.7157 15 38 15Z" fill="#ffffff" stroke="#b4bccb" stroke-width="4.2" stroke-linejoin="round"/>
@@ -8,5 +8,18 @@
     <rect x="39" y="78" width="43" height="7" rx="2.5" fill="#434b59"/>
     <rect x="39" y="91" width="31" height="7" rx="2.5" fill="#596273"/>
   </g>
-  <text x="86" y="53" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-0.03em" fill="#14171d">doc<tspan fill="#596273" font-weight="500">-kit</tspan></text>
+  <g fill="#14171d" fill-rule="evenodd">
+    <path d="M106.00 43.50A11.50 11.50 0 1 0 83.00 43.50A11.50 11.50 0 1 0 106.00 43.50ZM101.30 43.50A6.80 6.80 0 1 1 87.70 43.50A6.80 6.80 0 1 1 101.30 43.50Z"/>
+    <path d="M101.3 21H106.0V55H101.3V21Z"/>
+    <path d="M134.00 43.50A11.50 11.50 0 1 0 111.00 43.50A11.50 11.50 0 1 0 134.00 43.50ZM129.30 43.50A6.80 6.80 0 1 1 115.70 43.50A6.80 6.80 0 1 1 129.30 43.50Z"/>
+    <path d="M158.80 36.74A11.50 11.50 0 1 0 158.80 50.26L155.00 47.50A6.80 6.80 0 1 1 155.00 39.50Z"/>
+  </g>
+  <g fill="#596273">
+    <path d="M165.0 42H175.5V45.8H165.0V42Z"/>
+    <path d="M182.0 21H186.0V55H182.0V21Z"/>
+    <path d="M195.8 32H200.8L190.5 42.3L201.4 55H196.1L187.5 44.8L186.0 46.2V41.1L195.8 32Z"/>
+    <path d="M208.0 32H212.0V55H208.0V32Z"/>
+    <path d="M212.45 24.8A2.45 2.45 0 1 0 207.55 24.8A2.45 2.45 0 1 0 212.45 24.8Z"/>
+    <path d="M221.8 24.5H225.8V32H231.3V35.8H225.8V48.2C225.8 50.4 227.0 51.4 229.2 51.4H231.6V55H228.4C223.9 55 221.8 52.7 221.8 48.3V35.8H217.8V32H221.8V24.5Z"/>
+  </g>
 </svg>
