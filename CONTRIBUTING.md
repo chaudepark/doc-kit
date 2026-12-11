@@ -117,7 +117,7 @@ npm adds a trusted publisher only to a package that exists, so the maintainer pu
 1. `npm login`: sign in in the browser with the passkey.
 2. `npm publish` in the placeholder folder.
 3. On npmjs.com, open `doc-kit-studio` → *Settings* → *Trusted Publisher* → *GitHub Actions*, and enter user `chaudepark`, repository `doc-kit`, workflow filename `release.yml`, environment `npm`. Tick *npm publish*: a new configuration may only stage a version until it is ticked.
-4. In the same settings, under *Publishing access*, choose *Require two-factor authentication and disallow tokens*.
+4. In the same settings, under *Publishing access*, choose *Require two-factor authentication and disallow bypass 2fa tokens (recommended)*.
 5. `npm logout`.
 6. Within 2 days, cut the first release through CI ([Releasing](#releasing-maintainers)): a trusted publisher that publishes nothing for 2 days expires, and step 3 is done again.
 
