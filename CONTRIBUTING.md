@@ -74,7 +74,7 @@ The one list of the project's rules: each row names the check that holds it, or 
   ```sh
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
   ```
-- **Node.js 24** and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
+- **Node.js 26.15.0 or later** and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
 
 ### Local gates
 

@@ -3345,6 +3345,21 @@ class TestRepositoryContracts(unittest.TestCase):
         split = {a: sorted(p) for a, p in pins.items() if len(p) > 1}
         self.assertEqual(split, {}, "one action, one pin: bump it in every workflow at once")
 
+    NODE_SECURITY_FLOOR = (26, 15, 0)
+
+    def test_every_workflow_runs_an_exact_node_at_or_above_the_security_floor(self):
+        versions = [
+            (wf.name, raw.strip("\"'"))
+            for wf in sorted((REPO / ".github" / "workflows").glob("*.yml"))
+            for raw in re.findall(r"(?m)^\s*node-version:\s*(\S+)", wf.read_text(encoding="utf-8"))
+        ]
+        self.assertNotEqual(versions, [], "test.yml sets up Node for oxlint, pnpm and the Studio runtime tests")
+        floor = ".".join(map(str, self.NODE_SECURITY_FLOOR))
+        for name, v in versions:
+            m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", v)
+            self.assertIsNotNone(m, f"{name}: node-version {v} lets setup-node take an older cached build; pin an exact x.y.z")
+            self.assertGreaterEqual(tuple(map(int, m.groups())), self.NODE_SECURITY_FLOOR, f"{name}: node-version {v} is below {floor}")
+
     CI_SETUP_STEPS = {
         "Install pypa/build",
         "Read Rust toolchain version",
