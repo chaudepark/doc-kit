@@ -91,17 +91,17 @@ dockit --help           # すべてのコマンド・オプション・終了コ
 
 ## AI エージェントと使う
 
-エージェントにこのリポジトリの URL と、次のようなプロンプトを渡します（英語のほうが LLM によく効きます）：
+新しい仲間のための説明書は、AI エージェントに書いてもらえます。Claude Code などのコーディングエージェントでプロジェクトを開き、次のプロンプトを渡します（英語のほうが LLM によく効きます）：
 
 ```text
-Install the doc-kit CLI with `npm install -g doc-kit-studio`.
-Write <your topic> as report.md, following
+Read this project's README, docs/ and source, and write an onboarding guide
+for a new developer as docs/onboarding.md, following
 https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
-Run `dockit check report.md` and fix every finding until it exits 0,
-then run `dockit html report.md`.
+Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
+until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
 ```
 
-エージェントが `dockit` を実行すると、出力の冒頭に doc-kit のページに必要なもの（冒頭の要約、用語集、かんたん / くわしく切替の `:::deep`）の短い説明が付き、指摘ごとに貼り付け用の例が出ます。Claude Code では、上のプラグインを入れると同じ内容をスキルとして読めます。
+エージェントはプロジェクトを読んで説明書を書き、`dockit check` の指摘がなくなるまで直します。できあがるのは、結論から始まり、言葉にはその場で説明が付き、「かんたん / くわしく」を読む人が選べる 1 冊です。エージェントが `dockit` を実行すると、出力の冒頭に doc-kit のページに必要なものの短い説明が付き、指摘ごとに貼り付け用の例が出ます。Claude Code では、上のプラグインを入れると同じ内容をスキルとして読めます。
 
 ## リポジトリ構成
 

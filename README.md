@@ -91,17 +91,17 @@ dockit --help           # every command, option and exit code
 
 ## With an AI agent
 
-Give the agent this repository's URL and a prompt like this one:
+The guide for that new teammate can be written by an AI agent. Open your project in a coding agent such as Claude Code and give it this prompt:
 
 ```text
-Install the doc-kit CLI with `npm install -g doc-kit-studio`.
-Write <your topic> as report.md, following
+Read this project's README, docs/ and source, and write an onboarding guide
+for a new developer as docs/onboarding.md, following
 https://github.com/chaudepark/doc-kit/blob/main/docs/syntax.en.md.
-Run `dockit check report.md` and fix every finding until it exits 0,
-then run `dockit html report.md`.
+Run `npx -y doc-kit-studio check docs/onboarding.md` and fix every finding
+until it exits 0, then run `npx -y doc-kit-studio html docs/onboarding.md`.
 ```
 
-Run by an agent, `dockit` starts its output with a short brief on what a doc-kit page needs (a summary first, a glossary, `:::deep` for the Simple | Full switch), and each finding comes with a snippet to paste. In Claude Code, the plugin above gives the agent the same guide as a skill.
+The agent reads the project, writes the guide and keeps fixing it until `dockit check` finds nothing left. The result opens with its conclusion, explains its terms where they appear and lets readers choose Simple or Full. Run by an agent, `dockit` starts its output with a short brief on what a doc-kit page needs, and each finding comes with a snippet to paste. In Claude Code, the plugin above gives the agent the same guide as a skill.
 
 ## Repository Layout
 
