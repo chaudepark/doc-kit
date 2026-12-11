@@ -58,20 +58,26 @@
 
 <main id="top">
   <section class="hero">
-    <div class="wrap hero-inner">
-      <div class="hero-badge">
-        <span class="hero-dot" aria-hidden="true"></span>
-        <span>MIT Open Source · ~1.5 MB · 100% Offline</span>
-      </div>
-      <h1 data-ja="読む人を置いていかない資料を。" data-en="Documents that leave no reader behind.">読む人を置いていかない資料を。</h1>
-      <p class="hero-lead" data-ja="散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。" data-en="Turn a stack of Markdown into one book people can actually read. Checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。</p>
+    <div class="hero-stage">
+      <canvas class="hero-sea" aria-hidden="true"></canvas>
+      <div class="wrap hero-inner">
+        <div class="hero-badge">
+          <span class="hero-dot" aria-hidden="true"></span>
+          <span>MIT Open Source · ~1.5 MB · 100% Offline</span>
+        </div>
+        <p class="hero-tagline" lang="en">documents come in like tides</p>
+        <h1 data-ja="読む人を置いていかない資料を。" data-en="Documents that leave no reader behind.">読む人を置いていかない資料を。</h1>
+        <p class="hero-lead" data-ja="散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。" data-en="Turn a stack of Markdown into one book people can actually read. Checked, self-contained HTML or PDF, plus a ~1.5 MB offline Studio.">散らばった Markdown の山を、結論から読める「1 冊」に変えます。検査済みで 1 枚に完結する HTML・PDF と、約 1.5 MB のオフライン Studio。</p>
 
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="playground.html" data-ja="ブラウザで Studio を開く" data-en="Open Browser Studio">ブラウザで Studio を開く</a>
-        <a class="btn btn-ghost" href="#download" data-ja="ダウンロード（約 1.5 MB）" data-en="Download (~1.5 MB)">ダウンロード（約 1.5 MB）</a>
-        <a class="btn btn-ghost" href="sample.html" data-ja="サンプルページを見る" data-en="See Live Sample">サンプルページを見る</a>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="playground.html" data-ja="ブラウザで Studio を開く" data-en="Open Browser Studio">ブラウザで Studio を開く</a>
+          <a class="btn btn-ghost" href="#download" data-ja="ダウンロード（約 1.5 MB）" data-en="Download (~1.5 MB)">ダウンロード（約 1.5 MB）</a>
+          <a class="btn btn-ghost" href="sample.html" data-ja="サンプルページを見る" data-en="See Live Sample">サンプルページを見る</a>
+        </div>
       </div>
+    </div>
 
+    <div class="wrap hero-demo">
       <div class="demo-win" aria-label="Interactive doc-kit preview">
         <div class="demo-bar">
           <div class="demo-bar-left">
@@ -398,5 +404,6 @@ dockit html doc.md</pre>
 </footer>
 
 <script src="site.js"></script>
+<script src="tides-sea.js"></script>
 </body>
 </html>
