@@ -78,14 +78,42 @@ function marksInEditor() {
   return [...edMarksText.querySelectorAll('.st-ed-warn')].map(span => ({ line: Number(span.dataset.line), rects: [...span.getClientRects()] }));
 }
 
+function placeEditorTip(line, x, y) {
+  edTip.textContent = editorWarningsByLine.get(line).join('\n');
+  edTip.hidden = false;
+  edTip.style.left = px(Math.max(8, Math.min(x + 12, window.innerWidth - edTip.offsetWidth - 8)));
+  edTip.style.top = px(y + 18);
+}
+
 function showEditorTipAt(e) {
   if (edMarks.hidden || typeof getComputedStyle !== 'function') return;
   const line = lineUnderPointer(marksInEditor(), e.clientX, e.clientY, parseFloat(getComputedStyle(ed).lineHeight) || 0);
   if (!line) { hideEditorTip(); return; }
-  edTip.textContent = editorWarningsByLine.get(line).join('\n');
-  edTip.hidden = false;
-  edTip.style.left = px(Math.max(8, Math.min(e.clientX + 12, window.innerWidth - edTip.offsetWidth - 8)));
-  edTip.style.top = px(e.clientY + 18);
+  placeEditorTip(line, e.clientX, e.clientY);
+}
+
+const KEYS_THAT_MOVE_THE_CARET = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+const caretLine = () => ed.value.slice(0, ed.selectionStart).split('\n').length;
+
+function showEditorTipAtCaretLine() {
+  if (edMarks.hidden) return;
+  const line = caretLine();
+  const rect = marksInEditor().find(mark => mark.line === line)?.rects[0];
+  if (!rect) { hideEditorTip(); return; }
+  placeEditorTip(line, rect.left, rect.bottom);
+}
+
+function showEditorTipAfterCaretKey(e) {
+  if (KEYS_THAT_MOVE_THE_CARET.has(e.key)) showEditorTipAtCaretLine();
+}
+
+function jumpToFindingLine(e) {
+  const line = Number(e.target?.dataset?.line);
+  if (!line) return;
+  docPop.classList.remove('open');
+  docBtn.setAttribute('aria-expanded', 'false');
+  jumpToLine(line);
+  showEditorTipAtCaretLine();
 }
 
 function hideEditorTip() {
@@ -96,4 +124,6 @@ ed.addEventListener('scroll', followEditorScrollWithMarks);
 ed.addEventListener('mousemove', showEditorTipAt);
 ed.addEventListener('mouseleave', hideEditorTip);
 ed.addEventListener('keydown', hideEditorTip);
+ed.addEventListener('keyup', showEditorTipAfterCaretKey);
+docBody.addEventListener('click', jumpToFindingLine);
 if (typeof ResizeObserver === 'function') new ResizeObserver(layoutEditorMarks).observe(ed);

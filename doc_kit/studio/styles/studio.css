@@ -280,7 +280,11 @@ button, input, select, textarea { font-family: inherit; }
 .st-pop ul { margin: 0; padding-left: 1.1rem; font-size: .8rem; line-height: 1.65; color: var(--fg2); }
 .st-pop li + li { margin-top: .3rem; }
 .st-pop-ok { margin: 0; font-size: .8rem; color: var(--ok); }
-.st-pop-line { color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-pop-line {
+  padding: 0 .3rem; border: 1px solid var(--bd2); border-radius: 4px; background: transparent; color: var(--fg);
+  font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+}
+.st-pop-line:hover, .st-pop-line:focus-visible { border-color: var(--acc-bd); }
 
 .st-cmd-bg {
   position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .58); backdrop-filter: blur(3px);

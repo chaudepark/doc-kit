@@ -1036,12 +1036,15 @@ const ed = { value: '', addEventListener() {} };
 const syncBtn = { addEventListener() {} };
 __COMPILER_SRC__
 __PREVIEW_SRC__
-updateDoctor('# Title\n\n#### Skipped\n\n![](a.png)\n');
+const marks = updateDoctor('# Title\n\n#### Skipped\n\n![](a.png)\n');
+assert.deepStrictEqual(marks.map(m => m.line), [3, 5], 'each finding underlines its line');
+assert.strictEqual(marks[0].message, '見出し階層が飛んでいます（h1 → h4: Skipped）。\n→ ここは h2 にします。', 'the reason, then what to do');
 assert.strictEqual(docBtn.textContent, 'Doctor · 2 件');
 assert.ok(classes.has('warn'));
 assert.strictEqual(docTitle.textContent, 'doc-kit Doctor — 指摘 2 件');
 assert.ok(!/\/100|Score|· [A-D]\b/.test(docBtn.textContent + docTitle.textContent + docBody.innerHTML), 'no score and no grade');
-assert.ok(docBody.innerHTML.includes('3 行目') && docBody.innerHTML.includes('5 行目'), docBody.innerHTML);
+assert.ok(docBody.innerHTML.includes('<button type="button" class="st-pop-line" data-line="3">3 行目</button>'), 'each line is a button that moves the caret there: ' + docBody.innerHTML);
+assert.ok(docBody.innerHTML.includes('data-line="5">5 行目</button>'), docBody.innerHTML);
 assert.ok(docBody.innerHTML.includes('見出し階層が飛んでいます（h1 → h4: Skipped）'), docBody.innerHTML);
 assert.ok(docBody.innerHTML.includes('alt'), docBody.innerHTML);
 updateDoctor('# 題名\n\n短いメモです。\n');

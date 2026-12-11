@@ -21,6 +21,7 @@ function printPreview() {
 function toggleDoctor() {
   const o = docPop.classList.toggle('open');
   docBtn.setAttribute('aria-expanded', o ? 'true' : 'false');
+  if (o) docBody.querySelector('button')?.focus();
 }
 
 const COMMANDS = [

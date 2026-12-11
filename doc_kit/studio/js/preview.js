@@ -31,8 +31,9 @@ function updateDoctor(md) {
   docBtn.classList.toggle('warn', findings.length > 0);
   docTitle.textContent = findings.length ? `doc-kit Doctor — 指摘 ${findings.length} 件` : 'doc-kit Doctor';
   docBody.innerHTML = findings.length
-    ? `<ul>${findings.map(f => `<li><span class="st-pop-line">${f.line} 行目</span> ${esc(doctorTextJa(f).join(' '))}</li>`).join('')}</ul>`
+    ? `<ul>${findings.map(f => `<li><button type="button" class="st-pop-line" data-line="${f.line}">${f.line} 行目</button> ${esc(doctorTextJa(f).join(' '))}</li>`).join('')}</ul>`
     : '<p class="st-pop-ok">✓ 認知負荷の問題は見つかりませんでした。すっきり読みやすい構成です！</p>';
+  return findings.map(f => ({ line: f.line, message: doctorTextJa(f).join('\n→ ') }));
 }
 
 const PV_BRIDGE_JS = document.getElementById('pv-bridge')?.textContent || '';
@@ -177,8 +178,7 @@ function render() {
     pv.srcdoc = previewDocument(c, appState.pvSession, pvToken());
   }
 
-  updateDoctor(ed.value);
-  markWarningsInEditor(c.warnings);
+  markWarningsInEditor([...c.warnings, ...updateDoctor(ed.value)]);
   updateCursorStats();
   if (findBar.classList.contains('open')) refreshFindMatches(false);
   stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;

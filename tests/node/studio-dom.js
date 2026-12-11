@@ -54,6 +54,7 @@ function makeEl(id = '') {
       this.selectionStart = this.selectionEnd = s + rep.length;
     },
     querySelectorAll() { return []; },
+    querySelector() { return null; },
     appendChild() {},
     focus() {},
     select() {},

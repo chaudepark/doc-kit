@@ -445,6 +445,16 @@ ed.dispatch('mousemove', { clientX: 60, clientY: 150 });
 ed.scrollTop = 321;
 ed.dispatch('scroll', {});
 out.afterScroll = { tipHidden: tip.hidden, transform: marksText.style.transform };
+tip.offsetWidth = 100;
+ed.selectionStart = text.split('\\n').slice(0, 5).join('\\n').length + 3;
+ed.dispatch('keyup', { key: 'ArrowDown' });
+out.tipAtTheCaretLine = { hidden: tip.hidden, text: tip.textContent, left: tip.style.left, top: tip.style.top };
+ed.dispatch('keydown', { key: 'x' });
+ed.dispatch('keyup', { key: 'x' });
+out.tipWhileTyping = tip.hidden;
+ed.selectionStart = 0;
+ed.dispatch('keyup', { key: 'ArrowUp' });
+out.tipOffTheMarkedLines = tip.hidden;
 markWarningsInEditor([]);
 out.cleared = { hidden: marksLayer.hidden, html: marksText.innerHTML, tipHidden: tip.hidden };
 process.stdout.write(JSON.stringify(out));
@@ -922,7 +932,8 @@ const LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY = [
 ];
 
 function assertTheEditorSourcesWireTheMarks() {
-  assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(ed\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(c\.warnings\);/);
+  assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(ed\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.c\.warnings, \.\.\.updateDoctor\(ed\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
+  assert.match(read('doc_kit/studio/index.html'), /id="ed-tip" role="tooltip" aria-live="polite" hidden>/, 'a screen reader hears the reason when the caret reaches a marked line');
   assert.ok(!read(`${STUDIO_JS_DIR}/app.js`).includes('markWarningsInEditor'), 'marks follow a compile, not a keystroke');
   const css = read('doc_kit/studio/styles/studio.css');
   assert.match(css, /\.st-ed-marks \{[^}]*position: absolute;[^}]*pointer-events: none;/);
@@ -957,6 +968,9 @@ function assertTheLayerShowsHidesAndScrolls(out) {
   assert.deepEqual(out.tipOverAMark, { hidden: false, text: "image '../y.png' not embedded: '..' leaves the document's folder; its alt text is shown instead" });
   assert.equal(out.tipAwayFromMarks, true);
   assert.deepEqual(out.afterScroll, { tipHidden: true, transform: 'translate(0px, -321px)' });
+  assert.deepEqual(out.tipAtTheCaretLine, { hidden: false, text: out.tipOverAMark.text, left: '52px', top: '175px' }, 'moving the caret onto a marked line shows its reason under the line, without a mouse');
+  assert.equal(out.tipWhileTyping, true, 'typing does not pop the reason up');
+  assert.equal(out.tipOffTheMarkedLines, true);
   assert.deepEqual(out.cleared, { hidden: true, html: '', tipHidden: true });
 }
 
