@@ -25,7 +25,10 @@ TARBALL_HAS = (
     "package/assets/kit.css",
     "package/studio/index.html",
     "package/studio/js/manifest.json",
+    "package/docs/syntax.en.md",
+    "package/docs/syntax.md",
 )
+SHIPPED_COPIES = {f"package/docs/{name}": REPO / "docs" / name for name in ("syntax.en.md", "syntax.md")}
 TARBALL_LACKS = (".py", "/tests/", "/__pycache__/", ".map")
 PLACEHOLDERS = ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__")
 
@@ -67,6 +70,17 @@ def tarball_problems(dist: pathlib.Path) -> list[str]:
     problems += [f"package.json declares {key}" for key in ("scripts", "dependencies") if key in manifest]
     problems += [] if manifest.get("name") == PACKAGE_NAME else [f"package.json names {manifest.get('name')!r}, not {PACKAGE_NAME}"]
     return problems
+
+
+def copy_problems(dist: pathlib.Path, copies: dict[str, pathlib.Path] = SHIPPED_COPIES) -> list[str]:
+    with tarfile.open(next(dist.glob("*.tgz"))) as tf:
+        names = tf.getnames()
+        shipped = {name: tf.extractfile(name).read() for name in copies if name in names}
+    return [
+        f"tarball's {name} differs from {copies[name]}; run make build"
+        for name, data in shipped.items()
+        if data != copies[name].read_bytes()
+    ]
 
 
 def wait_for_studio_port(studio: subprocess.Popen, log: pathlib.Path) -> int:
@@ -160,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         dist.mkdir()
         work.mkdir()
         must(pack_command(dist, npm), cwd=tmp)
-        problems = tarball_problems(dist)
+        problems = tarball_problems(dist) or copy_problems(dist)
         if problems:
             fail("\n  ".join(["the packed tarball is wrong:", *problems]))
         must(install_command(next(dist.glob("*.tgz")), prefix, npm), cwd=tmp)

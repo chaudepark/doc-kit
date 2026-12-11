@@ -27,6 +27,8 @@
   "files": [
     "bin/dockit.js",
     "cli/*.js",
+    "docs/syntax.en.md",
+    "docs/syntax.md",
     "assets/enhance.js",
     "assets/kit.css",
     "i18n/*.json",

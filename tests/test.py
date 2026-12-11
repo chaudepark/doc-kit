@@ -1042,6 +1042,22 @@ class TestMakeTargets(unittest.TestCase):
             )
             (dist / "doc-kit-studio-1.0.0.tgz").unlink()
             self.assertIn("one npm tarball", mod.tarball_problems(dist)[0])
+        self.assertEqual(
+            {name: source.relative_to(REPO).as_posix() for name, source in mod.SHIPPED_COPIES.items()},
+            {"package/docs/syntax.en.md": "docs/syntax.en.md", "package/docs/syntax.md": "docs/syntax.md"},
+        )
+        self.assertTrue(set(mod.SHIPPED_COPIES) <= set(mod.TARBALL_HAS))
+        with tempfile.TemporaryDirectory() as td:
+            dist, source = pathlib.Path(td, "dist"), pathlib.Path(td, "guide.md")
+            dist.mkdir()
+            source.write_text("# Guide\n", encoding="utf-8")
+            write_an_npm_tarball_holding(dist / "doc-kit-studio-1.0.0.tgz", {"name": "doc-kit-studio"}, ("package/docs/guide.md",))
+            self.assertEqual(
+                mod.copy_problems(dist, {"package/docs/guide.md": source}),
+                [f"tarball's package/docs/guide.md differs from {source}; run make build"],
+            )
+            source.write_bytes(b"")
+            self.assertEqual(mod.copy_problems(dist, {"package/docs/guide.md": source}), [])
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^smoke-installed: .*## .+\n\t\$\(PYTHON\) scripts/smoke-installed\.py")
 

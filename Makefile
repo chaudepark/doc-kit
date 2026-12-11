@@ -95,9 +95,11 @@ bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (test
 dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
 	$(DOCKIT) $(ARGS)
 
-build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html)
+build: ## Rebuild minified kit.css and Studio bundle (desktop/dist/index.html), and copy the syntax guides into the npm package (doc_kit/docs/)
 	$(DOCKIT) minify
 	$(DOCKIT) playground -o desktop/dist/index.html
+	mkdir -p doc_kit/docs
+	cp docs/syntax.en.md docs/syntax.md doc_kit/docs/
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(PYTHON) scripts/check-drift.py $(MAKE) --no-print-directory build

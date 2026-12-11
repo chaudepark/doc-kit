@@ -12,6 +12,7 @@ const MANIFEST = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/package.json`, 'utf-
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'prepack', 'postpack', 'prepublishOnly', 'publish', 'postpublish'];
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
 const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/styles/studio.css'];
+const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
 const RELATIVE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|\bnew URL\(\s*)'(\.{1,2}\/[^']+)'/g;
 
 function packedFiles() {
@@ -64,9 +65,17 @@ test('npm pack takes exactly the files the CLI loads and the Studio page it serv
   const packed = packedFiles();
   const studioScripts = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/studio/js/manifest.json`, 'utf-8')).modules.map(name => `studio/js/${name}`);
   const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
-  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES, ...catalogs]);
+  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES]);
   assert.deepEqual(packed.map(file => file.path).sort(), [...expected].sort());
   assert.equal(packed.find(file => file.path === MANIFEST.bin.dockit).mode & 0o111, 0o111);
+});
+
+test('npm pack ships the syntax guides byte for byte as the repository holds them in docs/', () => {
+  const packed = packedFiles().map(file => file.path);
+  for (const guide of SYNTAX_GUIDES) {
+    assert.ok(packed.includes(guide), `npm pack ships ${guide}`);
+    assert.ok(fs.readFileSync(`${PACKAGE_DIR}/${guide}`).equals(fs.readFileSync(`${REPO}/${guide}`)), `doc_kit/${guide} differs from ${guide}: run make build`);
+  }
 });
 
 test('the packed files run on their own, outside the checkout', () => {

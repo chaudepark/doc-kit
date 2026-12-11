@@ -38,6 +38,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | No purple: not in kit.css, and `dockit check` refuses it in a page's `<style>` (SVG drawings keep their own colours) | `tests/node/design.test.js::zero purple and zero framework bloat`, `tests/node/design.test.js::the page check refuses purple in author styles but not the kit issue 122` |
 | Surfaces stay neutral; accent color only marks what can be acted on | judgment |
 | `doc_kit/assets/kit.css` is built from `src/kit.css` | `tests/node/design.test.js::built css matches src`, `make check-drift` (`test.py::TestMakeTargets.test_check_drift_fails_only_for_what_the_build_changed`) |
+| The npm package's syntax guides (`doc_kit/docs/`) are byte-for-byte copies of `docs/syntax.en.md` and `docs/syntax.md`, made by `make build` | `tests/node/package.test.js::npm pack ships the syntax guides byte for byte as the repository holds them in docs/`, `make check-drift`, `make smoke-installed` |
 | CI only calls make targets; every check runs locally (`make ci`) | `test.py::TestRepositoryContracts.test_ci_only_calls_make_targets_so_every_check_runs_locally` |
 | The npm tarball, installed into a fresh prefix, works outside the checkout | `make smoke-installed`, `test.py::TestMakeTargets.test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships` |
 | Make it self-evident from the repository's names and structure | judgment |
