@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 import http.client
-import importlib.util
+import json
 import os
 import pathlib
 import re
@@ -13,14 +13,20 @@ import sys
 import tarfile
 import tempfile
 import time
-import zipfile
 from typing import NoReturn
 
-DESCRIPTION = "Build the sdist and wheel, install the wheel into a fresh venv and run its `dockit` outside the checkout."
+DESCRIPTION = "Pack the npm package, install the tarball into a fresh prefix and run its `dockit` outside the checkout."
 REPO = pathlib.Path(__file__).resolve().parent.parent
-SDIST_HAS = ("/doc_kit/assets/kit.css", "/doc_kit/studio/index.html", "/tests/fixtures/kitchen_sink.md")
-SDIST_LACKS = ("/.claude/", "/tools/dev/", "/.githooks/")
-WHEEL_HAS = ("doc_kit/assets/kit.css", "doc_kit/assets/enhance.js", "doc_kit/studio/index.html", "doc_kit/studio/js/manifest.json")
+PACKAGE_DIR = REPO / "doc_kit"
+PACKAGE_NAME = "doc-kit-studio"
+TARBALL_HAS = (
+    "package/package.json",
+    "package/bin/dockit.js",
+    "package/assets/kit.css",
+    "package/studio/index.html",
+    "package/studio/js/manifest.json",
+)
+TARBALL_LACKS = (".py", "/tests/", "/__pycache__/", ".map")
 PLACEHOLDERS = ("__KIT_CSS__", "__KIT_JS__", "__STUDIO_CSS__", "__STUDIO_JS__", "__STUDIO_TOKEN__")
 
 
@@ -39,37 +45,28 @@ def must(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     return r
 
 
-def build_command(out_dir: pathlib.Path, uv: str | None, has_build: bool) -> list[str]:
-    if uv:
-        return [uv, "build", "--quiet", "--out-dir", str(out_dir), str(REPO)]
-    if has_build:
-        return [sys.executable, "-m", "build", "--outdir", str(out_dir), str(REPO)]
-    fail("needs uv (https://docs.astral.sh/uv/) or the build package (python3 -m pip install build)")
+def pack_command(out_dir: pathlib.Path, npm: str | None) -> list[str]:
+    if not npm:
+        fail("needs npm, which comes with Node.js (https://nodejs.org/)")
+    return [npm, "pack", "--ignore-scripts", "--pack-destination", str(out_dir), str(PACKAGE_DIR)]
 
 
-def dist_problems(dist: pathlib.Path) -> list[str]:
-    wheels, sdists = sorted(dist.glob("*.whl")), sorted(dist.glob("*.tar.gz"))
-    if len(wheels) != 1 or len(sdists) != 1:
-        return [f"expected one wheel and one sdist in {dist}, found {[p.name for p in wheels + sdists]}"]
-    with tarfile.open(sdists[0]) as tf:
-        sdist = tf.getnames()
-    with zipfile.ZipFile(wheels[0]) as zf:
-        wheel = set(zf.namelist())
-    problems = [f"sdist lacks {p}" for p in SDIST_HAS if not any(n.endswith(p) for n in sdist)]
-    problems += [f"sdist ships {p}" for p in SDIST_LACKS if any(p in n for n in sdist)]
-    problems += [f"wheel lacks {p}" for p in WHEEL_HAS if p not in wheel]
+def install_command(tarball: pathlib.Path, prefix: pathlib.Path, npm: str) -> list[str]:
+    return [npm, "install", "--global", "--prefix", str(prefix), "--offline", "--ignore-scripts", "--no-audit", "--no-fund", str(tarball)]
+
+
+def tarball_problems(dist: pathlib.Path) -> list[str]:
+    tarballs = sorted(dist.glob("*.tgz"))
+    if len(tarballs) != 1:
+        return [f"expected one npm tarball in {dist}, found {[p.name for p in tarballs]}"]
+    with tarfile.open(tarballs[0]) as tf:
+        names = tf.getnames()
+        manifest = json.load(tf.extractfile("package/package.json")) if "package/package.json" in names else {}
+    problems = [f"tarball lacks {p}" for p in TARBALL_HAS if p not in names]
+    problems += [f"tarball ships {p}" for p in TARBALL_LACKS if any(p in n for n in names)]
+    problems += [f"package.json declares {key}" for key in ("scripts", "dependencies") if key in manifest]
+    problems += [] if manifest.get("name") == PACKAGE_NAME else [f"package.json names {manifest.get('name')!r}, not {PACKAGE_NAME}"]
     return problems
-
-
-def install(wheel: pathlib.Path, venv: pathlib.Path, uv: str | None) -> str:
-    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if uv:
-        must([uv, "venv", "--quiet", "--python", sys.executable, str(venv)])
-        must([uv, "pip", "install", "--quiet", "--offline", "--no-deps", "--python", str(python), str(wheel)])
-    else:
-        must([sys.executable, "-m", "venv", str(venv)])
-        must([str(python), "-m", "pip", "install", "--quiet", "--no-index", "--no-deps", str(wheel)])
-    return str(python.parent / "dockit")
 
 
 def wait_for_studio_port(studio: subprocess.Popen, log: pathlib.Path) -> int:
@@ -107,14 +104,14 @@ def studio_serves_its_token_page(dockit: str, work: pathlib.Path, env: dict) -> 
 
 
 def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    env = {k: v for k, v in os.environ.items() if k not in ("NODE_OPTIONS", "NODE_PATH")}
 
     def dockit_ok(*args: str) -> subprocess.CompletedProcess:
         return must([dockit, *args], cwd=work, env=env)
 
     shown = dockit_ok("--version").stdout.strip()
     if shown != f"dockit {version}":
-        fail(f"dockit --version says {shown!r}, pyproject.toml says {version}")
+        fail(f"dockit --version says {shown!r}, doc_kit/package.json says {version}")
     usage = run([dockit], cwd=work, env=env)
     if usage.returncode != 2 or "dockit html" not in usage.stderr:
         fail(f"dockit with no arguments should print usage and exit 2, exited {usage.returncode}\n{usage.stderr}")
@@ -122,6 +119,7 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
     dockit_ok("smoke.md")
     if not (work / "smoke.html").is_file():
         fail("dockit smoke.md wrote no smoke.html")
+    dockit_ok("html", "smoke.md", "-o", "smoke-o.html")
     dockit_ok("check", "smoke.html")
     dockit_ok("check", "smoke.md")
     dockit_ok("playground", "-o", "smoke-pg.html")
@@ -132,35 +130,39 @@ def smoke(dockit: str, work: pathlib.Path, version: str) -> None:
     studio_serves_its_token_page(dockit, work, env)
     for maintainer_only in ("bench", "minify", "playground"):
         r = run([dockit, maintainer_only], cwd=work, env=env)
-        if r.returncode == 0 or "Traceback" in r.stderr:
-            fail(f"dockit {maintainer_only} outside a checkout should fail without a traceback, exited {r.returncode}\n{r.stderr}")
+        if r.returncode == 0 or "    at " in r.stderr:
+            fail(f"dockit {maintainer_only} outside a checkout should fail without a stack trace, exited {r.returncode}\n{r.stderr}")
 
 
-def keep_built_packages(dist: pathlib.Path, dist_dir: pathlib.Path | None) -> None:
+def keep_tarball(dist: pathlib.Path, dist_dir: pathlib.Path | None) -> None:
     if not dist_dir:
         return
     dist_dir.mkdir(parents=True, exist_ok=True)
-    for built in [*dist.glob("*.whl"), *dist.glob("*.tar.gz")]:
+    for built in dist.glob("*.tgz"):
         shutil.copy2(built, dist_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=DESCRIPTION)
-    parser.add_argument("--dist-dir", type=pathlib.Path, help="also keep the built sdist and wheel here")
+    parser.add_argument("--dist-dir", type=pathlib.Path, help="also keep the packed tarball here")
     args = parser.parse_args(argv)
     started = time.monotonic()
-    uv = shutil.which("uv")
-    version = re.search(r'(?m)^version = "([^"]+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+    npm = shutil.which("npm")
+    version = json.loads((PACKAGE_DIR / "package.json").read_text(encoding="utf-8"))["version"]
     with tempfile.TemporaryDirectory(prefix="dockit-smoke-") as tmp:
-        dist, work = pathlib.Path(tmp, "dist"), pathlib.Path(tmp, "work")
+        dist, work, prefix = pathlib.Path(tmp, "dist"), pathlib.Path(tmp, "work"), pathlib.Path(tmp, "prefix")
+        dist.mkdir()
         work.mkdir()
-        must(build_command(dist, uv, importlib.util.find_spec("build") is not None))
-        problems = dist_problems(dist)
+        must(pack_command(dist, npm), cwd=tmp)
+        problems = tarball_problems(dist)
         if problems:
-            fail("\n  ".join(["the built packages are wrong:", *problems]))
-        smoke(install(next(dist.glob("*.whl")), pathlib.Path(tmp, "venv"), uv), work, version)
-        keep_built_packages(dist, args.dist_dir)
-    print(f"ok: dockit {version} built, installed in a fresh venv and run outside the checkout ({time.monotonic() - started:.0f}s)")
+            fail("\n  ".join(["the packed tarball is wrong:", *problems]))
+        must(install_command(next(dist.glob("*.tgz")), prefix, npm), cwd=tmp)
+        smoke(str(prefix / "bin" / "dockit"), work, version)
+        keep_tarball(dist, args.dist_dir)
+    print(
+        f"ok: dockit {version} packed, installed from its npm tarball into a fresh prefix and run outside the checkout ({time.monotonic() - started:.0f}s)"
+    )
     return 0
 
 

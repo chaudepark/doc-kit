@@ -14,16 +14,10 @@ import tarfile
 import tempfile
 import unittest
 import unittest.mock
-import zipfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")
-DIST_NAME = re.search(r'^name = "([^"]+)"', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
-
-
-sys.path.insert(0, str(REPO))
-
-import doc_kit.version
+DIST_NAME = json.loads((REPO / "doc_kit" / "package.json").read_text(encoding="utf-8"))["name"]
 
 
 def end_of_quoted_string(text: str, opening_quote_at: int) -> int:
@@ -84,16 +78,13 @@ def record_a_workflow_step_key(steps: list, items_at: int, line: str):
     return None
 
 
-def write_a_wheel_holding(path: pathlib.Path, names):
-    with zipfile.ZipFile(path, "w") as zf:
-        for name in names:
-            zf.writestr(name, "x")
-
-
-def write_an_sdist_holding(path: pathlib.Path, top_dir: str, names):
+def write_an_npm_tarball_holding(path: pathlib.Path, manifest: dict, names):
     with tarfile.open(path, "w:gz") as tf:
         for name in names:
-            tf.addfile(tarfile.TarInfo(top_dir + name), io.BytesIO(b""))
+            data = json.dumps(manifest).encode("utf-8") if name == "package/package.json" else b""
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
 
 
 def node_test_exists(rel: str, title: str) -> bool:
@@ -140,8 +131,7 @@ class TestVersionConsistency(unittest.TestCase):
         cargo_ver = self._read_cargo_workspace_version()
         self.assertRegex(cargo_ver, r"^\d+\.\d+\.\d+$")
 
-        py_ver = doc_kit.version._read_pyproject_version(REPO / "pyproject.toml")
-        self.assertEqual(py_ver, cargo_ver)
+        self.assertFalse((REPO / "doc_kit" / "version.py").exists(), "the Python package is retired; doc_kit/package.json is the package")
 
         plugin_data = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin_data.get("version"), cargo_ver)
@@ -312,18 +302,14 @@ class TestReleaseAutomation(unittest.TestCase):
         spec.loader.exec_module(mod)
         return mod
 
-    def test_version_validation_pyproject_classifier_and_changelog(self):
+    def test_version_validation_and_changelog(self):
         mod = self._load_release_script()
         self.assertEqual(mod.validate_version("1.0.0"), (1, 0, 0))
         for bad in ("v1.0.0", "1.0", "1.0.0-beta.1", "abc"):
             with self.assertRaises(ValueError):
                 mod.validate_version(bad)
 
-        py_src = (REPO / "pyproject.toml").read_text(encoding="utf-8")
-        py_100 = mod.update_pyproject_text(py_src, "1.0.0", 1)
-        self.assertIn('version = "1.0.0"', py_100)
-        self.assertIn("Development Status :: 5 - Production/Stable", py_100)
-        self.assertNotIn("Development Status :: 4 - Beta", py_100)
+        self.assertFalse(hasattr(mod, "update_pyproject_text"), "pyproject.toml carries no release version any more")
 
         sec = mod.build_changelog_section(
             "1.0.0",
@@ -422,9 +408,9 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("no section for [9.9.9]", r.stderr)
 
-    def test_release_workflow_never_re_releases_a_tag_and_smoke_tests_pypi(self):
+    def test_release_workflow_never_re_releases_a_tag_and_ships_the_smoke_tested_npm_tarball(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-python:")]
+        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-npm:")]
         self.assertIn('scripts/release.py "${TAG_NAME#v}" --notes', verify, "a tag without CHANGELOG entries fails before any build")
         draft = wf[wf.index("\n  publish-draft:") : wf.index("\n  verify-published-release:")]
         self.assertIn("actions/checkout@", draft)
@@ -432,17 +418,15 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertNotIn("--generate-notes", draft, "release notes are the CHANGELOG section, written by people")
         self.assertIn("isDraft", draft)
         self.assertIn("already published", draft, "a published tag is never released again; fixes take a new tag")
-        smoke = wf[wf.index("\n  smoke-pypi:") :]
-        self.assertIn("needs: [publish-pypi]", smoke)
-        self.assertIn(f'"{DIST_NAME}==${{VERSION}}"', smoke)
-        self.assertIn("dockit --version", smoke)
+        build = wf[wf.index("\n  build-npm:") : wf.index("\n  build-desktop:")]
+        self.assertIn("make smoke-installed DIST_DIR=dist", build, "the release ships the tarball the smoke test installed and ran")
+        self.assertIn("path: dist/*.tgz", build)
+        self.assertIn("needs: [build-npm, build-desktop]", draft)
+        self.assertNotRegex(wf, r"(?i)pypi|npm publish|pnpm publish", "PyPI publishing stopped; npm publishing waits for #133")
 
-    def test_the_pypi_name_is_written_once_and_everyone_installs_that_name(self):
-        self.assertEqual(DIST_NAME, "doc-kit-studio", "PyPI refuses doc-kit: it reads as the unrelated dockit")
-        self.assertEqual(doc_kit.version.DIST_NAME, DIST_NAME)
-        for doc in ("README.md", "README.ja.md"):
-            self.assertIn(f"uv tool install {DIST_NAME}", (REPO / doc).read_text(encoding="utf-8"), doc)
-        self.assertIn(f"register package `{DIST_NAME}`", (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8"))
+    def test_the_package_name_is_written_once(self):
+        self.assertEqual(DIST_NAME, "doc-kit-studio", "the npm name follows the PyPI name: doc-kit reads as the unrelated dockit")
+        self.assertIn(f'PACKAGE_NAME = "{DIST_NAME}"', (REPO / "scripts" / "smoke-installed.py").read_text(encoding="utf-8"))
 
     def test_release_dry_run_rollback_on_ci_failure_and_success(self):
         mod = self._load_release_script()
@@ -452,8 +436,6 @@ class TestReleaseAutomation(unittest.TestCase):
             for rel in (
                 "Cargo.toml",
                 "Cargo.lock",
-                "pyproject.toml",
-                "uv.lock",
                 ".claude-plugin/plugin.json",
                 "doc_kit/package.json",
                 "CHANGELOG.md",
@@ -514,8 +496,14 @@ class TestReleaseAutomation(unittest.TestCase):
             self.assertFalse(index_of_an_outer_pre_commit_hook.exists(), "release.py must not write to outer GIT_INDEX_FILE")
             self.assertIn('version = "1.0.0"', (dst / "Cargo.toml").read_text(encoding="utf-8"))
             self.assertIn("# lock-refreshed", (dst / "Cargo.lock").read_text(encoding="utf-8"))
-            self.assertIn('version = "1.0.0"', (dst / "pyproject.toml").read_text(encoding="utf-8"))
-            self.assertEqual(mod.manifest_versions(dst)["uv.lock (doc-kit-studio)"], "1.0.0")
+            bumped = mod.manifest_versions(dst)
+            self.assertEqual(
+                {rel: bumped[rel] for rel in ("Cargo.toml", ".claude-plugin/plugin.json", "doc_kit/package.json")},
+                dict.fromkeys(("Cargo.toml", ".claude-plugin/plugin.json", "doc_kit/package.json"), "1.0.0"),
+            )
+            self.assertFalse(
+                any("pyproject" in rel or "uv.lock" in rel for rel in bumped), "the dev-tools pyproject.toml carries no release version"
+            )
             self.assertEqual(json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"], "1.0.0")
             npm_package = (dst / "doc_kit" / "package.json").read_text(encoding="utf-8")
             self.assertEqual(json.loads(npm_package)["version"], "1.0.0")
@@ -524,7 +512,7 @@ class TestReleaseAutomation(unittest.TestCase):
                 (REPO / "doc_kit" / "package.json")
                 .read_text(encoding="utf-8")
                 .replace(
-                    f'"version": "{mod.read_section_version((REPO / "pyproject.toml").read_text(encoding="utf-8"), "[project]")}"',
+                    f'"version": "{mod.read_section_version((REPO / "Cargo.toml").read_text(encoding="utf-8"), "[workspace.package]")}"',
                     '"version": "1.0.0"',
                 ),
                 "only the version changes",
@@ -540,36 +528,34 @@ class TestReleaseAutomation(unittest.TestCase):
         mod = self._load_release_script()
         with tempfile.TemporaryDirectory() as td:
             dst = pathlib.Path(td) / "repo"
-            for rel in ("Cargo.toml", "Cargo.lock", "pyproject.toml", "uv.lock", ".claude-plugin/plugin.json", "doc_kit/package.json"):
+            for rel in ("Cargo.toml", "Cargo.lock", ".claude-plugin/plugin.json", "doc_kit/package.json"):
                 (dst / rel).parent.mkdir(parents=True, exist_ok=True)
                 (dst / rel).write_bytes((REPO / rel).read_bytes())
-            version = mod.read_section_version((dst / "pyproject.toml").read_text(encoding="utf-8"), "[project]")
+            version = mod.read_section_version((dst / "Cargo.toml").read_text(encoding="utf-8"), "[workspace.package]")
             for args in (["init", "-q", "-b", "main"], ["add", "."], ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "chore: start"]):
                 subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=dst, check=True)
             self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), ["HEAD is not on origin/main"])
             subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=dst, check=True)
             self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), [])
             problems = mod.check_tag(dst, "9.9.9", skip_fetch=True)
-            self.assertEqual(len(problems), 7, problems)
+            self.assertEqual(len(problems), 5, problems)
             for label in (
                 "Cargo.toml",
-                "pyproject.toml",
                 "plugin.json",
                 "doc_kit/package.json",
                 "Cargo.lock (dockit-core)",
                 "Cargo.lock (doc-kit-studio)",
-                "uv.lock (doc-kit-studio)",
             ):
                 self.assertIn(label, "\n".join(problems))
         r = subprocess.run(
             [sys.executable, str(REPO / "scripts" / "release.py"), "9.9.9", "--check-tag", "--skip-fetch"], capture_output=True, text=True
         )
         self.assertEqual(r.returncode, 1)
-        self.assertIn("pyproject.toml", r.stderr)
+        self.assertIn("doc_kit/package.json", r.stderr)
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertIn('scripts/release.py "$(V)" --check-tag', make)
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-python:")]
+        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-npm:")]
         self.assertIn('make check-release-tag V="${TAG_NAME#v}"', verify)
 
     def test_publishing_a_release_checks_its_tag_in_a_checkout_of_that_tag(self):
@@ -634,16 +620,16 @@ class TestReleaseAutomation(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertNotEqual(verify(work, "v9.9.8", off_main).returncode, 0, "a tag off main must not publish")
 
-    def test_release_workflow_gates_pypi_and_skill_dir(self):
+    def test_release_workflow_gates_publishing_and_skill_dir(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertNotIn("--clobber", wf)
         self.assertIn("types: [published]", wf)
         self.assertIn("github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", wf)
-        self.assertNotIn("ENABLE_PYPI_PUBLISH", wf, "a variable that silently skips publishing hides why nothing reached PyPI")
-        publish = wf[wf.index("\n  publish-pypi:") : wf.index("\n  smoke-pypi:")]
-        self.assertIn("environment: pypi", publish, "the pypi environment's reviewer is the gate")
-        self.assertIn("gh attestation verify", wf)
-        self.assertIn("pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086", wf)
+        self.assertNotRegex(wf, r"ENABLE_\w*PUBLISH", "a variable that silently skips publishing hides why nothing was published")
+        verify = wf[wf.index("\n  verify-published-release:") :]
+        self.assertIn("gh attestation verify", verify)
+        self.assertIn("sha256sum -c", verify)
+        self.assertIn("*.tgz", verify, "the published release's npm tarball is checked against its checksum and provenance")
         self.assertFalse((REPO / ".github" / "workflows" / "release-desktop.yml").exists())
         skill_md = (REPO / "skills" / "doc-kit" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("${CLAUDE_SKILL_DIR}/scripts/dockit", skill_md)
@@ -665,11 +651,8 @@ class TestRepositoryContracts(unittest.TestCase):
         loose = [u for u in uses if not u.startswith("./") and not re.search(r"@[0-9a-f]{40}$", u)]
         self.assertEqual(loose, [], "release.yml runs with write access: pin every action to a full commit SHA")
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\n", "default token is read-only; jobs widen it themselves")
-        pypi = wf[wf.index("\n  publish-pypi:") :]
-        self.assertRegex(pypi, r"(?m)^    environment: pypi$", "PyPI trusted publishing is bound to the `pypi` environment name")
-        self.assertRegex(pypi, r"(?m)^      id-token: write$")
 
-    def test_only_publish_draft_and_publish_pypi_get_a_write_scope_in_release_yml(self):
+    def test_only_publish_draft_gets_a_write_scope_in_release_yml(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         jobs = re.split(r"(?m)^  ([a-z][\w-]*):\n", wf[wf.index("\njobs:\n") :])[1:]
         self.assertGreater(len(jobs) // 2, 5)
@@ -682,7 +665,6 @@ class TestRepositoryContracts(unittest.TestCase):
             writes,
             {
                 "publish-draft": {"contents": "write", "id-token": "write", "attestations": "write"},
-                "publish-pypi": {"id-token": "write"},
             },
             "a new write scope in release.yml is a security change: say so in SECURITY.md section 7",
         )
@@ -724,7 +706,6 @@ class TestRepositoryContracts(unittest.TestCase):
             self.assertGreaterEqual(tuple(map(int, m.groups())), self.NODE_SECURITY_FLOOR, f"{name}: node-version {v} is below {floor}")
 
     CI_SETUP_STEPS = {
-        "Install pypa/build",
         "Read Rust toolchain version",
         "Install Linux WebKitGTK dependencies",
         "Verify all required CI jobs succeeded",
@@ -820,19 +801,6 @@ class TestRepositoryContracts(unittest.TestCase):
         )
         self.assertNotIn("refs/heads/main' &&", wf, "no job is left waiting for a main push")
 
-    def test_build_backend_floor_reads_the_spdx_license_string(self):
-        pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertRegex(pyproject, r'(?m)^license = "[^"]+"$', "license is a PEP 639 SPDX string; drop this check if that changes")
-        floor = re.search(r'(?m)^requires = \["setuptools>=(\d+)(?:\.\d+)*"\]$', pyproject)
-        self.assertIsNotNone(floor, "[build-system] requires names a setuptools lower bound")
-        self.assertGreaterEqual(int(floor.group(1)), 77, "an SPDX license string needs setuptools>=77 (PEP 639)")
-
-    def test_make_ci_runs_the_suites_on_the_oldest_supported_python(self):
-        floor = re.search(r'(?m)^requires-python = ">=(\d+\.\d+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8")).group(1)
-        make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertTrue(re.search(r"(?m)^ci: [^#]*\btest-py-floor\b", make), "make ci runs the suites on the floor Python too")
-        self.assertTrue(f"PYTHON_FLOOR := {floor}" in make, f"Makefile's PYTHON_FLOOR follows requires-python >={floor}")
-
     def test_tauri_cli_version_agrees_everywhere(self):
         read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
         tauri = re.search(r'(?m)^  TAURI_CLI_VERSION: "(\S+)"$', read(".github/workflows/release.yml")).group(1)
@@ -852,7 +820,7 @@ class TestRepositoryContracts(unittest.TestCase):
         contributing = read("CONTRIBUTING.md")
         prereq = contributing[contributing.index("### Prerequisites") : contributing.index("### Local gates")]
         self.assertIn(f"sudo apt-get install {' '.join(ci)}", prereq, "CONTRIBUTING's Linux prerequisites follow test.yml")
-        for tool in ("uv python install", "node"):
+        for tool in ("`uv`", "Node.js", "`npm`"):
             self.assertIn(tool, prereq, f"make ci needs {tool}; say so in Prerequisites")
 
     def test_tdd_gate_table_names_every_implementation_glob_the_gate_judges(self):
@@ -983,22 +951,33 @@ class TestMakeTargets(unittest.TestCase):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^check-drift:.*\n\t\$\(PYTHON\) scripts/check-drift\.py \$\(MAKE\) [^\n]*build$")
 
-    def test_smoke_installed_picks_a_build_frontend_and_checks_what_the_dists_ship(self):
+    def test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships(self):
         mod = self._load("smoke-installed")
-        out = pathlib.Path("out")
-        self.assertEqual(mod.build_command(out, "/bin/uv", False)[:2], ["/bin/uv", "build"])
-        self.assertEqual(mod.build_command(out, None, True)[1:3], ["-m", "build"])
+        out, prefix, tgz = pathlib.Path("out"), pathlib.Path("prefix"), pathlib.Path("d.tgz")
+        self.assertEqual(mod.pack_command(out, "/bin/npm")[:3], ["/bin/npm", "pack", "--ignore-scripts"])
+        install = mod.install_command(tgz, prefix, "/bin/npm")
+        for flag in ("--global", "--offline", "--ignore-scripts"):
+            self.assertIn(flag, install)
         with self.assertRaises(SystemExit) as cm:
-            mod.build_command(out, None, False)
-        self.assertIn("uv", str(cm.exception.code))
-        self.assertIn("pip install build", str(cm.exception.code))
+            mod.pack_command(out, None)
+        self.assertIn("npm", str(cm.exception.code))
         with tempfile.TemporaryDirectory() as td:
             dist = pathlib.Path(td)
-            write_a_wheel_holding(dist / "doc_kit-1.0.0-py3-none-any.whl", mod.WHEEL_HAS)
-            write_an_sdist_holding(dist / "doc_kit-1.0.0.tar.gz", "doc_kit-1.0.0", (*mod.SDIST_HAS, "/.githooks/pre-commit"))
-            self.assertEqual(mod.dist_problems(dist), ["sdist ships /.githooks/"])
-            (dist / "doc_kit-1.0.0.tar.gz").unlink()
-            self.assertIn("one wheel and one sdist", mod.dist_problems(dist)[0])
+            write_an_npm_tarball_holding(
+                dist / "doc-kit-studio-1.0.0.tgz", {"name": "doc-kit-studio"}, (*mod.TARBALL_HAS, "package/cli/version.py")
+            )
+            self.assertEqual(mod.tarball_problems(dist), ["tarball ships .py"])
+            write_an_npm_tarball_holding(dist / "doc-kit-studio-1.0.0.tgz", {"name": "dockit", "scripts": {}}, mod.TARBALL_HAS[:-1])
+            self.assertEqual(
+                mod.tarball_problems(dist),
+                [
+                    f"tarball lacks {mod.TARBALL_HAS[-1]}",
+                    "package.json declares scripts",
+                    "package.json names 'dockit', not doc-kit-studio",
+                ],
+            )
+            (dist / "doc-kit-studio-1.0.0.tgz").unlink()
+            self.assertIn("one npm tarball", mod.tarball_problems(dist)[0])
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^smoke-installed: .*## .+\n\t\$\(PYTHON\) scripts/smoke-installed\.py")
 
@@ -1219,7 +1198,6 @@ class TestTddGate(unittest.TestCase):
         repo = pathlib.Path(td).resolve()
         files = {
             "skills/doc-kit/scripts/dockit": "#!/usr/bin/env node\n",
-            "doc_kit/cli.py": "# cli\n",
             "doc_kit/assets/enhance.js": "// enhance\n",
             "doc_kit/studio/js/app.js": "// app\n",
             "doc_kit/studio/index.html": "<!doctype html>\n",
@@ -1247,7 +1225,6 @@ class TestTddGate(unittest.TestCase):
     def test_implementation_without_its_test_is_stopped_and_with_it_committed(self):
         for impl in (
             "skills/doc-kit/scripts/dockit",
-            "doc_kit/cli.py",
             "doc_kit/assets/enhance.js",
             "doc_kit/studio/js/app.js",
             "doc_kit/studio/index.html",

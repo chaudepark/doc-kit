@@ -9,7 +9,6 @@ REFACTOR_MARK = "tdd-refactor"
 SUITES = re.compile(r"^tests/(test\.py|spec/.+|fixtures/.+|node/[^/]+\.test\.js)$")
 SUITES_TEXT = "tests/test.py, tests/node/*.test.js, tests/spec/ or tests/fixtures/"
 RULES: List[Tuple[str, re.Pattern, str]] = [
-    ("doc_kit/*.py", re.compile(r"^doc_kit/[^/]+\.py$"), "suites"),
     ("doc_kit/assets/*.js", re.compile(r"^doc_kit/assets/[^/]+\.js$"), "suites"),
     ("doc_kit/studio/js/*.js", re.compile(r"^doc_kit/studio/js/[^/]+\.js$"), "suites"),
     ("doc_kit/cli/*.js", re.compile(r"^doc_kit/cli/[^/]+\.js$"), "suites"),

@@ -485,7 +485,6 @@ function versionIn(root) {
 }
 
 const OUR_PYPROJECT = '[build-system]\nrequires = ["setuptools"]\n\n[project]\nname = "doc-kit-studio"\nversion = "1.0.1"\n\n[tool.other]\nversion = "6.6.6"\n';
-const ANOTHER_PYPROJECT = '[project]\nname = "someone-else"\nversion = "4.0.4"\n';
 const PACKAGE_JSON = { name: 'doc-kit-studio', version: '2.0.2', type: 'module' };
 const PLUGIN_JSON = { name: 'doc-kit', version: '3.0.3' };
 
@@ -493,19 +492,17 @@ test('get version precedence', async t => {
   await t.test('the checkout reports the release version', () => {
     assert.equal(getVersion(), cargoWorkspaceVersion());
   });
-  await t.test('1. pyproject.toml [project] version of doc-kit-studio comes first', () => {
-    assert.equal(versionIn(packageLayout({ pyproject: OUR_PYPROJECT, packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '1.0.1');
-  });
-  await t.test('1b. a pyproject.toml of another project is not ours', () => {
-    assert.equal(versionIn(packageLayout({ pyproject: ANOTHER_PYPROJECT, packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '2.0.2');
-  });
-  await t.test('2. doc_kit/package.json comes next', () => {
+  await t.test('1. doc_kit/package.json comes first', () => {
     assert.equal(versionIn(packageLayout({ packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '2.0.2');
   });
-  await t.test('3. .claude-plugin/plugin.json comes next', () => {
+  await t.test('1b. the pyproject.toml of the retired Python package is not read', () => {
+    assert.equal(versionIn(packageLayout({ pyproject: OUR_PYPROJECT, packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '2.0.2');
+    assert.equal(versionIn(packageLayout({ pyproject: OUR_PYPROJECT })), '0.0.0+unknown');
+  });
+  await t.test('2. .claude-plugin/plugin.json comes next', () => {
     assert.equal(versionIn(packageLayout({ pluginJson: PLUGIN_JSON })), '3.0.3');
   });
-  await t.test('4. with none of them the version is unknown', () => {
+  await t.test('3. with none of them the version is unknown', () => {
     assert.equal(versionIn(packageLayout({})), '0.0.0+unknown');
   });
 });

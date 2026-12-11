@@ -1,14 +1,13 @@
-.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-py-floor test-rust test-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan dockit
+.PHONY: help setup deps check-hooks fmt lint lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test test-py test-rust test-node build check-drift site smoke-installed ci studio app release check-release-tag promote-stable ci-plan dockit
 
 PYTHON ?= python3
 NODE ?= node
 DOCKIT := $(NODE) doc_kit/bin/dockit.js
-PYTHON_FLOOR := 3.9
 STUDIO_SRCS := $(wildcard doc_kit/studio/index.html doc_kit/studio/js/*.js doc_kit/studio/js/manifest.json doc_kit/studio/styles/*.css doc_kit/assets/* doc_kit/cli/*.js doc_kit/bin/*.js) src/kit.css
 SHOWCASE_SRCS := showcase/index.md $(sort $(filter-out showcase/index.md,$(wildcard showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
-UV_RUN := uv run --locked --only-group dev --python '>=3.11'
+UV_RUN := uv run --locked --only-group dev
 OXLINT := node_modules/.bin/oxlint
 COMMENT_SCOPE ?=
 PY_FILES ?=
@@ -26,7 +25,7 @@ setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-
 	@echo "✓ Git hooks enabled: $$(ls .githooks | tr '\n' ' ')"
 
 deps: ## Install the dev tools the lockfiles pin (uv.lock, pnpm-lock.yaml)
-	uv sync --locked --only-group dev --python '>=3.11'
+	uv sync --locked --only-group dev
 	pnpm install --frozen-lockfile
 
 check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, whose clones run none
@@ -79,13 +78,6 @@ test-rust: ## Run pure-Rust dockit-core unit tests
 test-py: ## Run the Python tests of the repository tooling (hooks, release, CI, desktop contracts)
 	$(PYTHON) tests/test.py
 
-test-py-floor: ## Run the Python suites on the oldest supported Python (PYTHON_FLOOR, found by uv); skipped in CI
-	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: the floor Python runs locally"; exit 0; fi; \
-	py=$$(uv python find $(PYTHON_FLOOR) 2>/dev/null) || { echo "error: Python $(PYTHON_FLOOR) not found; run: uv python install $(PYTHON_FLOOR)" >&2; exit 1; }; \
-	case "$$($$py -c 'import sys; print("%d.%d" % sys.version_info[:2])')" in $(PYTHON_FLOOR)) ;; *) echo "error: $$py is not Python $(PYTHON_FLOOR)" >&2; exit 1;; esac; \
-	echo "Python $(PYTHON_FLOOR): $$py"; \
-	$$py tests/test.py
-
 test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/), with the golden outcomes of every corpus document
 	node --test tests/node/
 
@@ -112,10 +104,10 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(DOCKIT) check _site/index.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 	$(PYTHON) scripts/check-site-links.py _site
 
-smoke-installed: ## Build the sdist and wheel, install the wheel in a fresh venv, run its dockit outside the checkout (DIST_DIR=dist keeps them)
+smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
 	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
-ci: check-hooks lint test test-py-floor check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
+ci: check-hooks lint test check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
 
 ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
 	$(PYTHON) scripts/ci-plan.py

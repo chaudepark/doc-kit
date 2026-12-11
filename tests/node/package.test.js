@@ -49,8 +49,9 @@ test('the npm package declares a bin, an engine and a files allowlist, and nothi
 });
 
 test('the package version is the release version every other manifest carries', () => {
-  const pyproject = fs.readFileSync(`${REPO}/pyproject.toml`, 'utf-8');
-  assert.equal(MANIFEST.version, pyproject.match(/^version = "([^"]+)"/m)[1]);
+  const cargo = fs.readFileSync(`${REPO}/Cargo.toml`, 'utf-8');
+  assert.equal(MANIFEST.version, cargo.match(/^\[workspace\.package\]\n(?:[^[\n].*\n)*?version = "([^"]+)"/m)[1]);
+  assert.equal(MANIFEST.version, JSON.parse(fs.readFileSync(`${REPO}/.claude-plugin/plugin.json`, 'utf-8')).version);
 });
 
 test('the bin is an executable Node script', () => {

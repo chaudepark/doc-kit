@@ -1,8 +1,6 @@
 __pycache__/
 .venv/
 .ruff_cache/
-build/
-*.egg-info/
 dist/
 target/
 desktop/src-tauri/gen/

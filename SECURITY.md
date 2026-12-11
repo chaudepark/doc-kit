@@ -49,9 +49,9 @@ Both listen on `127.0.0.1` only, with a per-launch token and `Host` and `Origin`
 
 ### 7. Releases
 
-- Every action in every workflow is pinned to a commit SHA; `release.yml` defaults to a read-only token, and only `publish-draft` and `publish-pypi` get write or OIDC scopes: `test_every_workflow_pins_every_action_to_one_commit_sha`, `test_only_publish_draft_and_publish_pypi_get_a_write_scope_in_release_yml`.
-- A tag build checks that the tagged commit is on `main` and the manifests agree (`make check-release-tag`), tests before it builds, and never overwrites a release asset. PyPI publishing uses Trusted Publishing behind a reviewer on the `pypi` environment; no secret is stored.
-- Every installer and Python package is listed in `SHA256SUMS.txt` and has a SLSA build provenance attestation; [desktop/README.md](desktop/README.md#verifying-official-downloads) shows how to verify a download.
+- Every action in every workflow is pinned to a commit SHA; `release.yml` defaults to a read-only token, and only `publish-draft` gets write or OIDC scopes: `test_every_workflow_pins_every_action_to_one_commit_sha`, `test_only_publish_draft_gets_a_write_scope_in_release_yml`.
+- A tag build checks that the tagged commit is on `main` and the manifests agree (`make check-release-tag`), tests before it builds, and never overwrites a release asset. No job publishes to a package registry and no secret is stored; npm publishing will use Trusted Publishing behind a reviewer ([#133](https://github.com/chaudepark/doc-kit/issues/133)).
+- Every installer and the npm package tarball are listed in `SHA256SUMS.txt` and has a SLSA build provenance attestation; [desktop/README.md](desktop/README.md#verifying-official-downloads) shows how to verify a download.
 - macOS bundles are ad-hoc signed and not notarized; Windows installers are unsigned.
 - Renovate (`renovate.json`) proposes dependency and action-pin updates.
 
