@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import html
 import importlib.machinery
 import importlib.util
 import io
@@ -778,6 +779,22 @@ class TestReleaseAutomation(unittest.TestCase):
             {"source": "url", "url": "https://github.com/chaudepark/doc-kit.git", "ref": "stable"},
             "Codex skips a github source; Claude Code, Codex and Copilot CLI all read a url source",
         )
+
+
+class TestWebsite(unittest.TestCase):
+    def test_the_website_prompt_is_the_readme_prompt(self):
+        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        prompt = re.search(r"```text\n(.*?)\n```", readme, re.S).group(1)
+        site = (REPO / "apps" / "web" / "index.html").read_text(encoding="utf-8")
+        shown = re.search(r'<pre id="ai-prompt">(.*?)</pre>', site, re.S).group(1)
+        self.assertEqual(html.unescape(shown), prompt, "the site copies the README's agent prompt; change both together")
+
+    def test_the_readme_links_only_to_pages_the_site_builds(self):
+        mk = (REPO / "Makefile").read_text(encoding="utf-8")
+        site = re.search(r"^site:.*(?:\n\t.*)+", mk, re.M).group(0)
+        for readme in ("README.md", "README.ja.md"):
+            for page in re.findall(r"https://doc-kit\.app/([^)\s]*)", (REPO / readme).read_text(encoding="utf-8")):
+                self.assertIn(f"_site/{page}", site, f"{readme} links to doc-kit.app/{page}, which make site does not build")
 
 
 class TestMakefile(unittest.TestCase):

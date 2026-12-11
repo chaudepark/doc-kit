@@ -15,7 +15,7 @@
 ![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
-**[オンラインエディタ](https://doc-kit.app/playground.html)** · **[Web サイト](https://doc-kit.app/ja.html)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
+**[オンラインエディタ](https://doc-kit.app/playground.html)** · **[Web サイト](https://doc-kit.app/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
 
 ## こんなときに
 
