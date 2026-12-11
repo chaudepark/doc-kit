@@ -199,7 +199,7 @@ Studio → Export → HTML / PDF
 ```
 
 ### Readability coach, PDF & Playground
-From the CLI, convert a single Markdown file straight to PDF. The [Online Playground](https://chaudepark.github.io/doc-kit/playground.html) runs the same conversions in the browser.
+From the CLI, convert a single Markdown file straight to PDF. The [Online Playground](https://doc-kit.app/playground.html) runs the same conversions in the browser.
 
 ```sh
 dockit check guide.md                       # readability findings by line (exit 1 while any remain)

@@ -15,7 +15,7 @@
 ![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
-**[▶ オンライン Studio（インストール不要）](https://chaudepark.github.io/doc-kit/playground.html)** · **[ライブデモ](https://chaudepark.github.io/doc-kit/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
+**[オンラインエディタ](https://doc-kit.app/playground.html)** · **[Web サイト](https://doc-kit.app/ja.html)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
 
 ## こんなときに
 
@@ -67,7 +67,7 @@ Codex・GitHub Copilot CLI・Gemini CLI もこのリポジトリから同じス�
 
 ### ブラウザ・デスクトップアプリで開く
 
-- **ブラウザ版 Studio（インストール不要）**: [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html)
+- **ブラウザ版 Studio（インストール不要）**: [doc-kit.app/playground.html](https://doc-kit.app/playground.html)
 - **デスクトップアプリ（macOS / Windows / Linux）**: [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) から `.dmg`・`.exe`・`.deb`・`.rpm` を入手できます。ダウンロード検証と macOS の初回起動は [apps/desktop/README.md](apps/desktop/README.md) をご覧ください。
 
 ### コマンドラインで使う（Node.js 22.24.0 以降。LTS の 22・24・26 系）

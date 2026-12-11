@@ -15,7 +15,7 @@ English | [日本語](README.ja.md)
 ![Node.js 22 | 24 | 26 LTS](https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026%20LTS-3c873a.svg)
 ![Offline](https://img.shields.io/badge/Network-Offline-0f5cc0.svg)
 
-**[▶ Online Studio (Zero Install)](https://chaudepark.github.io/doc-kit/playground.html)** · **[Live Demo](https://chaudepark.github.io/doc-kit/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
+**[Online Editor](https://doc-kit.app/playground.html)** · **[Website](https://doc-kit.app/)** · **[Syntax Guide](docs/syntax.en.md)** · **[Security](SECURITY.md)**
 
 ## When it helps
 
@@ -67,7 +67,7 @@ Codex, GitHub Copilot CLI and Gemini CLI install the same skill from this reposi
 
 ### Desktop app & Browser Studio
 
-- **Browser Studio (zero install)**: open [chaudepark.github.io/doc-kit/playground.html](https://chaudepark.github.io/doc-kit/playground.html).
+- **Browser Studio (zero install)**: open [doc-kit.app/playground.html](https://doc-kit.app/playground.html).
 - **Desktop app (macOS / Windows / Linux)**: installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). See [apps/desktop/README.md](apps/desktop/README.md) for download verification and first launch on macOS.
 
 ### Command line (Node.js 22.24.0 or later: the 22, 24 and 26 LTS lines)

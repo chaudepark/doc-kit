@@ -199,7 +199,7 @@ Studio → 出力 → HTML / PDF
 ```
 
 ### 可読性診断・PDF 出力・Playground
-CLI から 1 つの Markdown を PDF へそのまま変換できます。[オンライン Playground](https://chaudepark.github.io/doc-kit/playground.html) ではブラウザの中で同じ変換ができます。
+CLI から 1 つの Markdown を PDF へそのまま変換できます。[オンライン Playground](https://doc-kit.app/playground.html) ではブラウザの中で同じ変換ができます。
 
 ```sh
 dockit check guide.md                       # 可読性の指摘を行ごとに表示（残れば終了コード 1）
