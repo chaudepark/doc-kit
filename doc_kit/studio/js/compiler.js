@@ -1267,8 +1267,6 @@ const _DIRECTIVE_RENDERERS = {
   view: _renderView,
   section: _renderSection,
 };
-const _directiveRenderer = (renderers, kind, fallback) => (Object.hasOwn(renderers, kind) ? renderers[kind] : fallback);
-
 function _directiveBlock(ls, i, st) {
   const opener = st.match(_DIR_OPEN_RE);
   if (!opener) return null;
@@ -1292,14 +1290,14 @@ function _tableRows(ls, i) {
   while (next < ls.length && ls[next].trim() && ls[next].includes('|')) rows.push(_splitRow(ls[next++].trim()));
   return { header, rows, next };
 }
-function _firstBlock(ctx, ls, i, st, top, renderers) {
-  for (const render of renderers) {
+function _firstBlock(ctx, ls, i, st, top) {
+  for (const render of _HTML_BLOCK_RENDERERS) {
     const block = render(ctx, ls, i, st, top);
     if (block) return block;
   }
   return null;
 }
-function _renderLineSequence(ctx, ls, renderers, renderParagraph, top) {
+function _renderLineSequence(ctx, ls, top) {
   const out = [];
   for (let i = 0; i < ls.length;) {
     const st = ls[i].trim();
@@ -1307,7 +1305,7 @@ function _renderLineSequence(ctx, ls, renderers, renderParagraph, top) {
       i++;
       continue;
     }
-    const block = _atLine(ctx, _sourceLine(ls, i), () => _firstBlock(ctx, ls, i, st, top, renderers) || renderParagraph(ctx, ls, i));
+    const block = _atLine(ctx, _sourceLine(ls, i), () => _firstBlock(ctx, ls, i, st, top) || _paragraphHtml(ctx, ls, i));
     out.push(block.html);
     i = block.next;
   }
@@ -1323,7 +1321,7 @@ function _directiveHtml(page, ls, i, st) {
   if (!directive) return null;
   if (_nestingExceeded(page, directive.line)) return { html: _sourceLinesAsText(ls.slice(i, directive.next)), next: directive.next };
   _warnAboutDirective(page, directive);
-  const render = _directiveRenderer(_DIRECTIVE_RENDERERS, directive.kind, _renderUnknownDirective);
+  const render = Object.hasOwn(_DIRECTIVE_RENDERERS, directive.kind) ? _DIRECTIVE_RENDERERS[directive.kind] : _renderUnknownDirective;
   return { html: _insideNesting(page, () => render(page, directive.arg, directive.inner, directive.kind)), next: directive.next };
 }
 function _codeHtml(page, ls, i, st) {
@@ -1440,7 +1438,7 @@ function _paragraphHtml(page, ls, i) {
 }
 const _HTML_BLOCK_RENDERERS = [_directiveHtml, _codeHtml, _rawHtml, _blockImageHtml, _headingHtml, _ruleHtml, _quoteHtml, _listHtml, _tableHtml];
 function _renderBlocks(page, ls) {
-  return _renderLineSequence(page, ls, _HTML_BLOCK_RENDERERS, _paragraphHtml, false);
+  return _renderLineSequence(page, ls, false);
 }
 
 const _PAGE_CHROME_WORDS = {
@@ -1641,7 +1639,7 @@ function _assemblePage(page, bodyHtml, fileName) {
 }
 function compileMd(raw, fileName = '') {
   const page = _newPage(raw);
-  const bodyHtml = _renderLineSequence(page, page.lines, _HTML_BLOCK_RENDERERS, _paragraphHtml, true);
+  const bodyHtml = _renderLineSequence(page, page.lines, true);
   page.warnings.sort((a, b) => a.line - b.line);
   return _assemblePage(page, bodyHtml, fileName);
 }

@@ -2625,7 +2625,7 @@ process.stdout.write(JSON.stringify(out));
             "3. three\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```py\ncode\n```\n\n---\n\n:::info Title\nbody\n:::\n\n"
             ":::glossary\n- API: interface\n:::\n\n:::flow\nA -> B\n:::\n\n:::cardz\n### not a card\n:::\n\n:::details\n:::\n"
         ).split("\n")
-        tree = blocks.parse_blocks(common, blocks.HTML_BLOCK_SYNTAX)
+        tree = blocks.parse_blocks(common)
         self.assertEqual(
             [type(block).__name__ for block in tree],
             ["Heading", "Paragraph", "Quote", "ListBlock", "ListBlock", "Table", "CodeBlock", "Rule"] + ["Directive"] * 5,

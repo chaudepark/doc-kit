@@ -7,7 +7,6 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Pa
 from .blocks import (
     _DIRECTIVE_CLOSE,
     _DIRECTIVE_OPEN,
-    HTML_BLOCK_SYNTAX,
     LINK_DEST,
     BeforeAfter,
     Block,
@@ -610,7 +609,7 @@ class MarkdownCompiler:
         lines = body.split("\n")
         self.glossary_entries, self.glossary_by_word = _extract_glossary(lines)
         self._register_glossary_entries()
-        rendered = self._render_blocks(parse_blocks(lines, HTML_BLOCK_SYNTAX, body_line), top_level=True)
+        rendered = self._render_blocks(parse_blocks(lines, body_line), top_level=True)
         self.warnings.sort(key=lambda warning: warning.line)
         return meta, rendered
 

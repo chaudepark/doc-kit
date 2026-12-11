@@ -371,13 +371,8 @@ DirectiveLayout = Callable[["_BlockParser", List[str]], DirectiveBody]
 ParsedBlock = Optional[Tuple[Block, int]]
 
 
-class BlockSyntax(NamedTuple):
-    directive_layouts: Dict[str, DirectiveLayout]
-
-
 class _BlockParser:
-    def __init__(self, syntax: BlockSyntax) -> None:
-        self.syntax = syntax
+    def __init__(self) -> None:
         self.nesting = NestingDepth()
 
     def parse(self, lines: NumberedLines) -> List[Block]:
@@ -418,7 +413,7 @@ class _BlockParser:
         line = source_line(lines, index)
         if self.nesting.exceeded():
             return ShownAsText(lines[index:after], line), after
-        layout = self.syntax.directive_layouts.get(kind, _blocks)
+        layout = _DIRECTIVE_LAYOUTS.get(kind, _blocks)
         return Directive(kind, arg, closed, self.nesting.inside(layout, self, NumberedLines(inner, line + 1)), line), after
 
     def _fenced_code(self, lines: List[str], index: int) -> ParsedBlock:
@@ -578,25 +573,18 @@ def _joined_text(_parser: _BlockParser, inner: List[str]) -> JoinedText:
     return JoinedText(" ".join(line.strip() for line in inner if line.strip()))
 
 
-_LAYOUTS_BOTH_FORMATS_READ: Dict[str, DirectiveLayout] = {
+_DIRECTIVE_LAYOUTS: Dict[str, DirectiveLayout] = {
     "glossary": _glossary_entries,
     "flow": _flow_lines,
     "ba": _before_and_after,
     "lead": _joined_text,
     "abstract": _joined_text,
     "how": _joined_text,
+    "steps": _steps,
+    "picker": _sections_at_h3_headings,
+    "cards": _sections_at_h3_headings,
 }
 
-HTML_BLOCK_SYNTAX = BlockSyntax(
-    directive_layouts={
-        **_LAYOUTS_BOTH_FORMATS_READ,
-        "steps": _steps,
-        "picker": _sections_at_h3_headings,
-        "cards": _sections_at_h3_headings,
-    },
-)
-CONFLUENCE_BLOCK_SYNTAX = BlockSyntax(directive_layouts=_LAYOUTS_BOTH_FORMATS_READ)
 
-
-def parse_blocks(lines: List[str], syntax: BlockSyntax, first_line: int = 1) -> List[Block]:
-    return _BlockParser(syntax).parse(NumberedLines(lines, first_line))
+def parse_blocks(lines: List[str], first_line: int = 1) -> List[Block]:
+    return _BlockParser().parse(NumberedLines(lines, first_line))
