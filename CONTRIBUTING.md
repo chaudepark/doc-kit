@@ -96,7 +96,7 @@ Adding a language is a translation, not a code change:
 2. Translate every value. Keep every key and every `{placeholder}`; `language.name` is the language's own name, which Studio's language picker shows, and `page.reader.speechLang` is the voice tag for read-aloud. Keys ending in `.one` and `.other` are the singular and plural forms.
 3. Run `make test-node`: `tests/node/i18n.test.js` fails on a missing or extra key or a different placeholder.
 
-Studio, the CLI and generated pages read every file in `doc_kit/i18n/`, and the desktop app embeds them all at build time. Studio follows `navigator.languages` unless the user picks a language in the status bar; the desktop menus, dialogs and errors follow the OS language and then Studio's choice; `dockit` follows `LC_ALL`, `LC_MESSAGES`, then `LANG` when stdout is a terminal and `CI` is unset, and speaks English to scripts, CI and agents; a generated page takes its reader text from the document's language (`lang:` in the frontmatter, else the detected one), not the reader's. English is the fallback everywhere.
+Studio, the CLI and generated pages read every file in `doc_kit/i18n/`, and the desktop app embeds them all at build time. Studio follows `navigator.languages` unless the user picks a language in the status bar; the desktop menus, dialogs and errors follow the OS language and then Studio's choice; `dockit` follows `LANGUAGE` (a `:` list), `LC_ALL`, `LC_MESSAGES`, then `LANG`, as the desktop app does, when stdout is a terminal and `CI` is unset, and speaks English to scripts, CI and agents; a generated page takes its reader text from the document's language (`lang:` in the frontmatter, else the detected one), not the reader's. English is the fallback everywhere.
 
 ### Maintainer commands
 

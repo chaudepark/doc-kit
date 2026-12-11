@@ -45,7 +45,14 @@ function folderWithFindings() {
 const CLI_SOURCES = () => fs.readdirSync(`${REPO}/doc_kit/cli`).filter(name => name.endsWith('.js')).map(name => `doc_kit/cli/${name}`);
 const HTTP_PROTOCOL_TEXT = ['Not found', PYTHON_ERROR_PAGE('{}', '{}', '{}'), 'Unsupported method ({})', 'Server does not support this operation'];
 
-test('the terminal language comes from LC_ALL, then LC_MESSAGES, then LANG, for every catalog', () => {
+test('the terminal language follows the gettext order like the desktop app: LANGUAGE as a list, then LC_ALL, LC_MESSAGES, LANG', () => {
+  assert.equal(uiLang({ LANGUAGE: 'ja', LC_ALL: 'en_US.UTF-8' }), 'ja');
+  assert.equal(uiLang({ LANGUAGE: 'fr:ja', LANG: 'en_US.UTF-8' }), 'ja', 'the first language with a catalog wins');
+  assert.equal(uiLang({ LANGUAGE: 'fr', LANG: 'ja_JP.UTF-8' }), 'ja', 'a list without a catalog falls through to the locale');
+  assert.equal(uiLang({ LANGUAGE: '', LANG: 'ja_JP.UTF-8' }), 'ja');
+});
+
+test('without LANGUAGE the terminal language comes from LC_ALL, then LC_MESSAGES, then LANG, for every catalog', () => {
   assert.equal(uiLang({ LANG: 'ja_JP.UTF-8' }), 'ja');
   assert.equal(uiLang({ LC_MESSAGES: 'en_US.UTF-8', LANG: 'ja_JP.UTF-8' }), 'en');
   assert.equal(uiLang({ LC_ALL: 'ja_JP.UTF-8', LC_MESSAGES: 'en_US.UTF-8' }), 'ja');
