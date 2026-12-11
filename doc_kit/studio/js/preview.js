@@ -3,8 +3,14 @@ function updateCursorStats() {
   const ls = ed.value.slice(0, pos).split('\n');
   statPos.textContent = `Ln ${ls.length}, Col ${ls[ls.length - 1].length + 1}`;
   const chars = ed.value.replace(/\s+/g, '').length;
-  const mins = Math.max(1, Math.round(chars / 550));
-  statCount.textContent = `${chars.toLocaleString()} 文字 · 約 ${mins} 分`;
+  statCount.textContent = `${chars.toLocaleString()} 文字 · 約 ${readingMinutesThePreviewHeaderShows()} 分`;
+}
+
+const READING_DEPTHS = new Set(['simple', 'full']);
+function readingMinutesThePreviewHeaderShows() {
+  const minutes = appState.readingMinutes;
+  const depth = previewSettingsAndChecklistTicksForThisSession.get('dk-depth');
+  return READING_DEPTHS.has(depth) ? minutes[depth] : minutes.initial;
 }
 
 function updateDoctor(md) {
@@ -51,7 +57,7 @@ function onPreviewLink(href) {
 const PREVIEW_MESSAGE_HANDLERS = new Map([
   ['ready', onPreviewReady],
   ['scroll', rememberPreviewScrollPosition],
-  ['store', keepPreviewSettingForThisSession],
+  ['store', keepPreviewSettingAndRecountTheReadingTime],
   ['link', followPreviewLink],
 ]);
 
@@ -85,6 +91,11 @@ function keepPreviewSettingForThisSession(m) {
   if (typeof m.key !== 'string' || !PV_STORE_KEY.test(m.key)) return;
   if (m.value === null) { previewSettingsAndChecklistTicksForThisSession.delete(m.key); return; }
   if (previewValueFitsSessionMemory(m)) previewSettingsAndChecklistTicksForThisSession.set(m.key, m.value);
+}
+
+function keepPreviewSettingAndRecountTheReadingTime(m) {
+  keepPreviewSettingForThisSession(m);
+  updateCursorStats();
 }
 
 function previewValueFitsSessionMemory(m) {
@@ -143,6 +154,7 @@ function render() {
   const t0 = performance.now();
   const c = compileMd(ed.value, appState.currentName);
   appState.lastHtml = c.fullHtml;
+  appState.readingMinutes = c.readingMinutes;
   const { shell, parts } = previewParts(c);
 
   if (appState.pvLoaded && shell === appState.pvShell) {

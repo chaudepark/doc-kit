@@ -56,6 +56,7 @@ const appState = {
   isDirty: false,
   docSeq: 0,
   lastHtml: '',
+  readingMinutes: { full: 1, simple: 1, initial: 1 },
   toastTimer: 0,
   workspaceFiles: [],
   workspaceRoot: null,

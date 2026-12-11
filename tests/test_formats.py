@@ -347,6 +347,20 @@ def seconds_to_run(fn, argument) -> float:
     return time.perf_counter() - t0
 
 
+def minutes_in_the_studio_status_bar(shown: dict) -> int:
+    return int(re.search(r"· 約 (\d+) 分$", shown["status"]).group(1))
+
+
+def reading_time_dockit_html_puts_in_the_page_header(md: str) -> str:
+    with tempfile.TemporaryDirectory() as td:
+        src = pathlib.Path(td) / "doc.md"
+        out = pathlib.Path(td) / "doc.html"
+        src.write_text(md, encoding="utf-8")
+        cli = run_cli("html", str(src), "-o", str(out))
+        assert cli.returncode == 0, cli.stderr
+        return re.search(r'<span class="dk-readtime"[^>]*>([^<]*)</span>', out.read_text(encoding="utf-8")).group(1)
+
+
 def run_node_script(node_bin: str, script: str, file_name: str) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as td:
         script_path = pathlib.Path(td) / file_name
@@ -2266,6 +2280,79 @@ process.stdout.write('READTIME_PATCH_OK');
         r = run_node_script(node_bin, harness, "bridge_readtime.js")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "READTIME_PATCH_OK")
+
+    def test_the_status_bar_shows_the_reading_time_the_page_header_shows_issue_128(self):
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not available")
+        docs = {
+            "english": "# Plan\n\n" + "\n\n".join(" ".join(["alpha"] * 30) for _ in range(10)) + "\n",
+            "japanese": "# 計画\n\n" + "\n\n".join("読みやすい文章です。" * 8 for _ in range(10)) + "\n",
+            "deep": "---\ndepth: simple\n---\n# Deep\n\nShort intro.\n\n:::deep More\n" + " ".join(["beta"] * 440) + "\n:::\n",
+        }
+        harness = (
+            STUDIO_JS_PREAMBLE
+            + r"""
+function showToast() {}
+function refreshFindMatches() {}
+const IS_TAURI = true;
+global.performance = { now: () => 0 };
+global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
+global.requestAnimationFrame = () => 1;
+global.cancelAnimationFrame = () => {};
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+let onMessage = null;
+global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; } };
+global.document = { getElementById: () => null };
+const ed = { value: '', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
+const stat = { textContent: '' };
+const statPos = { textContent: '' };
+const statCount = { textContent: '' };
+const docBtn = { textContent: '', classList: { toggle() {} } };
+const docTitle = { textContent: '' };
+const docBody = { innerHTML: '' };
+const findBar = { classList: { contains: () => false } };
+const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
+const appState = { lastHtml: '', syncScroll: false, scrollRaf: 0, pvLoaded: false, pvShell: '', pvSession: '', pvScrollY: 0, currentName: 'doc.md' };
+const frameWin = { postMessage() {} };
+const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
+__COMPILER_SRC__
+__PREVIEW_SRC__
+const DOCS = __DOCS__;
+const header = () => appState.lastHtml.match(/<span class="dk-readtime" data-mins-full="(\d+)" data-mins-simple="(\d+)">([^<]*)<\/span>/);
+const shown = () => ({ status: statCount.textContent, header: header()[3], full: header()[1], simple: header()[2] });
+const pickDepth = value => onMessage({ source: frameWin, origin: 'null', data: { dk: 'pv', s: appState.pvSession, type: 'store', key: 'dk-depth', value } });
+const out = {};
+for (const [name, md] of Object.entries(DOCS)) {
+  ed.value = md;
+  render();
+  out[name] = shown();
+}
+pickDepth('full');
+out.deepAfterPickingFull = shown();
+pickDepth('simple');
+out.deepAfterPickingSimple = shown();
+process.stdout.write(JSON.stringify(out));
+"""
+        )
+        script = (
+            harness.replace("__COMPILER_SRC__", STUDIO_COMPILER_JS.read_text(encoding="utf-8"))
+            .replace("__PREVIEW_SRC__", (STUDIO_JS_DIR / "preview.js").read_text(encoding="utf-8"))
+            .replace("__DOCS__", json.dumps(docs))
+        )
+        r = run_node_script(node_bin, script, "status_bar_reading_time.js")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        studio = json.loads(r.stdout)
+        status_minutes = minutes_in_the_studio_status_bar
+        for name, md in docs.items():
+            with self.subTest(name):
+                self.assertEqual(studio[name]["header"], reading_time_dockit_html_puts_in_the_page_header(md))
+                self.assertEqual(status_minutes(studio[name]), int(re.search(r"\d+", studio[name]["header"]).group(0)), studio[name])
+        self.assertEqual((status_minutes(studio["english"]), status_minutes(studio["japanese"])), (2, 2))
+        self.assertEqual(studio["deep"]["header"], f"~{studio['deep']['simple']} min read")
+        self.assertLess(int(studio["deep"]["simple"]), int(studio["deep"]["full"]))
+        self.assertEqual(status_minutes(studio["deepAfterPickingFull"]), int(studio["deep"]["full"]))
+        self.assertEqual(status_minutes(studio["deepAfterPickingSimple"]), int(studio["deep"]["simple"]))
 
     def test_studio_js_compiler_terminates_and_matches_cli_on_stray_colons(self):
         node_bin = shutil.which("node")

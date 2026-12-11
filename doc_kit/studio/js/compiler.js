@@ -1481,11 +1481,11 @@ function _moveFirstH1IntoHeader(bodyHtml, title) {
   if (!h1) return { h1Html: title ? `<h1>${_escAttr(title)}</h1>` : '', mainHtml: bodyHtml };
   return { h1Html: h1[1], mainHtml: bodyHtml.slice(0, h1.index) + (h1.index ? '\n' : '') + bodyHtml.slice(h1.index + h1[0].length) };
 }
+const _openingReadingMinutes = view => (view.defaultSimple ? view.minsSimple : view.minsFull);
 function _eyebrowHtml(view) {
   const { meta, words, minsFull, minsSimple } = view;
   const badge = meta.badge ? `<span class="dk-badge">${_escAttr(meta.badge)}</span>` : '';
-  const initialMins = view.defaultSimple ? minsSimple : minsFull;
-  return `<div class="dk-eyebrow">${badge}<span class="dk-readtime" data-mins-full="${minsFull}" data-mins-simple="${minsSimple}">${words.readingTime(initialMins)}</span></div>`;
+  return `<div class="dk-eyebrow">${badge}<span class="dk-readtime" data-mins-full="${minsFull}" data-mins-simple="${minsSimple}">${words.readingTime(_openingReadingMinutes(view))}</span></div>`;
 }
 function _depthControlHtml(page, view) {
   if (!page.hasDeep) return '';
@@ -1578,7 +1578,8 @@ function _assemblePage(page, bodyHtml, fileName) {
     + `<div class="dk-progress" aria-hidden="true"></div>\n<div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n\n${header}\n${tocHtml}\n`
     + `<main class="dk-main" id="all">\n${mainHtml}\n</main>\n\n</div>\n${_balloonHtml(page, view.words)}\n${_glossaryDrawerHtml(page, view.words)}\n`
     + `${_dataIslandHtml(page)}<script>${KIT_JS}</` + 'script>\n</body>\n</html>\n';
-  return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, sig: _pageSignature(page, lang, tocHtml), warnings: page.warnings };
+  const readingMinutes = { full: view.minsFull, simple: view.minsSimple, initial: _openingReadingMinutes(view) };
+  return { fullHtml, lang, title, header, tocHtml, bodyHtml, mainHtml, readingMinutes, sig: _pageSignature(page, lang, tocHtml), warnings: page.warnings };
 }
 function compileMd(raw, fileName = '') {
   const page = _newPage(raw);
