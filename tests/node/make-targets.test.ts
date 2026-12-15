@@ -16,6 +16,7 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 const COMMENT_LINTER = '@polylint/uncomment';
 const COMMENT_LINTER_BINARIES = ['darwin-arm64', 'linux-x64-gnu'];
 const COMMENT_LINTER_DOWNLOADS_NOTHING = /^allowBuilds:\n(?: {2}.+\n)*? {2}'@polylint\/uncomment': false$/m;
+const DOWNLOAD_FALLBACK_PACKAGES = ['tar', 'adm-zip'];
 
 function assertTheNodeToolsAreLocked(): void {
   const manifest = packageManifest(readRepoText('package.json'));
@@ -36,6 +37,9 @@ function assertTheCommentLinterIsLocked(): void {
     assert.ok(pnpmLock.includes(`'${COMMENT_LINTER}-${binary}@${version}':`), `the lockfile pins the ${binary} binary, so make deps downloads nothing else`);
   }
   assert.match(readRepoText('pnpm-workspace.yaml'), COMMENT_LINTER_DOWNLOADS_NOTHING, 'its postinstall download fallback never runs');
+  for (const unused of DOWNLOAD_FALLBACK_PACKAGES) {
+    assert.ok(!pnpmLock.includes(`\n  ${unused}@`), `${unused} serves only the fallback that never runs, so it is not installed and its advisories never reach the tree`);
+  }
 }
 
 test('dev tools come from the lockfiles', () => {

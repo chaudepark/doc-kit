@@ -1,2 +1,5 @@
 allowBuilds:
   '@polylint/uncomment': false
+overrides:
+  '@polylint/uncomment>tar': '-'
+  '@polylint/uncomment>adm-zip': '-'
