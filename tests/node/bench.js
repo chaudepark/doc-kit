@@ -21,7 +21,7 @@ export const BENCH_INPUTS = [
 const MANY_LINES_REPEATS = 20;
 const LONG_LINES_TARGET_CHARS = 150 * 1024;
 const COMPILE_OPTIONS = { kitCss: loadKitCss(), kitJs: ENHANCE_JS };
-const DOCKIT_JS = `${REPO}/packages/cli/bin/dockit.js`;
+const DOCKIT_JS = `${REPO}/packages/cli/bin/dockit.ts`;
 const IMAGES_OF_SMALL = `${REPO}/docs/images`;
 
 function seededRandom(seed) {

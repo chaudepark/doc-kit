@@ -136,7 +136,7 @@ test('compile warnings read in the language the caller asks for, english by defa
 
 test('the cli holds no hard-coded user-facing text: it comes from the catalogs', () => {
   const allowed = [AGENT_BRIEF, GUIDE_POINTER, ...HTTP_PROTOCOL_TEXT, ...PARSER_USAGES];
-  for (const file of [...CLI_SOURCES(), 'packages/cli/bin/dockit.js', 'packages/cli/studio/js/compiler.js']) {
+  for (const file of [...CLI_SOURCES(), 'packages/cli/bin/dockit.ts', 'packages/cli/studio/js/compiler.js']) {
     const found = userFacingLiterals(fs.readFileSync(`${REPO}/${file}`, 'utf-8'), allowed);
     assert.deepEqual(found, [], `${file}: move these into packages/cli/i18n/en.json and ja.json`);
   }

@@ -151,7 +151,7 @@ jobs:
 
       - name: Build doc-kit Studio static bundle
         shell: bash
-        run: node packages/cli/bin/dockit.js playground -o apps/desktop/dist/index.html
+        run: node packages/cli/bin/dockit.ts playground -o apps/desktop/dist/index.html
 
       - name: Install Linux WebKitGTK dependencies
         if: runner.os == 'Linux'

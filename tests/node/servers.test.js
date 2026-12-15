@@ -378,7 +378,7 @@ function writeManifest(jsDir, manifest) {
 
 function brokenManifestRun(dir, label) {
   const out = path.join(dir, `${label.replace(' ', '-')}.html`);
-  const run = spawnSync(process.execPath, [path.join(dir, 'packages', 'cli', 'bin', 'dockit.js'), 'playground', '-o', out], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
+  const run = spawnSync(process.execPath, [path.join(dir, 'packages', 'cli', 'bin', 'dockit.ts'), 'playground', '-o', out], { cwd: dir, env: CHILD_ENV, encoding: 'utf-8' });
   return { ...run, wrote: fs.existsSync(out) };
 }
 

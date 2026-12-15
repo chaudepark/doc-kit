@@ -1,2 +1,2 @@
 #!/usr/bin/env node
-import '../../../packages/cli/bin/dockit.js';
+import '../../../packages/cli/bin/dockit.ts';

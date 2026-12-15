@@ -47,7 +47,8 @@ export function cmdMinify(args) {
 
 const BENCH_RUNS = 100;
 const BENCH_PROCESS_RUNS = 5;
-const DOCKIT_BIN = fileURLToPath(new URL('../bin/dockit.js', import.meta.url));
+const LAUNCHERS = ['dockit.ts', 'dockit.js'].map(name => fileURLToPath(new URL(`../bin/${name}`, import.meta.url)));
+const DOCKIT_BIN = LAUNCHERS.find(file => fs.existsSync(file)) ?? LAUNCHERS[1];
 
 function benchInput(inputArg) {
   if (inputArg) return resolvePath(inputArg);

@@ -141,7 +141,7 @@ test('adding a language is a new catalog file and nothing else', () => {
   const german = { ...readCatalog('en'), 'language.name': 'Deutsch', 'page.chrome.searchPage': 'Seite durchsuchen (/)', 'page.reader.copied': 'Kopiert' };
   fs.writeFileSync(`${copy}/packages/cli/i18n/de.json`, JSON.stringify(german, null, 2));
   fs.writeFileSync(`${copy}/guide.md`, '---\nlang: de\n---\n# Anleitung\n\n## Vorbereitung\n\nText.\n\n## Nutzung\n\nText.\n');
-  const result = spawnSync(process.execPath, [`${copy}/packages/cli/bin/dockit.js`, 'html', `${copy}/guide.md`], { cwd: copy, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
+  const result = spawnSync(process.execPath, [`${copy}/packages/cli/bin/dockit.ts`, 'html', `${copy}/guide.md`], { cwd: copy, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
   assert.equal(result.status, 0, result.stderr);
   const page = fs.readFileSync(`${copy}/guide.html`, 'utf-8');
   assert.ok(page.includes('placeholder="Seite durchsuchen (/)"'), 'the page chrome reads the new catalog');

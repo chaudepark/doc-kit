@@ -12,7 +12,7 @@ import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
 import { formatFixed } from '../../packages/cli/cli/text.js';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
-export const NODE_CLI = [process.execPath, `${REPO}/packages/cli/bin/dockit.js`];
+export const NODE_CLI = [process.execPath, `${REPO}/packages/cli/bin/dockit.ts`];
 const GOLDEN_DIR = `${REPO}/tests/fixtures/golden/cli-outcomes`;
 const CORPUS_FIXTURE = `${REPO}/tests/fixtures/corpus`;
 const VERSION = JSON.parse(fs.readFileSync(`${REPO}/packages/cli/package.json`, 'utf-8')).version;

@@ -11,7 +11,7 @@ const MOVED_FILES = [
   'scripts/check-airgap-deps.js',
   'scripts/collect-release-assets.js',
   'packages/cli/package.json',
-  'packages/cli/bin/dockit.js',
+  'packages/cli/bin/dockit.ts',
   'packages/cli/src/kit.css',
   'packages/cli/assets/kit.css',
   'apps/web/sample.md',
