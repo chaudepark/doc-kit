@@ -1,0 +1,86 @@
+import { followBalloonMoreLink, hideBalloon, hideBalloonSoonAfterFocusLeaves, hideBalloonSoonAfterMouseLeaves, showBalloonForFocusedTerm, showBalloonForHoveredTerm, togglePinnedBalloon } from './balloon.ts';
+import { syncChecklists } from './checklists.ts';
+import { copyCodeFromButton, filterCards, restoreSavedScale, setScaleFromButton, showPickedPanel } from './controls.ts';
+import { eventElement, isTypingInField } from './dom.ts';
+import { closeDrawer, hasDrawer, isGlossaryCloser, listenToDrawerSearch, toggleDrawer } from './drawer.ts';
+import { followHashWithTabs, followScroll, highlightCurrentTocSection } from './navigation.ts';
+import { focusSearchOnSlash, hideSearchResults, jumpFromSearchHitOrLink, listenToSearchInput } from './search.ts';
+import { removeSpeakButtonsWithoutSpeech, speakPage, speakSection, stopSpeak } from './speech.ts';
+import { followOsThemeChanges, restoreSavedTheme, showTheme, toggleTheme } from './theme.ts';
+import { restoreSavedDepth, setDepthFromButton, toggleDeepBlock } from './views.ts';
+
+type ClickAction=(event:MouseEvent)=>boolean;
+const hasModifierKey=(event:KeyboardEvent):boolean=>event.metaKey||event.ctrlKey||event.altKey;
+const closeEverything=():void=>{hideBalloon();stopSpeak();closeDrawer();hideSearchResults();};
+const toggleDrawerOnG=(event:KeyboardEvent):void=>{
+if(event.key!=='g'||!hasDrawer()||hasModifierKey(event)||isTypingInField())return;
+event.preventDefault();toggleDrawer(null);
+};
+const handleShortcutKey=(event:KeyboardEvent):void=>{
+if(event.key==='Escape')closeEverything();
+focusSearchOnSlash(event);
+toggleDrawerOnG(event);
+};
+const actOnClickInside=(selector:string,action:(element:Element,event:MouseEvent)=>void):ClickAction=>event=>{
+const element=eventElement(event)?.closest(selector);if(!element)return false;
+action(element,event);
+return true;
+};
+const closeDrawerOnCloserClick=(event:MouseEvent):boolean=>{
+const target=eventElement(event);
+if(!target||!isGlossaryCloser(target))return false;
+closeDrawer();
+return true;
+};
+const CLICKS_HANDLED_BEFORE_BALLOON_CLOSES:readonly ClickAction[]=[
+actOnClickInside('[data-open-glossary]',toggleDrawer),
+closeDrawerOnCloserClick,
+actOnClickInside('.dk-term',togglePinnedBalloon),
+actOnClickInside('#dk-balloon-m',followBalloonMoreLink),
+];
+const PAGE_CONTROL_CLICKS:readonly ClickAction[]=[
+actOnClickInside('[data-pick]',showPickedPanel),
+actOnClickInside('[data-filter]',filterCards),
+actOnClickInside('[data-deep-peek]',toggleDeepBlock),
+actOnClickInside('[data-set-depth]',setDepthFromButton),
+actOnClickInside('[data-speak-page]',speakPage),
+actOnClickInside('[data-speak-section]',speakSection),
+actOnClickInside('[data-set-scale]',setScaleFromButton),
+actOnClickInside('[data-toggle-theme]',toggleTheme),
+];
+const firstClickActionHandles=(clickActions:readonly ClickAction[],event:MouseEvent):boolean=>clickActions.some(action=>action(event));
+const handleClick=async(event:MouseEvent):Promise<void>=>{
+if(firstClickActionHandles(CLICKS_HANDLED_BEFORE_BALLOON_CLOSES,event))return;
+const target=eventElement(event);if(!target)return;
+if(!target.closest('#dk-balloon'))hideBalloon();
+if(actOnClickInside('[data-jump]',jumpFromSearchHitOrLink)(event))return;
+if(!target.closest('.dk-search-wrap'))hideSearchResults();
+if(firstClickActionHandles(PAGE_CONTROL_CLICKS,event))return;
+await copyCodeFromButton(target);
+};
+const listenToThePage=():void=>{
+document.addEventListener('mouseover',showBalloonForHoveredTerm);
+document.addEventListener('mouseout',hideBalloonSoonAfterMouseLeaves);
+document.addEventListener('focusin',showBalloonForFocusedTerm);
+document.addEventListener('focusout',hideBalloonSoonAfterFocusLeaves);
+document.addEventListener('keydown',handleShortcutKey);
+document.addEventListener('click',handleClick);
+};
+const restoreSavedSettings=():void=>{
+try{restoreSavedScale();restoreSavedTheme();restoreSavedDepth();}catch{}
+};
+const enhancePage=():void=>{
+listenToDrawerSearch();
+removeSpeakButtonsWithoutSpeech();
+listenToSearchInput();
+listenToThePage();
+restoreSavedSettings();
+showTheme();
+followOsThemeChanges();
+syncChecklists();
+highlightCurrentTocSection();
+followHashWithTabs();
+};
+enhancePage();
+followScroll();
+addEventListener('beforeunload',stopSpeak);

@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/page.js';
 import { buildPlaygroundHtml, catalogsDeclaration, classicScriptSource, studioJsModules } from '../../packages/cli/cli/studio.js';
 import { recordedRun } from './recording-dom.js';
+import { pageScriptJs } from './page-script.js';
 import { REPO } from './run.js';
 import { studioModuleJs } from './studio-dom.js';
 
 const STUDIO_DIR = `${REPO}/packages/cli/studio`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const bytes = text => Buffer.byteLength(text, 'utf-8');
-const ENHANCE_SOURCE = read(`${REPO}/packages/cli/src/enhance.js`).replace(/\n+$/, '').replace('__READER_TEXT__', () => readerTextByPageLanguage());
+const ENHANCE_SOURCE = pageScriptJs().replace(/\n+$/, '').replace('__READER_TEXT__', () => readerTextByPageLanguage());
 const STUDIO_BUNDLE_OF_THE_SOURCES = '(() => {\n' + catalogsDeclaration() + studioJsModules(STUDIO_DIR).map(name => classicScriptSource(studioModuleJs(name))).join('\n') + '\n})();';
 
 function shippedStudioBundle() {
@@ -28,7 +29,7 @@ async function assertTheSameRecordedRun(shipped, source, least) {
   assert.deepEqual(fromShipped.log, fromSource.log);
 }
 
-test('the page script every built page embeds is minified from packages/cli/src/enhance.js', () => {
+test('the page script every built page embeds is minified from its sources in packages/cli/src/', () => {
   assert.ok(bytes(ENHANCE_JS) < bytes(ENHANCE_SOURCE) * 0.7, `${bytes(ENHANCE_JS)} bytes shipped, ${bytes(ENHANCE_SOURCE)} in the source`);
   assert.doesNotMatch(ENHANCE_JS, /\n/, 'the shipped page script is one line');
   assert.doesNotMatch(ENHANCE_JS, /\brootElement\b|\bshowTheme\b/, 'its own bindings are renamed');

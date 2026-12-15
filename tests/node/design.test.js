@@ -5,6 +5,7 @@ import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/comp
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { auditWcagCss, minifyCss, purpleColors } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.js';
+import { pageScriptFiles } from './page-script.js';
 import { REPO } from './run.js';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
@@ -122,7 +123,7 @@ function hookProducers() {
   return [
     ...jsFilesIn('packages/cli/cli'),
     ...jsFilesIn('packages/cli/bin'),
-    `${REPO}/packages/cli/src/enhance.js`,
+    ...pageScriptFiles(),
     ...jsFilesIn('packages/cli/studio/js'),
     `${REPO}/packages/cli/studio/index.html`,
     `${REPO}/apps/web/sample.md`,

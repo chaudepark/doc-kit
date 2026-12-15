@@ -1,3 +1,3 @@
-import { label } from './label.js';
+import { label } from '../cli/label.js';
 
 document.title = label;

@@ -6,6 +6,7 @@ import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/pag
 import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.js';
 import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { isUserFacingText, jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
+import { pageScriptFiles, pageScriptSources } from './page-script.js';
 import { REPO, tempDir } from './run.js';
 
 const I18N_DIR = `${REPO}/packages/cli/i18n`;
@@ -107,7 +108,7 @@ test('a generated page takes its reader text from the document language', () => 
 
 test('the page script holds the reader text of every catalog and chooses it by the page lang', () => {
   assert.equal(ENHANCE_JS.split(readerTextByPageLanguage()).length, 2, 'the shipped page script holds the reader text once');
-  assert.match(fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8'), /^const UI=__READER_TEXT__;$/m);
+  assert.match(pageScriptSources(), /^const READER_TEXT=__READER_TEXT__;$/m);
   assert.ok(!ENHANCE_JS.includes('__READER_TEXT__'));
   for (const lang of catalogLanguages().filter(name => name !== 'en')) assert.ok(readerTextByPageLanguage().includes(`document.documentElement.lang==='${lang}'?{`), lang);
   assert.doesNotMatch(readerTextByPageLanguage(), /rootElement/, 'the reader text reads only globals: the minified page script renames its own bindings');
@@ -157,9 +158,9 @@ test('the string scanner finds japanese and english sentences but not markup', (
 });
 
 test('generated-page text lives in the catalogs, not in the page code', () => {
-  for (const file of ['packages/cli/src/enhance.js', 'packages/cli/cli/page.js', 'packages/cli/cli/html.js', 'packages/cli/studio/js/compiler.js', 'packages/cli/studio/js/i18n.js']) {
-    const source = fs.readFileSync(`${REPO}/${file}`, 'utf-8');
+  for (const file of [...pageScriptFiles(), ...['packages/cli/cli/page.js', 'packages/cli/cli/html.js', 'packages/cli/studio/js/compiler.js', 'packages/cli/studio/js/i18n.js'].map(rel => `${REPO}/${rel}`)]) {
+    const source = fs.readFileSync(file, 'utf-8');
     assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
   }
-  assert.deepEqual(userFacingLiterals(fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8')), []);
+  assert.deepEqual(userFacingLiterals(pageScriptSources()), []);
 });
