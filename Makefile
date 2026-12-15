@@ -114,14 +114,16 @@ test-rust: ## Run pure-Rust dockit-core unit tests
 test-py: ## Run the Python tests of the repository tooling (hooks, release, CI, desktop contracts)
 	$(PYTHON) tests/test.py
 
-test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/*.test.js), with the golden outcomes of every corpus document
-	node --test tests/node/*.test.js
+NODE_TESTS := $(wildcard tests/node/*.test.js tests/node/*.test.ts)
+
+test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/*.test.{js,ts}), with the golden outcomes of every corpus document
+	node --test $(NODE_TESTS)
 
 NODE_LTS ?= 22 24
 
 test-node-lts: ## Run the Node tests on the other supported LTS lines (22, 24) through mise, by hand; the release workflow runs them on Node 22.24.0 and 24.24.0
 	@command -v mise >/dev/null || { echo "test-node-lts needs mise (https://mise.jdx.dev) to run Node $(NODE_LTS)"; exit 1; }
-	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test --test-reporter=dot tests/node/*.test.js || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test tests/node/*.test.js"; exit 1; }; done
+	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test --test-reporter=dot $(NODE_TESTS) || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test $(NODE_TESTS)"; exit 1; }; done
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(NODE) scripts/check-drift.js $(MAKE) --no-print-directory build

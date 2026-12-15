@@ -942,8 +942,13 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         self.assertRegex(make, r"(?m)^test: [^#]*\btest-node\b", "make test, so make ci, runs the Node CLI tests")
         self.assertRegex(
             make,
-            r"(?m)^test-node: .*## .+\n\tnode --test tests/node/\*\.test\.js$",
+            r"(?m)^test-node: .*## .+\n\tnode --test \$\(NODE_TESTS\)$",
             "a file list, since Node 22 and 24 read a directory as a module",
+        )
+        self.assertRegex(
+            make,
+            r"(?m)^NODE_TESTS := \$\(wildcard tests/node/\*\.test\.js tests/node/\*\.test\.ts\)$",
+            "JavaScript and TypeScript tests, listed only when they exist",
         )
         self.assertRegex(
             make, r"(?m)^JS_FILES \?= .*\bpackages/cli/cli packages/cli/bin scripts tests/node$", "the Node dev scripts are linted too"
