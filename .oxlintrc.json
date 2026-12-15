@@ -11,7 +11,8 @@
     "no-negated-condition": "error",
     "no-nested-ternary": "error",
     "import/no-cycle": "error",
-    "max-lines-per-function": ["error", { "max": 40, "skipBlankLines": true, "skipComments": true }]
+    "max-lines-per-function": ["error", { "max": 40, "skipBlankLines": true, "skipComments": true }],
+    "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }] }]
   },
   "overrides": [
     {
@@ -65,37 +66,43 @@
     {
       "files": ["**/packages/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/scripts/**", "**/tests/**", "**/apps/**"], "message": "Nothing under packages/ imports from scripts/, tests/ or apps/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["**/scripts/**", "**/tests/**", "**/apps/**"], "message": "Nothing under packages/ imports from scripts/, tests/ or apps/." }] }]
       }
     },
     {
       "files": ["**/packages/cli/src/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*"], "message": "The page script (packages/cli/src/, minified into packages/cli/assets/) imports nothing: it is inlined into every built page." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*"], "message": "The page script (packages/cli/src/, minified into packages/cli/assets/) imports nothing: it is inlined into every built page." }] }]
       }
     },
     {
       "files": ["**/packages/cli/studio/js/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../../cli/catalogs.js"], "message": "Studio (packages/cli/studio/js/) runs in the browser and the WebView: it imports its own modules only (and the catalogs, which the bundle declares), no node: built-in, nothing from the CLI, scripts/ or tests/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../../cli/catalogs.js", "**/vendor/zod/**"], "message": "Studio (packages/cli/studio/js/) runs in the browser and the WebView: it imports its own modules only (and the catalogs, which the bundle declares), no node: built-in, nothing from the CLI, scripts/ or tests/." }] }]
       }
     },
     {
       "files": ["**/packages/cli/cli/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../studio/js/**", "!node:*", "!node:*/**"], "message": "The CLI (packages/cli/cli/) imports its own modules, Studio's compiler and node: built-ins only: no dependency, nothing from scripts/, tests/ or apps/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../studio/js/**", "!node:*", "!node:*/**", "**/vendor/zod/**"], "message": "The CLI (packages/cli/cli/) imports its own modules, Studio's compiler and node: built-ins only: no dependency, nothing from scripts/, tests/ or apps/." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/cli/schemas/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../../vendor/zod/index.js", "!node:*", "!node:*/**"], "message": "A CLI schema module (packages/cli/cli/schemas/) imports other schema modules, Zod from ../../vendor/zod/index.js (its entry, nothing inside) and node: built-ins only." }] }]
       }
     },
     {
       "files": ["**/packages/cli/bin/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!../cli/**"], "message": "The launcher (packages/cli/bin/) imports the CLI only." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!../cli/**", "**/vendor/zod/**"], "message": "The launcher (packages/cli/bin/) imports the CLI only." }] }]
       }
     },
     {
       "files": ["**/scripts/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../packages/**", "!node:*", "!node:*/**", "!oxc-minify"], "message": "A script (scripts/) imports other scripts, packages/, node: built-ins and the dev tools named here (oxc-minify) only: nothing from tests/ or apps/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../packages/**", "!node:*", "!node:*/**", "!oxc-minify", "**/vendor/zod/**"], "message": "A script (scripts/) imports other scripts, packages/, node: built-ins and the dev tools named here (oxc-minify) only: nothing from tests/ or apps/." }] }]
       }
     }
   ]

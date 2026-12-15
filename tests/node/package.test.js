@@ -16,8 +16,9 @@ const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish',
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
 const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/scripts.min.json', 'studio/styles/studio.css'];
 const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
+const VENDORED_LICENSES = ['vendor/zod/LICENSE'];
 const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.js']);
-const RELATIVE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|\bnew URL\(\s*)'(\.{1,2}\/[^']+)'/g;
+const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bnew URL\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 
 function packedFiles() {
   const report = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: BUILT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }));
@@ -85,7 +86,7 @@ test('the npm package is built from the TypeScript sources into packages/cli/dis
 test('npm pack takes exactly the files the CLI loads and the Studio page it serves', { skip: NEEDS_TSC }, () => {
   const packed = packedFiles();
   const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
-  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES]);
+  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES, ...VENDORED_LICENSES]);
   assert.deepEqual(packed.map(file => file.path).sort(), [...expected].sort());
   assert.ok(!packed.some(file => file.path.startsWith('src/')), 'the readable sources of the minified assets stay in the repository');
   assert.ok(!packed.some(file => file.path === 'studio/js/app.js'), 'the Studio page ships its scripts prebuilt (studio/scripts.min.json), not as modules');

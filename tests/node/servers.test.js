@@ -21,7 +21,7 @@ import {
   serveOnFreePort,
   studioJsModules,
 } from '../../packages/cli/cli/studio.js';
-import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.js';
+import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.js';
 import { assertGolden, assertGoldenJson } from './golden.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';

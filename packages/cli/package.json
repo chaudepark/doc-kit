@@ -27,6 +27,7 @@
   "files": [
     "bin/dockit.js",
     "cli/*.js",
+    "cli/schemas/*.js",
     "docs/syntax.en.md",
     "docs/syntax.md",
     "assets/enhance.js",
@@ -37,7 +38,9 @@
     "studio/js/i18n.js",
     "studio/js/manifest.json",
     "studio/scripts.min.json",
-    "studio/styles/studio.css"
+    "studio/styles/studio.css",
+    "vendor/zod/**/*.js",
+    "vendor/zod/LICENSE"
   ],
   "engines": {
     "node": ">=22.24.0"

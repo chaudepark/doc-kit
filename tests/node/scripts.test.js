@@ -7,6 +7,7 @@ import { REPO, tempDir } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
 import * as buildPackage from '../../scripts/build-package.js';
 import * as minifyJs from '../../scripts/minify-js.js';
+import * as vendorZod from '../../scripts/vendor-zod.js';
 
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
 const EVERYWHERE = ['ubuntu-22.04', 'macos-latest', 'windows-latest'];
@@ -168,4 +169,33 @@ test('build-package: each files entry takes the JavaScript tsc emitted, else the
   assert.deepEqual(Object.fromEntries([...files].map(([rel, from]) => [rel, path.relative(from.startsWith(compiled) ? compiled : source, from) === rel && (from.startsWith(compiled) ? 'tsc' : 'source')])), { 'cli/io.js': 'tsc', 'cli/paths.js': 'tsc', 'docs/guide.md': 'source' });
   assert.throws(() => buildPackage.packageFiles(['cli/*.ts'], compiled, source), /files entry "cli\/\*\.ts" matches nothing/);
   assert.throws(() => buildPackage.packageFiles(['studio/js/gone.js'], compiled, source), buildPackage.BuildFailure);
+});
+
+const filesUnder = dir => fs.readdirSync(dir, { recursive: true }).map(String).filter(rel => fs.statSync(`${dir}/${rel}`).isFile()).sort();
+
+test('vendor-zod: make build copies the import closure of the pinned zod, code and types, into packages/cli/vendor/zod/ and drops what it no longer imports', () => {
+  const [from, to] = [tempDir(), tempDir()];
+  fs.mkdirSync(`${from}/v4`);
+  fs.writeFileSync(`${from}/index.js`, 'import * as z from "./v4/a.js";\nexport { z };\n');
+  fs.writeFileSync(`${from}/index.d.ts`, 'export * from "./v4/a.js";\n');
+  fs.writeFileSync(`${from}/v4/a.js`, 'export const a = 1;\n');
+  fs.writeFileSync(`${from}/v4/a.d.ts`, 'export declare const a: import("./b.js").B;\n');
+  fs.writeFileSync(`${from}/v4/b.d.ts`, 'export type B = 1;\n');
+  fs.writeFileSync(`${from}/v4/unused.js`, 'export const unused = 1;\n');
+  fs.writeFileSync(`${from}/LICENSE`, 'MIT\n');
+  fs.writeFileSync(`${to}/stale.js`, '');
+  vendorZod.vendorZod(from, to);
+  assert.deepEqual(filesUnder(to), ['LICENSE', 'index.d.ts', 'index.js', 'v4/a.d.ts', 'v4/a.js', 'v4/b.d.ts']);
+  fs.writeFileSync(`${from}/v4/a.js`, 'export * from "./gone.js";\n');
+  assert.throws(() => vendorZod.moduleClosure(from), vendorZod.VendorFailure);
+  assert.match(MAKEFILE, /^\t\$\(NODE\) scripts\/vendor-zod\.js\n\t\$\(NODE\) scripts\/build-package\.js$/m, 'make build vendors zod before it builds the package, so make check-drift catches a stale copy');
+  assert.equal(path.relative(REPO, vendorZod.ZOD_VENDOR), 'packages/cli/vendor/zod');
+});
+
+test('vendor-zod: the committed copy is the pinned zod, file for file', { skip: !fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod' }, () => {
+  const fresh = tempDir();
+  vendorZod.vendorZod(vendorZod.ZOD_SOURCE, fresh);
+  assert.deepEqual(filesUnder(vendorZod.ZOD_VENDOR), filesUnder(fresh), 'run make build');
+  for (const rel of filesUnder(fresh)) assert.ok(fs.readFileSync(`${fresh}/${rel}`).equals(fs.readFileSync(`${vendorZod.ZOD_VENDOR}/${rel}`)), `packages/cli/vendor/zod/${rel} is stale: run make build`);
+  assert.equal(JSON.parse(fs.readFileSync(`${vendorZod.ZOD_SOURCE}/package.json`, 'utf-8')).version, vendorZod.pinnedVersion(), 'node_modules holds the pinned zod: run make deps');
 });

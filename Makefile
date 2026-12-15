@@ -33,12 +33,13 @@ setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-
 deps: ## Install the dev tools the lockfile pins (pnpm-lock.yaml)
 	pnpm install --frozen-lockfile
 
-build: $(OXC_MINIFY) ## Rebuild minified kit.css, the page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json) compiled by tsc and minified, the Studio bundle (apps/desktop/dist/index.html), copy the syntax guides into packages/cli/docs/, then make package
+build: $(OXC_MINIFY) ## Rebuild minified kit.css, the page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json) compiled by tsc and minified, the Studio bundle (apps/desktop/dist/index.html), copy the syntax guides into packages/cli/docs/, vendor the pinned zod into packages/cli/vendor/zod/, then make package
 	$(DOCKIT) minify
 	$(NODE) scripts/minify-js.js
 	$(DOCKIT) playground -o apps/desktop/dist/index.html
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
+	$(NODE) scripts/vendor-zod.js
 	$(NODE) scripts/build-package.js
 
 package: $(TSC) ## Build the npm package into packages/cli/dist/ (gitignored): the JavaScript tsc emits from packages/cli (tsconfig.build.json) and the other files package.json's files list names; no .ts ships

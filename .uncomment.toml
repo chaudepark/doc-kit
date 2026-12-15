@@ -4,7 +4,7 @@ remove_fixme = true
 remove_docs = true
 use_default_ignores = false
 preserve_patterns = ["TODO"]
-exclude = ["**/*.md", "tests/spec/**", "tests/fixtures/**", "_site/**", "apps/desktop/dist/**"]
+exclude = ["**/*.md", "tests/spec/**", "tests/fixtures/**", "_site/**", "apps/desktop/dist/**", "packages/cli/vendor/**"]
 
 [patterns."Makefile"]
 preserve_patterns = ["## "]

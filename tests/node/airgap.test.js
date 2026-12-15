@@ -81,6 +81,16 @@ function assertTheShippedCliModuleReachesNoNetwork(rel) {
   assert.doesNotMatch(source, NETWORK_CLIENTS, `${rel} must not make network requests`);
 }
 
+const VENDORED = 'packages/cli/vendor/';
+const withoutCommentLines = source => source.replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, '');
+
+function assertTheVendoredModuleReachesNoNetwork(rel) {
+  const source = withoutCommentLines(fs.readFileSync(`${REPO}/${rel}`, 'utf-8'));
+  assert.deepEqual(specifiersOf(source).filter(spec => !spec.startsWith('.')), [], `${rel}: vendored code imports nothing but its own modules`);
+  assert.doesNotMatch(source, DYNAMIC_IMPORT, `dynamic import in ${rel}`);
+  assert.doesNotMatch(source, NETWORK_CLIENTS, `${rel} must not make network requests`);
+}
+
 function lintedDirectories() {
   const makefile = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
   const jsFiles = makefile.match(/^JS_FILES \?=(.*)$/m);
@@ -104,7 +114,10 @@ test('cli imports nothing that reaches the network', () => {
   assert.deepEqual(packageModules.filter(rel => !SOURCES.includes(rel)), [], 'every CLI module must be linted and import-checked');
   const checked = moduleClosure(SOURCES);
   assert.ok(checked.includes('packages/cli/studio/js/compiler.js'), checked.join(', '));
+  assert.ok(checked.includes('packages/cli/vendor/zod/index.js'), 'the vendored Zod is held to the air gap too');
   const linted = lintedDirectories();
-  for (const rel of checked) assertLinted(rel, linted);
-  for (const rel of checked) assertTheShippedCliModuleReachesNoNetwork(rel);
+  const ours = checked.filter(rel => !rel.startsWith(VENDORED));
+  for (const rel of ours) assertLinted(rel, linted);
+  for (const rel of ours) assertTheShippedCliModuleReachesNoNetwork(rel);
+  for (const rel of checked.filter(rel => rel.startsWith(VENDORED))) assertTheVendoredModuleReachesNoNetwork(rel);
 });

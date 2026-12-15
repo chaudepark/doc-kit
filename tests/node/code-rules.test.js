@@ -72,7 +72,15 @@ const LAYER_RULES = {
   'packages/cli/bin/imports-a-script.js': ['eslint(no-restricted-imports)'],
   'scripts/imports-a-test.ts': ['eslint(no-restricted-imports)'],
   'scripts/imports-an-app.js': ['eslint(no-restricted-imports)'],
+  'packages/cli/cli/imports-zod.ts': ['eslint(no-restricted-imports)'],
+  'packages/cli/cli/imports-zod-around-the-layer.ts': ['eslint(no-restricted-imports)'],
+  'packages/cli/studio/js/imports-zod.ts': ['eslint(no-restricted-imports)'],
+  'packages/cli/cli/schemas/imports-inside-zod.ts': ['eslint(no-restricted-imports)'],
+  'packages/cli/cli/schemas/imports-the-cli.ts': ['eslint(no-restricted-imports)'],
+  'scripts/imports-zod.js': ['eslint(no-restricted-imports)'],
 };
+
+const ZOD_ONLY_IN_SCHEMAS = /^Zod is imported only by a CLI schema module/;
 
 const COMPILER_OPTIONS = {
   'strict.ts': 'TS7006',
@@ -161,6 +169,27 @@ test('no import crosses a layer boundary, in javascript and typescript', { skip:
   assertEachBadSampleFiresItsRulesAndNothingElseFires(['packages', 'scripts'], LAYER_RULES);
 });
 
+function zodRefusals(dirs) {
+  const argv = ['-c', '.oxlintrc.json', '--disable-nested-config', '-f', 'json', ...dirs.map(dir => `${FIXTURES}/${dir}`)];
+  const { diagnostics } = JSON.parse(spawnSync(OXLINT, argv, { cwd: REPO, encoding: 'utf-8' }).stdout);
+  return [...new Set(diagnostics.filter(({ help, message }) => ZOD_ONLY_IN_SCHEMAS.test(help ?? message)).map(({ filename }) => filename.replace(`${FIXTURES}/`, '')))].sort();
+}
+
+test('zod is pinned exactly, vendored into packages/cli/vendor/zod, and imported only by a cli schema module, from its entry', { skip: NEEDS_DEPS }, () => {
+  assert.match(JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8')).devDependencies.zod ?? '', /^\d+\.\d+\.\d+$/, 'zod is pinned to one exact version');
+  assert.deepEqual(zodRefusals(['packages', 'scripts']), [
+    'packages/cli/cli/imports-a-dependency.js',
+    'packages/cli/cli/imports-zod-around-the-layer.ts',
+    'packages/cli/cli/imports-zod.ts',
+    'packages/cli/studio/js/imports-a-dependency.ts',
+    'packages/cli/studio/js/imports-zod.ts',
+    'scripts/imports-zod.js',
+  ], 'every layer refuses Zod by its own rule, even where the layer lets ../packages/ or ./ through');
+  assert.ok(fixturesUnder('packages').includes('packages/cli/cli/schemas/reads-with-zod.ts'), 'a CLI schema module imports ../../vendor/zod/index.js');
+  assert.ok(!('packages/cli/cli/schemas/reads-with-zod.ts' in LAYER_RULES));
+  assert.ok(fs.existsSync(`${REPO}/packages/cli/vendor/zod/index.js`) && fs.existsSync(`${REPO}/packages/cli/vendor/zod/index.d.ts`), 'make build vendors the code and the types');
+});
+
 test('the tsconfig strictness options each refuse their bad sample', { skip: NEEDS_DEPS }, () => {
   const run = spawnSync(TSC, ['-p', `${FIXTURES}/tsc/tsconfig.json`, '--pretty', 'false'], { cwd: REPO, encoding: 'utf-8' });
   const found = [...run.stdout.matchAll(/^tests\/fixtures\/lint\/tsc\/([\w.-]+)\(\d+,\d+\): error (TS\d+):/gm)].map(([, file, code]) => [file, code]);
@@ -202,7 +231,7 @@ test('hand-written type predicates and JSON parsing live in schema modules, and 
   }
   assert.match(fs.readFileSync(`${REPO}/${FIXTURES}/packages/cli/schemas/settings.ts`, 'utf-8'), TYPE_PREDICATE, 'the schema sample is exempt by its path');
   const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'packages/cli', 'scripts', 'tests/node', '*.ts'], { cwd: REPO, encoding: 'utf-8' });
-  const sources = listed.stdout.split('\n').filter(rel => /\.[jt]s$/.test(rel) && !rel.startsWith(`${FIXTURES}/`));
+  const sources = listed.stdout.split('\n').filter(rel => /\.[jt]s$/.test(rel) && !rel.startsWith(`${FIXTURES}/`) && !rel.startsWith('packages/cli/vendor/'));
   assert.ok(sources.length > 30, sources.join(', '));
   const found = sources.flatMap(scanFindingsOfFile);
   assert.deepEqual(found, []);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { STUDIO_SCRIPTS_FILE, classicScriptSource, studioJsModules } from '../packages/cli/cli/studio-scripts.js';
+import { STUDIO_SCRIPTS_FILE, classicScriptSource, studioJsModules } from '../packages/cli/cli/studio-scripts.ts';
 import { withCompiledSources } from './build-package.js';
 
 const PACKAGE_DIR = fileURLToPath(new URL('../packages/cli', import.meta.url));
