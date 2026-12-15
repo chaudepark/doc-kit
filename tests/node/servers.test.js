@@ -25,12 +25,12 @@ import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.js';
 import { assertGolden, assertGoldenJson } from './golden.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
+import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.js';
 
 const CHILD_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', LANG: 'C', DOCKIT_BROWSER: NO_BROWSER };
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const itemNames = items => items.map(item => item.name);
-const isJsFile = name => name.endsWith('.js');
 const exitCodeOf = child => new Promise(resolve => child.on('exit', resolve));
 
 const scratchDir = () => tempDir('dockit-servers-');
@@ -261,7 +261,7 @@ function fakeStudio(dir, modules, scripts, css = 'body { color: red; }') {
 }
 
 const SHIPPED_STUDIO_SCRIPTS = JSON.parse(fs.readFileSync(`${REPO}/packages/cli/studio/${STUDIO_SCRIPTS_FILE}`, 'utf-8'));
-const STUDIO_SOURCE = name => fs.readFileSync(`${REPO}/packages/cli/studio/js/${name}`, 'utf-8');
+const STUDIO_SOURCE = name => studioModuleJs(name);
 
 test('the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script', () => {
   const token = 'tok"en<&>\'';
@@ -297,7 +297,7 @@ test('the Studio scripts ship prebuilt and minified, one per manifest module, so
 test('the repo manifest lists every studio script once, i18n.js first and app.js last', () => {
   const jsDir = `${REPO}/packages/cli/studio/js`;
   const modules = JSON.parse(fs.readFileSync(`${jsDir}/manifest.json`, 'utf-8')).modules;
-  assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir).filter(isJsFile).sort());
+  assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir).filter(isStudioModuleSource).map(studioModuleName).sort(), 'a manifest name is the built module: app.js, whether its source is app.js or app.ts');
   assert.deepEqual(studioJsModules(`${REPO}/packages/cli/studio`), modules);
   assert.deepEqual(modules.slice(0, 2), ['i18n.js', 'state.js']);
   assert.equal(modules.at(-1), 'app.js');

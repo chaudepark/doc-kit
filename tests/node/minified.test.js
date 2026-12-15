@@ -5,12 +5,13 @@ import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/pag
 import { buildPlaygroundHtml, catalogsDeclaration, classicScriptSource, studioJsModules } from '../../packages/cli/cli/studio.js';
 import { recordedRun } from './recording-dom.js';
 import { REPO } from './run.js';
+import { studioModuleJs } from './studio-dom.js';
 
 const STUDIO_DIR = `${REPO}/packages/cli/studio`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const bytes = text => Buffer.byteLength(text, 'utf-8');
 const ENHANCE_SOURCE = read(`${REPO}/packages/cli/src/enhance.js`).replace(/\n+$/, '').replace('__READER_TEXT__', () => readerTextByPageLanguage());
-const STUDIO_BUNDLE_OF_THE_SOURCES = '(() => {\n' + catalogsDeclaration() + studioJsModules(STUDIO_DIR).map(name => classicScriptSource(read(`${STUDIO_DIR}/js/${name}`))).join('\n') + '\n})();';
+const STUDIO_BUNDLE_OF_THE_SOURCES = '(() => {\n' + catalogsDeclaration() + studioJsModules(STUDIO_DIR).map(name => classicScriptSource(studioModuleJs(name))).join('\n') + '\n})();';
 
 function shippedStudioBundle() {
   const scripts = [...buildPlaygroundHtml('tok').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);

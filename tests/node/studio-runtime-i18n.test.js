@@ -5,7 +5,7 @@ import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/stud
 import { i18nFill } from '../../packages/cli/studio/js/i18n.js';
 import { jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { REPO } from './run.js';
-import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, runNodeScript, shippedStudioJsInManifestOrder } from './studio-dom.js';
+import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, isStudioModuleSource, runNodeScript, shippedStudioJsInManifestOrder } from './studio-dom.js';
 
 const STUDIO_PAGE = `${REPO}/packages/cli/studio/index.html`;
 const MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT = ['resizer.js'];
@@ -209,7 +209,7 @@ const catalogKeysOfACall = ([, call, key]) => (call === 'uiCount' ? [`studio.${k
 const STUDIO_KEY_CALL = /\b(ui|uiCount|sideNotice|showUiText\(\s*[\w.]+\s*,)\s*\(?\s*'([\w.-]+)'/g;
 
 test('every catalog key the studio code names exists in english', () => {
-  const sources = fs.readdirSync(STUDIO_JS_DIR).filter(name => name.endsWith('.js')).map(name => fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8'));
+  const sources = fs.readdirSync(STUDIO_JS_DIR).filter(isStudioModuleSource).map(name => fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8'));
   const named = sources.flatMap(source => [...source.matchAll(STUDIO_KEY_CALL)]).flatMap(catalogKeysOfACall);
   assert.ok(named.length > 50, `${named.length} keys named`);
   assert.deepEqual(named.filter(key => !Object.hasOwn(CATALOGS.en, key)), []);
@@ -219,7 +219,7 @@ const MODULE_SHARED_WITH_THE_CLI_WHOSE_COMPILE_WARNINGS_THE_CLI_TRACK_MOVES_TO_T
 const PAGE_MARKUP_THE_PREVIEW_CUTS_AT_READ_AS_WORDS_BECAUSE_THE_TAG_IS_LEFT_OPEN = ['<span class="dk-readtime" ', '<aside class="dk-toc"'];
 
 test('studio scripts hold no user-facing text of their own', () => {
-  const files = fs.readdirSync(STUDIO_JS_DIR).filter(name => name.endsWith('.js') && name !== MODULE_SHARED_WITH_THE_CLI_WHOSE_COMPILE_WARNINGS_THE_CLI_TRACK_MOVES_TO_THE_CATALOGS);
+  const files = fs.readdirSync(STUDIO_JS_DIR).filter(name => isStudioModuleSource(name) && name !== MODULE_SHARED_WITH_THE_CLI_WHOSE_COMPILE_WARNINGS_THE_CLI_TRACK_MOVES_TO_THE_CATALOGS);
   assert.ok(files.length > 10);
   for (const name of files) assert.deepEqual(userFacingLiterals(fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8'), PAGE_MARKUP_THE_PREVIEW_CUTS_AT_READ_AS_WORDS_BECAUSE_THE_TAG_IS_LEFT_OPEN), [], name);
   assert.ok(jsStringLiterals(fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')).length > 0);
