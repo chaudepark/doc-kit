@@ -140,7 +140,7 @@ A doc-kit file is a Markdown file. One without any doc-kit syntax builds, and pa
 
 ## Repository layout
 
-Three runtimes, three jobs. **Node.js** is doc-kit itself (the CLI, the compiler and Studio's frontend, with no dependencies) and is all a user needs. **Rust** builds the desktop app. **Python** is repository tooling only: the Git hooks and `tests/test.py`, with ruff and uncomment pinned in `uv.lock`, and it is moving to Node ([#149](https://github.com/chaudepark/doc-kit/issues/149)); nothing doc-kit ships runs it. The scripts in `scripts/` are Node. [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) says which one each kind of change needs.
+Three runtimes, three jobs. **Node.js** is doc-kit itself (the CLI, the compiler and Studio's frontend, with no dependencies) and is all a user needs. **Rust** builds the desktop app. **Python** is repository tooling only: `tests/test.py`, with ruff and uncomment pinned in `uv.lock`, and it is moving to Node ([#149](https://github.com/chaudepark/doc-kit/issues/149)); nothing doc-kit ships runs it. The scripts in `scripts/` and the Git hooks are Node (the hooks in TypeScript, `scripts/hooks/`). [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) says which one each kind of change needs.
 
 ```text
 apps/desktop/src-tauri/  # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
@@ -153,6 +153,7 @@ packages/cli/studio/     # Studio frontend (HTML, CSS, the JS modules js/manifes
 skills/doc-kit/          # Agent skill (SKILL.md) and the scripts/dockit launcher the Claude Code plugin runs
 docs/                    # Syntax guides (English and Japanese)
 scripts/                 # CI, release and desktop build scripts the make targets run
+scripts/hooks/           # The Git hooks in TypeScript, which .githooks/ runs (make setup turns them on)
 ```
 
 ## Contributing & License

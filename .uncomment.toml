@@ -12,13 +12,6 @@ preserve_patterns = ["## "]
 [patterns.".github/workflows/*.yml"]
 preserve_patterns = ["# v", "# master", "# release/"]
 
-[languages.python_extensionless]
-name = "python"
-extensions = []
-filenames = ["commit-msg", "pre-push", "tdd-gate"]
-comment_nodes = ["comment"]
-doc_comment_nodes = ["string"]
-
 [languages.javascript_extensionless]
 name = "javascript"
 extensions = []
@@ -28,7 +21,7 @@ comment_nodes = ["comment"]
 [languages.shell_extensionless]
 name = "bash"
 extensions = []
-filenames = ["pre-commit", "post-commit"]
+filenames = ["pre-commit", "post-commit", "commit-msg", "pre-push", "tdd-gate"]
 comment_nodes = ["comment"]
 
 [languages.plist]

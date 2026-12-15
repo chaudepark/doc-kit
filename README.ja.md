@@ -140,7 +140,7 @@ doc-kit のファイルは Markdown ファイルです。doc-kit の記法を 1 
 
 ## リポジトリ構成
 
-3 つのランタイムは役割が分かれています。**Node.js** が doc-kit 本体（CLI・コンパイラ・Studio の画面。依存パッケージなし）で、使う人に必要なのはこれだけです。**Rust** はデスクトップアプリをビルドします。**Python** はリポジトリの開発用ツールだけ（Git フックと `tests/test.py`。ruff と uncomment は `uv.lock` で固定。Node へ移行中: [#149](https://github.com/chaudepark/doc-kit/issues/149)）で、doc-kit が配布するものは Python を使いません。`scripts/` のスクリプトは Node です。どの変更に何が要るかは [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) にあります。
+3 つのランタイムは役割が分かれています。**Node.js** が doc-kit 本体（CLI・コンパイラ・Studio の画面。依存パッケージなし）で、使う人に必要なのはこれだけです。**Rust** はデスクトップアプリをビルドします。**Python** はリポジトリの開発用ツールだけ（`tests/test.py`。ruff と uncomment は `uv.lock` で固定。Node へ移行中: [#149](https://github.com/chaudepark/doc-kit/issues/149)）で、doc-kit が配布するものは Python を使いません。`scripts/` のスクリプトと Git フックは Node です（フックは TypeScript、`scripts/hooks/`）。どの変更に何が要るかは [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) にあります。
 
 ```text
 apps/desktop/src-tauri/  # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
@@ -153,6 +153,7 @@ packages/cli/studio/     # Studio の画面（HTML・CSS、js/manifest.json に�
 skills/doc-kit/          # エージェント用スキル（SKILL.md）＆ Claude Code プラグインの起動用 scripts/dockit
 docs/                    # 日英の書き方ガイド
 scripts/                 # make のターゲットが動かす CI・リリース・デスクトップのビルド用スクリプト
+scripts/hooks/           # Git フック（TypeScript）。.githooks/ が動かす（make setup で有効になる）
 ```
 
 ## コントリビュート・ライセンス

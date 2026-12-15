@@ -75,7 +75,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 
 How code is written, for JavaScript and TypeScript (issue #149 moves the JavaScript to TypeScript). A machine refuses each rule below that names a check: `make lint-js` (oxlint `--type-aware` with `.oxlintrc.json` alone; a nested config is ignored), `make typecheck` (`tsc`, `tsconfig.json`), `make lint-comments` and the tests, all in `make lint`, `make ci`, CI and the `pre-commit` hook. `tests/fixtures/lint/` holds a bad sample for each rule, laid out like the real layers, and good samples that must stay clean; `tests/node/code-rules.test.js` runs the real config on them.
 
-TypeScript (`**/*.ts`) gets every rule now. JavaScript gets the readability, cycle, layer and comment rules now and functions of at most 40 lines; the size, naming, `any`, assertion and schema rules reach a file when it is ported to TypeScript, since `.oxlintrc.json` applies them to `**/*.ts`. `make typecheck` passes while there are no TypeScript sources; the first module that imports a `node:` built-in adds `@types/node`, and the first schema module adds Zod.
+TypeScript (`**/*.ts`) gets every rule now. JavaScript gets the readability, cycle, layer and comment rules now and functions of at most 40 lines; the size, naming, `any`, assertion and schema rules reach a file when it is ported to TypeScript, since `.oxlintrc.json` applies them to `**/*.ts`. The Git hooks are the first TypeScript (`scripts/hooks/`): `@types/node` types the `node:` built-ins, and their schema modules (`scripts/hooks/schemas/`) turn the command line, standard input, files and Git's output into typed values with plain parsing, no type guard. Zod comes with the first module that ships.
 
 | Rule | Held by |
 | --- | --- |
@@ -102,11 +102,12 @@ doc-kit itself is Node.js; Rust builds the desktop app, and Python runs the repo
 | The compiler, CLI, Studio, `kit.css`, the docs or the site (`packages/cli/`, `docs/`, `apps/web/`) | Node.js and pnpm, plus Python and uv for the Git hooks (every commit runs `make lint-comments`) and for `make site` | `make test-node`, `make lint-js`, `make site` |
 | The desktop app (`apps/desktop/src-tauri/`, `crates/`) | The above, plus the Rust toolchain (and the WebKitGTK headers on Linux) | `make test-rust`, `make lint-rust`, `make studio` |
 | `scripts/` | Node.js | `make test-node`, `make lint-js` |
-| The hooks or `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
+| The Git hooks (`.githooks/`, which run `scripts/hooks/`) | Node.js and pnpm, plus Python for their tests in `tests/test.py` | `make test-py`, `make lint-js`, `make typecheck` |
+| `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
 
 `make ci` (which `pre-push` runs) needs all of these:
 
-- **Python 3.11+** — for the repository tooling only (Git hooks, `tests/test.py`); `dockit` itself and `scripts/` are Node.
+- **Python 3.11+** — for the repository tooling only (`tests/test.py`); `dockit` itself, `scripts/` and the Git hooks are Node.
 - **[`uv`](https://docs.astral.sh/uv/)** — runs the Python dev tools (ruff, uncomment) from `uv.lock`.
 - **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) (`rustup` installs it on the first `cargo` run).
 - **Linux only**: the WebKitGTK headers Tauri builds against, the same list CI installs:
@@ -123,7 +124,7 @@ doc-kit itself is Node.js; Rust builds the desktop app, and Python runs the repo
 
 ### Test-first (TDD)
 
-Change behaviour test-first: write the test, see it fail, then make it pass. The `pre-commit` gate wants each implementation (JavaScript or TypeScript) committed with its test and names that test (`python3 .githooks/tdd-gate table` prints the whole map); it checks the commit, so writing the test first is on you. For a behaviour-preserving refactor, the gate prints the mark to set.
+Change behaviour test-first: write the test, see it fail, then make it pass. The `pre-commit` gate wants each implementation (JavaScript or TypeScript) committed with its test and names that test (`.githooks/tdd-gate table` prints the whole map); it checks the commit, so writing the test first is on you. For a behaviour-preserving refactor, the gate prints the mark to set.
 
 ### Add a language
 

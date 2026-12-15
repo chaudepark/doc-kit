@@ -103,7 +103,7 @@ COMMIT_RANGE ?= $(shell git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 
 
 lint-commit: ## Validate every commit message in COMMIT_RANGE against Conventional Commits
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
-		$(PYTHON) .githooks/commit-msg --range "$(COMMIT_RANGE)"; \
+		.githooks/commit-msg --range "$(COMMIT_RANGE)"; \
 	else \
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi

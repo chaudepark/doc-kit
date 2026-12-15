@@ -4,10 +4,10 @@ set -eu
 STAGED=$(git diff --cached --name-only --diff-filter=ACMRD)
 [ -z "$STAGED" ] && exit 0
 
-python3 "$(dirname "$0")/tdd-gate" pre || exit 1
+"$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
-PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
+PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$' | tr '\n' ' ' || true)
 JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/.*\.(js|ts)$' | tr '\n' ' ' || true)
 
 HAS_PY_CONFIG=0
@@ -33,7 +33,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    *.py|.githooks/commit-msg|.githooks/tdd-gate|.githooks/pre-push|pyproject.toml|.oxlintrc.json|tsconfig.json)
+    *.py|.githooks/*|pyproject.toml|.oxlintrc.json|tsconfig.json)
       HAS_CORE=1
       ;;
   esac

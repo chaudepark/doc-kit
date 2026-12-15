@@ -17,9 +17,6 @@ line-length = 140
 include = [
   "tests/*.py",
   "scripts/*.py",
-  ".githooks/commit-msg",
-  ".githooks/tdd-gate",
-  ".githooks/pre-push",
 ]
 
 [tool.ruff.lint]

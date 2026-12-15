@@ -1,2 +1,2 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/tdd-gate" post
+exec "$(dirname "$0")/tdd-gate" post

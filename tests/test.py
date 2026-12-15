@@ -7,7 +7,6 @@ import plistlib
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -714,9 +713,10 @@ class TestRepositoryContracts(unittest.TestCase):
 
     def test_tdd_gate_table_names_every_implementation_glob_the_gate_judges(self):
         gate = REPO / ".githooks" / "tdd-gate"
-        table = subprocess.run([sys.executable, str(gate), "table"], capture_output=True, text=True, check=True).stdout
+        table = subprocess.run([str(gate), "table"], capture_output=True, text=True, check=True).stdout
         self.assertTrue(table.startswith("| Implementation staged | Its test, in the same commit |"), table)
-        globs = re.findall(r'^\s*\("([^"]+)", re\.compile', gate.read_text(encoding="utf-8"), re.M)
+        rules = REPO / "scripts" / "hooks" / "tdd-rules.ts"
+        globs = re.findall(r"^\s*\{ glob: '([^']+)', pattern: /", rules.read_text(encoding="utf-8"), re.M)
         self.assertGreater(len(globs), 5)
         self.assertEqual([g for g in globs if f"`{g}`" not in table], [], "CONTRIBUTING points at this table for the whole map")
 
@@ -780,7 +780,7 @@ class TestMakeTargets(unittest.TestCase):
             self.assertIn(f'name = "{tool}"', uv_lock)
         pnpm_lock = (REPO / "pnpm-lock.yaml").read_text(encoding="utf-8")
         for tool in package["devDependencies"]:
-            self.assertIn(f"  {tool}:", pnpm_lock)
+            self.assertRegex(pnpm_lock, rf"(?m)^  +'?{re.escape(tool)}'?:", "a scoped package's key is quoted in YAML")
         self.assertIn("node_modules/", (REPO / ".gitignore").read_text(encoding="utf-8").splitlines())
 
     def test_every_job_that_runs_check_drift_sets_up_pnpm_for_the_minifier(self):
@@ -854,7 +854,8 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
             shutil.copy(REPO / ".uncomment.toml", root)
-            (root / "tdd-gate").write_text(self.COMMENTED_PYTHON, encoding="utf-8")
+            (root / "tooling.py").write_text(self.COMMENTED_PYTHON, encoding="utf-8")
+            (root / "tdd-gate").write_text('#!/bin/sh\n# plain\nexec node "$(dirname "$0")/gate.ts" "$@"\n', encoding="utf-8")
             (root / "dockit").write_text("#!/usr/bin/env node\n// plain\n// TODO: kept\nimport './main.js';\n", encoding="utf-8")
             (root / "Makefile").write_text("help: ## Show help\n\t@echo help\n# plain\n", encoding="utf-8")
             (root / "app.js").write_text("// plain\n// TODO: kept\n// oxlint-disable-next-line max-depth\nconst a = 1;\n", encoding="utf-8")
@@ -872,8 +873,8 @@ class TestFlatCommentFreeCode(unittest.TestCase):
             "# XXX: removed",
             "# plain",
         )
-        expected = {("tdd-gate", text) for text in python} | {("app.js", "// plain"), ("app.js", "// oxlint-disable-next-line max-depth")}
-        expected |= {("app.ts", "// @ts-expect-error: a string"), ("Makefile", "# plain"), ("dockit", "// plain")}
+        expected = {("tooling.py", text) for text in python} | {("app.js", "// plain"), ("app.js", "// oxlint-disable-next-line max-depth")}
+        expected |= {("app.ts", "// @ts-expect-error: a string"), ("Makefile", "# plain"), ("dockit", "// plain"), ("tdd-gate", "# plain")}
         self.assertEqual(flagged, expected, "a lint-disable, type or noqa directive is a comment too")
         uncomment = (REPO / ".uncomment.toml").read_text(encoding="utf-8")
         self.assertRegex(uncomment, r'(?m)\A\[global\]\n(.+\n)*?preserve_patterns = \["TODO"\]$')
@@ -1006,6 +1007,8 @@ class TestTddGate(unittest.TestCase):
             "tests/node/schemas.test.ts": "// node tests\n",
             "packages/cli/cli/schemas/args.ts": "// args\n",
             "scripts/ci-plan.ts": "// ci plan\n",
+            "scripts/hooks/tdd-gate.ts": "// tdd gate\n",
+            "scripts/hooks/schemas/staged.ts": "// staged\n",
             "tests/node/fixture.json": "{}\n",
             "scripts/release.py": "# release\n",
             "scripts/ci-plan.js": "// ci plan\n",
@@ -1020,7 +1023,7 @@ class TestTddGate(unittest.TestCase):
         self.assertEqual(self._sh(repo, "git init -q -b main && git add -A && git commit -q -m start").returncode, 0)
         hooks = repo / ".git" / "hooks"
         for hook, arg in (("pre-commit", "pre"), ("post-commit", "post")):
-            (hooks / hook).write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.GATE}" {arg}\n', encoding="utf-8")
+            (hooks / hook).write_text(f'#!/bin/sh\nexec "{self.GATE}" {arg}\n', encoding="utf-8")
             (hooks / hook).chmod(0o755)
         return repo
 
@@ -1036,6 +1039,8 @@ class TestTddGate(unittest.TestCase):
             "scripts/ci-plan.js",
             "packages/cli/cli/schemas/args.ts",
             "scripts/ci-plan.ts",
+            "scripts/hooks/tdd-gate.ts",
+            "scripts/hooks/schemas/staged.ts",
         ):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
@@ -1085,13 +1090,16 @@ class TestTddGate(unittest.TestCase):
             self.assertEqual(self._subject(repo), "start")
 
     def test_the_gate_judges_everyone_whatever_the_environment(self):
+        sources = [self.GATE, *sorted((REPO / "scripts" / "hooks").rglob("*.ts"))]
+        self.assertGreater(len(sources), 1)
         for var in ("CLAUDECODE", "DOCKIT_PANE", "ANTIGRAVITY_AGENT"):
             with self.subTest(unset=var), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
                 self._touch(repo, "packages/cli/studio/js/app.js")
                 r = self._sh(repo, f"unset {var}; git commit -q -m x -- packages/cli/studio/js/app.js")
                 self.assertEqual(r.returncode, 1, r.stderr)
-                self.assertFalse(var in self.GATE.read_text(encoding="utf-8"), f"{var}: the gate knows nothing of one contributor's tools")
+                knowing = [s.name for s in sources if var in s.read_text(encoding="utf-8")]
+                self.assertEqual(knowing, [], f"{var}: the gate knows nothing of one contributor's tools")
 
     def test_docs_styles_and_deletions_pass(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1189,7 +1197,7 @@ class TestLocalGates(unittest.TestCase):
         )
         self.assertEqual(self._sh(repo, steps).returncode, 0)
         hook = repo / ".git" / "hooks" / "pre-push"
-        hook.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.HOOKS / "pre-push"}" "$@"\n', encoding="utf-8")
+        hook.write_text(f'#!/bin/sh\nexec "{self.HOOKS / "pre-push"}" "$@"\n', encoding="utf-8")
         hook.chmod(0o755)
         return repo
 
@@ -1203,7 +1211,7 @@ class TestLocalGates(unittest.TestCase):
             self._commit(repo, "feat: one")
             self._commit(repo, "Bad message")
             self._commit(repo, "fix: three")
-            lint = f'"{sys.executable}" "{self.HOOKS / "commit-msg"}" --range'
+            lint = f'"{self.HOOKS / "commit-msg"}" --range'
             r = self._sh(repo, f"{lint} HEAD~3..HEAD")
             self.assertEqual(r.returncode, 1, r.stderr)
             self.assertIn("Bad message", r.stderr)
