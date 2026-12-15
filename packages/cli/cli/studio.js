@@ -13,7 +13,7 @@ import { I18N_CATALOGS } from './catalogs.js';
 import { ENHANCE_JS } from './page.js';
 import { findBrowser } from './pdf.js';
 import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.js';
-import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.js';
+import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.ts';
 import { formatFixed, pyStrip, startTimer } from './text.js';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.js';
 

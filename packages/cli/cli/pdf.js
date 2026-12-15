@@ -8,7 +8,7 @@ import { needFile, tellWritten } from './interactive.js';
 import { fail, writeText } from './io.js';
 import { cliText } from './lang.js';
 import { buildMarkdownFile } from './page.js';
-import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.js';
+import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.ts';
 import { PY_SPACE, formatFixed, startTimer } from './text.js';
 
 const BROWSERS = [

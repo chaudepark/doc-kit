@@ -1,6 +1,6 @@
 import { fail } from './io.js';
 import { cliText } from './lang.js';
-import { exists, isDir, isSameFile, isSymlink, joinPath, pyPath, stemOf, suffixOf, withName } from './paths.js';
+import { exists, isDir, isSameFile, isSymlink, joinPath, pyPath, stemOf, suffixOf, withName } from './paths.ts';
 
 export const normFilenameKey = name => name.normalize('NFC').toUpperCase().toLowerCase();
 

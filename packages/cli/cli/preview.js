@@ -6,7 +6,7 @@ import { needFile } from './interactive.js';
 import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.js';
 import { cliLang, cliText } from './lang.js';
 import { PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from './page.js';
-import { baseName, exists, resolvePath } from './paths.js';
+import { baseName, exists, resolvePath } from './paths.ts';
 import {
   checkLoopbackRequest,
   closeServer,

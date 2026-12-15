@@ -3,7 +3,7 @@ import { compileMd } from '../studio/js/compiler.js';
 import { I18N_BASE_LANGUAGE, i18nLanguages, i18nTemplate } from '../studio/js/i18n.js';
 import { decodeUtf8Sig, readText } from './io.js';
 import { cliLang } from './lang.js';
-import { baseName, exists, isFile, joinPath, parentOf, resolvePath } from './paths.js';
+import { baseName, exists, isFile, joinPath, parentOf, resolvePath } from './paths.ts';
 
 const READER_TEXT_KEYS = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress'];
 const READER_TEXT_PARAMS = { readingTime: ['mins'], simpleViewNotice: ['foldedCount'], checklistProgress: ['done', 'total'] };

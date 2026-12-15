@@ -9,7 +9,7 @@ import { needFile, tellWritten } from './interactive.js';
 import { CliExit, fail, readText, writeText } from './io.js';
 import { cliText } from './lang.js';
 import { ENHANCE_JS, buildMarkdownFile } from './page.js';
-import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.js';
+import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.ts';
 import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.js';
 
 export const MD_EXTS = ['.md', '.markdown'];

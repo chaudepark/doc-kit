@@ -8,7 +8,7 @@ import { CliExit, UnicodeDecodeError, decodeReasonText, isOsError, osErrorMessag
 import { cliText } from './lang.js';
 import { cmdBench, cmdMinify } from './maintainer.js';
 import { cmdNew } from './new.js';
-import { exists, pyPath, suffixOf } from './paths.js';
+import { exists, pyPath, suffixOf } from './paths.ts';
 import { cmdPdf } from './pdf.js';
 import { cmdPreview } from './preview.js';
 import { cmdPlayground, cmdStudio } from './studio.js';

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { decodeUtf8 } from './io.js';
 import { cliText } from './lang.js';
-import { joinPath } from './paths.js';
+import { joinPath } from './paths.ts';
 
 const STUDIO_MODULE_NAME = /^[a-z][a-z0-9_-]*\.js$/;
 const MODULE_EXPORT_STATEMENT = /(?:^|(?<=\n))export \{[^}]*\};\n?/g;

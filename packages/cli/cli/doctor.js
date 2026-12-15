@@ -6,7 +6,7 @@ import { HTML_EXTS, MD_EXTS } from './html.js';
 import { needFile } from './interactive.js';
 import { fail, readText } from './io.js';
 import { cliCount, cliText, writesToAPerson } from './lang.js';
-import { baseName, exists, pyPath, resolvePath, suffixOf } from './paths.js';
+import { baseName, exists, pyPath, resolvePath, suffixOf } from './paths.ts';
 import { formatFixed, startTimer } from './text.js';
 
 const say = line => process.stdout.write(line + '\n');

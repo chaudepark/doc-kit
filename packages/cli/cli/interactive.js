@@ -7,7 +7,7 @@ import { guideText } from './guide.js';
 import { parserUsage } from './help.js';
 import { CliExit } from './io.js';
 import { cliText, isInteractive, uiLang, usesColour } from './lang.js';
-import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.js';
+import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.ts';
 import { formatFixed, pyStrip } from './text.js';
 
 const MD = ['.md', '.markdown'];

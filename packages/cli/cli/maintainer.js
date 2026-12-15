@@ -9,7 +9,7 @@ import { guardOutputNotInput, resolveOutputPath } from './files.js';
 import { fail, readText, writeText } from './io.js';
 import { cliText } from './lang.js';
 import { ENHANCE_JS, localImageReader } from './page.js';
-import { baseName, isFile, parentOf, pyPath, resolvePath } from './paths.js';
+import { baseName, isFile, parentOf, pyPath, resolvePath } from './paths.ts';
 import { formatFixed, startTimer } from './text.js';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, getVersion } from './version.js';
 

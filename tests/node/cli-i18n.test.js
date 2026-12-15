@@ -42,7 +42,7 @@ function folderWithFindings() {
   return dir;
 }
 
-const CLI_SOURCES = () => fs.readdirSync(`${REPO}/packages/cli/cli`).filter(name => name.endsWith('.js')).map(name => `packages/cli/cli/${name}`);
+const CLI_SOURCES = () => fs.readdirSync(`${REPO}/packages/cli/cli`).filter(name => /\.[jt]s$/.test(name)).map(name => `packages/cli/cli/${name}`);
 const HTTP_PROTOCOL_TEXT = ['Not found', PYTHON_ERROR_PAGE('{}', '{}', '{}'), 'Unsupported method ({})', 'Server does not support this operation'];
 
 test('the terminal language follows the gettext order like the desktop app: LANGUAGE as a list, then LC_ALL, LC_MESSAGES, LANG', () => {

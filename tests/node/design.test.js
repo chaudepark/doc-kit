@@ -11,7 +11,7 @@ const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-const jsFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.js')).sort().map(name => `${REPO}/${dir}/${name}`);
+const jsFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => /\.[jt]s$/.test(name)).sort().map(name => `${REPO}/${dir}/${name}`);
 const mdFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.md')).sort().map(name => `${REPO}/${dir}/${name}`);
 function indexIn(text, needle) {
   const at = text.indexOf(needle);
