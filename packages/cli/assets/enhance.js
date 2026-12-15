@@ -39,10 +39,15 @@ item.dataset.q=glossaryEntrySearchText(entry);
 item.querySelector('dt').textContent=glossaryEntryHeading(entry);
 item.querySelector('dd').textContent=entry.desc;
 };
+const glossaryItem=entry=>{
+const item=document.createElement('div');item.className='dk-drawer-item';item.dataset.gid=String(entry.id);
+item.append(document.createElement('dt'),document.createElement('dd'));
+fillGlossaryItem(item,entry);
+return item;
+};
 const buildDrawer=()=>{
 const pageData=pageDataReparsedWhenItsTextChanged();if(drawerListBuilt||!drawerList)return;drawerListBuilt=true;
-drawerList.innerHTML=(pageData.glossary||[]).map(g=>`<div class="dk-drawer-item" data-gid="${g.id}" data-q=""><dt></dt><dd></dd></div>`).join('');
-[...drawerList.children].forEach((item,i)=>fillGlossaryItem(item,pageData.glossary[i]));
+drawerList.replaceChildren(...(pageData.glossary||[]).map(glossaryItem));
 };
 const showAllGlossaryItems=()=>drawerList?.querySelectorAll('.dk-drawer-item').forEach(item=>item.hidden=false);
 const clearDrawerSearch=()=>{
@@ -250,9 +255,15 @@ const fillSearchHit=(node,hit)=>{
 node.querySelector('.dk-search-item-title').textContent=hit.title;
 node.querySelector('.dk-search-item-sub').textContent=hit.sub;
 };
+const searchHitPart=className=>{const part=document.createElement('div');part.className=className;return part;};
+const searchHitButton=hit=>{
+const button=document.createElement('button');button.type='button';button.className='dk-search-item';button.dataset.jump=String(hit.href);
+button.append(searchHitPart('dk-search-item-title'),searchHitPart('dk-search-item-sub'));
+fillSearchHit(button,hit);
+return button;
+};
 const showSearchHits=hits=>{
-searchResults.innerHTML=hits.map(it=>`<button type="button" class="dk-search-item" data-jump="${it.href}"><div class="dk-search-item-title"></div><div class="dk-search-item-sub"></div></button>`).join('');
-[...searchResults.children].forEach((node,i)=>fillSearchHit(node,hits[i]));
+searchResults.replaceChildren(...hits.map(searchHitButton));
 searchResults.classList.add('is-open');
 };
 const runSearch=()=>{

@@ -111,12 +111,13 @@ function followPreviewLink(m) {
 }
 window.addEventListener('message', onPreviewMessage);
 
+const PAGE_OWN_CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">\n?/;
 function previewDocument(c, session, nonce) {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const store = esc(JSON.stringify(Object.fromEntries(previewSettingsAndChecklistTicksForThisSession)));
   const bridge = `<script nonce="${nonce}" data-session="${session}" data-store="${store}">${PV_BRIDGE_JS}</` + 'script>';
   const kitTag = `<script>${KIT_JS}</` + 'script>';
-  let html = c.fullHtml.replace('<head>', () => `<head>${csp}`).replace('</head>', () => '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
+  let html = c.fullHtml.replace(PAGE_OWN_CSP_META, '').replace('<head>', () => `<head>${csp}`).replace('</head>', () => '<style data-preview-calm>html{scroll-behavior:auto!important}</style></head>');
   const at = html.lastIndexOf(kitTag);
   if (at >= 0) html = html.slice(0, at) + bridge + `<script nonce="${nonce}">${KIT_JS}</` + 'script>' + html.slice(at + kitTag.length);
   else html = html.replace('</body>', () => bridge + '</body>');

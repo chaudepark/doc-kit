@@ -499,6 +499,40 @@ test('generated html has no markup injection paths', () => {
   assert.deepEqual(checkPageHtml(out, kit), [], 'the built page passes dockit check');
 });
 
+const jsonUnicodeEscaped = text => [...text].map(c => ('"<>o'.includes(c) ? '\\' + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0') : c)).join('');
+
+test('raw html cannot take an id the reader script looks up, so it cannot stand in for the data island', () => {
+  const payload = jsonUnicodeEscaped('"><img src=x onerror=alert(1)>');
+  const md =
+    '# Ids\n\n' +
+    `<div id="dk-data" hidden>{"glossary":[{"id":"${payload}","term":"x","desc":"y"}],"search":[{"q":"a","href":"${payload}"}]}</div>\n\n` +
+    '<div id="all">a</div>\n\n' +
+    '<section id=dk-drawer-list>b</section>\n\n' +
+    '<div id="&#100;k-search">c</div>\n\n' +
+    'Inline <span id=\'dk-balloon\'>d</span>.\n\n' +
+    '<div id="mine" class="dk-data">kept</div>\n';
+  const out = compileMd(md, 'ids.md', { kitJs: ENHANCE_JS }).fullHtml;
+  assert.equal(countOf(out, 'id="dk-data"'), 1, "only the page's own data island has the id");
+  for (const shownAsText of ['&lt;div id="dk-data"', '&lt;div id="all"', '&lt;section id=dk-drawer-list', '&lt;div id="&amp;#100;k-search"', '&lt;span id=\'dk-balloon\'']) {
+    assert.ok(out.includes(shownAsText), shownAsText);
+  }
+  assert.ok(out.includes('<div id="mine" class="dk-data">kept</div>'), 'other ids and classes still pass');
+});
+
+test('a view named after an id the reader script looks up gets a suffix, as a heading does', () => {
+  const md = '# Views\n\n:::glossary\n- PR: pull request\n:::\n\nSee PR.\n\n:::view dk-data\nx\n:::\n\n:::view All\ny\n:::\n\n:::view mine\nz\n:::\n';
+  const out = compileMd(md, 'views.md', { kitJs: ENHANCE_JS }).fullHtml;
+  assert.equal(countOf(out, 'id="dk-data"'), 1, "only the page's own data island has the id");
+  assert.equal(countOf(out, 'id="all"'), 1, "the all-on-one-page target stays the reader's");
+  for (const id of ['dk-data-2', 'all-2', 'mine']) assert.ok(out.includes(`<section class="dk-view" id="${id}">`), id);
+  assert.ok(out.includes('<a class="dk-tab" href="#dk-data-2">'), 'the tab follows the view');
+});
+
+test('the reader script puts page data into the page as text, never as markup', () => {
+  const markupBuiltFromData = [...ENHANCE_JS.matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!UI\.)/.test(value));
+  assert.deepEqual(markupBuiltFromData, []);
+});
+
 function writeImageTree(root, png) {
   const doc = `${root}/doc`;
   fs.mkdirSync(`${doc}/img`, { recursive: true });

@@ -207,7 +207,7 @@ dockit pdf guide.md                         # clean print-ready PDF for handouts
 ```
 
 :::deep Switch screens within one file (:::home / :::view)
-To flip through one screen at a time, like a manual's quick-reference page, use `:::home` and `:::view slug`. A tab bar is generated in the header automatically, and each screen gets a "← Back" button in its top-left corner (routed by the CSS `:target` selector).
+To flip through one screen at a time, like a manual's quick-reference page, use `:::home` and `:::view slug`. A tab bar is generated in the header automatically, and each screen gets a "← Back" button in its top-left corner (routed by the CSS `:target` selector). A view named after an id the page uses itself (`home`, `all`, or one of the reader's `dk-` ids) gets `-2`, as a heading does.
 
 ```markdown
 :::home
