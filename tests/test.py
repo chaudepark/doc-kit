@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import html
-import importlib.util
 import json
 import os
 import pathlib
@@ -756,12 +755,6 @@ class TestCiPlan(unittest.TestCase):
 
 
 class TestMakeTargets(unittest.TestCase):
-    @staticmethod
-    def _git_env() -> dict:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
-        return env
-
     def test_dev_tools_come_from_the_lockfiles(self):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
