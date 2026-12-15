@@ -11,7 +11,7 @@ English | [日本語](syntax.md)
 :::tldr Key takeaways
 - **Plain Markdown works out of the box** --- headings, lists, tables, and code blocks automatically get a sticky TOC, proportional table columns, reading-time estimates, text scaling, and Web Speech read-aloud.
 - **Directives for the layout** --- add `:::tldr`, `:::analogy`, `:::cards`, `:::deep`, or `:::glossary` directly inside Markdown.
-- **One command, ~3 ms of work** (~70 ms with Node.js start-up) --- `dockit guide.md` writes a single offline HTML file next to it with built-in dark + light WCAG AA (≥ 4.5:1) verification (the desktop **doc-kit Studio** also offers real-time preview editing).
+- **One command, ~3 ms of work** (~80 ms with Node.js start-up) --- `dockit guide.md` writes a single offline HTML file next to it with built-in dark + light WCAG AA (≥ 4.5:1) verification (the desktop **doc-kit Studio** also offers real-time preview editing).
 :::
 
 ## 1. Frontmatter & 3-Point Summary (`:::tldr`)
@@ -139,7 +139,7 @@ Use `:::steps` for numbered visual sequences. Wrapping specs or advanced interna
 ```markdown
 :::steps
 1. **Write Markdown** --- mix plain prose with `:::directives`.
-2. **Build in ~3 ms** --- run `dockit html` (~70 ms for the whole command, Node.js start-up included).
+2. **Build in ~3 ms** --- run `dockit html` (~80 ms for the whole command, Node.js start-up included).
 3. **Share anywhere** --- single offline HTML file, mobile & print ready.
 :::
 

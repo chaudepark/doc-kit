@@ -75,6 +75,14 @@ The one list of the project's rules: each row names the check that holds it, or 
 
 ### Prerequisites
 
+doc-kit itself is Node.js; Rust builds the desktop app, and Python runs the repository's own tooling. What a change needs:
+
+| You change | You need | Checks to run while you work |
+| --- | --- | --- |
+| The compiler, CLI, Studio, `kit.css`, the docs or the site (`packages/cli/`, `docs/`, `apps/web/`) | Node.js and pnpm, plus Python and uv for the Git hooks (every commit runs `make lint-comments`) and for `make site` | `make test-node`, `make lint-js`, `make site` |
+| The desktop app (`apps/desktop/src-tauri/`, `crates/`) | The above, plus the Rust toolchain (and the WebKitGTK headers on Linux) | `make test-rust`, `make lint-rust`, `make studio` |
+| The hooks, `scripts/` or `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
+
 `make ci` (which `pre-push` runs) needs all of these:
 
 - **Python 3.11+** — for the repository tooling only (Git hooks, `scripts/`, `tests/test.py`); `dockit` itself is Node.
