@@ -1,12 +1,12 @@
-import { z } from '../../vendor/zod/index.js';
+import { array, object, record, string, unknown } from '../../vendor/zod/index.js';
 
 const STUDIO_MODULE_NAME = /^[a-z][a-z0-9_-]*\.js$/;
 
 const namedOnce = (names: readonly string[]): boolean => new Set(names).size === names.length;
 
-const STUDIO_MANIFEST = z.object({ modules: z.array(z.string().regex(STUDIO_MODULE_NAME)).min(1).refine(namedOnce) });
+const STUDIO_MANIFEST = object({ modules: array(string().regex(STUDIO_MODULE_NAME)).min(1).refine(namedOnce) });
 
-const PREBUILT_SCRIPTS = z.record(z.string(), z.unknown()).catch({});
+const PREBUILT_SCRIPTS = record(string(), unknown()).catch({});
 
 const parsedJson = (text: string): unknown => JSON.parse(text);
 

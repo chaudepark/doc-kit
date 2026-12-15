@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { test } from 'node:test';
 import { REPO, tempDir } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
@@ -173,29 +174,34 @@ test('build-package: each files entry takes the JavaScript tsc emitted, else the
 
 const filesUnder = dir => fs.readdirSync(dir, { recursive: true }).map(String).filter(rel => fs.statSync(`${dir}/${rel}`).isFile()).sort();
 
-test('vendor-zod: make build copies the import closure of the pinned zod, code and types, into packages/cli/vendor/zod/ and drops what it no longer imports', () => {
-  const [from, to] = [tempDir(), tempDir()];
-  fs.mkdirSync(`${from}/v4`);
-  fs.writeFileSync(`${from}/index.js`, 'import * as z from "./v4/a.js";\nexport { z };\n');
-  fs.writeFileSync(`${from}/index.d.ts`, 'export * from "./v4/a.js";\n');
-  fs.writeFileSync(`${from}/v4/a.js`, 'export const a = 1;\n');
-  fs.writeFileSync(`${from}/v4/a.d.ts`, 'export declare const a: import("./b.js").B;\n');
-  fs.writeFileSync(`${from}/v4/b.d.ts`, 'export type B = 1;\n');
-  fs.writeFileSync(`${from}/v4/unused.js`, 'export const unused = 1;\n');
-  fs.writeFileSync(`${from}/LICENSE`, 'MIT\n');
+const VENDORED_ZOD_GZIP_BUDGET = 32 * 1024;
+
+test('vendor-zod: make build bundles and minifies only the zod exports the schema modules import, into one file', async () => {
+  const [zod, schemas, to] = [tempDir(), tempDir(), tempDir()];
+  fs.writeFileSync(`${zod}/index.js`, 'export const used = () => "kept by the bundle";\nexport const unused = () => "dropped by the bundle";\n');
+  fs.writeFileSync(`${zod}/LICENSE`, 'MIT\n');
+  fs.mkdirSync(`${schemas}/cli/schemas`, { recursive: true });
+  fs.writeFileSync(`${schemas}/cli/schemas/a.ts`, "import { used, type Unused } from '../../vendor/zod/index.js';\n");
   fs.writeFileSync(`${to}/stale.js`, '');
-  vendorZod.vendorZod(from, to);
-  assert.deepEqual(filesUnder(to), ['LICENSE', 'index.d.ts', 'index.js', 'v4/a.d.ts', 'v4/a.js', 'v4/b.d.ts']);
-  fs.writeFileSync(`${from}/v4/a.js`, 'export * from "./gone.js";\n');
-  assert.throws(() => vendorZod.moduleClosure(from), vendorZod.VendorFailure);
+  const { names } = await vendorZod.vendorZod(zod, to, schemas);
+  assert.deepEqual(names, ['used'], 'a type-only import adds nothing to the bundle');
+  assert.deepEqual(filesUnder(to), ['LICENSE', 'index.d.ts', 'index.js'], 'the bundle replaces the whole folder');
+  const bundle = fs.readFileSync(`${to}/index.js`, 'utf-8');
+  assert.ok(bundle.includes('kept by the bundle') && !bundle.includes('dropped by the bundle'), bundle);
+  assert.ok(!bundle.includes('\n  '), 'the bundle is minified');
+  assert.equal(fs.readFileSync(`${to}/index.d.ts`, 'utf-8'), "export { used } from 'zod';\nexport type * from 'zod';\n", 'a value nobody imports is a type error until make build bundles it');
+  fs.writeFileSync(`${schemas}/cli/schemas/a.ts`, '');
+  await assert.rejects(vendorZod.vendorZod(zod, to, schemas), vendorZod.VendorFailure);
   assert.match(MAKEFILE, /^\t\$\(NODE\) scripts\/vendor-zod\.js\n\t\$\(NODE\) scripts\/build-package\.js$/m, 'make build vendors zod before it builds the package, so make check-drift catches a stale copy');
   assert.equal(path.relative(REPO, vendorZod.ZOD_VENDOR), 'packages/cli/vendor/zod');
 });
 
-test('vendor-zod: the committed copy is the pinned zod, file for file', { skip: !fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod' }, () => {
+test('vendor-zod: the committed copy is the pinned zod bundled for the current schema modules, and stays small', { skip: !fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod' }, async () => {
   const fresh = tempDir();
-  vendorZod.vendorZod(vendorZod.ZOD_SOURCE, fresh);
+  await vendorZod.vendorZod(vendorZod.ZOD_SOURCE, fresh);
   assert.deepEqual(filesUnder(vendorZod.ZOD_VENDOR), filesUnder(fresh), 'run make build');
   for (const rel of filesUnder(fresh)) assert.ok(fs.readFileSync(`${fresh}/${rel}`).equals(fs.readFileSync(`${vendorZod.ZOD_VENDOR}/${rel}`)), `packages/cli/vendor/zod/${rel} is stale: run make build`);
   assert.equal(JSON.parse(fs.readFileSync(`${vendorZod.ZOD_SOURCE}/package.json`, 'utf-8')).version, vendorZod.pinnedVersion(), 'node_modules holds the pinned zod: run make deps');
+  const gzipped = zlib.gzipSync(fs.readFileSync(`${vendorZod.ZOD_VENDOR}/index.js`), { level: 9 }).length;
+  assert.ok(gzipped <= VENDORED_ZOD_GZIP_BUDGET, `the vendored zod is ${gzipped} bytes gzipped, over ${VENDORED_ZOD_GZIP_BUDGET}: import the functions a schema needs by name, never the z namespace, which pulls in all of zod and its locales`);
 });

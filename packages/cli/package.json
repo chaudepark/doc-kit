@@ -39,7 +39,7 @@
     "studio/js/manifest.json",
     "studio/scripts.min.json",
     "studio/styles/studio.css",
-    "vendor/zod/**/*.js",
+    "vendor/zod/index.js",
     "vendor/zod/LICENSE"
   ],
   "engines": {

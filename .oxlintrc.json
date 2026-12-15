@@ -102,7 +102,7 @@
     {
       "files": ["**/scripts/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../packages/**", "!node:*", "!node:*/**", "!oxc-minify", "**/vendor/zod/**"], "message": "A script (scripts/) imports other scripts, packages/, node: built-ins and the dev tools named here (oxc-minify) only: nothing from tests/ or apps/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../packages/**", "!node:*", "!node:*/**", "!oxc-minify", "!rolldown", "**/vendor/zod/**"], "message": "A script (scripts/) imports other scripts, packages/, node: built-ins and the dev tools named here (oxc-minify, rolldown) only: nothing from tests/ or apps/." }] }]
       }
     }
   ]

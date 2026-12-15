@@ -1,1 +1,1 @@
-export { z } from '../../vendor/zod/index.js';
+export { object } from '../../vendor/zod/index.js';
