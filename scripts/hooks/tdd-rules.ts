@@ -27,7 +27,7 @@ const TEST_KINDS: readonly TestKind[] = ['suites', 'rust', 'rust-or-suites'];
 const TESTS_OF: Readonly<Record<TestKind, string>> = {
   suites: 'a change to `tests/test.py`, `tests/node/*.test.{js,ts}`, `tests/spec/` or `tests/fixtures/`',
   rust: "a change inside the file's own `#[cfg(test)]` module",
-  'rust-or-suites': 'either of the two above (the IPC contract tests live in `tests/test.py`)',
+  'rust-or-suites': 'either of the two above (the IPC contract tests live in `tests/node/desktop-*.test.ts`)',
 };
 
 export const testKindOf = (path: string): TestKind | undefined => RULES.find(rule => rule.pattern.test(path))?.tests;
