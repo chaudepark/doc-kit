@@ -54,7 +54,7 @@ studio: apps/desktop/dist/index.html ## Build Studio frontend and launch Tauri d
 
 app: apps/desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app bundle
 	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
-	$(PYTHON) scripts/bundle-macos-app.py
+	$(NODE) scripts/bundle-macos-app.js
 
 dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
 	$(DOCKIT) $(ARGS)
@@ -86,7 +86,7 @@ lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skil
 
 lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
 	cargo clippy --workspace --all-targets -- -D warnings
-	$(PYTHON) scripts/check-airgap-deps.py
+	$(NODE) scripts/check-airgap-deps.js
 
 lint-rustfmt: ## Run rustfmt --check only (no build, no system libraries)
 	cargo fmt --all -- --check

@@ -12,7 +12,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 
 | Rule | Held by |
 | --- | --- |
-| Rust forbids `unsafe`; desktop crates pass the air-gap dependency check (network, updater and shell crates fail it), and Rust alone calls the opener | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `scripts/check-airgap-deps.py` |
+| Rust forbids `unsafe`; desktop crates pass the air-gap dependency check (network, updater and shell crates fail it), and Rust alone calls the opener | `test.py::TestArchitectureInvariants.test_rust_direct_dependencies_capabilities_and_forbid_unsafe`, `scripts/check-airgap-deps.js` (in `make lint-rust`), `tests/node/desktop-scripts.test.js::check-airgap-deps names banned crates and tokio with net, and make lint-rust runs it` |
 | The CLI and Studio stay offline | `tests/node/airgap.test.js::cli imports nothing that reaches the network`, `test.py::TestArchitectureInvariants.test_studio_js_airgap_network_and_storage_static_contract` |
 | Desktop runs under a strict offline CSP | `test.py::TestDesktopBundleMetadata.test_desktop_tauri_security_csp_and_bundle_assets` |
 | The Studio preview is an opaque-origin sandbox (`allow-scripts allow-modals`) with a nonce-only script CSP, and `postMessage` checked by source, origin, session and shape | `tests/node/compiler-spec.test.js::studio preview messages are checked and narrow` |

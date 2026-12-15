@@ -15,9 +15,9 @@ const RUST_BUILD_INPUT_FILES = new Set([
   'rustfmt.toml',
   'clippy.toml',
   '.gitattributes',
-  'scripts/bundle-macos-app.py',
-  'scripts/check-airgap-deps.py',
-  'scripts/collect-release-assets.py',
+  'scripts/bundle-macos-app.js',
+  'scripts/check-airgap-deps.js',
+  'scripts/collect-release-assets.js',
 ]);
 const RUST_BUILD_INPUT_FOLDERS = ['crates/', 'apps/desktop/', 'packages/cli/'];
 const CI_PLUMBING_FILES = new Set(['Makefile', '.github/workflows/test.yml', 'scripts/ci-plan.js']);

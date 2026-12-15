@@ -217,7 +217,7 @@ jobs:
       - name: Collect and verify release bundle artifacts
         shell: bash
         run: |
-          python scripts/collect-release-assets.py \
+          node scripts/collect-release-assets.js \
             --bundles "${{ matrix.bundles }}" \
             --rust-target "${{ matrix.rust_target }}" \
             --runner-os "${{ runner.os }}" \

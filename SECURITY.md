@@ -10,7 +10,7 @@ Please report security issues privately through GitHub: **[Report a vulnerabilit
 
 ### 1. Offline
 
-- **No network crates in the shipped desktop builds**: no HTTP client, TLS stack or socket crate, no `tokio` `net` feature, and no HTTP, updater or shell plugin in any shipped desktop target. `python3 scripts/check-airgap-deps.py` names the crates and targets and runs in `make lint-rust`.
+- **No network crates in the shipped desktop builds**: no HTTP client, TLS stack or socket crate, no `tokio` `net` feature, and no HTTP, updater or shell plugin in any shipped desktop target. `node scripts/check-airgap-deps.js` names the crates and targets and runs in `make lint-rust`.
   - `Cargo.lock` lists `reqwest` because `tauri` pulls it in for Android and iOS; doc-kit builds for macOS, Windows and Linux.
   - `tauri-plugin-fs` and `tauri-plugin-opener` are compiled in and left unregistered, and `capabilities/default.json` grants the WebView an empty permission list. Rust calls the opener's `open_url` only for a link the user confirmed (below), and the user's browser makes that request.
 - **The CLI and Studio JS stay offline**: `tests/node/airgap.test.js::cli imports nothing that reaches the network`, `test_studio_js_airgap_network_and_storage_static_contract`.

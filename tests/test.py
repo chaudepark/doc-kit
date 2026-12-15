@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import html
-import importlib.machinery
 import importlib.util
 import io
 import json
@@ -214,54 +213,8 @@ class TestVersionConsistency(unittest.TestCase):
             listed = re.findall(r"(?m)^\| [^|]+ \| `(\w+) ", text[text.index("claude plugin install") :])
             self.assertEqual(listed[:4], ["codex", "copilot", "gemini", "gh"], f"{readme} has one row per agent")
 
-    def test_tauri_conf_omits_version_and_bundle_script_reads_workspace(self):
-        tauri_conf = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
-        self.assertNotIn("version", tauri_conf)
-
-        bundle_path = REPO / "scripts" / "bundle-macos-app.py"
-        spec = importlib.util.spec_from_file_location("bundle_macos_app", str(bundle_path))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        self.assertEqual(mod.read_workspace_version(), self._read_cargo_workspace_version())
-
 
 class TestDesktopBundleMetadata(unittest.TestCase):
-    @staticmethod
-    def _load_bundle_script():
-        bundle_path = REPO / "scripts" / "bundle-macos-app.py"
-        spec = importlib.util.spec_from_file_location("bundle_macos_app_meta", str(bundle_path))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
-    def test_bundle_script_reads_tauri_conf_and_checks_host_path(self):
-        mod = self._load_bundle_script()
-        tauri_conf = mod.read_tauri_config()
-        version = mod.read_workspace_version()
-        with (REPO / "apps" / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
-            base_plist = plistlib.load(f)
-
-        merged = mod.build_info_plist(base_plist, tauri_conf, version)
-        self.assertEqual(merged["CFBundleName"], tauri_conf["productName"])
-        self.assertEqual(merged["CFBundleDisplayName"], tauri_conf["productName"])
-        self.assertEqual(merged["CFBundleIdentifier"], tauri_conf["identifier"])
-        self.assertEqual(merged["CFBundleVersion"], version)
-        self.assertEqual(merged["CFBundleShortVersionString"], version)
-        self.assertEqual(
-            merged["LSMinimumSystemVersion"],
-            tauri_conf["bundle"]["macOS"]["minimumSystemVersion"],
-        )
-
-        with tempfile.TemporaryDirectory() as td:
-            clean_bin = pathlib.Path(td) / "clean"
-            clean_bin.write_bytes(b"\x00binary-without-host-path\x00")
-            mod.verify_no_host_path_embedded(clean_bin, REPO)
-
-            dirty_bin = pathlib.Path(td) / "dirty"
-            dirty_bin.write_bytes(b"\x00" + str(REPO.resolve()).encode("utf-8") + b"\x00")
-            with self.assertRaises(SystemExit):
-                mod.verify_no_host_path_embedded(dirty_bin, REPO)
-
     def test_info_plist_matches_tauri_file_associations_and_retains_folder(self):
         tauri_conf = json.loads((REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
         with (REPO / "apps" / "desktop" / "src-tauri" / "Info.plist").open("rb") as f:
@@ -296,40 +249,6 @@ class TestDesktopBundleMetadata(unittest.TestCase):
             "-",
             "intentional tripwire: update this assertion and the docs when switching from ad-hoc signing to Developer ID",
         )
-
-    def test_collect_release_assets_sanitizes_names_and_checks_host_path(self):
-        script_path = REPO / "scripts" / "collect-release-assets.py"
-        spec = importlib.util.spec_from_file_location("collect_release_assets", str(script_path))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-
-        self.assertEqual(
-            mod.sanitize_asset_name("doc-kit Studio_0.9.0_aarch64.dmg"),
-            "doc-kit-studio_0.9.0_aarch64.dmg",
-        )
-        self.assertEqual(
-            mod.sanitize_asset_name("doc-kit Studio_0.9.0_x64-setup.exe"),
-            "doc-kit-studio_0.9.0_x64-setup.exe",
-        )
-
-        with tempfile.TemporaryDirectory() as td:
-            root = pathlib.Path(td)
-            bundle_root = root / "target" / "release" / "bundle"
-            (bundle_root / "dmg").mkdir(parents=True)
-            (bundle_root / "dmg" / "doc-kit Studio_0.9.0_aarch64.dmg").write_bytes(b"dmg-payload")
-            out_dir = root / "out"
-            collected = mod.collect_bundles(bundle_root, ["dmg"], out_dir)
-            self.assertEqual([p.name for p in collected], ["doc-kit-studio_0.9.0_aarch64.dmg"])
-            self.assertEqual(collected[0].read_bytes(), b"dmg-payload")
-
-            clean_bin = root / "clean-bin"
-            clean_bin.write_bytes(b"\x00safe-release-binary\x00")
-            mod.verify_no_host_path_embedded(clean_bin, root)
-
-            dirty_bin = root / "dirty-bin"
-            dirty_bin.write_bytes(b"\x00" + str(root.resolve()).encode("utf-8") + b"\x00")
-            with self.assertRaises(SystemExit):
-                mod.verify_no_host_path_embedded(dirty_bin, root)
 
     def test_desktop_tauri_security_csp_and_bundle_assets(self):
         tauri_cfg = REPO / "apps" / "desktop" / "src-tauri" / "tauri.conf.json"
@@ -853,9 +772,9 @@ class TestRepositoryContracts(unittest.TestCase):
         for rel in (
             "apps/desktop/src-tauri/Cargo.toml",
             "apps/desktop/README.md",
-            "scripts/bundle-macos-app.py",
-            "scripts/check-airgap-deps.py",
-            "scripts/collect-release-assets.py",
+            "scripts/bundle-macos-app.js",
+            "scripts/check-airgap-deps.js",
+            "scripts/collect-release-assets.js",
             "packages/cli/package.json",
             "packages/cli/bin/dockit.js",
             "packages/cli/src/kit.css",
@@ -1011,7 +930,7 @@ class TestRepositoryContracts(unittest.TestCase):
 
         claim = re.search(r"(?m)^- \*\*No network crates in the shipped desktop builds\*\*:([^\n]*)$", sec)
         self.assertIsNotNone(claim, "SECURITY.md states that the desktop build has no network crates")
-        self.assertIn("`python3 scripts/check-airgap-deps.py`", claim.group(1), "the claim names the check that holds it")
+        self.assertIn("`node scripts/check-airgap-deps.js`", claim.group(1), "the claim names the check that holds it")
         suites = "".join(p.read_text(encoding="utf-8") for p in (REPO / "tests").glob("test*.py"))
         cited = set(re.findall(r"`(?:test\w*\.py::)?(Test\w+|test_\w+)`", sec))
         node_cited = re.findall(r"`(tests/node/[\w.-]+\.test\.js)::([^`]+)`", sec)
@@ -1887,33 +1806,7 @@ class TestArchitectureInvariants(unittest.TestCase):
                 key = km.group(1)
                 self.assertIn(key, allowed_storage_keys, f"unexpected localStorage key {key!r} in {rel}")
 
-    def test_airgap_dep_checker_script_and_clippy_env_guard(self):
-        script_path = REPO / "scripts" / "check-airgap-deps.py"
-        loader = importlib.machinery.SourceFileLoader("check_airgap_deps", str(script_path))
-        spec = importlib.util.spec_from_loader("check_airgap_deps", loader)
-        mod = importlib.util.module_from_spec(spec)
-        loader.exec_module(mod)
-
-        clean_tree = "doc-kit-studio v0.9.0\ntokio v1.54.1 bytes,default,fs,io-util,rt,rt-multi-thread,sync\ntauri v2.13.0 default\n"
-        self.assertEqual(mod.find_forbidden_deps(clean_tree, "aarch64-apple-darwin"), [])
-
-        bad_tree = "doc-kit-studio v0.9.0\nsocket2 v0.5.7 all\ntokio v1.54.1 bytes,net,rt\nreqwest v0.12.0 default\n"
-        self.assertEqual(
-            mod.find_forbidden_deps(bad_tree, "x86_64-pc-windows-msvc"),
-            [
-                "x86_64-pc-windows-msvc:reqwest",
-                "x86_64-pc-windows-msvc:socket2",
-                "x86_64-pc-windows-msvc:tokio[net]",
-            ],
-        )
-
-        makefile_text = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(
-            makefile_text,
-            r"(?m)^lint-rust:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts/check-airgap-deps\.py",
-            "Makefile lint-rust target must invoke scripts/check-airgap-deps.py",
-        )
-
+    def test_clippy_bans_std_env_set_var_and_remove_var(self):
         clippy_toml = (REPO / "clippy.toml").read_text(encoding="utf-8")
         self.assertIn("std::env::set_var", clippy_toml)
         self.assertIn("std::env::remove_var", clippy_toml)
