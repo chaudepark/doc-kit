@@ -1727,7 +1727,8 @@ function _viewTitle(body, vid) {
   return h2 ? _unescapeHtml(h2[1].replace(/<[^>]+>/g, '')).replace(/#/g, '').trim() : vid;
 }
 function _renderView(page, arg, inner) {
-  const vid = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
+  const named = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
+  const vid = _PAGE_IDS.includes(named) ? `${named}-2` : named;
   page.seenSec.clear();
   const body = _renderBlocks(page, inner);
   page.views.push([vid, _viewTitle(body, vid)]);

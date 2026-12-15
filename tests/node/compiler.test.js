@@ -519,6 +519,15 @@ test('raw html cannot take an id the reader script looks up, so it cannot stand 
   assert.ok(out.includes('<div id="mine" class="dk-data">kept</div>'), 'other ids and classes still pass');
 });
 
+test('a view named after an id the reader script looks up gets a suffix, as a heading does', () => {
+  const md = '# Views\n\n:::glossary\n- PR: pull request\n:::\n\nSee PR.\n\n:::view dk-data\nx\n:::\n\n:::view All\ny\n:::\n\n:::view mine\nz\n:::\n';
+  const out = compileMd(md, 'views.md', { kitJs: ENHANCE_JS }).fullHtml;
+  assert.equal(countOf(out, 'id="dk-data"'), 1, "only the page's own data island has the id");
+  assert.equal(countOf(out, 'id="all"'), 1, "the all-on-one-page target stays the reader's");
+  for (const id of ['dk-data-2', 'all-2', 'mine']) assert.ok(out.includes(`<section class="dk-view" id="${id}">`), id);
+  assert.ok(out.includes('<a class="dk-tab" href="#dk-data-2">'), 'the tab follows the view');
+});
+
 test('the reader script puts page data into the page as text, never as markup', () => {
   const markupBuiltFromData = [...ENHANCE_JS.matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!UI\.)/.test(value));
   assert.deepEqual(markupBuiltFromData, []);
