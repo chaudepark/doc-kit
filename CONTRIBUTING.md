@@ -49,10 +49,10 @@ The one list of the project's rules: each row names the check that holds it, or 
 | `apps/web/tides.css` (Tides) holds the website's design tokens, kept apart from the app's styles in `packages/cli/`: a muted blue, navy and cream palette (abyss, deep, tide blue, shallow, cream). `site.css`, `site.js`, `tides-sea.js` and `index.html` take every colour from it, and its text, accent, border and hero pairs pass WCAG AA in the dark and light themes; tide blue is never text on the light theme | `tests/node/website.test.js::the website takes every colour from tides css`, `tests/node/website.test.js::tides passes wcag aa contrast in both themes`, `tests/node/website.test.js::tide blue is never text on the light theme` |
 | The hero's WebGL sea (`apps/web/tides-sea.js`) takes its five ramp colours from the `--tide-*` tokens, renders at device pixel ratio 1, runs only while the hero is on screen and the tab is visible, draws one still frame under reduced motion, keeps the CSS gradient when WebGL or the shader fails, caps pointer energy at 0.5, and keeps the horizon below the hero text and buttons while they are on screen | `tests/node/website-sea.test.js`, `tests/node/website.test.js::every tides token the hero sea reads is defined in tides css` |
 | CI finishes every run on `main`, runs the Rust jobs when a Rust, Studio or build file changed, and every step asserts something | `test.py::TestRepositoryContracts.test_ci_never_cancels_a_main_run_and_skips_rust_for_other_changes` |
-| Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `test.py::TestTddGate` |
-| Every commit message is a Conventional Commit | `.githooks/commit-msg`, `.githooks/pre-push`, `test.py::TestLocalGates` |
-| Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `test.py::TestLocalGates.test_pre_push_refuses_unsigned_commits` |
-| `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks` |
+| Implementation is committed with its test ([Test-first](#test-first-tdd)) | `.githooks/tdd-gate`, `tests/node/tdd-gate.test.ts`, `tests/node/tdd-gate-special-cases.test.ts` |
+| Every commit message is a Conventional Commit | `.githooks/commit-msg`, `.githooks/pre-push`, `tests/node/local-gates.test.ts::commit msg checks every commit in a range and exempts merges`, `tests/node/local-gates.test.ts::pre push checks every pushed message then runs make ci`, `tests/node/local-gates-make.test.ts::lint commit checks the range ci was given` |
+| Every commit on `main` and `stable` is signed (also a GitHub ruleset) | `.githooks/pre-push`, `tests/node/local-gates.test.ts::pre push refuses unsigned commits` |
+| `make ci` passes before a push | `.githooks/pre-push`, `make check-hooks`, `tests/node/local-gates.test.ts::pre push refuses when make ci fails and deleting a ref runs nothing`, `tests/node/local-gates-make.test.ts::setup enables every hook and make ci refuses without them` |
 | Every workflow pins every action to a full commit SHA (`# vX` names the tag), the same pin everywhere | `test.py::TestRepositoryContracts.test_every_workflow_pins_every_action_to_one_commit_sha` |
 | `release.yml` pins every action by SHA and defaults to a read-only token | `test.py::TestRepositoryContracts.test_release_workflow_pins_every_action_by_sha_and_scopes_permissions` |
 | A `v*` tag cuts a release; a push to `main` runs CI | `test.py::TestRepositoryContracts.test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand` |
@@ -102,7 +102,7 @@ doc-kit itself is Node.js; Rust builds the desktop app, and Python runs the repo
 | The compiler, CLI, Studio, `kit.css`, the docs or the site (`packages/cli/`, `docs/`, `apps/web/`) | Node.js and pnpm, plus Python and uv for the Git hooks (every commit runs `make lint-comments`) and for `make site` | `make test-node`, `make lint-js`, `make site` |
 | The desktop app (`apps/desktop/src-tauri/`, `crates/`) | The above, plus the Rust toolchain (and the WebKitGTK headers on Linux) | `make test-rust`, `make lint-rust`, `make studio` |
 | `scripts/` | Node.js | `make test-node`, `make lint-js` |
-| The Git hooks (`.githooks/`, which run `scripts/hooks/`) | Node.js and pnpm, plus Python for their tests in `tests/test.py` | `make test-py`, `make lint-js`, `make typecheck` |
+| The Git hooks (`.githooks/`, which run `scripts/hooks/`) | Node.js and pnpm, plus Python for the checks still in `tests/test.py` | `make test-node`, `make test-py`, `make lint-js`, `make typecheck` |
 | `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
 
 `make ci` (which `pre-push` runs) needs all of these:
