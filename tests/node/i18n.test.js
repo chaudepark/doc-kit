@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/page.js';
-import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { isUserFacingText, jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { REPO, tempDir } from './run.js';
@@ -157,7 +157,7 @@ test('the string scanner finds japanese and english sentences but not markup', (
 });
 
 test('generated-page text lives in the catalogs, not in the page code', () => {
-  for (const file of ['packages/cli/src/enhance.js', 'packages/cli/cli/page.js', 'packages/cli/cli/html.js', 'packages/cli/studio/js/compiler.js', 'packages/cli/studio/js/i18n.js']) {
+  for (const file of ['packages/cli/src/enhance.js', 'packages/cli/cli/page.js', 'packages/cli/cli/html.js', ...fs.readdirSync(`${REPO}/packages/cli/studio/js`).filter(name => /^compiler(?:-[a-z-]+)?\.ts$/.test(name)).map(name => `packages/cli/studio/js/${name}`), 'packages/cli/studio/js/i18n.js']) {
     const source = fs.readFileSync(`${REPO}/${file}`, 'utf-8');
     assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
   }

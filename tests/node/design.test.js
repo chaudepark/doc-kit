@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/compiler.ts';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { auditWcagCss, minifyCss, purpleColors } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.js';

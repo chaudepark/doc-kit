@@ -4,7 +4,7 @@ import { cliText, uiLang } from './lang.js';
 import { absolutePath, baseName, parentOf, pyPath, suffixOf, withName } from './paths.ts';
 import { freePath } from './files.js';
 import { MD_EXTS } from './html.js';
-import { newDocumentTemplate } from '../studio/js/compiler.js';
+import { newDocumentTemplate } from '../studio/js/compiler.ts';
 
 function writeFileThatMustNotExistYet(file, text) {
   try {

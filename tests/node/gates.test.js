@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.ts';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF } from '../../packages/cli/cli/findings.js';

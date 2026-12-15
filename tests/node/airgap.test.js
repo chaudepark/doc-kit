@@ -113,7 +113,7 @@ test('cli imports nothing that reaches the network', () => {
   assert.ok(SOURCES.length >= 14, SOURCES.join(', '));
   assert.deepEqual(packageModules.filter(rel => !SOURCES.includes(rel)), [], 'every CLI module must be linted and import-checked');
   const checked = moduleClosure(SOURCES);
-  assert.ok(checked.includes('packages/cli/studio/js/compiler.js'), checked.join(', '));
+  assert.ok(checked.includes('packages/cli/studio/js/compiler.ts'), checked.join(', '));
   assert.ok(checked.includes('packages/cli/vendor/zod/index.js'), 'the vendored Zod is held to the air gap too');
   const linted = lintedDirectories();
   const ours = checked.filter(rel => !rel.startsWith(VENDORED));

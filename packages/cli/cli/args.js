@@ -1,4 +1,4 @@
-import { pythonRepr } from '../studio/js/compiler.js';
+import { pythonRepr } from '../studio/js/compiler.ts';
 import { cliText } from './lang.js';
 import { closeMatch } from './similar.js';
 

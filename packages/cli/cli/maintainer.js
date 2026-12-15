@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { compileMd } from '../studio/js/compiler.js';
+import { compileMd } from '../studio/js/compiler.ts';
 import { checkPageHtml } from './check.js';
 import { auditWcagCss, loadKitCss, minifyCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.js';

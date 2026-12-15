@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.js';
+import { diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.ts';
 import { i18nCount, i18nText } from '../studio/js/i18n.js';
 import { readText } from './io.js';
 import { cliCount, cliLang, cliText, usesColour, writesToAPerson } from './lang.js';

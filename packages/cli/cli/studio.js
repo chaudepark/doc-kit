@@ -5,7 +5,7 @@ import http from 'node:http';
 import { loadKitCss, minifyCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.js';
 import { isInteractive, openInDefaultApp } from './interactive.js';
-import { pythonRepr } from '../studio/js/compiler.js';
+import { pythonRepr } from '../studio/js/compiler.ts';
 import { decodeUtf8, fail, isOsError, readText, writeText } from './io.js';
 import { cliText } from './lang.js';
 import { isRepoCheckout } from './maintainer.js';

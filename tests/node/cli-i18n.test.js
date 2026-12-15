@@ -6,7 +6,7 @@ import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.js';
 import { PARSER_USAGES } from '../../packages/cli/cli/help.js';
 import { PYTHON_ERROR_PAGE } from '../../packages/cli/cli/studio.js';
 import { cliLang, uiLang } from '../../packages/cli/cli/lang.js';
-import { compileMd } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { userFacingLiterals } from './i18n-scan.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
@@ -136,7 +136,7 @@ test('compile warnings read in the language the caller asks for, english by defa
 
 test('the cli holds no hard-coded user-facing text: it comes from the catalogs', () => {
   const allowed = [AGENT_BRIEF, GUIDE_POINTER, ...HTTP_PROTOCOL_TEXT, ...PARSER_USAGES];
-  for (const file of [...CLI_SOURCES(), 'packages/cli/bin/dockit.ts', 'packages/cli/studio/js/compiler.js']) {
+  for (const file of [...CLI_SOURCES(), 'packages/cli/bin/dockit.ts', ...fs.readdirSync(`${REPO}/packages/cli/studio/js`).filter(name => /^compiler(?:-[a-z-]+)?\.ts$/.test(name)).map(name => `packages/cli/studio/js/${name}`)]) {
     const found = userFacingLiterals(fs.readFileSync(`${REPO}/${file}`, 'utf-8'), allowed);
     assert.deepEqual(found, [], `${file}: move these into packages/cli/i18n/en.json and ja.json`);
   }

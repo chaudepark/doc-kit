@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.js';
+import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.ts';
 import { i18nText } from '../studio/js/i18n.js';
 import { checkPageHtml } from './check.js';
 import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';

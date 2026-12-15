@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { compileMd, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
 import { REPO, dockit, tempDir } from './run.js';
 

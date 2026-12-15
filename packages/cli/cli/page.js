@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { compileMd } from '../studio/js/compiler.js';
+import { compileMd } from '../studio/js/compiler.ts';
 import { I18N_BASE_LANGUAGE, i18nLanguages, i18nTemplate } from '../studio/js/i18n.js';
 import { decodeUtf8Sig, readText } from './io.js';
 import { cliLang } from './lang.js';
