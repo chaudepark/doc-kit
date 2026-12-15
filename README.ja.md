@@ -17,6 +17,10 @@
 
 **[オンラインエディタ](https://doc-kit.app/playground.html)** · **[Web サイト](https://doc-kit.app/)** · **[書き方ガイド](docs/syntax.md)** · **[セキュリティ](SECURITY.md)**
 
+<p align="center"><img src="docs/images/studio-split.ja.gif" width="880" alt="doc-kit Studio。左に Markdown、右にできあがったページ。「台帳」の後ろの ? を押すと意味を説明する吹き出しが開き、「かんたん」を押すと技術的な詳しい説明が 1 行に折りたたまれる。"></p>
+
+<p align="center"><sub>左が書く Markdown、右が読む人に届くページ。専門用語の <code>?</code> バルーンと <code>かんたん / くわしく</code> 切替付き。</sub></p>
+
 ## こんなときに
 
 気づけば、フォルダは Markdown であふれています。
@@ -36,6 +40,8 @@ AI が書いた設計書、議事録、調査レポート、手順書。どれ�
 読む人を置いていかない資料を、今日から。
 
 ## すぐ試す
+
+以下で使うのは `dockit` というコマンド 1 つです。npm では **`doc-kit-studio`** という名前で公開しています（PyPI が `doc-kit` を受け付けなかったときからの名前です）。`npm install -g doc-kit-studio` で `dockit` が使えるようになり、`npx -y doc-kit-studio` ならインストールせずに実行できます。
 
 ### AI エージェントに書いてもらう
 
@@ -84,7 +90,7 @@ npm install -g doc-kit-studio
 | yarn 1 | `yarn global add doc-kit-studio` | yarn 2 以降にはグローバルインストールがありません |
 | bun | `bun add -g doc-kit-studio` | `dockit` 自体は Node.js で動くため、Node.js も必要です |
 
-`dockit` だけで番号つきメニューが出ます。コマンドなら 4 ステップです：
+入るコマンドは `dockit` です。`dockit` だけで番号つきメニューが出ます。コマンドなら 4 ステップです：
 
 ```sh
 dockit new              # 雛形から doc.md を作る
@@ -97,9 +103,22 @@ dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
 
 - **読む人に合わせた表示**: ダーク・ライトとも WCAG AA（4.5:1 以上）をビルドごとに検証し、OS のテーマに合わせます。`?` 用語バルーンと用語集ドロワー（`g`）、`/` 検索、`かんたん / くわしく` 切替（`:::deep`）、`{漢字|ふりがな}`、`A/A+/A++` の文字拡大、読み上げに対応。
 - **行ごとの読みやすさ検査**: 冒頭の要約、用語集、2 つの意味で使われた略語、長いページの `:::deep`、短い段落、見出し階層、雛形の消し忘れを指摘します。`dockit check` は直るまで終了コード 1 を返し、Studio は該当行に波線を引きます。
-- **1 枚のオフライン HTML と PDF**: CSS・SVG・画像をすべて内包します（92 KB のサンプルページを Apple M3 で約 70 ms で生成）。`:::flow` の SVG フロー図や進捗バー付きチェックリストも描け、`dockit pdf` で同じ原稿から印刷用 PDF を作れます。
+- **1 枚のオフライン HTML と PDF**: CSS・SVG・画像をすべて内包します。1 ページの生成と検査の処理は約 3 ms、Node.js の起動を含む `dockit html` 1 回では約 80 ms です（12 KB の[サンプル](apps/web/sample.md)、Apple M3。`make dockit ARGS=bench` で両方を計測）。`:::flow` の SVG フロー図や進捗バー付きチェックリストも描け、`dockit pdf` で同じ原稿から印刷用 PDF を作れます。
 - **約 1.5 MB のデスクトップ Studio**: Tauri v2 製。Studio とそのメニュー、ターミナルの `dockit` はシステムの言語（英語か日本語。Studio のステータスバーで切り替え可）で表示し、スクリプト・CI・AI エージェントには英語で出力します。開いたファイルはページとして表示され、`⌘E` で横にエディタが開きます。OS ネイティブメニュー、フォルダのドラッグ＆ドロップ、行頭 `/` のブロック挿入、`⌘K` コマンドパレット、検索・置換（`⌘F`）、プロジェクト横断検索（`⇧⌘F`）。
 - **オフライン前提のセキュリティ**: 厳格な WebView CSP と、デスクトップ版が触れるファイルを開いたものに限る Rust の `AuthorizedScope`。詳細は [SECURITY.md](SECURITY.md)。
+
+## 中身は素の Markdown
+
+doc-kit のファイルは Markdown ファイルです。doc-kit の記法を 1 つも使っていないファイルも、そのまま生成でき `dockit check` も通ります。`:::` のブロックやインラインの記法は上乗せです。ほかのツールで開いても失われるものはなく、見出し・リスト・表・リンク・コード・画像・タスクリストはいつも通り表示され、doc-kit の追加分は読めるテキストのまま残ります。GitHub では次のとおりです（GitHub の Markdown レンダラーで確認）：
+
+| 書いたもの | GitHub での表示 |
+| --- | --- |
+| `:::tldr 見出し` … `:::`（`:::deep`・`:::steps` なども） | `:::` の行は文字のまま、間の Markdown はいつも通り。リストの直後の閉じ `:::` はリストの最後の項目につながる |
+| `[台帳]{tip="すべての支払いの記録"}` | 用語と説明が、書いたとおりに |
+| `{錯視\|さくし}`・`==mark==`・`[[K]]` | 書いたとおりに |
+| frontmatter（`title:`・`lead:`） | 冒頭に小さな表 |
+
+Obsidian は 2 つを独自に読みます。`==mark==` は Obsidian でもハイライトになり、`[[K]]` は doc-kit ではキーの表示ですが、Obsidian では「K」という名前のノートへのリンクになります。ほかの違いは[一般的な Markdown との違い](docs/syntax.md#一般的な-markdowncommonmarkとの違い)にまとめています。
 
 ## コマンド一覧
 
@@ -119,6 +138,8 @@ dockit html doc.md      # 1 枚のオフライン HTML、doc.html を作る
 
 ## リポジトリ構成
 
+3 つのランタイムは役割が分かれています。**Node.js** が doc-kit 本体（CLI・コンパイラ・Studio の画面。依存パッケージなし）で、使う人に必要なのはこれだけです。**Rust** はデスクトップアプリをビルドします。**Python** はリポジトリの開発用ツールだけ（Git フック・`scripts/`・`tests/test.py`。ruff と uncomment は `uv.lock` で固定）で、doc-kit が配布するものは Python を使いません。どの変更に何が要るかは [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) にあります。
+
 ```text
 apps/desktop/src-tauri/  # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
 apps/web/                # Pages サイト専用のソース（make site）：サンプルページ（sample.md）＆ ジャンル別の例（showcase/）
@@ -135,7 +156,7 @@ scripts/                 # make のターゲットが動かす CI・リリース
 ## コントリビュート・ライセンス
 
 ```sh
-make setup   # 最初に 1 回: Git フックを有効にする
+make setup   # 最初に 1 回: 開発ツールを入れ、Git フックを有効にする
 make ci      # CI と同じ検査を手元で
 ```
 
