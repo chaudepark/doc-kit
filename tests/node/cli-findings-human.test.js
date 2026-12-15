@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../packages/cli/cli/findings.js';
+import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../packages/cli/cli/findings.ts';
 import { diagnoseMd } from '../../packages/cli/studio/js/compiler.js';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';

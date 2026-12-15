@@ -5,12 +5,12 @@ import net from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
-import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.js';
+import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { shortUsage } from '../../packages/cli/cli/main.js';
 import { buildMarkdownFile } from '../../packages/cli/cli/page.js';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/cli/cli/studio.js';
-import { PY_SPACE } from '../../packages/cli/cli/text.js';
-import { getVersion } from '../../packages/cli/cli/version.js';
+import { PY_SPACE } from '../../packages/cli/cli/text.ts';
+import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.js';
 import { buildPackage } from '../../scripts/build-package.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
@@ -574,7 +574,7 @@ function packageLayout({ pyproject = null, packageJson = null, pluginJson = null
 
 function versionIn(root) {
   const code = `const { getVersion } = await import(process.argv[1]); process.stdout.write(getVersion());`;
-  return execFileSync(process.execPath, ['--input-type=module', '-e', code, `${root}/packages/cli/cli/version.js`], { cwd: root, encoding: 'utf-8' });
+  return execFileSync(process.execPath, ['--input-type=module', '-e', code, `${root}/packages/cli/cli/version.ts`], { cwd: root, encoding: 'utf-8' });
 }
 
 const OUR_PYPROJECT = '[build-system]\nrequires = ["setuptools"]\n\n[project]\nname = "doc-kit-studio"\nversion = "1.0.1"\n\n[tool.other]\nversion = "6.6.6"\n';

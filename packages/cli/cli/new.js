@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { tellWritten } from './interactive.js';
-import { cliText, uiLang } from './lang.js';
+import { cliText, uiLang } from './lang.ts';
 import { absolutePath, baseName, parentOf, pyPath, suffixOf, withName } from './paths.ts';
-import { freePath } from './files.js';
+import { freePath } from './files.ts';
 import { MD_EXTS } from './html.js';
 import { newDocumentTemplate } from '../studio/js/compiler.js';
 

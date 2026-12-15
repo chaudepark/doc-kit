@@ -1,18 +1,18 @@
-import { UsageExit, commandParser, parseCommandLine, subcommand } from './args.js';
+import { UsageExit, commandParser, parseCommandLine, subcommand } from './args.ts';
 import { cmdCheck } from './doctor.js';
-import { cmdGuide } from './guide.js';
-import { parserHelp, parserUsage } from './help.js';
+import { cmdGuide } from './guide.ts';
+import { parserHelp, parserUsage } from './help.ts';
 import { HTML_EXTS, MD_EXTS, cmdHtml, htmlOutputFor } from './html.js';
 import { isInteractive, runMenu } from './interactive.js';
-import { CliExit, UnicodeDecodeError, decodeReasonText, isOsError, osErrorMessage } from './io.js';
-import { cliText } from './lang.js';
+import { CliExit, UnicodeDecodeError, decodeReasonText, isOsError, osErrorMessage } from './io.ts';
+import { cliText } from './lang.ts';
 import { cmdBench, cmdMinify } from './maintainer.js';
 import { cmdNew } from './new.js';
 import { exists, pyPath, suffixOf } from './paths.ts';
 import { cmdPdf } from './pdf.js';
 import { cmdPreview } from './preview.js';
 import { cmdPlayground, cmdStudio } from './studio.js';
-import { getVersion } from './version.js';
+import { getVersion } from './version.ts';
 
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];

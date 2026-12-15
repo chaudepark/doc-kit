@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { i18nText } from '../studio/js/i18n.ts';
-import { guideText } from './guide.js';
-import { parserUsage } from './help.js';
-import { CliExit } from './io.js';
-import { cliText, isInteractive, uiLang, usesColour } from './lang.js';
+import { guideText } from './guide.ts';
+import { parserUsage } from './help.ts';
+import { CliExit } from './io.ts';
+import { cliText, isInteractive, uiLang, usesColour } from './lang.ts';
 import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.ts';
-import { formatFixed, pyStrip } from './text.js';
+import { formatFixed, pyStrip } from './text.ts';
 
 const MD = ['.md', '.markdown'];
 const HTML = ['.html', '.htm'];

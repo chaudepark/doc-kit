@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.js';
-import { getVersion } from '../../packages/cli/cli/version.js';
+import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.js';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');

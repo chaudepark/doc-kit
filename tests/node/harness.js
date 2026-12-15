@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.js';
 import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
-import { formatFixed } from '../../packages/cli/cli/text.js';
+import { formatFixed } from '../../packages/cli/cli/text.ts';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 export const NODE_CLI = [process.execPath, `${REPO}/packages/cli/bin/dockit.ts`];

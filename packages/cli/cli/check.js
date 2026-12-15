@@ -1,8 +1,8 @@
 import { unescapeHtml } from '../studio/js/compiler.js';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, auditWcagCss, pyCodePointPrefix, pyIgnoreCase, pySplit, purpleColors } from './css.js';
-import { cliText } from './lang.js';
-import { closeMatch } from './similar.js';
-import { PY_SPACE, pyStrip } from './text.js';
+import { cliText } from './lang.ts';
+import { closeMatch } from './similar.ts';
+import { PY_SPACE, pyStrip } from './text.ts';
 
 const SPACE = `[${PY_SPACE}]`;
 

@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { compileMd } from '../studio/js/compiler.js';
 import { checkPageHtml } from './check.js';
 import { auditWcagCss, loadKitCss, minifyCss } from './css.js';
-import { guardOutputNotInput, resolveOutputPath } from './files.js';
-import { fail, readText, writeText } from './io.js';
-import { cliText } from './lang.js';
+import { guardOutputNotInput, resolveOutputPath } from './files.ts';
+import { fail, readText, writeText } from './io.ts';
+import { cliText } from './lang.ts';
 import { ENHANCE_JS, localImageReader } from './page.js';
 import { baseName, isFile, parentOf, pyPath, resolvePath } from './paths.ts';
-import { formatFixed, startTimer } from './text.js';
-import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, getVersion } from './version.js';
+import { formatFixed, startTimer } from './text.ts';
+import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, getVersion } from './version.ts';
 
 const say = line => process.stdout.write(line + '\n');
 export const isRepoCheckout = () => isFile(SRC_CSS_PATH);
@@ -23,7 +23,7 @@ function minifySource(srcArg) {
 }
 
 function minifyOutput(outArg, src) {
-  if (outArg) return resolveOutputPath(outArg, KIT_CSS_PATH, baseName(src), 'minify');
+  if (outArg) return resolveOutputPath({ rawOut: outArg, defaultPath: KIT_CSS_PATH, defaultFilename: baseName(src), command: 'minify' });
   if (isRepoCheckout()) return KIT_CSS_PATH;
   throw fail(cliText('cli.minify.outRequired'));
 }

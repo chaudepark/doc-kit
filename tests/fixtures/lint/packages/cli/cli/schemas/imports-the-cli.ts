@@ -1,1 +1,1 @@
-export { cliText } from '../lang.js';
+export { cliText } from '../lang.ts';

@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import { pythonRepr } from '../studio/js/compiler.js';
 import { loadKitCss, minifyCss } from './css.js';
 import { needFile } from './interactive.js';
-import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.js';
-import { cliLang, cliText } from './lang.js';
+import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.ts';
+import { cliLang, cliText } from './lang.ts';
 import { PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from './page.js';
 import { baseName, exists, resolvePath } from './paths.ts';
 import {
@@ -19,8 +19,8 @@ import {
   serveOnFreePort,
   serveUntilInterrupted,
 } from './studio.js';
-import { formatFixed, startTimer } from './text.js';
-import { SRC_CSS_PATH } from './version.js';
+import { formatFixed, startTimer } from './text.ts';
+import { SRC_CSS_PATH } from './version.ts';
 
 const RELOAD_JS = PREVIEW_RELOAD_SCRIPT.replace(/^\n/, '');
 const RELOAD_EVENTS_PATH = '/__events';

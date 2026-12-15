@@ -1,4 +1,4 @@
-import { I18N_CATALOGS } from '../../cli/catalogs.js';
+import { I18N_CATALOGS } from '../../cli/catalogs.ts';
 
 type I18nParams = Readonly<Record<string, unknown>>;
 

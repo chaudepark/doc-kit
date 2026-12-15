@@ -3,19 +3,19 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { loadKitCss, minifyCss } from './css.js';
-import { guardOutputNotInput, resolveOutputPath } from './files.js';
+import { guardOutputNotInput, resolveOutputPath } from './files.ts';
 import { isInteractive, openInDefaultApp } from './interactive.js';
 import { pythonRepr } from '../studio/js/compiler.js';
-import { decodeUtf8, fail, isOsError, readText, writeText } from './io.js';
-import { cliText } from './lang.js';
+import { decodeUtf8, fail, isOsError, readText, writeText } from './io.ts';
+import { cliText } from './lang.ts';
 import { isRepoCheckout } from './maintainer.js';
-import { I18N_CATALOGS } from './catalogs.js';
+import { I18N_CATALOGS } from './catalogs.ts';
 import { ENHANCE_JS } from './page.js';
 import { findBrowser } from './pdf.js';
 import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.ts';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.ts';
-import { formatFixed, pyStrip, startTimer } from './text.js';
-import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.js';
+import { formatFixed, pyStrip, startTimer } from './text.ts';
+import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.ts';
 
 export { StudioAssetError, classicScriptSource, isRepoCheckout, studioJsModules };
 
@@ -116,7 +116,7 @@ export function isAllowedOrigin(originHeader, port) {
 }
 
 function playgroundOutput(rawOut) {
-  if (rawOut) return resolveOutputPath(rawOut, 'playground.html', 'playground.html', 'playground');
+  if (rawOut) return resolveOutputPath({ rawOut, defaultPath: 'playground.html', defaultFilename: 'playground.html', command: 'playground' });
   if (isRepoCheckout()) return joinPath(REPO_ROOT, 'docs/playground.html');
   throw fail(cliText('cli.playground.outRequired'));
 }

@@ -2,15 +2,15 @@ import fs from 'node:fs';
 import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.js';
 import { i18nText } from '../studio/js/i18n.ts';
 import { checkPageHtml } from './check.js';
-import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
+import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.ts';
 import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
-import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutputPath } from './files.js';
+import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutputPath } from './files.ts';
 import { needFile, tellWritten } from './interactive.js';
-import { CliExit, fail, readText, writeText } from './io.js';
-import { cliText } from './lang.js';
+import { CliExit, fail, readText, writeText } from './io.ts';
+import { cliText } from './lang.ts';
 import { ENHANCE_JS, buildMarkdownFile } from './page.js';
 import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.ts';
-import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.js';
+import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.ts';
 
 export const MD_EXTS = ['.md', '.markdown'];
 export const HTML_EXTS = ['.html', '.htm'];
@@ -91,7 +91,7 @@ function htmlOutputPath(src, outDir, many, outArg) {
   const defaultPath = htmlOutputFor(src);
   if (outDir !== null) return joinPath(outDir, baseName(defaultPath));
   if (many) return defaultPath;
-  return resolveOutputPath(outArg, defaultPath, baseName(defaultPath), 'html');
+  return resolveOutputPath({ rawOut: outArg, defaultPath, defaultFilename: baseName(defaultPath), command: 'html' });
 }
 
 function planHtmlOutputs(inputs, outDir, many, outArg) {
