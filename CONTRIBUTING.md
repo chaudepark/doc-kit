@@ -58,8 +58,8 @@ The one list of the project's rules: each row names the check that holds it, or 
 | A `v*` tag cuts a release; a push to `main` runs CI | `test.py::TestRepositoryContracts.test_release_workflow_runs_only_for_a_tag_a_published_release_or_by_hand` |
 | A release has commits and CHANGELOG entries, which are its notes | `test.py::TestReleaseAutomation.test_a_release_has_content_and_its_notes_come_from_the_changelog` |
 | Each tag is released once (a GitHub ruleset also makes tags immutable); the release ships the npm tarball `make smoke-installed` installed and ran, and only `publish-npm` publishes to a registry | `test.py::TestReleaseAutomation.test_release_workflow_never_re_releases_a_tag_and_ships_the_smoke_tested_npm_tarball` |
-| `publish-npm` publishes through trusted publishing (OIDC) in the `npm` environment, which waits for the maintainer; its steps download the verified tarball, set up Node, check the tarball against `SHA256SUMS.txt` and the tag, and run `npm publish --ignore-scripts --provenance`; OIDC is its only npm credential | `test.py::TestReleaseAutomation.test_publish_npm_installs_nothing_and_publishes_only_the_checksummed_tarball` |
-| `smoke-npm` installs the published version from npm into a fresh prefix, runs `dockit --version`, `html` and `check`, and checks that npm serves the released tarball with provenance | `test.py::TestReleaseAutomation.test_smoke_npm_installs_the_published_version_from_the_registry_and_runs_it` |
+| `publish-npm` only stages: through trusted publishing (OIDC) in the `npm` environment, which waits for the maintainer, its steps download the verified tarball, set up Node, check the tarball against `SHA256SUMS.txt` and the tag, check that npm is 11.15.0 or later, and run `npm stage publish --ignore-scripts --provenance`; the version goes live only when the maintainer approves it on npmjs.com with 2FA; OIDC is its only npm credential | `test.py::TestReleaseAutomation.test_publish_npm_installs_nothing_and_stages_only_the_checksummed_tarball_issue_135` |
+| `smoke-npm` waits up to an hour for the maintainer's approval, then installs the published version from npm into a fresh prefix, runs `dockit --version`, `html` and `check`, and checks that npm serves the released tarball with provenance | `test.py::TestReleaseAutomation.test_smoke_npm_waits_for_the_maintainers_approval_then_installs_the_version_and_runs_it_issue_135` |
 | A release adds each asset once (`gh release upload` fails on an existing name); a published release's npm tarball is checked against its checksum and provenance | `test.py::TestReleaseAutomation.test_release_workflow_gates_publishing_and_skill_dir` |
 | The lockfiles (`uv.lock`, `pnpm-lock.yaml`) pin the dev tools; Renovate updates them | `test.py::TestMakeTargets.test_dev_tools_come_from_the_lockfiles` |
 | CI spends runners only where the change needs them: cross-OS Rust lint after the Linux tests pass, macOS only for pull requests (a push to main already ran `make ci` on macOS in pre-push), and Renovate batches updates weekly | `test.py::TestCiPlan` |
@@ -122,7 +122,7 @@ Studio, the CLI and generated pages read every file in `packages/cli/i18n/`, and
 
 1. `make release V=X.Y.Z` on a clean `main` that matches `origin/main` bumps the manifests, writes the CHANGELOG section (a committed `docs/release-notes/X.Y.Z.md` goes on top), runs `make ci`, commits and tags. `python3 scripts/release.py --help` lists its options.
 2. `git push origin main --follow-tags`: `release.yml` checks the tag, runs the tests and builds a **draft** GitHub Release with the installers, the npm package tarball (`make smoke-installed` packed, installed and ran it), `SHA256SUMS.txt` and provenance.
-3. Publish the draft: `release.yml` checks that the tag is on `main` and verifies the npm tarball's checksum and attestation. `publish-npm` then waits in the `npm` environment: approve it on the run page, and it publishes that tarball to npm through trusted publishing, with provenance. `smoke-npm` installs the published version from npm and runs it. A broken release is fixed under a new tag, since an npm version is immutable.
+3. Publish the draft: `release.yml` checks that the tag is on `main` and verifies the npm tarball's checksum and attestation. `publish-npm` then waits in the `npm` environment: approve it on the run page, and it **stages** that tarball on npm through trusted publishing, with provenance. Staged, the version is not installable yet. Approve it on npmjs.com (the package's *Staged Packages* tab, *Approve*) or with `npm stage approve <stage-id>` (`npm stage list doc-kit-studio` lists it, `npm stage download <stage-id>` fetches the tarball to compare with `SHA256SUMS.txt`); both ask for your 2FA. `smoke-npm` waits up to an hour for that approval, then installs the published version from npm and runs it; after an hour it stops and says how to approve, and rerunning the job picks it up. A broken release is fixed under a new tag, since an npm version is immutable.
 4. `make promote-stable V=X.Y.Z` moves `stable`, which the plugin marketplace installs, to the tag.
 
 #### npm: first publish (once, by hand)
@@ -142,11 +142,19 @@ npm adds a trusted publisher only to a package that exists, so the maintainer pu
 
 1. `npm login`: sign in in the browser with the passkey.
 2. `npm publish` in the placeholder folder.
-3. On npmjs.com, open `doc-kit-studio` → *Settings* → *Trusted Publisher* → *GitHub Actions*, and enter user `chaudepark`, repository `doc-kit`, workflow filename `release.yml`, environment `npm`. Tick *npm publish*: a new configuration may only stage a version until it is ticked.
+3. On npmjs.com, open `doc-kit-studio` → *Settings* → *Trusted Publisher* → *GitHub Actions*, and enter user `chaudepark`, repository `doc-kit`, workflow filename `release.yml`, environment `npm`. Leave *npm publish* unticked: `release.yml` only stages (`npm stage publish`), and the version goes live when you approve it with 2FA, so a compromised GitHub account or workflow cannot publish on its own.
 4. In the same settings, under *Publishing access*, choose *Require two-factor authentication and disallow bypass 2fa tokens (recommended)*.
 5. `npm logout`.
 6. Within 2 days, cut the first release through CI ([Releasing](#releasing-maintainers)): an unused trusted publisher expires after 2 days, and step 3 is done again.
 
 After the first release is on npm: `npm login`, `npm deprecate doc-kit-studio@0.0.0 "placeholder"`, `npm logout`.
+
+#### npm: switching the trusted publisher to stage only (once)
+
+The trusted publisher set up for the first release (0.12.0) may `npm publish`. npm cannot edit a trusted publisher, so replace it, on the day you cut the next release (an unused one expires after 2 days):
+
+1. On npmjs.com, open `doc-kit-studio` → *Settings* → *Trusted Publisher*, and delete the GitHub Actions configuration.
+2. Add it again as in step 3 above (user `chaudepark`, repository `doc-kit`, workflow `release.yml`, environment `npm`) with *npm publish* unticked. The CLI does the same: `npm trust github doc-kit-studio --file release.yml --repo chaudepark/doc-kit --env npm --allow-stage-publish`.
+3. Cut the release ([Releasing](#releasing-maintainers)) and approve the staged version.
 
 Open a pull request with a brief summary, and a before/after screenshot if you changed visuals.

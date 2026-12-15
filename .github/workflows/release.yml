@@ -400,15 +400,20 @@ jobs:
           if (bad.length) { console.error(`package.json: ${bad.join(", ")}`); process.exit(1); }
           ' "$RUNNER_TEMP/package.json" "${TAG_NAME#v}"
 
-      - name: Publish to npm via Trusted Publishing (OIDC) with provenance
+      - name: Check that this npm can stage (11.15.0 or later)
+        run: |
+          node -e 'const [major, minor] = process.argv[1].split(".").map(Number); process.exit(major > 11 || (major === 11 && minor >= 15) ? 0 : 1)' "$(npm --version)"
+
+      - name: Stage on npm via Trusted Publishing (OIDC) with provenance; the maintainer approves it on npmjs.com with 2FA
         env:
           TAG_NAME: ${{ github.event.release.tag_name }}
         working-directory: npm-dist
-        run: npm publish "./doc-kit-studio-${TAG_NAME#v}.tgz" --access public --provenance --ignore-scripts
+        run: npm stage publish "./doc-kit-studio-${TAG_NAME#v}.tgz" --access public --provenance --ignore-scripts
 
   smoke-npm:
     needs: [publish-npm]
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -416,6 +421,18 @@ jobs:
         with:
           node-version: "26.15.0"
           package-manager-cache: false
+
+      - name: Wait up to an hour for the maintainer to approve the staged version on npmjs.com
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          for i in $(seq 1 120); do
+            test "$(npm view "doc-kit-studio@${VERSION}" version --prefer-online 2>/dev/null)" = "$VERSION" && exit 0
+            sleep 30
+          done
+          echo "doc-kit-studio@${VERSION} is still staged: approve it on npmjs.com (Staged Packages) or with npm stage approve <stage-id>, then rerun this job" >&2
+          exit 1
 
       - name: Install the published version from npm and run it
         env:
