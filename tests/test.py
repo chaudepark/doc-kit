@@ -670,7 +670,7 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertIn("`node scripts/check-airgap-deps.js`", claim.group(1), "the claim names the check that holds it")
         suites = "".join(p.read_text(encoding="utf-8") for p in (REPO / "tests").glob("test*.py"))
         cited = set(re.findall(r"`(?:test\w*\.py::)?(Test\w+|test_\w+)`", sec))
-        node_cited = re.findall(r"`(tests/node/[\w.-]+\.test\.js)::([^`]+)`", sec)
+        node_cited = re.findall(r"`(tests/node/[\w.-]+\.test\.[jt]s)::([^`]+)`", sec)
         self.assertGreater(len(cited) + len(node_cited), 10)
         self.assertEqual(
             {t for t in cited if not re.search(rf"\b(?:def|class) {t}\(", suites)}, set(), "SECURITY.md cites a test that does not exist"
@@ -736,7 +736,7 @@ class TestRepositoryContracts(unittest.TestCase):
                 self._assert_the_check_a_rule_names_exists(ref, suites)
 
     def _assert_the_check_a_rule_names_exists(self, ref: str, suites: dict):
-        node = re.fullmatch(r"(tests/node/[\w.-]+\.test\.js)::(.+)", ref)
+        node = re.fullmatch(r"(tests/node/[\w.-]+\.test\.[jt]s)::(.+)", ref)
         if node:
             self.assertTrue(node_test_exists(node.group(1), node.group(2)), f"{ref} names no node test")
             return
