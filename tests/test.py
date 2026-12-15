@@ -1421,7 +1421,11 @@ class TestFlatCommentFreeCode(unittest.TestCase):
     def test_make_ci_pre_commit_and_ci_run_the_node_cli_tests_and_lint_its_sources_issue_132(self):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^test: [^#]*\btest-node\b", "make test, so make ci, runs the Node CLI tests")
-        self.assertRegex(make, r"(?m)^test-node: .*## .+\n\t.*node --test tests/node/$")
+        self.assertRegex(
+            make,
+            r"(?m)^test-node: .*## .+\n\tnode --test tests/node/\*\.test\.js$",
+            "a file list, since Node 22 and 24 read a directory as a module",
+        )
         self.assertRegex(make, r"(?m)^JS_FILES \?= .*\bpackages/cli/cli packages/cli/bin tests/node$")
         self.assertTrue((REPO / "tests" / "node" / "parity.test.js").is_file(), "the golden outcomes of the CLI")
         runs = {s["run"].strip() for s in TestRepositoryContracts._workflow_steps(".github/workflows/test.yml") if s["run"]}
