@@ -4,6 +4,8 @@ set -eu
 STAGED=$(git diff --cached --name-only --diff-filter=ACMRD)
 [ -z "$STAGED" ] && exit 0
 
+node "$(dirname "$0")/../scripts/hooks/whole-files-staged.ts" || exit 1
+
 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)

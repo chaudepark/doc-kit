@@ -36,3 +36,14 @@ export function testModuleLine(source: string): number | undefined {
   const index = splitLines(source).findIndex(line => TEST_MODULE.test(line));
   return index === -1 ? undefined : index + 1;
 }
+
+export function statusPaths(porcelain: string): string[] {
+  const entries = porcelain.split('\0');
+  const paths: string[] = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i] ?? '';
+    if (entry !== '') paths.push(entry.slice(3));
+    if (entry.startsWith('R') || entry.startsWith('C')) i += 1;
+  }
+  return paths;
+}

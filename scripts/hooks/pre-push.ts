@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { commitMessageProblems } from './conventional-commit.ts';
 import { git, tryGit } from './git.ts';
+import { reportPaths, uncommittedPaths } from './working-tree.ts';
 import { pushRemote } from './schemas/command-line.ts';
 import { parseCommitMessage } from './schemas/commit-message.ts';
 import { type RefUpdate, ZERO_OBJECT_NAME, objectNames, parseCommitObject, readRefUpdates } from './schemas/push.ts';
@@ -64,16 +65,24 @@ function runMakeCi(): number {
   return 1;
 }
 
-function prePush(): number {
-  const remote = pushRemote();
-  const updates = readRefUpdates();
+function reviewedExitCode(remote: string, updates: readonly RefUpdate[]): number {
   const reviews = updates.map(update => review(remote, update));
   const unsigned = reviews.flatMap(each => each.unsigned);
   const problems = reviews.flatMap(each => each.problems);
   if (unsigned.length > 0) return reportUnsigned(unsigned);
   if (problems.length > 0) return reportMessageProblems(problems);
-  if (updates.length === 0) return 0;
   return runMakeCi();
+}
+
+const UNCOMMITTED_HEADING = 'pre-push: these changes are not committed, so make ci would check a tree that differs from the commits pushed:';
+
+function prePush(): number {
+  const remote = pushRemote();
+  const updates = readRefUpdates();
+  if (updates.length === 0) return 0;
+  const uncommitted = uncommittedPaths();
+  if (uncommitted.length > 0) return reportPaths(UNCOMMITTED_HEADING, uncommitted, 'Commit them or set them aside, then push again.');
+  return reviewedExitCode(remote, updates);
 }
 
 process.exitCode = prePush();

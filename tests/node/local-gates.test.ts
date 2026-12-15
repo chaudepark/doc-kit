@@ -19,6 +19,7 @@ async function pushingRepo(ciExit = 0): Promise<string> {
   writeFileSync(`${repo}/Makefile`, `ci:\n\t@echo ran >> ci.log\n\t@exit ${ciExit}\n`, 'utf-8');
   await expectShell(root, "ssh-keygen -q -t ed25519 -N '' -C t -f signing", { code: 0 });
   await expectShell(repo, SIGNING_REPO, { code: 0 });
+  await expectShell(repo, "printf 'ci.log\\n' >> .git/info/exclude", { code: 0, why: 'the fake make ci logs here, outside what is pushed' });
   installHook(repo, 'pre-push', `exec "${HOOKS}/pre-push" "$@"`);
   return repo;
 }
