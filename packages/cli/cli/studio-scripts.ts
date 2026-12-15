@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import { decodeUtf8 } from './io.js';
-import { cliText } from './lang.js';
+import { decodeUtf8 } from './io.ts';
+import { cliText } from './lang.ts';
 import { joinPath } from './paths.ts';
 import { prebuiltScripts, studioManifestModules } from './schemas/studio-assets.ts';
 
@@ -15,17 +15,12 @@ type AssetKeys = { readonly missing: string; readonly unreadable: string };
 const MANIFEST_KEYS: AssetKeys = { missing: 'cli.studio.manifestMissing', unreadable: 'cli.studio.manifestUnreadable' };
 const SCRIPTS_KEYS: AssetKeys = { missing: 'cli.studio.moduleMissing', unreadable: 'cli.studio.scriptsUnreadable' };
 
-function studioText(key: string, params: Readonly<Record<string, string>>): string {
-  const text: unknown = cliText(key, params);
-  return typeof text === 'string' ? text : String(text);
-}
-
 const isMissingFile = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
 function assetError(error: unknown, file: string, keys: AssetKeys): StudioAssetError {
-  if (isMissingFile(error)) return new StudioAssetError(studioText(keys.missing, { path: file }));
+  if (isMissingFile(error)) return new StudioAssetError(cliText(keys.missing, { path: file }));
   const reason = error instanceof Error ? error.message : String(error);
-  return new StudioAssetError(studioText(keys.unreadable, { path: file, error: reason }));
+  return new StudioAssetError(cliText(keys.unreadable, { path: file, error: reason }));
 }
 
 function readAsset<Parsed>(file: string, keys: AssetKeys, parse: (text: string) => Parsed): Parsed {
@@ -39,7 +34,7 @@ function readAsset<Parsed>(file: string, keys: AssetKeys, parse: (text: string) 
 export function studioJsModules(studioDir: string): readonly string[] {
   const manifest = joinPath(studioDir, 'js/manifest.json');
   const modules = readAsset(manifest, MANIFEST_KEYS, studioManifestModules);
-  if (modules === undefined) throw new StudioAssetError(studioText('cli.studio.manifestInvalid', { path: manifest }));
+  if (modules === undefined) throw new StudioAssetError(cliText('cli.studio.manifestInvalid', { path: manifest }));
   return modules;
 }
 
@@ -48,7 +43,7 @@ export const classicScriptSource = (moduleSource: string): string => moduleSourc
 function prebuiltStudioScript(scripts: ReadonlyMap<string, string>, file: string, name: string): string {
   const script = scripts.get(name);
   if (script !== undefined) return script;
-  throw new StudioAssetError(studioText('cli.studio.moduleMissing', { path: `${file}: ${name}` }));
+  throw new StudioAssetError(cliText('cli.studio.moduleMissing', { path: `${file}: ${name}` }));
 }
 
 export function prebuiltStudioScripts(studioDir: string): string[] {

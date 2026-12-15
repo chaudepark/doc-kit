@@ -1,4 +1,4 @@
-import { I18N_CATALOGS } from '../../cli/catalogs.js';
+import { I18N_CATALOGS } from '../../cli/catalogs.ts';
 
 const I18N_BASE_LANGUAGE = 'en';
 const I18N_PLACEHOLDER = /\{(\w+)\}/g;

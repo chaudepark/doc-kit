@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
-import { readText } from '../../packages/cli/cli/io.js';
+import { readText } from '../../packages/cli/cli/io.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.js';
 import { buildErrorPage, makeDevServer } from '../../packages/cli/cli/preview.js';
 import {
@@ -22,7 +22,7 @@ import {
   studioJsModules,
 } from '../../packages/cli/cli/studio.js';
 import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
-import { SRC_CSS_PATH } from '../../packages/cli/cli/version.js';
+import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
 import { assertGolden, assertGoldenJson } from './golden.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.js';
@@ -311,7 +311,7 @@ test('strips only a whole-line export statement', () => {
 });
 
 test('strips only a whole-line import of another doc-kit module, which the bundle provides', () => {
-  const src = "import { i18nText } from './i18n.js';\nimport { I18N_CATALOGS } from '../../cli/catalogs.js';\nimport fs from 'node:fs';\nconst s = \"import { a } from './a.js';\";\n";
+  const src = "import { i18nText } from './i18n.js';\nimport { I18N_CATALOGS } from '../../cli/catalogs.ts';\nimport fs from 'node:fs';\nconst s = \"import { a } from './a.js';\";\n";
   assert.equal(classicScriptSource(src), "import fs from 'node:fs';\nconst s = \"import { a } from './a.js';\";\n");
 });
 

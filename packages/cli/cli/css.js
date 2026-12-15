@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { fail, readText } from './io.js';
-import { cliText } from './lang.js';
-import { PY_SPACE, formatFixed, pyStrip } from './text.js';
+import { fail, readText } from './io.ts';
+import { cliText } from './lang.ts';
+import { PY_SPACE, formatFixed, pyStrip } from './text.ts';
 
 const SPACE = `[${PY_SPACE}]`;
 const PY_WORD = '[\\p{L}\\p{N}_]';

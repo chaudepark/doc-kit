@@ -1,13 +1,13 @@
 import { diagnoseMd } from '../studio/js/compiler.js';
 import { checkPageHtml } from './check.js';
-import { diagnoseFiles, findingBlock, printAgentBrief, printForAPerson } from './findings.js';
+import { diagnoseFiles, findingBlock, printAgentBrief, printForAPerson } from './findings.ts';
 import { loadKitCss } from './css.js';
 import { HTML_EXTS, MD_EXTS } from './html.js';
 import { needFile } from './interactive.js';
-import { fail, readText } from './io.js';
-import { cliCount, cliText, writesToAPerson } from './lang.js';
+import { fail, readText } from './io.ts';
+import { cliCount, cliText, writesToAPerson } from './lang.ts';
 import { baseName, exists, pyPath, resolvePath, suffixOf } from './paths.ts';
-import { formatFixed, startTimer } from './text.js';
+import { formatFixed, startTimer } from './text.ts';
 
 const say = line => process.stdout.write(line + '\n');
 

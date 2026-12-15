@@ -2,14 +2,14 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { loadKitCss } from './css.js';
-import { guardOutputNotInput, resolveOutputPath } from './files.js';
-import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
+import { guardOutputNotInput, resolveOutputPath } from './files.ts';
+import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.ts';
 import { needFile, tellWritten } from './interactive.js';
-import { fail, writeText } from './io.js';
-import { cliText } from './lang.js';
+import { fail, writeText } from './io.ts';
+import { cliText } from './lang.ts';
 import { buildMarkdownFile } from './page.js';
 import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.ts';
-import { PY_SPACE, formatFixed, startTimer } from './text.js';
+import { PY_SPACE, formatFixed, startTimer } from './text.ts';
 
 const BROWSERS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -110,7 +110,7 @@ export async function cmdPdf(args) {
   const timer = startTimer();
   const src = resolvePath(args.input || await needFile('pdf', PRINTABLE_EXTS, 'guide.md'));
   if (!isFile(src)) throw fail(cliText('cli.error.fileNotFound', { command: 'pdf', path: src }));
-  const out = resolvePath(resolveOutputPath(args.out, withSuffix(src, '.pdf'), `${stemOf(src)}.pdf`, 'pdf'));
+  const out = resolvePath(resolveOutputPath({ rawOut: args.out, defaultPath: withSuffix(src, '.pdf'), defaultFilename: `${stemOf(src)}.pdf`, command: 'pdf' }));
   guardOutputNotInput(out, [src], 'pdf');
   const browser = findBrowser();
   if (!browser) throw fail(cliText('cli.pdf.noBrowser'));

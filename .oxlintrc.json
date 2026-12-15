@@ -78,7 +78,7 @@
     {
       "files": ["**/packages/cli/studio/js/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../../cli/catalogs.js", "**/vendor/zod/**"], "message": "Studio (packages/cli/studio/js/) runs in the browser and the WebView: it imports its own modules only (and the catalogs, which the bundle declares), no node: built-in, nothing from the CLI, scripts/ or tests/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../../cli/catalogs.ts", "**/vendor/zod/**"], "message": "Studio (packages/cli/studio/js/) runs in the browser and the WebView: it imports its own modules only (and the catalogs, which the bundle declares), no node: built-in, nothing from the CLI, scripts/ or tests/." }] }]
       }
     },
     {

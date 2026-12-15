@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { parserUsage } from '../../packages/cli/cli/help.js';
+import { parserUsage } from '../../packages/cli/cli/help.ts';
 import { uiLang } from '../../packages/cli/cli/interactive.js';
 import { i18nText } from '../../packages/cli/studio/js/i18n.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, tempDir } from './run.js';
