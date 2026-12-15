@@ -111,6 +111,7 @@
   "cli.page.externalUrl": "external url({address}) in <style>",
   "cli.page.inlineStyle": "inline style= forbidden (use kit tokens/classes): {where}",
   "cli.page.kitOutdated": "kit.css is outdated: rebuild with dockit html",
+  "cli.page.nestedLink": "a link inside a link (browsers end the outer link there, so the rest falls out of it): take one of the two links out: {where}",
   "cli.page.networkCall": "network call in <script> forbidden (page must be self-contained): {call}",
   "cli.page.noKitStyle": "missing <style data-doc-kit>: build with dockit html",
   "cli.page.purple": "purple colour in <style> (keep to the neutral palette): {where}",

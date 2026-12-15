@@ -111,6 +111,7 @@
   "cli.page.externalUrl": "<style> に外部の url({address}) があります",
   "cli.page.inlineStyle": "style= の直書きは禁止です（kit のトークンやクラスを使ってください）: {where}",
   "cli.page.kitOutdated": "kit.css が古くなっています: dockit html で作り直してください",
+  "cli.page.nestedLink": "リンクの中にリンクがあります（ブラウザはそこで外側のリンクを閉じるため、残りがリンクの外にはみ出します）。どちらかのリンクを外してください: {where}",
   "cli.page.networkCall": "<script> でのネットワーク呼び出しは禁止です（ページは自己完結が必要）: {call}",
   "cli.page.noKitStyle": "<style data-doc-kit> がありません: dockit html で作ってください",
   "cli.page.purple": "<style> に紫色があります（中立の配色にしてください）: {where}",
