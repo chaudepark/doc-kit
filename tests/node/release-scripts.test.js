@@ -60,6 +60,8 @@ function writeAnNpmTarballHolding(file, manifest, names) {
 
 test('smoke-installed packs the npm tarball and checks what it ships', () => {
   assert.deepEqual(smoke.packCommand('out', '/bin/npm').slice(0, 3), ['/bin/npm', 'pack', '--ignore-scripts']);
+  assert.equal(smoke.packCommand('out', '/bin/npm').at(-1), smoke.BUILT_PACKAGE_DIR, 'npm packs the built package, not the TypeScript sources');
+  assert.equal(path.relative(REPO, smoke.BUILT_PACKAGE_DIR), 'packages/cli/dist');
   const install = smoke.installCommand('d.tgz', 'prefix', '/bin/npm');
   for (const flag of ['--global', '--offline', '--ignore-scripts']) assert.ok(install.includes(flag), flag);
   assert.throws(() => smoke.packCommand('out', null), /npm/);
@@ -68,6 +70,8 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
   const tarball = `${dist}/doc-kit-studio-1.0.0.tgz`;
   writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/version.py']);
   assert.deepEqual(smoke.tarballProblems(dist), ['tarball ships .py']);
+  writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/paths.ts']);
+  assert.deepEqual(smoke.tarballProblems(dist), ['tarball ships TypeScript package/cli/paths.ts']);
   writeAnNpmTarballHolding(tarball, { name: 'dockit', scripts: {} }, smoke.TARBALL_HAS.slice(0, -1));
   assert.deepEqual(smoke.tarballProblems(dist), [
     `tarball lacks ${smoke.TARBALL_HAS.at(-1)}`,
@@ -92,6 +96,8 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
   fs.writeFileSync(source, '');
   assert.deepEqual(smoke.copyProblems(dist, { 'package/docs/guide.md': source }), []);
   assert.match(MAKEFILE, /^smoke-installed: .*## .+\n\t\$\(NODE\) scripts\/smoke-installed\.js/m);
+  assert.match(MAKEFILE, /^smoke-installed: package ##/m, 'make smoke-installed builds packages/cli/dist first');
+  assert.match(MAKEFILE, /^package: \$\(TSC\) ## .+\n\t\$\(NODE\) scripts\/build-package\.js$/m);
 });
 
 test('smoke-installed also installs the tarball with pnpm, yarn and bun into a throwaway home issue 137', () => {

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowJs": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "packages/cli",
+    "outDir": "packages/cli/dist",
+    "newLine": "lf"
+  },
+  "include": ["packages/cli/bin/**/*", "packages/cli/cli/**/*", "packages/cli/studio/js/**/*", "packages/cli/src/**/*"]
+}

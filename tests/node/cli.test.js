@@ -12,6 +12,7 @@ import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/c
 import { PY_SPACE } from '../../packages/cli/cli/text.js';
 import { getVersion } from '../../packages/cli/cli/version.js';
 import { compileMd } from '../../packages/cli/studio/js/compiler.js';
+import { buildPackage } from '../../scripts/build-package.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 
@@ -469,20 +470,14 @@ test('servers take the next free port and open no browser without a terminal', a
   }
 });
 
-function packedFiles() {
-  const report = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: PACKAGE_DIR, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }));
-  return report[0].files.map(file => file.path);
-}
+const NEEDS_TSC = !fs.existsSync(`${REPO}/node_modules/.bin/tsc`) && 'make deps installs typescript, which builds the package';
 
 let installed = null;
 function installedPackage() {
   if (installed) return installed;
   const home = tempDir('dockit-installed-');
   const pkg = `${home}/node_modules/doc-kit-studio`;
-  for (const rel of packedFiles()) {
-    fs.mkdirSync(path.dirname(`${pkg}/${rel}`), { recursive: true });
-    fs.copyFileSync(`${PACKAGE_DIR}/${rel}`, `${pkg}/${rel}`);
-  }
+  buildPackage(pkg);
   installed = { home, pkg };
   return installed;
 }
@@ -493,7 +488,7 @@ const { REPO_ROOT, STUDIO_DIR, SRC_CSS_PATH } = await import(process.argv[1] + '
 process.stdout.write(JSON.stringify({ isRepoCheckout: isRepoCheckout(), studioDir: resolveStudioDir(), REPO_ROOT, STUDIO_DIR, SRC_CSS_PATH }));
 `;
 
-test('installed package is not a checkout and finds its packaged studio', () => {
+test('installed package is not a checkout and finds its packaged studio', { skip: NEEDS_TSC }, () => {
   const { home, pkg } = installedPackage();
   const seen = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', INSTALLED_PATHS_PROBE, pkg], { cwd: home, encoding: 'utf-8' }));
   assert.equal(seen.REPO_ROOT, home, 'two folders up from the package stands where a checkout root would (packages/cli/)');
@@ -521,7 +516,7 @@ function snapshotOf(dir) {
   });
 }
 
-test('checkout only defaults fail cleanly outside checkout', async t => {
+test('checkout only defaults fail cleanly outside checkout', { skip: NEEDS_TSC }, async t => {
   const { home, pkg } = installedPackage();
   const work = tempDir();
   write(`${work}/custom.css`, 'body { color: #fff; }\n');

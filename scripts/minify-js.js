@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STUDIO_SCRIPTS_FILE, classicScriptSource, studioJsModules } from '../packages/cli/cli/studio-scripts.js';
+import { withCompiledSources } from './build-package.js';
 
 const PACKAGE_DIR = fileURLToPath(new URL('../packages/cli', import.meta.url));
 export const ENHANCE_SOURCE = `${PACKAGE_DIR}/src/enhance.js`;
@@ -17,7 +18,7 @@ export function minifiedScript(name, source, minify) {
 }
 
 export function minifiedEnhanceJs(source, minify) {
-  const code = minifiedScript('enhance.js', source, minify);
+  const code = minifiedScript('enhance.js', classicScriptSource(source), minify);
   if (code.split(READER_TEXT_PLACEHOLDER).length !== 2) throw new Error(`enhance.js: the minified script must keep ${READER_TEXT_PLACEHOLDER} exactly once`);
   return code;
 }
@@ -34,11 +35,16 @@ function write(file, text, from) {
   console.log(`minified ${from} -> ${file} (${kb(text)})`);
 }
 
+function minifyCompiled(compiledDir, minify) {
+  fs.copyFileSync(`${STUDIO_DIR}/js/manifest.json`, `${compiledDir}/studio/js/manifest.json`);
+  write(ENHANCE_OUTPUT, minifiedEnhanceJs(fs.readFileSync(`${compiledDir}/src/enhance.js`, 'utf-8'), minify) + '\n', ENHANCE_SOURCE);
+  write(`${STUDIO_DIR}/${STUDIO_SCRIPTS_FILE}`, JSON.stringify(minifiedStudioScripts(`${compiledDir}/studio`, minify)) + '\n', `${STUDIO_DIR}/js`);
+}
+
 export async function main() {
   const { minifySync } = await import('oxc-minify');
   const minify = (name, source) => minifySync(name, source, MINIFY_OPTIONS);
-  write(ENHANCE_OUTPUT, minifiedEnhanceJs(fs.readFileSync(ENHANCE_SOURCE, 'utf-8'), minify) + '\n', ENHANCE_SOURCE);
-  write(`${STUDIO_DIR}/${STUDIO_SCRIPTS_FILE}`, JSON.stringify(minifiedStudioScripts(STUDIO_DIR, minify)) + '\n', `${STUDIO_DIR}/js`);
+  withCompiledSources(compiledDir => minifyCompiled(compiledDir, minify));
   return 0;
 }
 

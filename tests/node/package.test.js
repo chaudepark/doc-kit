@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-package.js';
+import { DOCKIT_JS, REPO, tempDir } from './run.js';
 
-const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const PACKAGE_DIR = `${REPO}/packages/cli`;
+const NEEDS_TSC = !fs.existsSync(`${REPO}/node_modules/.bin/tsc`) && 'make deps installs typescript, which builds the package';
+const BUILT = NEEDS_TSC ? null : `${tempDir('dockit-built-')}/package`;
+if (BUILT) buildPackage(BUILT);
 const MANIFEST = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/package.json`, 'utf-8'));
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'prepack', 'postpack', 'prepublishOnly', 'publish', 'postpublish'];
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
@@ -17,7 +20,7 @@ const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.js']);
 const RELATIVE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|\bnew URL\(\s*)'(\.{1,2}\/[^']+)'/g;
 
 function packedFiles() {
-  const report = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: PACKAGE_DIR, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  const report = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: BUILT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }));
   return report[0].files;
 }
 
@@ -29,7 +32,7 @@ function filesTheCliLoads(start) {
     if (seen.has(rel)) continue;
     seen.add(rel);
     if (!rel.endsWith('.js')) continue;
-    const source = fs.readFileSync(`${PACKAGE_DIR}/${rel}`, 'utf-8');
+    const source = fs.readFileSync(`${BUILT}/${rel}`, 'utf-8');
     const targets = [...source.matchAll(RELATIVE_IMPORT)].map(m => path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
     queue.push(...targets.filter(target => !target.startsWith('..') && !CHECKOUT_ONLY_SOURCES.has(target) && path.posix.extname(target)));
   }
@@ -56,13 +59,30 @@ test('the package version is the release version every other manifest carries', 
   assert.equal(MANIFEST.version, JSON.parse(fs.readFileSync(`${REPO}/.claude-plugin/plugin.json`, 'utf-8')).version);
 });
 
-test('the bin is an executable Node script', () => {
-  const bin = `${PACKAGE_DIR}/${MANIFEST.bin.dockit}`;
+test('the bin is an executable Node script', { skip: NEEDS_TSC }, () => {
+  const bin = `${BUILT}/${MANIFEST.bin.dockit}`;
   assert.match(fs.readFileSync(bin, 'utf-8'), /^#!\/usr\/bin\/env node\n/);
   fs.accessSync(bin, fs.constants.X_OK);
+  assert.match(fs.readFileSync(DOCKIT_JS, 'utf-8'), /^#!\/usr\/bin\/env node\n/, 'the checkout launcher the plugin runs is a Node script too');
 });
 
-test('npm pack takes exactly the files the CLI loads and the Studio page it serves', () => {
+test('the npm package is built from the TypeScript sources into packages/cli/dist and ships no .ts', { skip: NEEDS_TSC }, () => {
+  const build = JSON.parse(fs.readFileSync(BUILD_TSCONFIG, 'utf-8'));
+  assert.equal(build.extends, './tsconfig.json', 'the package is compiled under the strict options make typecheck holds');
+  assert.equal(build.compilerOptions.rewriteRelativeImportExtensions, true, "an import of './x.ts' ships as './x.js'");
+  assert.equal(build.compilerOptions.allowJs, true, 'the JavaScript modules not yet ported compile alongside');
+  assert.equal(path.relative(REPO, DIST_DIR), 'packages/cli/dist');
+  assert.ok(fs.readFileSync(`${REPO}/.gitignore`, 'utf-8').split('\n').includes('dist/'), 'the built package is not committed');
+  const packed = packedFiles().map(file => file.path);
+  assert.deepEqual(packed.filter(rel => rel.endsWith('.ts')), [], 'Node strips no types under node_modules, so the package ships JavaScript only');
+  const built = fs.readdirSync(BUILT, { recursive: true }).map(String).filter(rel => fs.statSync(`${BUILT}/${rel}`).isFile());
+  assert.deepEqual(built.sort(), [...packed].sort(), 'the built directory is the package, file for file');
+  for (const rel of packed.filter(name => name.endsWith('.js'))) {
+    assert.doesNotMatch(fs.readFileSync(`${BUILT}/${rel}`, 'utf-8'), /\bfrom\s*['"]\.{1,2}\/[^'"]+\.ts['"]/, `${rel} imports a .ts module`);
+  }
+});
+
+test('npm pack takes exactly the files the CLI loads and the Studio page it serves', { skip: NEEDS_TSC }, () => {
   const packed = packedFiles();
   const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
   const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES]);
@@ -72,26 +92,27 @@ test('npm pack takes exactly the files the CLI loads and the Studio page it serv
   assert.equal(packed.find(file => file.path === MANIFEST.bin.dockit).mode & 0o111, 0o111);
 });
 
-test('npm pack ships the syntax guides byte for byte as the repository holds them in docs/', () => {
+test('npm pack ships the syntax guides byte for byte as the repository holds them in docs/', { skip: NEEDS_TSC }, () => {
   const packed = packedFiles().map(file => file.path);
   for (const guide of SYNTAX_GUIDES) {
     assert.ok(packed.includes(guide), `npm pack ships ${guide}`);
     assert.ok(fs.readFileSync(`${PACKAGE_DIR}/${guide}`).equals(fs.readFileSync(`${REPO}/${guide}`)), `packages/cli/${guide} differs from ${guide}: run make build`);
+    assert.ok(fs.readFileSync(`${BUILT}/${guide}`).equals(fs.readFileSync(`${REPO}/${guide}`)), `the built ${guide} differs from ${guide}`);
   }
 });
 
-test('the packed files run on their own, outside the checkout', () => {
+test('the packed files run on their own, outside the checkout', { skip: NEEDS_TSC }, () => {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-pack-')));
   try {
     const installed = `${home}/node_modules/doc-kit-studio`;
     for (const file of packedFiles()) {
       fs.mkdirSync(path.dirname(`${installed}/${file.path}`), { recursive: true });
-      fs.copyFileSync(`${PACKAGE_DIR}/${file.path}`, `${installed}/${file.path}`);
+      fs.copyFileSync(`${BUILT}/${file.path}`, `${installed}/${file.path}`);
     }
     const run = (bin, ...argv) => execFileSync(process.execPath, [bin, ...argv], { cwd: home, env: { PATH: process.env.PATH, CI: '1' }, encoding: 'utf-8' });
     assert.equal(run(`${installed}/bin/dockit.js`, '--version'), `dockit ${MANIFEST.version}\n`);
     run(`${installed}/bin/dockit.js`, 'html', `${REPO}/apps/web/sample.md`, '-o', 'installed.html');
-    run(`${PACKAGE_DIR}/bin/dockit.js`, 'html', `${REPO}/apps/web/sample.md`, '-o', 'checkout.html');
+    run(DOCKIT_JS, 'html', `${REPO}/apps/web/sample.md`, '-o', 'checkout.html');
     assert.equal(fs.readFileSync(`${home}/installed.html`, 'utf-8'), fs.readFileSync(`${home}/checkout.html`, 'utf-8'));
   } finally {
     fs.rmSync(home, { recursive: true, force: true });

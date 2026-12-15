@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { REPO, tempDir } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
+import * as buildPackage from '../../scripts/build-package.js';
 import * as minifyJs from '../../scripts/minify-js.js';
 
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
@@ -142,11 +143,29 @@ test('minify-js: a minifier error stops the build, and the page script keeps its
 });
 
 test('minify-js: make build minifies the page script and the Studio scripts with oxc-minify, a dev tool the npm package never needs', () => {
-  assert.match(MAKEFILE, /^build: \$\(OXC_MINIFY\) ## .+\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n/m);
+  assert.match(MAKEFILE, /^build: \$\(OXC_MINIFY\) ## .+\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n(?:\t.+\n)*\t\$\(NODE\) scripts\/build-package\.js\n/m, 'make build ends by building the npm package from what it minified and copied');
+  assert.match(fs.readFileSync(`${REPO}/scripts/minify-js.js`, 'utf-8'), /withCompiledSources\(/, 'the page script and Studio modules are compiled by tsc (TypeScript or JavaScript alike) before they are minified');
   assert.match(MAKEFILE, /^apps\/desktop\/dist\/index\.html: \$\(STUDIO_SRCS\)\n\t\$\(DOCKIT\) playground -o \$@$/m, 'the desktop bundle (make lint-rust in CI) builds from the committed minified scripts, without the minifier');
   assert.deepEqual(minifyJs.MINIFY_OPTIONS, { module: false, compress: { target: 'es2022' }, mangle: { toplevel: false } }, 'classic scripts whose top-level names the other modules and the runtime tests share');
   assert.equal(path.relative(REPO, minifyJs.ENHANCE_SOURCE), 'packages/cli/src/enhance.js');
   assert.equal(path.relative(REPO, minifyJs.ENHANCE_OUTPUT), 'packages/cli/assets/enhance.js');
   const root = JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8'));
   assert.match(root.devDependencies['oxc-minify'], /^\d+\.\d+\.\d+$/, 'oxc-minify is pinned exactly, like oxlint');
+});
+
+test('build-package: each files entry takes the JavaScript tsc emitted, else the file itself, never a .ts source, and an entry that matches nothing stops the build', () => {
+  const [compiled, source] = [tempDir(), tempDir()];
+  const put = (dir, rel, text = rel) => {
+    fs.mkdirSync(path.dirname(`${dir}/${rel}`), { recursive: true });
+    fs.writeFileSync(`${dir}/${rel}`, text);
+  };
+  put(compiled, 'cli/paths.js', 'emitted');
+  put(compiled, 'cli/io.js', 'emitted');
+  put(source, 'cli/paths.ts');
+  put(source, 'cli/io.js', 'source');
+  put(source, 'docs/guide.md');
+  const files = buildPackage.packageFiles(['cli/*.js', 'docs/guide.md'], compiled, source);
+  assert.deepEqual(Object.fromEntries([...files].map(([rel, from]) => [rel, path.relative(from.startsWith(compiled) ? compiled : source, from) === rel && (from.startsWith(compiled) ? 'tsc' : 'source')])), { 'cli/io.js': 'tsc', 'cli/paths.js': 'tsc', 'docs/guide.md': 'source' });
+  assert.throws(() => buildPackage.packageFiles(['cli/*.ts'], compiled, source), /files entry "cli\/\*\.ts" matches nothing/);
+  assert.throws(() => buildPackage.packageFiles(['studio/js/gone.js'], compiled, source), buildPackage.BuildFailure);
 });

@@ -16,6 +16,7 @@ test('make ci needs no mise and the release tests every supported node line', ()
   assert.ok(job.includes('node: ["22.24.0", "24.24.0"]'), 'the 22 and 24 LTS lines at their security floors');
   assert.ok(job.includes('node-version: ${{ matrix.node }}'));
   assert.ok(job.includes('run: make test-node'));
+  assert.ok(job.includes('run: make deps'), 'with the dev tools, the package build and the lint fixtures are tested on every supported line too');
   const buildNpm = sliceFrom(workflow, '\n  build-npm:');
   assert.ok(buildNpm.slice(0, indexIn(buildNpm, 'runs-on')).includes('needs: [verify, node-lts]'));
 });

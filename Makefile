@@ -1,12 +1,12 @@
-.PHONY: help setup deps build test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
 
-HELP_EVERYDAY := help setup deps build test lint fmt ci studio app dockit bench
+HELP_EVERYDAY := help setup deps build package test lint fmt ci studio app dockit bench
 HELP_CHECKS := check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed
 HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 NODE ?= node
 DOCKIT := $(NODE) packages/cli/bin/dockit.js
-STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/manifest.json packages/cli/studio/scripts.min.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/i18n/*.json packages/cli/cli/*.js packages/cli/bin/*.js) packages/cli/src/kit.css
+STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/manifest.json packages/cli/studio/scripts.min.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/i18n/*.json packages/cli/cli/*.js packages/cli/cli/*.ts packages/cli/bin/*.js packages/cli/bin/*.ts) packages/cli/src/kit.css
 WEB := apps/web
 SHOWCASE_SRCS := $(WEB)/showcase/index.md $(sort $(filter-out $(WEB)/showcase/index.md,$(wildcard $(WEB)/showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
@@ -33,12 +33,16 @@ setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-
 deps: ## Install the dev tools the lockfile pins (pnpm-lock.yaml)
 	pnpm install --frozen-lockfile
 
-build: $(OXC_MINIFY) ## Rebuild minified kit.css, the minified page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json), the Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
+build: $(OXC_MINIFY) ## Rebuild minified kit.css, the page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json) compiled by tsc and minified, the Studio bundle (apps/desktop/dist/index.html), copy the syntax guides into packages/cli/docs/, then make package
 	$(DOCKIT) minify
 	$(NODE) scripts/minify-js.js
 	$(DOCKIT) playground -o apps/desktop/dist/index.html
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
+	$(NODE) scripts/build-package.js
+
+package: $(TSC) ## Build the npm package into packages/cli/dist/ (gitignored): the JavaScript tsc emits from packages/cli (tsconfig.build.json) and the other files package.json's files list names; no .ts ships
+	$(NODE) scripts/build-package.js
 
 test: test-rust test-node ## Run all Rust and Node test suites
 
@@ -72,7 +76,7 @@ check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, wh
 lint-comments: $(UNCOMMENT) ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
 	$(UNCOMMENT) --check $(COMMENT_SCOPE) .
 
-$(OXLINT) $(OXC_MINIFY) $(UNCOMMENT): package.json pnpm-lock.yaml
+$(OXLINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
@@ -129,7 +133,7 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(DOCKIT) check _site/sample.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
 	$(NODE) scripts/check-site-links.js _site
 
-smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
+smoke-installed: package ## Pack the npm tarball (from packages/cli/dist/), install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
 	$(NODE) scripts/smoke-installed.js $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)

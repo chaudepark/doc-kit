@@ -33,6 +33,7 @@ test('release workflow never re releases a tag and ships the smoke tested npm ta
   assertTheDraftIsWrittenOnceFromTheChangelog(workflow);
   const build = sliceBetween(workflow, '\n  build-npm:', '\n  build-desktop:');
   assert.ok(build.includes('make smoke-installed DIST_DIR=dist'), 'the release ships the tarball the smoke test installed and ran');
+  assertBefore(build, ['run: make deps', 'make smoke-installed DIST_DIR=dist'], 'tsc, a dev tool from pnpm-lock.yaml, builds the package before it is packed');
   assert.ok(build.includes('path: dist/*.tgz'));
   assert.doesNotMatch(workflow, /pypi|pnpm publish/i, 'PyPI publishing stopped; the CLI is published to npm only');
   const publishing = Object.entries(releaseJobs()).filter(([, body]) => /\bnpm (?:stage )?publish\b/.test(body));

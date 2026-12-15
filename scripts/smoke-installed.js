@@ -12,6 +12,7 @@ import { parse, repr } from './argparse.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const PACKAGE_DIR = path.join(REPO, 'packages', 'cli');
+export const BUILT_PACKAGE_DIR = path.join(PACKAGE_DIR, 'dist');
 const PACKAGE_NAME = 'doc-kit-studio';
 export const TARBALL_HAS = [
   'package/package.json',
@@ -83,9 +84,9 @@ export function which(name, dirs = (process.env.PATH ?? '').split(path.delimiter
   return dirs.map(dir => path.join(dir, name)).find(isExecutable) ?? null;
 }
 
-export function packCommand(outDir, npm) {
+export function packCommand(outDir, npm, packageDir = BUILT_PACKAGE_DIR) {
   if (!npm) fail('needs npm, which comes with Node.js (https://nodejs.org/)');
-  return [npm, 'pack', '--ignore-scripts', '--pack-destination', outDir, PACKAGE_DIR];
+  return [npm, 'pack', '--ignore-scripts', '--pack-destination', outDir, packageDir];
 }
 
 export function installCommand(tarball, prefix, npm) {
@@ -172,6 +173,7 @@ export function tarballProblems(dist) {
   return [
     ...TARBALL_HAS.filter(name => !entries.has(name)).map(name => `tarball lacks ${name}`),
     ...TARBALL_LACKS.filter(part => names.some(name => name.includes(part))).map(part => `tarball ships ${part}`),
+    ...names.filter(name => name.endsWith('.ts')).map(name => `tarball ships TypeScript ${name}`),
     ...['scripts', 'dependencies'].filter(key => Object.hasOwn(manifest, key)).map(key => `package.json declares ${key}`),
     ...(manifest.name === PACKAGE_NAME ? [] : [`package.json names ${repr(manifest.name)}, not ${PACKAGE_NAME}`]),
   ];
@@ -316,6 +318,7 @@ async function smokeIn(tmp, npm, version, distDir) {
   const [dist, work, prefix] = ['dist', 'work', 'prefix'].map(name => path.join(tmp, name));
   fs.mkdirSync(dist);
   fs.mkdirSync(work);
+  if (!fs.existsSync(path.join(BUILT_PACKAGE_DIR, 'package.json'))) fail(`${BUILT_PACKAGE_DIR} holds no built package: run make package`);
   must(packCommand(dist, npm), { cwd: tmp });
   const listed = tarballProblems(dist);
   const problems = listed.length ? listed : copyProblems(dist);
