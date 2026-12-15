@@ -1,4 +1,4 @@
-import { diagnoseMd } from '../studio/js/compiler.js';
+import { diagnoseMd } from '../studio/js/compiler.ts';
 import { checkPageHtml } from './check.js';
 import { diagnoseFiles, findingBlock, printAgentBrief, printForAPerson } from './findings.ts';
 import { loadKitCss } from './css.js';

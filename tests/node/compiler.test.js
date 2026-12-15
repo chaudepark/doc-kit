@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
-import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { REPO, dockit, tempDir } from './run.js';
 
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;

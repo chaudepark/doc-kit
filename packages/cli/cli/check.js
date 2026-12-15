@@ -1,4 +1,4 @@
-import { unescapeHtml } from '../studio/js/compiler.js';
+import { unescapeHtml } from '../studio/js/compiler.ts';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, auditWcagCss, pyCodePointPrefix, pyIgnoreCase, pySplit, purpleColors } from './css.js';
 import { cliText } from './lang.ts';
 import { closeMatch } from './similar.ts';

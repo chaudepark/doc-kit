@@ -11,7 +11,7 @@ import { buildMarkdownFile } from '../../packages/cli/cli/page.js';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/cli/cli/studio.js';
 import { PY_SPACE } from '../../packages/cli/cli/text.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
-import { compileMd } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, tempDir } from './run.js';

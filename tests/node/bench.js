@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.js';
 import { getVersion } from '../../packages/cli/cli/version.ts';
-import { compileMd } from '../../packages/cli/studio/js/compiler.js';
+import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 export const BENCH_DIR = `${REPO}/tests/fixtures/bench`;

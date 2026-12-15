@@ -1,4 +1,4 @@
-import { pythonRepr } from '../studio/js/compiler.js';
+import { pythonRepr } from '../studio/js/compiler.ts';
 import { ArgumentError, type OptionTuple, type ParserOption, type Positional, argPattern, matchArgument, matchPositionalsPartial, remainingExplicit } from './arg-pattern.ts';
 import { cliText } from './lang.ts';
 import { closeMatch } from './similar.ts';

@@ -1,8 +1,7 @@
 import path from 'node:path';
-import { diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.js';
+import { type Finding, diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.ts';
 import { readText } from './io.ts';
 import { cliCount, cliLang, cliText, countIn, textIn, usesColour, writesToAPerson } from './lang.ts';
-import { type Finding, diagnosedFindings } from './schemas/compiler.ts';
 
 export const GUIDE_POINTER = 'Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.';
 
@@ -60,7 +59,7 @@ export function shownPath(file: string): string {
   return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative : file;
 }
 
-export const findingLine = (file: string, finding: Finding, lang: string = cliLang()): string => `${shownPath(file)}:${finding.line}: ${String(findingMessage(lang, finding))}`;
+export const findingLine = (file: string, finding: Finding, lang: string = cliLang()): string => `${shownPath(file)}:${finding.line}: ${findingMessage(lang, finding)}`;
 
 export function findingBlock(file: string, finding: Finding, lang: string = cliLang()): string[] {
   const fix = fixFor(lang, finding);
@@ -71,7 +70,7 @@ export function findingBlock(file: string, finding: Finding, lang: string = cliL
 const isMarkdown = (file: string): boolean => MARKDOWN_EXTS.includes(path.extname(file).toLowerCase());
 
 export function diagnoseFiles(files: readonly string[]): FindingsReport[] {
-  return files.filter(isMarkdown).map(file => ({ file, findings: diagnosedFindings(diagnoseMd(readText(file))) })).filter(report => report.findings.length);
+  return files.filter(isMarkdown).map(file => ({ file, findings: diagnoseMd(readText(file)).findings })).filter(report => report.findings.length);
 }
 
 export const HUMAN_FINDING_ORDER: readonly string[] = ['summary', 'glossary', 'two-meanings', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
@@ -83,7 +82,7 @@ const dim = (text: string, color: boolean): string => styled(2, text, color);
 const humanSnippet = (lang: string, first: Finding): readonly string[] => fixFor(lang, first)?.snippet ?? [];
 
 function labelTerms(lang: string, first: Finding, group: readonly Finding[]): string {
-  if (first.terms) return String(findingTerms(lang, first.terms));
+  if (first.terms) return findingTerms(lang, first.terms);
   return group.map(finding => finding.term).filter(Boolean).join(textIn(lang, 'finding.termSeparator'));
 }
 

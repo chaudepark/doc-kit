@@ -41,10 +41,14 @@ const IMPORTS_THE_SHARED_CATALOG_LOOKUP = /^import \{[^}]*\} from '\.\/i18n\.[jt
 const IMPORTED_SCHEMA_MODULE = /^import \{[^}]*\} from '\.\/(schemas\/[\w-]+)\.[jt]s';$/gm;
 export const STUDIO_I18N_PRELUDE = catalogsDeclaration() + shippedStudioScript('i18n.js');
 
+const studioModuleParts = name => studioJsModulesInTheLoadOrderDockitBundlesWith().filter(part => part.startsWith(`${name.replace(/\.js$/, '')}-`));
+
 export function studioScript(file) {
-  const source = fs.readFileSync(studioSourceFile(studioModuleName(file)), 'utf-8');
-  const schemas = [...source.matchAll(IMPORTED_SCHEMA_MODULE)].map(([, schema]) => shippedStudioScript(`${schema}.js`)).join('');
-  return (IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source) ? STUDIO_I18N_PRELUDE : '') + schemas + shippedStudioScript(studioModuleName(file));
+  const name = studioModuleName(file);
+  const modules = [...studioModuleParts(name), name];
+  const sources = modules.map(module => fs.readFileSync(studioSourceFile(module), 'utf-8'));
+  const schemas = [...new Set(sources.flatMap(source => [...source.matchAll(IMPORTED_SCHEMA_MODULE)].map(([, schema]) => `${schema}.js`)))].map(shippedStudioScript).join('');
+  return (sources.some(source => IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source)) ? STUDIO_I18N_PRELUDE : '') + schemas + modules.map(shippedStudioScript).join('');
 }
 
 export const studioLanguageScriptFollowing = languages =>

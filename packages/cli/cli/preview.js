@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { pythonRepr } from '../studio/js/compiler.js';
+import { pythonRepr } from '../studio/js/compiler.ts';
 import { loadKitCss, minifyCss } from './css.js';
 import { needFile } from './interactive.js';
 import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.ts';
