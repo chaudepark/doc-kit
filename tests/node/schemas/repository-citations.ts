@@ -12,21 +12,20 @@ export interface NodeTestCitation {
 
 export type Citation =
   | { readonly kind: 'node'; readonly file: string; readonly title: string }
-  | { readonly kind: 'python'; readonly suite: string; readonly className: string; readonly method: string | undefined }
+  | { readonly kind: 'stray'; readonly reference: string }
   | { readonly kind: 'make'; readonly target: string }
   | { readonly kind: 'path'; readonly path: string };
 
 export interface SecurityCitations {
-  readonly pythonTests: readonly string[];
   readonly nodeTests: readonly NodeTestCitation[];
+  readonly strayTests: readonly string[];
   readonly paths: readonly string[];
 }
 
 const BACKTICKED = /`([^`]+)`/g;
 const NODE_CITATION = /^(tests\/node\/[\w.-]+\.test\.[jt]s)::(.+)$/;
-const PYTHON_CITATION = /^(test\w*\.py)::(\w+)(?:\.(\w+))?$/;
-const SECURITY_PYTHON_TEST = /`(?:test\w*\.py::)?(Test\w+|test_\w+)`/g;
-const SECURITY_NODE_TEST = /`(tests\/node\/[\w.-]+\.test\.[jt]s)::([^`]+)`/g;
+const TEST_CITATION = /^(?:[\w./-]+\.\w+::.+|Test\w+|test_\w+)$/;
+const SECURITY_TEST_CITATION = /`([\w./-]+\.\w+::[^`]+|Test\w+|test_\w+)`/g;
 const SECURITY_PATH = /`((?:apps|crates|packages|scripts|tests)\/[\w./-]+)`/g;
 const TABLE_EDGES = /^\|+|\|+$/g;
 
@@ -48,25 +47,19 @@ export function rulesIndexRows(contributing: string): RulesIndexRow[] {
 
 export const citedNames = (cell: string): string[] => [...cell.matchAll(BACKTICKED)].map(([, name = '']) => name);
 
-function nodeCitation(reference: string): Citation | undefined {
+function nodeCitation(reference: string): NodeTestCitation | undefined {
   const found = NODE_CITATION.exec(reference);
   if (found === null) return undefined;
   const [, file = '', title = ''] = found;
-  return { kind: 'node', file, title };
-}
-
-function pythonCitation(reference: string): Citation | undefined {
-  const found = PYTHON_CITATION.exec(reference);
-  if (found === null) return undefined;
-  const [, suite = '', className = '', method] = found;
-  return { kind: 'python', suite, className, method };
+  return { file, title };
 }
 
 export function citationOf(reference: string): Citation {
-  const cited = nodeCitation(reference) ?? pythonCitation(reference);
-  if (cited !== undefined) return cited;
+  const cited = nodeCitation(reference);
+  if (cited !== undefined) return { kind: 'node', ...cited };
+  if (TEST_CITATION.test(reference)) return { kind: 'stray', reference };
   if (reference.startsWith('make ')) return { kind: 'make', target: reference.slice(5) };
-  return { kind: 'path', path: words(reference)[0]?.split('::')[0] ?? '' };
+  return { kind: 'path', path: words(reference)[0] ?? '' };
 }
 
 export function reportingSection(security: string): string {
@@ -75,8 +68,9 @@ export function reportingSection(security: string): string {
 }
 
 export function securityCitations(security: string): SecurityCitations {
-  const pythonTests = new Set([...security.matchAll(SECURITY_PYTHON_TEST)].map(([, name = '']) => name));
-  const nodeTests = [...security.matchAll(SECURITY_NODE_TEST)].map(([, file = '', title = '']) => ({ file, title }));
+  const tests = [...security.matchAll(SECURITY_TEST_CITATION)].map(([, reference = '']) => reference);
+  const nodeTests = tests.flatMap(reference => nodeCitation(reference) ?? []);
+  const strayTests = tests.filter(reference => nodeCitation(reference) === undefined);
   const paths = [...security.matchAll(SECURITY_PATH)].map(([, path = '']) => path);
-  return { pythonTests: [...pythonTests], nodeTests, paths };
+  return { nodeTests, strayTests, paths };
 }

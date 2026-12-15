@@ -12,7 +12,7 @@
       "automerge": true
     },
     {
-      "matchManagers": ["npm", "pep621"],
+      "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "dev tools",
       "automerge": true

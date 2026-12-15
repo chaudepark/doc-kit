@@ -62,7 +62,7 @@ The one list of the project's rules: each row names the check that holds it, or 
 | `publish-npm` only stages: through trusted publishing (OIDC) in the `npm` environment, which waits for the maintainer, its steps download the verified tarball, set up Node, check the tarball against `SHA256SUMS.txt` and the tag, check that npm is 11.15.0 or later, and run `npm stage publish --ignore-scripts --provenance`; the version goes live only when the maintainer approves it on npmjs.com with 2FA; OIDC is its only npm credential | `tests/node/release-workflow.test.ts::publish npm installs nothing and stages only the checksummed tarball issue 135` |
 | `smoke-npm` waits up to an hour for the maintainer's approval, then installs the published version from npm into a fresh prefix, runs `dockit --version`, `html` and `check`, and checks that npm serves the released tarball with provenance | `tests/node/release-workflow.test.ts::smoke npm waits for the maintainers approval then installs the version and runs it issue 135` |
 | A release adds each asset once (`gh release upload` fails on an existing name); a published release's npm tarball is checked against its checksum and provenance | `tests/node/release-workflow.test.ts::release workflow gates publishing and skill dir` |
-| The lockfiles (`uv.lock`, `pnpm-lock.yaml`) pin the dev tools; Renovate updates them | `tests/node/make-targets.test.ts::dev tools come from the lockfiles` |
+| The lockfile (`pnpm-lock.yaml`) pins the dev tools at the exact versions `package.json` names, uncomment's native binary included, so its install-time download fallback stays off (`pnpm-workspace.yaml`); Renovate updates them | `tests/node/make-targets.test.ts::dev tools come from the lockfiles` |
 | CI spends runners only where the change needs them: cross-OS Rust lint after the Linux tests pass, macOS only for pull requests (a push to main already ran `make ci` on macOS in pre-push), and Renovate batches updates weekly | `tests/node/scripts.test.js::ci-plan: a rust change runs every os on a pull request and leaves macos to pre-push on main`, `tests/node/scripts.test.js::ci-plan: a change to the ci plumbing alone lints rust on linux only`, `tests/node/renovate.test.ts::renovate batches updates into few weekly pull requests` |
 | The tauri-cli version agrees across files | `tests/node/repository-layout.test.ts::tauri cli version agrees everywhere` |
 | The desktop app opens `.md` files only and is ad-hoc signed | `tests/node/desktop-bundle.test.ts::info plist matches tauri file associations and retains folder`, `tests/node/desktop-bundle.test.ts::tauri bundle targets and adhoc signing` |
@@ -80,7 +80,7 @@ TypeScript (`**/*.ts`) gets every rule now. JavaScript gets the readability, cyc
 
 | Rule | Held by |
 | --- | --- |
-| Early return: nesting at most 2 deep (2 nested callbacks), complexity at most 8, no `else` after `return`, no lonely `if`, no negated condition with an `else` branch, no nested ternary | `make lint-py`, `make lint-js`, `make lint-rust`, `tests/node/flat-code.test.ts::nesting and else after return are errors in every language`, `tests/node/code-rules.test.js::javascript gets the readability rules now and the size and naming rules only when ported` |
+| Early return: nesting at most 2 deep (2 nested callbacks), complexity at most 8, no `else` after `return`, no lonely `if`, no negated condition with an `else` branch, no nested ternary | `make lint-js`, `make lint-rust`, `tests/node/flat-code.test.ts::nesting and else after return are errors in every language`, `tests/node/code-rules.test.js::javascript gets the readability rules now and the size and naming rules only when ported` |
 | No import cycles | `make lint-js`, `tests/node/code-rules.test.js::every typescript rule fires on its bad sample and nothing fires on the good ones`, `tests/node/code-rules.test.js::javascript gets the readability rules now and the size and naming rules only when ported` |
 | Small functions and files (TypeScript): a function has at most 30 lines (blank lines not counted), 10 statements and 3 parameters, a file at most 300 lines; JavaScript: a function has at most 40 lines | `make lint-js`, `tests/node/code-rules.test.js::every typescript rule fires on its bad sample and nothing fires on the good ones`, `tests/node/code-rules.test.js::javascript gets the readability rules now and the size and naming rules only when ported` |
 | Names (TypeScript): at least 3 characters (`id`, `fs`, `os` and `ok` aside; property names follow their data); `i` and `j` only as the counter a `for` header declares, and `_` only as a parameter that is not read, so neither spreads through the code, and none of the vague names or abbreviations `.oxlintrc.json`'s `id-denylist` lists (`data`, `tmp`, `obj`, `val`, `info`, `err`, `msg`, `idx`, `btn` and more). oxlint matches whole names only: an abbreviation inside a longer name (`userMsg`) is left to review, since its `id-match` takes no look-around and it has no `unicorn/prevent-abbreviations` | `make lint-js`, `tests/node/code-rules.test.js::every typescript rule fires on its bad sample and nothing fires on the good ones`, `tests/node/code-rules.test.js::hand-written type predicates and JSON parsing live in schema modules, and no require or lint directive gets past the rules` |
@@ -96,26 +96,23 @@ TypeScript (`**/*.ts`) gets every rule now. JavaScript gets the readability, cyc
 
 ### Prerequisites
 
-doc-kit itself is Node.js; Rust builds the desktop app, and Python runs the repository's own tooling. What a change needs:
+doc-kit itself and the repository's own tooling are Node.js; Rust builds the desktop app. What a change needs:
 
 | You change | You need | Checks to run while you work |
 | --- | --- | --- |
-| The compiler, CLI, Studio, `kit.css`, the docs or the site (`packages/cli/`, `docs/`, `apps/web/`) | Node.js and pnpm, plus Python and uv for the Git hooks (every commit runs `make lint-comments`) and for `make site` | `make test-node`, `make lint-js`, `make site` |
+| The compiler, CLI, Studio, `kit.css`, the docs or the site (`packages/cli/`, `docs/`, `apps/web/`) | Node.js and pnpm (pnpm installs uncomment, which every commit runs through `make lint-comments`) | `make test-node`, `make lint-js`, `make site` |
 | The desktop app (`apps/desktop/src-tauri/`, `crates/`) | The above, plus the Rust toolchain (and the WebKitGTK headers on Linux) | `make test-rust`, `make lint-rust`, `make studio` |
 | `scripts/` | Node.js | `make test-node`, `make lint-js` |
-| The Git hooks (`.githooks/`, which run `scripts/hooks/`) | Node.js and pnpm, plus Python for the checks still in `tests/test.py` | `make test-node`, `make test-py`, `make lint-js`, `make typecheck` |
-| `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
+| The Git hooks (`.githooks/`, which run `scripts/hooks/`) | Node.js and pnpm | `make test-node`, `make lint-js`, `make typecheck` |
 
 `make ci` (which `pre-push` runs) needs all of these:
 
-- **Python 3.11+** — for the repository tooling only (`tests/test.py`); `dockit` itself, `scripts/` and the Git hooks are Node.
-- **[`uv`](https://docs.astral.sh/uv/)** — runs the Python dev tools (ruff, uncomment) from `uv.lock`.
 - **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) (`rustup` installs it on the first `cargo` run).
 - **Linux only**: the WebKitGTK headers Tauri builds against, the same list CI installs:
   ```sh
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
   ```
-- **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the JS dev tools from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
+- **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the dev tools (oxlint, TypeScript, oxc-minify, uncomment) from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
 - **Optional: [mise](https://mise.jdx.dev)** — `make test-node-lts` runs the Node tests on the other supported LTS lines (22 and 24; `dockit` supports Node.js 22.24.0 and later). `make ci` leaves it out; the release workflow runs the same tests on Node 22.24.0 and 24.24.0 before publishing.
 - **Optional: yarn 1 (through corepack) and [bun](https://bun.sh/)** — `make smoke-installed` also installs the tarball with pnpm, yarn 1 and bun, and skips each one that is not on PATH, saying so.
 

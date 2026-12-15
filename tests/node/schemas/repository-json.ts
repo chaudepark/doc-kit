@@ -6,7 +6,7 @@ export interface RenovateSettings {
 
 export interface PackageManifest {
   readonly packageManager: string;
-  readonly devDependencies: readonly string[];
+  readonly devDependencies: Readonly<Record<string, string>>;
 }
 
 export interface CommentViolation {
@@ -58,7 +58,8 @@ export function renovateSettings(text: string): RenovateSettings {
 
 export function packageManifest(text: string): PackageManifest {
   const manifest = recordOf(parsedJson(text), 'package.json');
-  const devDependencies = Object.keys(recordOf(manifest['devDependencies'], 'package.json devDependencies'));
+  const listed = Object.entries(recordOf(manifest['devDependencies'], 'package.json devDependencies'));
+  const devDependencies = Object.fromEntries(listed.map(([name, version]) => [name, textOf(version, `the version of ${name}`)]));
   return { packageManager: textOf(manifest['packageManager'], 'package.json packageManager'), devDependencies };
 }
 
@@ -85,8 +86,6 @@ export function commentViolations(output: string): CommentViolation[] {
 }
 
 const codeOf = (value: unknown): unknown => recordOf(value, 'a diagnostic')['code'];
-
-export const ruffCodes = (output: string): unknown[] => listOf(parsedJson(output), 'the ruff report').map(codeOf);
 
 export function oxlintCodes(output: string): unknown[] {
   const report = recordOf(parsedJson(output), 'the oxlint report');

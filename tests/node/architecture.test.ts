@@ -5,7 +5,6 @@ import {
   SRC_TAURI,
   TAURI_SOURCES,
   joinedRustSources,
-  listRepoFiles,
   listRepoFilesDeep,
   readRepoText,
   repoPath,
@@ -29,11 +28,8 @@ function linesThatLaunchABrowser(rel: string): string[] {
 }
 
 test('no test starts a real browser', () => {
-  if (existsSync(repoPath('tests/test.py'))) {
-    assert.ok(readRepoText('tests/test.py').includes('os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")'));
-  }
   assert.equal(existsSync(repoPath(NO_BROWSER)), false);
-  const tests = [...listRepoFiles('tests', /\.py$/), ...listRepoFilesDeep('tests/node', /\.[jt]s$/)];
+  const tests = listRepoFilesDeep('tests/node', /\.[jt]s$/);
   assert.deepEqual(tests.flatMap(linesThatLaunchABrowser), [], 'a test would start a real browser, which reaches the macOS keychain');
   assert.ok(readRepoText('tests/node/run.js').includes('export const NO_BROWSER = `${REPO}/tests/no-browser-in-tests`;'));
   assert.ok(readRepoText('tests/node/harness.js').includes('DOCKIT_BROWSER: FAKE_BROWSER'));

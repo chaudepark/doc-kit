@@ -23,7 +23,6 @@ export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/
 const COMMAND_TIMEOUT = 300_000;
 const TEST_CALLS = ['test', 't.test', 'describe'];
 const TEST_TITLE_QUOTES = ["'", '`'];
-const PYTHON_SUITE = /^test\w*\.py$/;
 const REGEXP_SYNTAX = /[.*+?^${}()|[\]\\/-]/g;
 const madeDirectories: string[] = [];
 
@@ -47,8 +46,6 @@ export function runCommand(command: string, argv: readonly string[], options: Co
   const run = spawnSync(command, argv, { cwd: options.cwd ?? REPO, env: options.env, encoding: 'utf-8', timeout: COMMAND_TIMEOUT });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
-
-export const commandExists = (command: string): boolean => spawnSync(command, ['--version'], { encoding: 'utf-8' }).error === undefined;
 
 export const trackedFiles = (): string[] => nulSeparated(runCommand('git', ['ls-files', '-z']).stdout);
 
@@ -75,16 +72,6 @@ export function nodeTestExists(rel: string, title: string): boolean {
   return TEST_CALLS.some(call => TEST_TITLE_QUOTES.some(quote => source.includes(`${call}(${quote}${title}${quote}`)));
 }
 
-export function pythonSuites(): ReadonlyMap<string, string> {
-  const names = fs.readdirSync(path.join(REPO, 'tests')).filter(name => PYTHON_SUITE.test(name)).sort();
-  return new Map(names.map(name => [name, readRepoText(`tests/${name}`)]));
-}
-
-export const pythonTestExists = (suites: string, name: string): boolean => new RegExp(`\\b(?:def|class) ${name}\\(`).test(suites);
-
 export const workflowFiles = (): string[] => fs.readdirSync(path.join(REPO, '.github/workflows')).filter(name => name.endsWith('.yml')).sort();
 
 export const readWorkflow = (name: string): string => readRepoText(`.github/workflows/${name}`);
-
-export const uvRun = (cwd: string, argv: readonly string[]): CommandRun =>
-  runCommand('uv', ['run', '--project', REPO, '--locked', '--only-group', 'dev', '--python', '>=3.11', ...argv], { cwd });

@@ -1,46 +1,49 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { splitLines } from '../../scripts/hooks/schemas/text.ts';
-import { commandExists, escapeRegExp, readRepoText, readWorkflow, runCommand, scratchDirectory } from './repository-helpers.ts';
-import { environmentWith } from './schemas/repository-environment.ts';
+import { escapeRegExp, readRepoText, readWorkflow } from './repository-helpers.ts';
 import { packageManifest } from './schemas/repository-json.ts';
-import { devDependencyGroup } from './schemas/repository-text.ts';
 import { workflowJobs } from './schemas/repository-workflows.ts';
 
-const HAS_UV = commandExists('uv');
 const MAKE_PINS_NO_TOOL = /\b(uvx|npx)\b|@\d+\.\d+/;
-const MAKE_INSTALLS_FROM_THE_LOCKFILES = [
+const MAKE_INSTALLS_FROM_THE_LOCKFILE = [
   /^setup: deps\b/m,
-  /^deps: .*## .+\n\tuv sync --locked --only-group dev\b.*\n\tpnpm install --frozen-lockfile$/m,
-  /^UV_RUN := uv run --locked --only-group dev\b/m,
-  /^lint-py: .*\n\t\$\(UV_RUN\) ruff check\b/m,
+  /^deps: .*## .+\n\tpnpm install --frozen-lockfile$/m,
+  /^OXLINT := node_modules\/\.bin\/oxlint$/m,
+  /^UNCOMMENT := node_modules\/\.bin\/uncomment$/m,
 ];
-const PYTHON_DEV_TOOLS = ['ruff', 'uncomment'];
-
-function assertThePythonToolsAreLocked(): void {
-  const devGroup = devDependencyGroup(readRepoText('pyproject.toml'));
-  const uvLock = readRepoText('uv.lock');
-  for (const tool of PYTHON_DEV_TOOLS) {
-    assert.ok(devGroup.includes(`"${tool}==`), `pyproject.toml pins ${tool}`);
-    assert.ok(uvLock.includes(`name = "${tool}"`), `uv.lock holds ${tool}`);
-  }
-}
+const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+const COMMENT_LINTER = '@polylint/uncomment';
+const COMMENT_LINTER_BINARIES = ['darwin-arm64', 'linux-x64-gnu'];
+const COMMENT_LINTER_DOWNLOADS_NOTHING = /^allowBuilds:\n(?: {2}.+\n)*? {2}'@polylint\/uncomment': false$/m;
 
 function assertTheNodeToolsAreLocked(): void {
   const manifest = packageManifest(readRepoText('package.json'));
   assert.match(manifest.packageManager, /^pnpm@\d+\.\d+\.\d+$/);
   const pnpmLock = readRepoText('pnpm-lock.yaml');
-  for (const tool of manifest.devDependencies) {
-    assert.match(pnpmLock, new RegExp(`^ {2,}'?${escapeRegExp(tool)}'?:`, 'm'), "a scoped package's key is quoted in YAML");
+  for (const [tool, version] of Object.entries(manifest.devDependencies)) {
+    assert.match(version, EXACT_VERSION, `package.json pins ${tool} exactly`);
+    const locked = new RegExp(`^ {6}'?${escapeRegExp(tool)}'?:\n {8}specifier: ${escapeRegExp(version)}\n {8}version: ${escapeRegExp(version)}(?:\\(.+\\))?$`, 'm');
+    assert.match(pnpmLock, locked, "pnpm-lock.yaml holds the version package.json names; a scoped package's key is quoted in YAML");
   }
+}
+
+function assertTheCommentLinterIsLocked(): void {
+  const version = packageManifest(readRepoText('package.json')).devDependencies[COMMENT_LINTER] ?? '';
+  assert.match(version, EXACT_VERSION, `make lint-comments runs ${COMMENT_LINTER}, a root devDependency`);
+  const pnpmLock = readRepoText('pnpm-lock.yaml');
+  for (const binary of COMMENT_LINTER_BINARIES) {
+    assert.ok(pnpmLock.includes(`'${COMMENT_LINTER}-${binary}@${version}':`), `the lockfile pins the ${binary} binary, so make deps downloads nothing else`);
+  }
+  assert.match(readRepoText('pnpm-workspace.yaml'), COMMENT_LINTER_DOWNLOADS_NOTHING, 'its postinstall download fallback never runs');
 }
 
 test('dev tools come from the lockfiles', () => {
   const make = readRepoText('Makefile');
   assert.doesNotMatch(make, MAKE_PINS_NO_TOOL, 'the lockfiles pin the tools, not the Makefile');
-  for (const pattern of MAKE_INSTALLS_FROM_THE_LOCKFILES) assert.match(make, pattern);
-  assertThePythonToolsAreLocked();
+  for (const pattern of MAKE_INSTALLS_FROM_THE_LOCKFILE) assert.match(make, pattern);
   assertTheNodeToolsAreLocked();
+  assertTheCommentLinterIsLocked();
   assert.ok(splitLines(readRepoText('.gitignore')).includes('node_modules/'));
 });
 
@@ -51,10 +54,4 @@ test('every job that runs check drift sets up pnpm for the minifier', () => {
   const drifting = jobs.filter(job => job.body.includes('check-drift'));
   assert.equal(drifting.length, 2, 'test.yml and release.yml each run make check-drift once');
   for (const job of drifting) assert.ok(job.body.includes('pnpm/action-setup@'), job.name);
-});
-
-test('uv lock holds without anyones personal uv config', { skip: !HAS_UV && 'uv is not installed' }, () => {
-  const env = environmentWith({ XDG_CONFIG_HOME: scratchDirectory() }, ['UV_EXCLUDE_NEWER']);
-  const lock = runCommand('uv', ['lock', '--check'], { env });
-  assert.equal(lock.status, 0, lock.stderr);
 });

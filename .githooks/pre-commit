@@ -9,10 +9,9 @@ node "$(dirname "$0")/../scripts/hooks/whole-files-staged.ts" || exit 1
 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
-PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$' | tr '\n' ' ' || true)
 JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/.*\.(js|ts)$' | tr '\n' ' ' || true)
 
-HAS_PY_CONFIG=0
+HAS_COMMENT_CONFIG=0
 HAS_JS_CONFIG=0
 HAS_TS=0
 HAS_RS=0
@@ -22,10 +21,12 @@ HAS_SITE=0
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
-    pyproject.toml|uv.lock)
-      HAS_PY_CONFIG=1
+    .uncomment.toml|package.json|pnpm-lock.yaml|pnpm-workspace.yaml)
+      HAS_COMMENT_CONFIG=1
       ;;
-    package.json|pnpm-lock.yaml|.oxlintrc.json|tsconfig.json)
+  esac
+  case "$f" in
+    package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.oxlintrc.json|tsconfig.json)
       HAS_JS_CONFIG=1
       ;;
   esac
@@ -35,7 +36,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    *.py|.githooks/*|pyproject.toml|.oxlintrc.json|tsconfig.json)
+    .githooks/*|.oxlintrc.json|tsconfig.json)
       HAS_CORE=1
       ;;
   esac
@@ -58,15 +59,12 @@ done <<EOF
 $STAGED
 EOF
 
-echo "[pre-commit] make lint-comments COMMENT_SCOPE=--staged..."
-make lint-comments COMMENT_SCOPE=--staged
-
-if [ "$HAS_PY_CONFIG" -eq 1 ]; then
-  echo "[pre-commit] make lint-py..."
-  make lint-py
-elif [ -n "$PY_STAGED" ]; then
-  echo "[pre-commit] make lint-py PY_FILES=..."
-  make lint-py PY_FILES="$PY_STAGED"
+if [ "$HAS_COMMENT_CONFIG" -eq 1 ]; then
+  echo "[pre-commit] make lint-comments..."
+  make lint-comments
+else
+  echo "[pre-commit] make lint-comments COMMENT_SCOPE=--staged..."
+  make lint-comments COMMENT_SCOPE=--staged
 fi
 
 if [ "$HAS_JS_CONFIG" -eq 1 ]; then
@@ -89,8 +87,6 @@ if [ "$HAS_RS" -eq 1 ] && command -v cargo >/dev/null 2>&1; then
 fi
 
 if [ "$HAS_CORE" -eq 1 ]; then
-  echo "[pre-commit] python3 tests/test.py..."
-  python3 tests/test.py
   echo "[pre-commit] make test-node..."
   make test-node
 fi

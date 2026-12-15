@@ -5,6 +5,7 @@ import { expectShell } from './gate-helpers.ts';
 import { RUST, RUST_SOURCE, subject, tddRepo, touch, writeRepoFile } from './tdd-gate-repo.ts';
 
 const APP = 'packages/cli/studio/js/app.js';
+const NODE_TEST = 'tests/node/schemas.test.ts';
 const CHANGED_RUST = RUST_SOURCE.replace('    1\n}', '    1 + 0\n}');
 const DIVERGING_BRANCHES = [
   'git checkout -q -b side',
@@ -17,7 +18,7 @@ test('docs styles and deletions pass', async () => {
   const repo = await tddRepo();
   touch(repo, 'docs/syntax.md', 'packages/cli/studio/styles/studio.css');
   await expectShell(repo, 'git commit -q -m docs -- docs/syntax.md packages/cli/studio/styles/studio.css', { code: 0 });
-  await expectShell(repo, 'git rm -q scripts/release.py && git commit -q -m gone -- scripts/release.py', { code: 0 });
+  await expectShell(repo, 'git rm -q scripts/ci-plan.js && git commit -q -m gone -- scripts/ci-plan.js', { code: 0 });
   assert.equal(await subject(repo), 'gone');
 });
 
@@ -39,8 +40,8 @@ async function markedForRefactoring(): Promise<string> {
 
 test('refactor mark allows no test forbids test changes and is cleared after commit', async () => {
   const repo = await markedForRefactoring();
-  touch(repo, APP, 'tests/test.py');
-  await expectShell(repo, `git commit -q -m x -- ${APP} tests/test.py`, { code: 1, says: ['refactoring', 'tests/test.py'] });
+  touch(repo, APP, NODE_TEST);
+  await expectShell(repo, `git commit -q -m x -- ${APP} ${NODE_TEST}`, { code: 1, says: ['refactoring', NODE_TEST] });
   await expectShell(repo, `git commit -q -m refactor -- ${APP}`, { code: 0 });
   const why = 'post-commit must clear the mark so the next change starts with a test';
   assert.ok(!existsSync(`${repo}/.git/tdd-refactor`), why);

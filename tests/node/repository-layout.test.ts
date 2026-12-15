@@ -49,7 +49,8 @@ test('contributing prerequisites name the linux packages ci installs', () => {
   assert.deepEqual(aptPackages('.github/workflows/release.yml'), ciPackages, 'release.yml builds with the packages test.yml lints with');
   const prerequisites = sectionBetween(readRepoText('CONTRIBUTING.md'), '### Prerequisites', '### Local gates');
   assert.ok(prerequisites.includes(`sudo apt-get install ${ciPackages.join(' ')}`), "CONTRIBUTING's Linux prerequisites follow test.yml");
-  for (const tool of ['`uv`', 'Node.js', '`npm`']) assert.ok(prerequisites.includes(tool), `make ci needs ${tool}; say so in Prerequisites`);
+  for (const tool of ['Node.js', '`npm`', 'pnpm', 'Rust toolchain']) assert.ok(prerequisites.includes(tool), `make ci needs ${tool}; say so in Prerequisites`);
+  assert.ok(!prerequisites.includes('Python'), 'make ci runs no Python: the dev tools come from pnpm-lock.yaml');
 });
 
 test('tdd gate table names every implementation glob the gate judges', () => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { HOOKS, REPO, expectShell, isExecutable, repoText } from './gate-helpers.ts';
-import { GATE, subject, tddRepo, touch } from './tdd-gate-repo.ts';
+import { GATE, subject, tddRepo, touch, writeRepoFile } from './tdd-gate-repo.ts';
 
 const IMPLEMENTATIONS = [
   'skills/doc-kit/scripts/dockit',
@@ -11,7 +11,6 @@ const IMPLEMENTATIONS = [
   'packages/cli/studio/index.html',
   'packages/cli/cli/main.js',
   'packages/cli/bin/dockit.js',
-  'scripts/release.py',
   'scripts/ci-plan.js',
   'packages/cli/cli/schemas/args.ts',
   'scripts/ci-plan.ts',
@@ -21,6 +20,7 @@ const IMPLEMENTATIONS = [
 const TESTS_OF_THE_COMPILERS = ['tests/fixtures/golden/x.json', 'tests/spec/01-x.md', 'tests/node/cli.test.js', 'tests/node/schemas.test.ts'];
 const CONTRIBUTOR_TOOLS = ['CLAUDECODE', 'DOCKIT_PANE', 'ANTIGRAVITY_AGENT'];
 const APP = 'packages/cli/studio/js/app.js';
+const NODE_TEST = 'tests/node/schemas.test.ts';
 
 async function stoppedThenCommitted(implementation: string): Promise<void> {
   const repo = await tddRepo();
@@ -28,8 +28,8 @@ async function stoppedThenCommitted(implementation: string): Promise<void> {
   const says = [`TDD: implementation staged without its test: ${implementation}`];
   await expectShell(repo, `git commit -q -m x -- ${implementation}`, { code: 1, says, why: implementation });
   assert.equal(await subject(repo), 'start', implementation);
-  touch(repo, 'tests/test.py');
-  await expectShell(repo, `git commit -q -m x -- ${implementation} tests/test.py`, { code: 0, why: implementation });
+  touch(repo, NODE_TEST);
+  await expectShell(repo, `git commit -q -m x -- ${implementation} ${NODE_TEST}`, { code: 0, why: implementation });
   assert.equal(await subject(repo), 'x', implementation);
 }
 
@@ -63,11 +63,19 @@ test('a node test counts for the node cli but another file under tests node does
   await expectShell(repo, 'git commit -q -m x -- packages/cli/cli/main.js tests/node/cli.test.js', { code: 0 });
 });
 
+test('a test file outside tests node spec and fixtures is no test', async () => {
+  const repo = await tddRepo();
+  writeRepoFile(repo, 'tests/app.test.js', '// a test in the wrong folder\n');
+  touch(repo, APP);
+  await expectShell(repo, `git add -- tests/app.test.js && git commit -q -m x -- ${APP} tests/app.test.js`, { code: 1, says: ['tests/node/*.test.{js,ts}'] });
+  assert.equal(await subject(repo), 'start');
+});
+
 test('only the named paths are judged', async () => {
   const repo = await tddRepo();
-  touch(repo, APP, 'tests/test.py');
+  touch(repo, APP, NODE_TEST);
   const why = "a test staged but left out of the commit is not the commit's test";
-  await expectShell(repo, `git add -- tests/test.py && git commit -q -m x -- ${APP}`, { code: 1, why });
+  await expectShell(repo, `git add -- ${NODE_TEST} && git commit -q -m x -- ${APP}`, { code: 1, why });
   assert.equal(await subject(repo), 'start');
 });
 

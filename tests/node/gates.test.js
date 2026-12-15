@@ -542,7 +542,7 @@ test('bench reports in process time and a whole run with node start up separatel
   assert.ok(Number.parseFloat(run[1]) > Number.parseFloat(inproc[1]), 'a whole run also pays for Node start-up and imports');
   assert.ok(Number.parseInt(run[2], 10) >= 3);
   const staleClaimsThatARunCostsTheInProcessFigure = /~3ms|約 3ms|< 5ms|5ms 未満/;
-  const docs = ['README.md', 'README.ja.md', 'pyproject.toml', 'docs/syntax.md', 'docs/syntax.en.md', 'skills/doc-kit/SKILL.md', 'apps/web/sample.md', 'apps/web/showcase/index.md'];
+  const docs = ['README.md', 'README.ja.md', 'docs/syntax.md', 'docs/syntax.en.md', 'skills/doc-kit/SKILL.md', 'apps/web/sample.md', 'apps/web/showcase/index.md'];
   for (const doc of docs) assert.doesNotMatch(readUtf8(`${REPO}/${doc}`), staleClaimsThatARunCostsTheInProcessFigure, doc);
 });
 

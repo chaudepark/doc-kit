@@ -3,39 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { strip } from '../../scripts/hooks/schemas/text.ts';
-import { REPO, commandExists, readRepoText, readWorkflow, runCommand, scratchDirectory, uvRun } from './repository-helpers.ts';
+import { REPO, readRepoText, readWorkflow, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { commentViolations, oxlintRules, ruleMaximum } from './schemas/repository-json.ts';
 import { integerSetting } from './schemas/repository-text.ts';
-import { workflowSteps } from './schemas/repository-workflows.ts';
+import { workflowJobs, workflowSteps } from './schemas/repository-workflows.ts';
 
-const HAS_UV = commandExists('uv');
+const UNCOMMENT = `${REPO}/node_modules/.bin/uncomment`;
 const ESCAPE_HATCH = '~' + 'keep';
 const OXLINT_DIRECTIVE = '// oxlint' + '-disable-next-line max-depth';
 const TYPE_DIRECTIVE = '// @ts' + '-expect-error: a string';
-const COMMENTED_PYTHON = [
-  '#!/usr/bin/env python3',
-  '# -*- coding: utf-8 -*-',
-  '"""Docstring."""',
-  'import os  # noqa: F401',
-  'count = 0  # type: int',
-  '# TODO: kept',
-  '# FIXME: removed',
-  '# HACK: removed',
-  '# XXX: removed',
-  '# plain',
-  '',
-].join('\n');
+const TAGGED_AND_DOC_COMMENTS = ['/** Docstring. */', '// FIXME: removed', '// HACK: removed', '// XXX: removed'];
 const COMMENTED_FILES: Readonly<Record<string, string>> = {
-  'tooling.py': COMMENTED_PYTHON,
+  'tooling.js': `${TAGGED_AND_DOC_COMMENTS.join('\n')}\n// TODO: kept\nexport const count = 0;\n`,
   'tdd-gate': '#!/bin/sh\n# plain\nexec node "$(dirname "$0")/gate.ts" "$@"\n',
   dockit: "#!/usr/bin/env node\n// plain\n// TODO: kept\nimport './main.js';\n",
   Makefile: 'help: ## Show help\n\t@echo help\n# plain\n',
   'app.js': `// plain\n// TODO: kept\n${OXLINT_DIRECTIVE}\nconst a = 1;\n`,
   'app.ts': `${TYPE_DIRECTIVE}\nexport const port: number = 'x';\n`,
 };
-const FLAGGED_PYTHON = ['"""Docstring."""', '# -*- coding: utf-8 -*-', '# noqa: F401', '# type: int', '# FIXME: removed', '# HACK: removed', '# XXX: removed', '# plain'];
 const FLAGGED = [
-  ...FLAGGED_PYTHON.map(excerpt => `tooling.py\t${excerpt}`),
+  ...TAGGED_AND_DOC_COMMENTS.map(excerpt => `tooling.js\t${excerpt}`),
   'app.js\t// plain',
   `app.js\t${OXLINT_DIRECTIVE}`,
   `app.ts\t${TYPE_DIRECTIVE}`,
@@ -44,20 +31,20 @@ const FLAGGED = [
   'tdd-gate\t# plain',
 ].sort();
 const MAKE_LINTS_COMMENTS = [
-  /^lint-comments: .*## .+\n\t\$\(UV_RUN\) uncomment --check \$\(COMMENT_SCOPE\) \.$/m,
+  /^UNCOMMENT := node_modules\/\.bin\/uncomment$/m,
+  /^lint-comments: \$\(UNCOMMENT\) ## .+\n\t\$\(UNCOMMENT\) --check \$\(COMMENT_SCOPE\) \.$/m,
   /^COMMENT_SCOPE \?=$/m,
   /^lint: [^#]*\blint-comments\b/m,
 ];
+const PRE_COMMIT_LINTS_EVERY_COMMENT = /^ {4}\.uncomment\.toml\|package\.json\|pnpm-lock\.yaml\|pnpm-workspace\.yaml\)\n {6}HAS_COMMENT_CONFIG=1$[\s\S]*^ {2}make lint-comments$/m;
 const UNCOMMENT_KEEPS_ONLY_TODO = /^\[global\]\n(?:.+\n)*?preserve_patterns = \["TODO"\](?:\n|$)/;
-const RUFF_RULES = ['RET505', 'RET506', 'RET507', 'RET508', 'SIM102', 'SIM108', 'PLR5501', 'PLR1702', 'C901', 'PLR0912'];
-const RUFF_CEILINGS: Readonly<Record<string, number>> = { 'max-nested-blocks': 2, 'max-branches': 8, 'max-complexity': 8 };
 const CLIPPY_LINTS = ['excessive_nesting', 'cognitive_complexity', 'collapsible_if', 'collapsible_else_if', 'redundant_else', 'needless_else'];
 
 function flaggedComments(): string[] {
   const root = scratchDirectory();
   fs.copyFileSync(`${REPO}/.uncomment.toml`, path.join(root, '.uncomment.toml'));
   for (const [name, source] of Object.entries(COMMENTED_FILES)) fs.writeFileSync(path.join(root, name), source, 'utf-8');
-  const uncomment = uvRun(root, ['uncomment', '--check', '--format', 'json', '.']);
+  const uncomment = runCommand(UNCOMMENT, ['--check', '--format', 'json', '.'], { cwd: root });
   assert.equal(uncomment.status, 1, uncomment.stderr);
   return commentViolations(uncomment.stdout).map(violation => `${violation.path}\t${violation.excerpt}`);
 }
@@ -66,15 +53,6 @@ function assertNoCommentIsMarkedToStay(): void {
   for (const pattern of MAKE_LINTS_COMMENTS) assert.match(readRepoText('Makefile'), pattern);
   const marked = runCommand('git', ['grep', '-l', '-F', ESCAPE_HATCH]).stdout.split(/\s+/).filter(name => name !== '');
   assert.deepEqual(marked, [], 'a comment is removed, not marked to stay');
-}
-
-function assertRuffRefusesNesting(): void {
-  const pyproject = readRepoText('pyproject.toml');
-  const select = /^select = \[(.*)\]$/m.exec(pyproject)?.[1] ?? '';
-  for (const rule of RUFF_RULES) assert.ok(select.includes(`"${rule}"`), `ruff selects ${rule}`);
-  assert.ok(pyproject.includes('explicit-preview-rules = true'), 'preview turns on PLR1702 alone');
-  const found = Object.keys(RUFF_CEILINGS).map(key => [key, integerSetting(pyproject, key)] as const);
-  assert.deepEqual(Object.fromEntries(found.filter(([key, value]) => value > (RUFF_CEILINGS[key] ?? 0))), {});
 }
 
 function assertOxlintRefusesNesting(): void {
@@ -99,15 +77,14 @@ const ciRuns = (): Set<string> => new Set(workflowSteps(readWorkflow('test.yml')
 test('lint comments keeps only todo', context => {
   assertNoCommentIsMarkedToStay();
   assert.match(readRepoText('.uncomment.toml'), UNCOMMENT_KEEPS_ONLY_TODO);
-  if (!HAS_UV) {
-    context.skip('uv runs the Python dev tools (make deps)');
+  if (!fs.existsSync(UNCOMMENT)) {
+    context.skip('make deps installs uncomment');
     return;
   }
-  assert.deepEqual(flaggedComments().sort(), FLAGGED, 'a lint-disable, type or noqa directive is a comment too');
+  assert.deepEqual(flaggedComments().sort(), FLAGGED, 'a lint-disable or type directive is a comment too');
 });
 
 test('nesting and else after return are errors in every language', () => {
-  assertRuffRefusesNesting();
   assertOxlintRefusesNesting();
   assertClippyRefusesNesting();
 });
@@ -115,10 +92,13 @@ test('nesting and else after return are errors in every language', () => {
 test('pre commit and ci run the same gates', () => {
   const preCommit = readRepoText('.githooks/pre-commit');
   assert.ok(preCommit.includes('make lint-comments COMMENT_SCOPE=--staged'));
-  assert.ok(preCommit.includes('make lint-py PY_FILES="$PY_STAGED"'));
+  assert.match(preCommit, PRE_COMMIT_LINTS_EVERY_COMMENT, 'a new uncomment version or config is run on every file');
   assert.ok(preCommit.includes('make lint-js JS_FILES="$JS_STAGED"'));
   const runs = ciRuns();
-  assert.deepEqual(['make lint-comments', 'make lint-py', 'make lint-js'].filter(run => !runs.has(run)), []);
+  assert.deepEqual(['make lint-comments', 'make lint-js'].filter(run => !runs.has(run)), []);
+  const linting = workflowJobs(readWorkflow('test.yml')).filter(job => job.body.includes('make lint-comments'));
+  assert.equal(linting.length, 1);
+  for (const job of linting) assert.ok(job.body.includes('pnpm/action-setup@'), `${job.name}: pnpm installs uncomment`);
 });
 
 const MAKE_RUNS_THE_NODE_TESTS: readonly (readonly [RegExp, string])[] = [

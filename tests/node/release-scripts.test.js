@@ -257,7 +257,6 @@ function assertAReleaseCommitsAndTags(dst) {
   for (const rel of release.VERSIONED_MANIFESTS) {
     assert.equal(read(`${dst}/${rel}`), read(`${REPO}/${rel}`).replace(`"version": "${bumpedFrom}"`, '"version": "1.0.0"'), `only the version of ${rel} changes`);
   }
-  assert.ok(!Object.keys(bumped).some(rel => rel.includes('pyproject') || rel.includes('uv.lock')), 'the dev-tools pyproject.toml carries no release version');
   assert.ok(read(`${dst}/CHANGELOG.md`).includes('## [1.0.0] - 2026-12-07'));
   assert.equal(git(dst, 'tag'), 'v1.0.0');
   assert.equal(git(dst, 'log', '-1', '--pretty=%s'), 'chore(release): v1.0.0');

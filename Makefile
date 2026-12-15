@@ -1,10 +1,9 @@
-.PHONY: help setup deps build test lint fmt ci studio app dockit bench check-hooks lint-comments lint-py lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps build test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
 
 HELP_EVERYDAY := help setup deps build test lint fmt ci studio app dockit bench
-HELP_CHECKS := check-hooks lint-comments lint-py lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed
+HELP_CHECKS := check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed
 HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
-PYTHON ?= python3
 NODE ?= node
 DOCKIT := $(NODE) packages/cli/bin/dockit.js
 STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/manifest.json packages/cli/studio/scripts.min.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/i18n/*.json packages/cli/cli/*.js packages/cli/bin/*.js) packages/cli/src/kit.css
@@ -12,13 +11,12 @@ WEB := apps/web
 SHOWCASE_SRCS := $(WEB)/showcase/index.md $(sort $(filter-out $(WEB)/showcase/index.md,$(wildcard $(WEB)/showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
-UV_RUN := uv run --locked --only-group dev
+UNCOMMENT := node_modules/.bin/uncomment
 OXLINT := node_modules/.bin/oxlint
 OXC_MINIFY := node_modules/oxc-minify/package.json
 TSC := node_modules/.bin/tsc
 TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts')
 COMMENT_SCOPE ?=
-PY_FILES ?=
 JS_FILES ?= packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
@@ -32,8 +30,7 @@ setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-
 	git config core.hooksPath .githooks
 	@echo "✓ Git hooks enabled: $$(ls .githooks | tr '\n' ' ')"
 
-deps: ## Install the dev tools the lockfiles pin (uv.lock, pnpm-lock.yaml)
-	uv sync --locked --only-group dev
+deps: ## Install the dev tools the lockfile pins (pnpm-lock.yaml)
 	pnpm install --frozen-lockfile
 
 build: $(OXC_MINIFY) ## Rebuild minified kit.css, the minified page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json), the Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
@@ -43,13 +40,12 @@ build: $(OXC_MINIFY) ## Rebuild minified kit.css, the minified page script (asse
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
 
-test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
+test: test-rust test-node ## Run all Rust and Node test suites
 
-lint: lint-rust lint-comments lint-py lint-js typecheck lint-commit ## Run all comment, Rust, Python, JS/TS, type and commit-message lints
+lint: lint-rust lint-comments lint-js typecheck lint-commit ## Run all comment, Rust, JS/TS, type and commit-message lints
 
-fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
+fmt: ## Format Rust workspace (rustfmt)
 	cargo fmt --all
-	$(UV_RUN) ruff format
 
 ci: check-hooks lint test check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
 
@@ -73,14 +69,10 @@ check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, wh
 	for h in .githooks/*; do [ -x "$$h" ] || { echo "error: $$h is not executable; run make setup" >&2; exit 1; }; done; \
 	echo "✓ Git hooks enabled"
 
-lint-comments: ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
-	$(UV_RUN) uncomment --check $(COMMENT_SCOPE) .
+lint-comments: $(UNCOMMENT) ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
+	$(UNCOMMENT) --check $(COMMENT_SCOPE) .
 
-lint-py: ## Run ruff check (flat code: pyproject.toml) and format --check (PY_FILES= narrows it)
-	$(UV_RUN) ruff check $(PY_FILES)
-	$(UV_RUN) ruff format --check $(PY_FILES)
-
-$(OXLINT) $(OXC_MINIFY): package.json pnpm-lock.yaml
+$(OXLINT) $(OXC_MINIFY) $(UNCOMMENT): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
@@ -111,9 +103,6 @@ lint-commit: ## Validate every commit message in COMMIT_RANGE against Convention
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core
 
-test-py: ## Run the Python tests of the repository tooling (hooks, release, CI, desktop contracts)
-	$(PYTHON) tests/test.py
-
 NODE_TESTS := $(wildcard tests/node/*.test.js tests/node/*.test.ts)
 
 test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/*.test.{js,ts}), with the golden outcomes of every corpus document
@@ -129,7 +118,7 @@ check-drift: ## Verify make build changes no file in the working tree (your own 
 	$(NODE) scripts/check-drift.js $(MAKE) --no-print-directory build
 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
-	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
+	$(NODE) -e "require('node:fs').rmSync('_site', { recursive: true, force: true })"
 	mkdir -p _site/showcase
 	cp $(WEB)/index.html $(WEB)/tides.css $(WEB)/site.css $(WEB)/site.js $(WEB)/tides-sea.js _site/
 	$(DOCKIT) html $(WEB)/sample.md -o _site/sample.html

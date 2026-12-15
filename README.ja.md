@@ -140,7 +140,7 @@ doc-kit のファイルは Markdown ファイルです。doc-kit の記法を 1 
 
 ## リポジトリ構成
 
-3 つのランタイムは役割が分かれています。**Node.js** が doc-kit 本体（CLI・コンパイラ・Studio の画面。依存パッケージなし）で、使う人に必要なのはこれだけです。**Rust** はデスクトップアプリをビルドします。**Python** はリポジトリの開発用ツールだけ（`tests/test.py`。ruff と uncomment は `uv.lock` で固定。Node へ移行中: [#149](https://github.com/chaudepark/doc-kit/issues/149)）で、doc-kit が配布するものは Python を使いません。`scripts/` のスクリプトと Git フックは Node です（フックは TypeScript、`scripts/hooks/`）。どの変更に何が要るかは [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) にあります。
+2 つのランタイムは役割が分かれています。**Node.js** が doc-kit 本体（CLI・コンパイラ・Studio の画面。依存パッケージなし）で、使う人に必要なのはこれだけです。リポジトリの開発用ツール（`scripts/` のスクリプト、Git フック（TypeScript、`scripts/hooks/`）、テスト）も Node で動き、使う開発ツールは `pnpm-lock.yaml` で固定しています。**Rust** はデスクトップアプリをビルドします。どの変更に何が要るかは [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) にあります。
 
 ```text
 apps/desktop/src-tauri/  # Tauri v2 のデスクトップアプリ（メニュー・ダイアログ・Info.plist・CSP）
