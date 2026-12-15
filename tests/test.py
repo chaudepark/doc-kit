@@ -16,6 +16,14 @@ os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")
 DIST_NAME = json.loads((REPO / "packages" / "cli" / "package.json").read_text(encoding="utf-8"))["name"]
 
 
+def read_repo_text(rel: str) -> str:
+    return (REPO / rel).read_text(encoding="utf-8")
+
+
+def read_repo_json(rel: str):
+    return json.loads(read_repo_text(rel))
+
+
 def end_of_quoted_string(text: str, opening_quote_at: int) -> int:
     quote = text[opening_quote_at]
     i = opening_quote_at + 1
@@ -139,7 +147,7 @@ class TestVersionConsistency(unittest.TestCase):
 
     @staticmethod
     def _agent_manifests() -> dict:
-        read = lambda rel: json.loads((REPO / rel).read_text(encoding="utf-8"))  # noqa: E731
+        read = read_repo_json
         marketplace = read(".claude-plugin/marketplace.json")
         return {
             ".claude-plugin/plugin.json": read(".claude-plugin/plugin.json"),
@@ -683,7 +691,7 @@ class TestRepositoryContracts(unittest.TestCase):
         self.assertNotIn("refs/heads/main' &&", wf, "no job is left waiting for a main push")
 
     def test_tauri_cli_version_agrees_everywhere(self):
-        read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
+        read = read_repo_text
         tauri = re.search(r'(?m)^  TAURI_CLI_VERSION: "(\S+)"$', read(".github/workflows/release.yml")).group(1)
         for rel in ("apps/desktop/README.md",):
             found = set(re.findall(r"tauri-cli --version (\d+\.\d+\.\d+)", read(rel)))
@@ -691,7 +699,7 @@ class TestRepositoryContracts(unittest.TestCase):
             self.assertEqual(found - {tauri}, set(), f"{rel} names a tauri-cli other than release.yml's {tauri}")
 
     def test_contributing_prerequisites_name_the_linux_packages_ci_installs(self):
-        read = lambda rel: (REPO / rel).read_text(encoding="utf-8")  # noqa: E731
+        read = read_repo_text
         installs = {
             rel: re.search(r"(?m)^\s*sudo apt-get install -y ([^\n]+)$", read(rel)).group(1).split()
             for rel in (".github/workflows/test.yml", ".github/workflows/release.yml")
@@ -835,7 +843,7 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         command = ["uv", "run", "--project", str(REPO), "--locked", "--only-group", "dev", "--python", ">=3.11", *argv]
         return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=300)
 
-    def test_lint_comments_keeps_only_todo_and_machine_directives(self):
+    def test_lint_comments_keeps_only_todo(self):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(make, r"(?m)^lint-comments: .*## .+\n\t\$\(UV_RUN\) uncomment --check \$\(COMMENT_SCOPE\) \.$")
         self.assertRegex(make, r"(?m)^COMMENT_SCOPE \?=$")
@@ -850,11 +858,25 @@ class TestFlatCommentFreeCode(unittest.TestCase):
             (root / "dockit").write_text("#!/usr/bin/env node\n// plain\n// TODO: kept\nimport './main.js';\n", encoding="utf-8")
             (root / "Makefile").write_text("help: ## Show help\n\t@echo help\n# plain\n", encoding="utf-8")
             (root / "app.js").write_text("// plain\n// TODO: kept\n// oxlint-disable-next-line max-depth\nconst a = 1;\n", encoding="utf-8")
+            (root / "app.ts").write_text("// @ts-expect-error: a string\nexport const port: number = 'x';\n", encoding="utf-8")
             r = self._uv_run(root, "uncomment", "--check", "--format", "json", ".")
         self.assertEqual(r.returncode, 1, r.stderr)
         flagged = {(v["path"], v["excerpt"]) for v in json.loads(r.stdout)["violations"]}
-        expected = {("tdd-gate", text) for text in ('"""Docstring."""', "# FIXME: removed", "# HACK: removed", "# XXX: removed", "# plain")}
-        self.assertEqual(flagged, expected | {("Makefile", "# plain"), ("app.js", "// plain"), ("dockit", "// plain")})
+        python = (
+            '"""Docstring."""',
+            "# -*- coding: utf-8 -*-",
+            "# noqa: F401",
+            "# type: int",
+            "# FIXME: removed",
+            "# HACK: removed",
+            "# XXX: removed",
+            "# plain",
+        )
+        expected = {("tdd-gate", text) for text in python} | {("app.js", "// plain"), ("app.js", "// oxlint-disable-next-line max-depth")}
+        expected |= {("app.ts", "// @ts-expect-error: a string"), ("Makefile", "# plain"), ("dockit", "// plain")}
+        self.assertEqual(flagged, expected, "a lint-disable, type or noqa directive is a comment too")
+        uncomment = (REPO / ".uncomment.toml").read_text(encoding="utf-8")
+        self.assertRegex(uncomment, r'(?m)\A\[global\]\n(.+\n)*?preserve_patterns = \["TODO"\]$')
 
     def test_nesting_and_else_after_return_are_errors_in_every_language(self):
         pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
@@ -894,7 +916,9 @@ class TestFlatCommentFreeCode(unittest.TestCase):
 
     def test_oxlint_flags_deep_nesting_else_after_return_and_lonely_if(self):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(make, r"(?m)^lint-js: .*## .+\n(\t.*\n)*\t\$\(OXLINT\) --deny-warnings \$\(JS_FILES\)$")
+        self.assertRegex(
+            make, r"(?m)^lint-js: .*## .+\n(\t.*\n)*\t\$\(OXLINT\) --type-aware --disable-nested-config --deny-warnings \$\(JS_FILES\)$"
+        )
         if not self.OXLINT.exists():
             self.skipTest("make deps installs oxlint")
         with tempfile.TemporaryDirectory() as td:
@@ -979,6 +1003,9 @@ class TestTddGate(unittest.TestCase):
             "packages/cli/cli/main.js": "// main\n",
             "packages/cli/bin/dockit.js": "// bin\n",
             "tests/node/cli.test.js": "// node tests\n",
+            "tests/node/schemas.test.ts": "// node tests\n",
+            "packages/cli/cli/schemas/args.ts": "// args\n",
+            "scripts/ci-plan.ts": "// ci plan\n",
             "tests/node/fixture.json": "{}\n",
             "scripts/release.py": "# release\n",
             "scripts/ci-plan.js": "// ci plan\n",
@@ -1007,6 +1034,8 @@ class TestTddGate(unittest.TestCase):
             "packages/cli/bin/dockit.js",
             "scripts/release.py",
             "scripts/ci-plan.js",
+            "packages/cli/cli/schemas/args.ts",
+            "scripts/ci-plan.ts",
         ):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
@@ -1029,7 +1058,7 @@ class TestTddGate(unittest.TestCase):
             self.assertEqual(self._subject(repo), "x")
 
     def test_any_test_suite_spec_or_fixture_counts_as_the_test_of_the_compilers(self):
-        for test in ("tests/fixtures/golden/x.json", "tests/spec/01-x.md", "tests/node/cli.test.js"):
+        for test in ("tests/fixtures/golden/x.json", "tests/spec/01-x.md", "tests/node/cli.test.js", "tests/node/schemas.test.ts"):
             with self.subTest(test), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
                 self._touch(repo, "packages/cli/studio/js/app.js", test)
@@ -1042,7 +1071,7 @@ class TestTddGate(unittest.TestCase):
             self._touch(repo, "packages/cli/cli/main.js", "tests/node/fixture.json")
             r = self._sh(repo, "git commit -q -m x -- packages/cli/cli/main.js tests/node/fixture.json")
             self.assertEqual(r.returncode, 1, r.stderr)
-            self.assertIn("tests/node/*.test.js", r.stderr)
+            self.assertIn("tests/node/*.test.{js,ts}", r.stderr)
             self._touch(repo, "tests/node/cli.test.js")
             r = self._sh(repo, "git commit -q -m x -- packages/cli/cli/main.js tests/node/cli.test.js")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -1451,7 +1480,7 @@ class TestArchitectureInvariants(unittest.TestCase):
         allowed_storage_keys = {"dk-ed-size", "dk-side-w", "dk-split-ratio", "dk-studio-draft", "dk-studio-lang"}
         studio_sources = [
             REPO / "packages" / "cli" / "studio" / "index.html",
-            *sorted((REPO / "packages" / "cli" / "studio" / "js").glob("*.js")),
+            *sorted((REPO / "packages" / "cli" / "studio" / "js").rglob("*.[jt]s")),
         ]
         for src_file in studio_sources:
             text = src_file.read_text(encoding="utf-8")

@@ -62,34 +62,36 @@ test('bundle-macos-app builds the info plist from tauri.conf.json and refuses a 
   assert.throws(() => verifyNoHostPathEmbedded(`${dir}/dirty`, REPO), ScriptExit);
 });
 
+const PLIST_OF_EVERY_KIND = [
+  ...PLIST_HEAD,
+  '<dict>',
+  '\t<key>a</key>',
+  '\t<string>x &amp; &lt;y&gt;',
+  'z</string>',
+  '\t<key>b</key>',
+  '\t<true/>',
+  '\t<key>c</key>',
+  '\t<array/>',
+  '\t<key>d</key>',
+  '\t<dict/>',
+  '\t<key>e</key>',
+  '\t<array>',
+  '\t\t<integer>1</integer>',
+  '\t\t<string>z</string>',
+  '\t\t<false/>',
+  '\t\t<dict>',
+  '\t\t\t<key>k</key>',
+  '\t\t\t<real>2.5</real>',
+  '\t\t</dict>',
+  '\t</array>',
+  '</dict>',
+  '</plist>',
+  '',
+].join('\n');
+
 test('bundle-macos-app reads and writes info plist xml as plistlib did', () => {
   const value = { a: 'x & <y>\r\nz', b: true, c: [], d: {}, e: [1, 'z', false, { k: 2.5 }] };
-  const xml = [
-    ...PLIST_HEAD,
-    '<dict>',
-    '\t<key>a</key>',
-    '\t<string>x &amp; &lt;y&gt;',
-    'z</string>',
-    '\t<key>b</key>',
-    '\t<true/>',
-    '\t<key>c</key>',
-    '\t<array/>',
-    '\t<key>d</key>',
-    '\t<dict/>',
-    '\t<key>e</key>',
-    '\t<array>',
-    '\t\t<integer>1</integer>',
-    '\t\t<string>z</string>',
-    '\t\t<false/>',
-    '\t\t<dict>',
-    '\t\t\t<key>k</key>',
-    '\t\t\t<real>2.5</real>',
-    '\t\t</dict>',
-    '\t</array>',
-    '</dict>',
-    '</plist>',
-    '',
-  ].join('\n');
+  const xml = PLIST_OF_EVERY_KIND;
   assert.equal(serializePlist(value), xml);
   assert.deepEqual(parsePlist(xml), { ...value, a: 'x & <y>\nz' });
   assert.deepEqual(parsePlist(`${PLIST_HEAD.join('\n')}<!-- note --><dict><key>s</key><string/><key>t</key><string> &#38;&#x3c; </string></dict></plist>`), { s: '', t: ' &< ' });

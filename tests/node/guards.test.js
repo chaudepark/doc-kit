@@ -198,11 +198,7 @@ function makeDirs(...dirs) {
   for (const dir of dirs) fs.mkdirSync(dir);
 }
 
-test('trailing slash creates directory and book collisions and multi dir guard', () => {
-  const p = tempDir('dockit-outdirs-');
-  const a = `${p}/a.md`;
-  write(a, '# Page A\n\nContent.\n');
-
+function assertATrailingSlashMakesADirectory(p, a) {
   const r = dockit(['html', a, '-o', `${p}/newdir/`]);
   assert.equal(r.code, 0, r.stderr);
   assert.ok(isDir(`${p}/newdir`));
@@ -212,9 +208,9 @@ test('trailing slash creates directory and book collisions and multi dir guard',
   const rClash = dockit(['html', a, '-o', `${p}/clash/`]);
   assert.notEqual(rClash.code, 0);
   assert.ok(rClash.stderr.includes('existing directory'), rClash.stderr);
+}
 
-  const [b1, b2] = [`${p}/b1`, `${p}/b2`];
-  makeDirs(b1, b2);
+function assertBookNameCollisionsAreRefused(p, b1, b2) {
   write(`${b1}/README.md`, '# One\n');
   write(`${b2}/index.md`, '# Two\n');
   write(`${b2}/README.md`, '# Three\n');
@@ -232,7 +228,9 @@ test('trailing slash creates directory and book collisions and multi dir guard',
   assert.notEqual(rNorm.code, 0);
   assert.ok(rNorm.stderr.includes('collision'), 'NFC and NFD spellings of one name collide across directories');
   assert.ok(!exists(`${p}/normout`));
+}
 
+function assertABookFromSeveralDirectoriesNeedsAnOutputDirectory(p, b1, b2) {
   const [ch1, ch2] = [`${b1}/ch1.md`, `${b2}/ch2.md`];
   write(ch1, '# Ch1\n\nSee [Ch2](ch2.md).\n');
   write(ch2, '# Ch2\n\nBack to [Ch1](ch1.md).\n');
@@ -249,6 +247,17 @@ test('trailing slash creates directory and book collisions and multi dir guard',
   assert.ok(isFile(`${p}/single-book/ch2.html`));
   assert.ok(read(`${p}/single-book/ch1.html`).includes('href="ch2.html"'));
   assert.ok(read(`${p}/single-book/ch2.html`).includes('href="ch1.html"'));
+}
+
+test('trailing slash creates directory and book collisions and multi dir guard', () => {
+  const p = tempDir('dockit-outdirs-');
+  const a = `${p}/a.md`;
+  write(a, '# Page A\n\nContent.\n');
+  assertATrailingSlashMakesADirectory(p, a);
+  const [b1, b2] = [`${p}/b1`, `${p}/b2`];
+  makeDirs(b1, b2);
+  assertBookNameCollisionsAreRefused(p, b1, b2);
+  assertABookFromSeveralDirectoriesNeedsAnOutputDirectory(p, b1, b2);
 });
 
 const URI_MD = '# URI Check\n\n'

@@ -28,7 +28,7 @@ function pyFloat(text) {
 function pyFloatModulo(value, modulus) {
   const remainder = value % modulus;
   if (remainder === 0) return modulus < 0 ? -0 : 0;
-  return modulus < 0 !== remainder < 0 ? remainder + modulus : remainder;
+  return modulus < 0 === remainder < 0 ? remainder : remainder + modulus;
 }
 
 const copySign = (magnitude, sign) => (sign < 0 || Object.is(sign, -0) ? -Math.abs(magnitude) : Math.abs(magnitude));

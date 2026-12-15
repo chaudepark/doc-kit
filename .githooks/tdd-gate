@@ -6,23 +6,23 @@ import sys
 from typing import List, Optional, Tuple
 
 REFACTOR_MARK = "tdd-refactor"
-SUITES = re.compile(r"^tests/(test\.py|spec/.+|fixtures/.+|node/[^/]+\.test\.js)$")
-SUITES_TEXT = "tests/test.py, tests/node/*.test.js, tests/spec/ or tests/fixtures/"
+SUITES = re.compile(r"^tests/(test\.py|spec/.+|fixtures/.+|node/[^/]+\.test\.[jt]s)$")
+SUITES_TEXT = "tests/test.py, tests/node/*.test.{js,ts}, tests/spec/ or tests/fixtures/"
 RULES: List[Tuple[str, re.Pattern, str]] = [
-    ("packages/cli/src/*.js", re.compile(r"^packages/cli/src/[^/]+\.js$"), "suites"),
-    ("packages/cli/studio/js/*.js", re.compile(r"^packages/cli/studio/js/[^/]+\.js$"), "suites"),
-    ("packages/cli/cli/*.js", re.compile(r"^packages/cli/cli/[^/]+\.js$"), "suites"),
-    ("packages/cli/bin/*.js", re.compile(r"^packages/cli/bin/[^/]+\.js$"), "suites"),
+    ("packages/cli/src/**/*.{js,ts}", re.compile(r"^packages/cli/src/.+\.[jt]s$"), "suites"),
+    ("packages/cli/studio/js/**/*.{js,ts}", re.compile(r"^packages/cli/studio/js/.+\.[jt]s$"), "suites"),
+    ("packages/cli/cli/**/*.{js,ts}", re.compile(r"^packages/cli/cli/.+\.[jt]s$"), "suites"),
+    ("packages/cli/bin/**/*.{js,ts}", re.compile(r"^packages/cli/bin/.+\.[jt]s$"), "suites"),
     ("packages/cli/studio/index.html", re.compile(r"^packages/cli/studio/index\.html$"), "suites"),
     ("skills/doc-kit/scripts/dockit", re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
     ("scripts/*.py", re.compile(r"^scripts/[^/]+\.py$"), "suites"),
-    ("scripts/*.js", re.compile(r"^scripts/[^/]+\.js$"), "suites"),
+    ("scripts/**/*.{js,ts}", re.compile(r"^scripts/.+\.[jt]s$"), "suites"),
     (".githooks/*", re.compile(r"^\.githooks/[^/]+$"), "suites"),
     ("crates/*/src/**/*.rs", re.compile(r"^crates/[^/]+/src/.+\.rs$"), "rust"),
     ("apps/desktop/src-tauri/src/**/*.rs", re.compile(r"^apps/desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),
 ]
 TESTS_OF = {
-    "suites": "a change to `tests/test.py`, `tests/node/*.test.js`, `tests/spec/` or `tests/fixtures/`",
+    "suites": "a change to `tests/test.py`, `tests/node/*.test.{js,ts}`, `tests/spec/` or `tests/fixtures/`",
     "rust": "a change inside the file's own `#[cfg(test)]` module",
     "rust-or-suites": "either of the two above (the IPC contract tests live in `tests/test.py`)",
 }

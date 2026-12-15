@@ -8,10 +8,11 @@ python3 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
 PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
-JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/[^/]*\.js$' | tr '\n' ' ' || true)
+JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/.*\.(js|ts)$' | tr '\n' ' ' || true)
 
 HAS_PY_CONFIG=0
 HAS_JS_CONFIG=0
+HAS_TS=0
 HAS_RS=0
 HAS_CORE=0
 HAS_SITE=0
@@ -22,12 +23,17 @@ while IFS= read -r f; do
     pyproject.toml|uv.lock)
       HAS_PY_CONFIG=1
       ;;
-    package.json|pnpm-lock.yaml|.oxlintrc.json)
+    package.json|pnpm-lock.yaml|.oxlintrc.json|tsconfig.json)
       HAS_JS_CONFIG=1
       ;;
   esac
   case "$f" in
-    *.py|.githooks/commit-msg|.githooks/tdd-gate|.githooks/pre-push|pyproject.toml)
+    *.ts|tsconfig.json|package.json|pnpm-lock.yaml)
+      HAS_TS=1
+      ;;
+  esac
+  case "$f" in
+    *.py|.githooks/commit-msg|.githooks/tdd-gate|.githooks/pre-push|pyproject.toml|.oxlintrc.json|tsconfig.json)
       HAS_CORE=1
       ;;
   esac
@@ -37,7 +43,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
+    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
       HAS_CORE=1
       ;;
   esac
@@ -67,6 +73,11 @@ if [ "$HAS_JS_CONFIG" -eq 1 ]; then
 elif [ -n "$JS_STAGED" ]; then
   echo "[pre-commit] make lint-js JS_FILES=..."
   make lint-js JS_FILES="$JS_STAGED"
+fi
+
+if [ "$HAS_TS" -eq 1 ]; then
+  echo "[pre-commit] make typecheck..."
+  make typecheck
 fi
 
 if [ "$HAS_RS" -eq 1 ] && command -v cargo >/dev/null 2>&1; then

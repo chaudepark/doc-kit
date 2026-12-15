@@ -58,6 +58,8 @@ jobs:
         run: make lint-py
       - name: make lint-js
         run: make lint-js
+      - name: make typecheck
+        run: make typecheck
       - name: make test-py
         run: make test-py
       - name: make test-node

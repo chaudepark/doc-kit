@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+function rootOf(text) {
+  if (text.startsWith('//') && !text.startsWith('///')) return '//';
+  if (text.startsWith('/')) return '/';
+  return '';
+}
+
 export function pyPath(raw) {
   const text = String(raw);
-  const root = text.startsWith('//') && !text.startsWith('///') ? '//' : text.startsWith('/') ? '/' : '';
+  const root = rootOf(text);
   const parts = text.split('/').filter(part => part && part !== '.');
   const joined = root + parts.join('/');
   return joined || '.';

@@ -316,8 +316,8 @@ function snapshotReleaseFiles(repo) {
 function rollBackReleaseFiles(repo, originals) {
   git(repo, ['reset', '-q', 'HEAD', '--', ...RELEASE_FILES], false);
   for (const [file, original] of originals) {
-    if (original !== null) fs.writeFileSync(file, original);
-    else fs.rmSync(file, { force: true });
+    if (original === null) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, original);
   }
 }
 

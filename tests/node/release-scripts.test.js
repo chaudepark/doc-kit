@@ -189,8 +189,7 @@ test('a release has content and its notes come from the changelog', () => {
   assert.match(missing.stderr, /no section for \[9\.9\.9\]/);
 });
 
-test('release: a dry run changes nothing, a failing make ci rolls back, and a release commits and tags', t => {
-  t.mock.method(console, 'log', () => {});
+function releaseRepoWithFakeCargo(t) {
   const dst = `${tempDir()}/repo`;
   copyIntoRepo(dst, release.RELEASE_FILES);
   git(dst, 'init', '-q', '-b', 'main');
@@ -207,7 +206,10 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
   t.after(() => {
     process.env.PATH = savedPath;
   });
+  return { dst, unchanged };
+}
 
+function assertADryRunChangesNothing(dst, unchanged) {
   for (const downgradeOrSame of ['0.1.0', '0.9.0']) {
     assert.throws(() => release.runRelease(dst, downgradeOrSame, { dryRun: true, skipFetch: true, dateStr: '2026-12-07' }), release.ReleaseError);
   }
@@ -219,7 +221,9 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
   release.runRelease(dst, '1.0.0', { dryRun: true, skipFetch: true, dateStr: '2026-12-07' });
   unchanged('--dry-run with no prior tag modified');
   assert.equal(git(dst, 'tag'), '');
+}
 
+function assertAFailingMakeCiRollsBack(dst, unchanged) {
   fs.writeFileSync(`${dst}/Makefile`, 'ci:\n\texit 1\n');
   git(dst, 'add', 'Makefile');
   git(dst, 'commit', '-q', '-m', 'chore: failing ci');
@@ -229,8 +233,9 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
   assert.equal(git(dst, 'rev-parse', 'HEAD'), headBefore);
   assert.equal(git(dst, 'tag'), '');
   assert.equal(git(dst, 'status', '--porcelain'), '');
+}
 
-  const bumpedFrom = release.manifestVersions(dst)['packages/cli/package.json'];
+function releaseOutsideAnOuterGitIndex(dst) {
   const outerIndex = `${path.dirname(dst)}/outer-git-index`;
   process.env.GIT_INDEX_FILE = outerIndex;
   try {
@@ -239,6 +244,11 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
     delete process.env.GIT_INDEX_FILE;
   }
   assert.ok(!fs.existsSync(outerIndex), 'release.js must not write to an outer GIT_INDEX_FILE');
+}
+
+function assertAReleaseCommitsAndTags(dst) {
+  const bumpedFrom = release.manifestVersions(dst)['packages/cli/package.json'];
+  releaseOutsideAnOuterGitIndex(dst);
   assert.ok(read(`${dst}/Cargo.toml`).includes('version = "1.0.0"'));
   assert.ok(read(`${dst}/Cargo.lock`).includes('# lock-refreshed'));
   assert.deepEqual(release.VERSIONED_MANIFESTS.filter(rel => !release.RELEASE_FILES.includes(rel)), [], 'a release commits every manifest it bumps');
@@ -251,6 +261,14 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
   assert.ok(read(`${dst}/CHANGELOG.md`).includes('## [1.0.0] - 2026-12-07'));
   assert.equal(git(dst, 'tag'), 'v1.0.0');
   assert.equal(git(dst, 'log', '-1', '--pretty=%s'), 'chore(release): v1.0.0');
+}
+
+test('release: a dry run changes nothing, a failing make ci rolls back, and a release commits and tags', t => {
+  t.mock.method(console, 'log', () => {});
+  const { dst, unchanged } = releaseRepoWithFakeCargo(t);
+  assertADryRunChangesNothing(dst, unchanged);
+  assertAFailingMakeCiRollsBack(dst, unchanged);
+  assertAReleaseCommitsAndTags(dst);
 });
 
 test('check-tag holds the manifests to the tag and the tag to main', () => {

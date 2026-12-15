@@ -3,7 +3,7 @@ remove_todos = false
 remove_fixme = true
 remove_docs = true
 use_default_ignores = false
-preserve_patterns = ["TODO", "# noqa", "# ruff: noqa", "# type:", "# fmt: ", "eslint-disable", "oxlint-disable", "-*- coding"]
+preserve_patterns = ["TODO"]
 exclude = ["**/*.md", "tests/spec/**", "tests/fixtures/**", "_site/**", "apps/desktop/dist/**"]
 
 [patterns."Makefile"]

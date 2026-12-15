@@ -1,7 +1,7 @@
-.PHONY: help setup deps build test lint fmt ci studio app dockit bench check-hooks lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps build test lint fmt ci studio app dockit bench check-hooks lint-comments lint-py lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
 
 HELP_EVERYDAY := help setup deps build test lint fmt ci studio app dockit bench
-HELP_CHECKS := check-hooks lint-comments lint-py lint-js lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed
+HELP_CHECKS := check-hooks lint-comments lint-py lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-py test-node test-node-lts check-drift site smoke-installed
 HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 PYTHON ?= python3
@@ -15,6 +15,8 @@ SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCA
 UV_RUN := uv run --locked --only-group dev
 OXLINT := node_modules/.bin/oxlint
 OXC_MINIFY := node_modules/oxc-minify/package.json
+TSC := node_modules/.bin/tsc
+TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts')
 COMMENT_SCOPE ?=
 PY_FILES ?=
 JS_FILES ?= packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
@@ -43,7 +45,7 @@ build: $(OXC_MINIFY) ## Rebuild minified kit.css, the minified page script (asse
 
 test: test-rust test-py test-node ## Run all Rust, Python and Node test suites
 
-lint: lint-rust lint-comments lint-py lint-js lint-commit ## Run all comment, Rust, Python, JS and commit-message lints
+lint: lint-rust lint-comments lint-py lint-js typecheck lint-commit ## Run all comment, Rust, Python, JS/TS, type and commit-message lints
 
 fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
 	cargo fmt --all
@@ -82,9 +84,13 @@ $(OXLINT) $(OXC_MINIFY): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
-lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
+lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone; JS_FILES= narrows it)
 	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
-	$(OXLINT) --deny-warnings $(JS_FILES)
+	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
+
+typecheck: $(OXLINT) ## Type-check the TypeScript sources (tsc --noEmit, tsconfig.json: strict and more); passes while there are none
+	@if [ -z "$(TS_SOURCES)" ]; then echo "(skip) no TypeScript sources yet (tsconfig.json include)"; exit 0; fi; \
+	$(TSC) -p tsconfig.json
 
 lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
 	cargo clippy --workspace --all-targets -- -D warnings

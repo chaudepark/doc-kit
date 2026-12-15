@@ -1341,10 +1341,14 @@ function _flowOrder(layerOf, chains, below) {
   }
   return lay;
 }
+function _flowRunOf(last, back) {
+  if (last <= 1) return 0;
+  return back ? last - 1 : 1;
+}
 function _flowRoute(lay, edge, chain, off) {
   const last = chain.length - 1;
   const ys = chain.map((id, i) => lay.top[id] + _FLOW_BOX_HEIGHT / 2 + (i === 0 || i === last ? off : 0));
-  const run = last > 1 ? (edge.back ? last - 1 : 1) : 0;
+  const run = _flowRunOf(last, edge.back);
   return { chain, ys, back: edge.back, label: edge.label, run, labelAt: edge.back ? last - 1 : 0 };
 }
 const _flowWiden = (gaps, gap, width) => { gaps[gap] = Math.max(gaps[gap], width); };
@@ -1597,7 +1601,7 @@ function _plainListHtml(page, firstLine, shape, entries) {
   const persist = shape.base === 0 && entries.some(e => e.done !== null);
   const cid = _persistedChecklistId(page, persist);
   const its = _taskAwareItems(entries, persist, cid);
-  return `<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum !== 1 ? ` start="${startNum}"` : ''}>${its.join('')}</${tag}>`;
+  return `<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum === 1 ? '' : ` start="${startNum}"`}>${its.join('')}</${tag}>`;
 }
 const _staysInListShownAsText = (line, base) => {
   const marker = line.match(_UL_RE) || line.match(_OL_RE);

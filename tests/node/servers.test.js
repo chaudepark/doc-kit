@@ -95,135 +95,145 @@ const jsonPost = (ws, payload, extra = {}) => {
   return request(ws.port, 'POST', '/__api/file', { ...ws.authHeaders, 'Content-Type': 'application/json', 'Content-Length': body.length, ...extra }, body);
 };
 
+async function refusesAnUnsafeActiveFileBeforeItBinds(ws, root) {
+  for (const badActive of [ws.makefile, ws.dotMd, ws.hiddenMd, ws.symMd]) {
+    await assert.rejects(makeStudioServer(root, { activeFile: badActive }), StudioFileRefused);
+  }
+}
+
+async function startsAndServesAHardenedPageThatRefusesDnsRebindingAndCors(ws, root) {
+  const made = await makeStudioServer(root);
+  ws.server = made.server;
+  ws.port = ws.server.address().port;
+  ws.token = made.token;
+  ws.goodHost = `127.0.0.1:${ws.port}`;
+  ws.goodOrigin = `http://127.0.0.1:${ws.port}`;
+  ws.authHeaders = { Host: ws.goodHost, Origin: ws.goodOrigin, 'X-Dockit-Token': ws.token };
+  assert.match(ws.token, /^[A-Za-z0-9_-]{43}$/);
+  const page = await request(ws.port, 'GET', '/', { Host: ws.goodHost });
+  assert.equal(page.status, 200);
+  assert.ok(page.body.toString('utf-8').includes(`<meta name="dk-studio-token" content="${ws.token}">`));
+  assert.equal(page.headers['content-security-policy'], "frame-ancestors 'none'");
+  assert.equal(page.headers['x-frame-options'], 'DENY');
+  assert.equal(page.headers['x-content-type-options'], 'nosniff');
+  assert.equal(page.headers['cache-control'], 'no-store');
+  assert.equal((await request(ws.port, 'GET', '/', { Host: `evil.example:${ws.port}` })).status, 403);
+  const options = await request(ws.port, 'OPTIONS', '/__api/file', { Host: ws.goodHost, Origin: 'https://evil.example' });
+  assert.equal(options.status, 405);
+  assert.equal(options.headers['access-control-allow-origin'], undefined);
+  const put = await request(ws.port, 'PUT', '/', { Host: ws.goodHost });
+  assert.equal(put.status, 501);
+  assert.ok(put.body.toString('utf-8').includes("<p>Message: Unsupported method ('PUT').</p>"));
+}
+
+async function apiRefusesMissingWrongOrNonAsciiTokensAndForeignHostsOrOrigins(ws) {
+  for (const badHeaders of [
+    { Host: ws.goodHost },
+    { Host: ws.goodHost, 'X-Dockit-Token': 'wrong-token' },
+    { Host: ws.goodHost, 'X-Dockit-Token': 'é' },
+    { Host: `evil.example:${ws.port}`, 'X-Dockit-Token': ws.token },
+    { Host: ws.goodHost, Origin: 'https://evil.example', 'X-Dockit-Token': ws.token },
+    { Host: ws.goodHost, Origin: 'null', 'X-Dockit-Token': ws.token },
+    { 'X-Dockit-Token': ws.token },
+  ]) {
+    assert.equal((await request(ws.port, 'GET', '/__api/files', badHeaders)).status, 403, JSON.stringify(badHeaders));
+  }
+  assert.equal((await request(ws.port, 'GET', '/__api/nope', ws.authHeaders)).status, 404);
+}
+
+async function listsOnlyVisibleNonSymlinkMarkdownInTheFrozenJsonLayout(ws, root) {
+  const listed = await request(ws.port, 'GET', '/__api/files', ws.authHeaders);
+  assert.equal(listed.status, 200);
+  assert.equal(listed.headers['content-type'], 'application/json; charset=utf-8');
+  const body = textOf(listed);
+  assertGolden('servers/studio-file-list.json', body.replaceAll(root, '@ROOT@') + '\n');
+  assert.deepEqual(new Set(itemNames(JSON.parse(body).files)), new Set(['notes.md', 'guide.markdown']));
+}
+
+async function readsListedMarkdownAndNothingElse(ws, root) {
+  for (const [okPath, text] of [[ws.note, '# Notes\n'], [ws.alt, '# Guide\n']]) {
+    const got = await request(ws.port, 'GET', `/__api/file?path=${encodeURIComponent(okPath)}`, ws.authHeaders);
+    assert.equal(got.status, 200);
+    assert.equal(got.body.toString('utf-8'), text);
+  }
+  for (const badPath of [ws.makefile, ws.hiddenMd, ws.dotMd, ws.hook, ws.symMd, path.join(ws.symDir, 'secret.md'), ws.upperTargetMd, ws.outside, 'notes.md', `${root}/notes.md\0.txt`, ws.sub]) {
+    assert.equal((await request(ws.port, 'GET', `/__api/file?path=${encodeURIComponent(badPath)}`, ws.authHeaders)).status, 403, badPath);
+  }
+}
+
+async function postRefusesCrossOriginABadTokenAndTextPlain(ws) {
+  const payload = Buffer.from(JSON.stringify({ path: ws.note, content: '# Updated\n' }));
+  const jsonWithLength = { 'Content-Type': 'application/json', 'Content-Length': payload.length };
+  for (const refused of [
+    { Host: ws.goodHost, Origin: 'https://evil.example', 'X-Dockit-Token': ws.token, ...jsonWithLength },
+    { Host: ws.goodHost, Origin: 'null', 'X-Dockit-Token': ws.token, ...jsonWithLength },
+    { Host: ws.goodHost, 'X-Dockit-Token': 'é', ...jsonWithLength },
+  ]) {
+    assert.equal((await request(ws.port, 'POST', '/__api/file', refused, payload)).status, 403);
+  }
+  assert.equal((await jsonPost(ws, { path: ws.note, content: '# Updated\n' }, { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal(fs.readFileSync(ws.note, 'utf-8'), '# Notes\n');
+}
+
+async function postRefusesAMissingNonNumericNegativeOrOversizedContentLength(ws) {
+  for (const [line, expected] of [
+    ['', 400],
+    ['Content-Length: abc\r\n', 400],
+    ['Content-Length: -1\r\n', 400],
+    [`Content-Length: ${STUDIO_MAX_POST_BYTES + 1}\r\n`, 413],
+    [`Content-Length: ${'9'.repeat(5000)}\r\n`, 413],
+  ]) {
+    const raw = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nOrigin: ${ws.goodOrigin}\r\nX-Dockit-Token: ${ws.token}\r\nContent-Type: application/json\r\n${line}Connection: close\r\n\r\n`;
+    assert.equal((await rawRequest(ws.port, raw)).status, expected, line.slice(0, 30));
+  }
+  const noToken = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nContent-Type: application/json\r\nContent-Length: abc\r\nConnection: close\r\n\r\n`;
+  assert.equal((await rawRequest(ws.port, noToken)).status, 403, 'the token is checked before the length');
+}
+
+async function postRefusesMalformedJsonWrongTypesAndLoneSurrogatesWithoutTruncating(ws) {
+  const surrogate = `{"path":${JSON.stringify(ws.note)},"content":"keep \\ud800 me"}`;
+  for (const bad of ['{bad json', '[]', JSON.stringify({ path: 123, content: 'x' }), surrogate]) {
+    assert.equal((await jsonPost(ws, bad)).status, 400, bad);
+  }
+  assert.equal(fs.readFileSync(ws.note, 'utf-8'), '# Notes\n');
+}
+
+async function postRefusesEveryPathButAnExistingVisibleMarkdownFile(ws, root) {
+  const newMd = path.join(root, 'new-file.md');
+  for (const target of [ws.makefile, ws.hook, ws.hiddenMd, ws.dotMd, ws.symMd, path.join(ws.symDir, 'secret.md'), ws.upperTargetMd, ws.sub, newMd, ws.outside, 'notes.md']) {
+    assert.equal((await jsonPost(ws, { path: target, content: 'pwned' })).status, 403, target);
+  }
+  assert.equal(fs.existsSync(newMd), false);
+  assert.equal(fs.readFileSync(ws.hook, 'utf-8'), '#!/bin/sh\nexit 0\n');
+  assert.equal(fs.readFileSync(ws.makefile, 'utf-8'), 'all:\n\techo ok\n');
+}
+
+async function postUpdatesAnExistingMdAndMarkdownFile(ws) {
+  for (const [okPath, text] of [[ws.note, '# Updated Notes\n'], [ws.alt, '# Updated Guide\n']]) {
+    const saved = await jsonPost(ws, { path: okPath, content: text });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(JSON.parse(saved.body.toString('utf-8')), { ok: true });
+    assert.equal(fs.readFileSync(okPath, 'utf-8'), text);
+  }
+}
+
 describe('studio server', () => {
   const root = path.join(scratchDir(), 'studio-root');
   fs.mkdirSync(root);
   const ws = makeStudioWorkspace(root);
   after(() => fs.rmSync(ws.outside, { force: true }));
-  let server;
-  after(() => server && closeServer(server));
+  after(() => ws.server && closeServer(ws.server));
 
-  test('refuses an unsafe active file before it binds', async () => {
-    for (const badActive of [ws.makefile, ws.dotMd, ws.hiddenMd, ws.symMd]) {
-      await assert.rejects(makeStudioServer(root, { activeFile: badActive }), StudioFileRefused);
-    }
-  });
-
-  test('starts and serves a hardened page that refuses DNS rebinding and CORS', async () => {
-    const made = await makeStudioServer(root);
-    server = made.server;
-    ws.port = server.address().port;
-    ws.token = made.token;
-    ws.goodHost = `127.0.0.1:${ws.port}`;
-    ws.goodOrigin = `http://127.0.0.1:${ws.port}`;
-    ws.authHeaders = { Host: ws.goodHost, Origin: ws.goodOrigin, 'X-Dockit-Token': ws.token };
-    assert.match(ws.token, /^[A-Za-z0-9_-]{43}$/);
-    const page = await request(ws.port, 'GET', '/', { Host: ws.goodHost });
-    assert.equal(page.status, 200);
-    assert.ok(page.body.toString('utf-8').includes(`<meta name="dk-studio-token" content="${ws.token}">`));
-    assert.equal(page.headers['content-security-policy'], "frame-ancestors 'none'");
-    assert.equal(page.headers['x-frame-options'], 'DENY');
-    assert.equal(page.headers['x-content-type-options'], 'nosniff');
-    assert.equal(page.headers['cache-control'], 'no-store');
-    assert.equal((await request(ws.port, 'GET', '/', { Host: `evil.example:${ws.port}` })).status, 403);
-    const options = await request(ws.port, 'OPTIONS', '/__api/file', { Host: ws.goodHost, Origin: 'https://evil.example' });
-    assert.equal(options.status, 405);
-    assert.equal(options.headers['access-control-allow-origin'], undefined);
-    const put = await request(ws.port, 'PUT', '/', { Host: ws.goodHost });
-    assert.equal(put.status, 501);
-    assert.ok(put.body.toString('utf-8').includes("<p>Message: Unsupported method ('PUT').</p>"));
-  });
-
-  test('API refuses missing, wrong or non-ASCII tokens and foreign hosts or origins', async () => {
-    for (const badHeaders of [
-      { Host: ws.goodHost },
-      { Host: ws.goodHost, 'X-Dockit-Token': 'wrong-token' },
-      { Host: ws.goodHost, 'X-Dockit-Token': 'é' },
-      { Host: `evil.example:${ws.port}`, 'X-Dockit-Token': ws.token },
-      { Host: ws.goodHost, Origin: 'https://evil.example', 'X-Dockit-Token': ws.token },
-      { Host: ws.goodHost, Origin: 'null', 'X-Dockit-Token': ws.token },
-      { 'X-Dockit-Token': ws.token },
-    ]) {
-      assert.equal((await request(ws.port, 'GET', '/__api/files', badHeaders)).status, 403, JSON.stringify(badHeaders));
-    }
-    assert.equal((await request(ws.port, 'GET', '/__api/nope', ws.authHeaders)).status, 404);
-  });
-
-  test('lists only visible, non-symlink Markdown, in the frozen JSON layout', async () => {
-    const listed = await request(ws.port, 'GET', '/__api/files', ws.authHeaders);
-    assert.equal(listed.status, 200);
-    assert.equal(listed.headers['content-type'], 'application/json; charset=utf-8');
-    const body = textOf(listed);
-    assertGolden('servers/studio-file-list.json', body.replaceAll(root, '@ROOT@') + '\n');
-    assert.deepEqual(new Set(itemNames(JSON.parse(body).files)), new Set(['notes.md', 'guide.markdown']));
-  });
-
-  test('reads listed Markdown and nothing else', async () => {
-    for (const [okPath, text] of [[ws.note, '# Notes\n'], [ws.alt, '# Guide\n']]) {
-      const got = await request(ws.port, 'GET', `/__api/file?path=${encodeURIComponent(okPath)}`, ws.authHeaders);
-      assert.equal(got.status, 200);
-      assert.equal(got.body.toString('utf-8'), text);
-    }
-    for (const badPath of [ws.makefile, ws.hiddenMd, ws.dotMd, ws.hook, ws.symMd, path.join(ws.symDir, 'secret.md'), ws.upperTargetMd, ws.outside, 'notes.md', `${root}/notes.md\0.txt`, ws.sub]) {
-      assert.equal((await request(ws.port, 'GET', `/__api/file?path=${encodeURIComponent(badPath)}`, ws.authHeaders)).status, 403, badPath);
-    }
-  });
-
-  test('POST refuses cross-origin, a bad token and text/plain', async () => {
-    const payload = Buffer.from(JSON.stringify({ path: ws.note, content: '# Updated\n' }));
-    const jsonWithLength = { 'Content-Type': 'application/json', 'Content-Length': payload.length };
-    for (const refused of [
-      { Host: ws.goodHost, Origin: 'https://evil.example', 'X-Dockit-Token': ws.token, ...jsonWithLength },
-      { Host: ws.goodHost, Origin: 'null', 'X-Dockit-Token': ws.token, ...jsonWithLength },
-      { Host: ws.goodHost, 'X-Dockit-Token': 'é', ...jsonWithLength },
-    ]) {
-      assert.equal((await request(ws.port, 'POST', '/__api/file', refused, payload)).status, 403);
-    }
-    assert.equal((await jsonPost(ws, { path: ws.note, content: '# Updated\n' }, { 'Content-Type': 'text/plain' })).status, 415);
-    assert.equal(fs.readFileSync(ws.note, 'utf-8'), '# Notes\n');
-  });
-
-  test('POST refuses a missing, non-numeric, negative or oversized Content-Length', async () => {
-    for (const [line, expected] of [
-      ['', 400],
-      ['Content-Length: abc\r\n', 400],
-      ['Content-Length: -1\r\n', 400],
-      [`Content-Length: ${STUDIO_MAX_POST_BYTES + 1}\r\n`, 413],
-      [`Content-Length: ${'9'.repeat(5000)}\r\n`, 413],
-    ]) {
-      const raw = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nOrigin: ${ws.goodOrigin}\r\nX-Dockit-Token: ${ws.token}\r\nContent-Type: application/json\r\n${line}Connection: close\r\n\r\n`;
-      assert.equal((await rawRequest(ws.port, raw)).status, expected, line.slice(0, 30));
-    }
-    const noToken = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nContent-Type: application/json\r\nContent-Length: abc\r\nConnection: close\r\n\r\n`;
-    assert.equal((await rawRequest(ws.port, noToken)).status, 403, 'the token is checked before the length');
-  });
-
-  test('POST refuses malformed JSON, wrong types and lone surrogates without truncating', async () => {
-    const surrogate = `{"path":${JSON.stringify(ws.note)},"content":"keep \\ud800 me"}`;
-    for (const bad of ['{bad json', '[]', JSON.stringify({ path: 123, content: 'x' }), surrogate]) {
-      assert.equal((await jsonPost(ws, bad)).status, 400, bad);
-    }
-    assert.equal(fs.readFileSync(ws.note, 'utf-8'), '# Notes\n');
-  });
-
-  test('POST refuses every path but an existing visible Markdown file', async () => {
-    const newMd = path.join(root, 'new-file.md');
-    for (const target of [ws.makefile, ws.hook, ws.hiddenMd, ws.dotMd, ws.symMd, path.join(ws.symDir, 'secret.md'), ws.upperTargetMd, ws.sub, newMd, ws.outside, 'notes.md']) {
-      assert.equal((await jsonPost(ws, { path: target, content: 'pwned' })).status, 403, target);
-    }
-    assert.equal(fs.existsSync(newMd), false);
-    assert.equal(fs.readFileSync(ws.hook, 'utf-8'), '#!/bin/sh\nexit 0\n');
-    assert.equal(fs.readFileSync(ws.makefile, 'utf-8'), 'all:\n\techo ok\n');
-  });
-
-  test('POST updates an existing .md and .markdown file', async () => {
-    for (const [okPath, text] of [[ws.note, '# Updated Notes\n'], [ws.alt, '# Updated Guide\n']]) {
-      const saved = await jsonPost(ws, { path: okPath, content: text });
-      assert.equal(saved.status, 200);
-      assert.deepEqual(JSON.parse(saved.body.toString('utf-8')), { ok: true });
-      assert.equal(fs.readFileSync(okPath, 'utf-8'), text);
-    }
-  });
+  test('refuses an unsafe active file before it binds', () => refusesAnUnsafeActiveFileBeforeItBinds(ws, root));
+  test('starts and serves a hardened page that refuses DNS rebinding and CORS', () => startsAndServesAHardenedPageThatRefusesDnsRebindingAndCors(ws, root));
+  test('API refuses missing, wrong or non-ASCII tokens and foreign hosts or origins', () => apiRefusesMissingWrongOrNonAsciiTokensAndForeignHostsOrOrigins(ws));
+  test('lists only visible, non-symlink Markdown, in the frozen JSON layout', () => listsOnlyVisibleNonSymlinkMarkdownInTheFrozenJsonLayout(ws, root));
+  test('reads listed Markdown and nothing else', () => readsListedMarkdownAndNothingElse(ws, root));
+  test('POST refuses cross-origin, a bad token and text/plain', () => postRefusesCrossOriginABadTokenAndTextPlain(ws));
+  test('POST refuses a missing, non-numeric, negative or oversized Content-Length', () => postRefusesAMissingNonNumericNegativeOrOversizedContentLength(ws));
+  test('POST refuses malformed JSON, wrong types and lone surrogates without truncating', () => postRefusesMalformedJsonWrongTypesAndLoneSurrogatesWithoutTruncating(ws));
+  test('POST refuses every path but an existing visible Markdown file', () => postRefusesEveryPathButAnExistingVisibleMarkdownFile(ws, root));
+  test('POST updates an existing .md and .markdown file', () => postUpdatesAnExistingMdAndMarkdownFile(ws));
 });
 
 const FROZEN_STUDIO_CSS = "/* studio */\nbody {\n  color: red;\n}\n.x::after { content: '</style>'; }\n";

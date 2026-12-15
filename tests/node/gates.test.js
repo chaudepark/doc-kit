@@ -189,10 +189,7 @@ test('flow svg and interactive checklist rendering', () => {
   }
 });
 
-test('check cli on markdown and all readability rules', () => {
-  const dir = tempDir();
-  const src = `${dir}/good.md`;
-  fs.writeFileSync(src, RUNBOOK_MD);
+function assertTheCheckCommandPassesACleanFileAndFailsOnFindings(dir, src) {
   const rDoc = dockit(['check', src]);
   assert.equal(rDoc.code, 0, rDoc.stderr);
   assert.match(rDoc.stdout, /^dockit check: good\.md — no findings in [\d.]+ms\n$/);
@@ -215,7 +212,9 @@ test('check cli on markdown and all readability rules', () => {
   const printed = rBad.stdout.split('\n').map(line => line.match(/^\S*bad\.md:(\d+): \S/)).filter(Boolean);
   assert.deepEqual(printed.map(match => match[1]), ['3', '5'], rBad.stdout);
   assert.ok(!/Score|\/100/.test(rBad.stdout), rBad.stdout);
+}
 
+function assertTheSummaryHeadingAndSectionRules() {
   const longLines = Array.from({ length: 30 }, (_, i) => `- Short bullet item number ${i} with clear text.`).join('\n');
   const summary = diagnoseMd(`# Doc\n\n## Details\n\n${longLines}\n`);
   assert.deepEqual(summary.findings.filter(f => f.code === 'summary'), [{ code: 'summary', line: 1 }], 'over 900 weighted chars without a lead or :::tldr; the finding points at the title');
@@ -228,7 +227,9 @@ test('check cli on markdown and all readability rules', () => {
   const unstructured = Array.from({ length: 55 }, (_, i) => `Short paragraph ${i} with plain prose text here.`).join('\n\n');
   const sec = diagnoseMd(`---\nlead: Has lead.\n---\n\n# Title\n\n## LongSec\n\n${unstructured}\n\n## Next\n`).findings;
   assert.deepEqual(sec.filter(f => f.code === 'section').map(f => [f.line, f.title]), [[7, 'LongSec']], 'over 1800 weighted chars before the next heading with no list, table or directive');
+}
 
+function assertTheParagraphAltGlossaryAndDepthRules() {
   const wall = 'One sentence here. Two sentence here. Three sentence here. Four sentence here. Five sentence here.';
   assert.deepEqual(codes(`# Title\n\n${wall}\n`), ['paragraph'], 'a paragraph of 5 sentences is a wall of text');
   assert.deepEqual(diagnoseMd(`# Title\n\n${wall}\n\nShort.\n\n${wall}\n`).findings.map(f => f.line), [3, 7], 'each wall of text is its own finding');
@@ -244,6 +245,15 @@ test('check cli on markdown and all readability rules', () => {
   const bigBullets = Array.from({ length: 80 }, (_, i) => `- Structured item ${String(i).padStart(2, '0')} describing a clear step in the workflow.`).join('\n');
   assert.deepEqual(diagnoseMd(`---\nlead: Long guide.\n---\n\n# Guide\n\nIntro.\n\n## Steps\n\n${bigBullets}\n`).findings.filter(f => f.code === 'depth'), [{ code: 'depth', line: 9, title: 'Steps' }], 'over 3600 weighted chars without :::deep points at the longest section');
   assert.ok(!codes(`---\nlead: Long guide.\n---\n\n# Guide\n\n## Steps\n\n${bigBullets}\n\n:::deep Spec\nDetail.\n:::\n`).includes('depth'));
+}
+
+test('check cli on markdown and all readability rules', () => {
+  const dir = tempDir();
+  const src = `${dir}/good.md`;
+  fs.writeFileSync(src, RUNBOOK_MD);
+  assertTheCheckCommandPassesACleanFileAndFailsOnFindings(dir, src);
+  assertTheSummaryHeadingAndSectionRules();
+  assertTheParagraphAltGlossaryAndDepthRules();
 });
 
 test('doctor names every frequent unexplained term, leftover dockit new text and long list items issue 134', () => {

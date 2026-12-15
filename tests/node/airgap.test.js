@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { REPO } from './run.js';
 
-const SOURCES = ['packages/cli/bin', 'packages/cli/cli'].flatMap(dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.js')).map(name => `${dir}/${name}`));
+const SOURCES = ['packages/cli/bin', 'packages/cli/cli'].flatMap(dir => fs.readdirSync(`${REPO}/${dir}`, { recursive: true }).map(String).filter(name => /\.[jt]s$/.test(name)).map(name => `${dir}/${name}`));
 const ALLOWED_BUILT_INS = new Set(['node:child_process', 'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:url']);
 const LOOPBACK_SERVERS = new Set(['packages/cli/cli/studio.js', 'packages/cli/cli/preview.js']);
 const IMPORT = /^import\s[^'"]*['"]([^'"]+)['"];?$/gm;
@@ -31,7 +31,7 @@ test('the loopback servers listen on 127.0.0.1 only', () => {
   for (const rel of SOURCES.filter(rel => !LOOPBACK_SERVERS.has(rel))) assert.doesNotMatch(fs.readFileSync(`${REPO}/${rel}`, 'utf-8'), /\.listen\(/, rel);
 });
 
-const SCRIPT_SUFFIX = /\.[cm]?js$/;
+const SCRIPT_SUFFIX = /\.[cm]?[jt]s$/;
 const NETWORK_MODULES = ['http', 'https', 'http2', 'net', 'tls', 'dgram', 'dns', 'inspector', 'undici'];
 const SCRIPT_LOADER_MODULES = ['module', 'vm', 'worker_threads', 'wasi'];
 const FORBIDDEN_IN_THE_SHIPPED_CLI = new Set([...NETWORK_MODULES, ...SCRIPT_LOADER_MODULES]);
@@ -92,11 +92,13 @@ function lintedDirectories() {
 
 function assertLinted(rel, linted) {
   const dir = path.posix.dirname(rel);
-  assert.ok(linted.oxlint.includes(dir), `${rel} is not held flat by oxlint (Makefile JS_FILES)`);
+  assert.ok(linted.oxlint.some(root => dir === root || dir.startsWith(`${root}/`)), `${rel} is not held flat by oxlint (Makefile JS_FILES)`);
+  if (rel.endsWith('.ts')) return;
   assert.ok(linted.nodeCheck.includes(`${dir}/*.js`) && rel.endsWith('.js'), `${rel} is not syntax-checked by lint-js`);
 }
 
 test('cli imports nothing that reaches the network', () => {
+  assert.ok(['main.js', 'schemas/args.ts', 'main.mts'].every(name => SCRIPT_SUFFIX.test(name)), 'a module ported to TypeScript stays import-checked');
   const packageModules = [...scriptsUnder('packages/cli/bin'), ...scriptsUnder('packages/cli/cli')].sort();
   assert.ok(SOURCES.length >= 14, SOURCES.join(', '));
   assert.deepEqual(packageModules.filter(rel => !SOURCES.includes(rel)), [], 'every CLI module must be linted and import-checked');

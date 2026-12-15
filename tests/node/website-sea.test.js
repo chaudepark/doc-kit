@@ -43,16 +43,7 @@ const listenerBag = () => {
   return { bag, add, fire };
 };
 
-function seaPage({ webgl = true, compiles = true, reducedMotion = false, layout = DESKTOP, missingHero = false } = {}) {
-  const { gl, seen } = fakeGl(compiles);
-  const onWindow = listenerBag();
-  const onDocument = listenerBag();
-  const onCanvas = listenerBag();
-  const frames = new Map();
-  const intersections = [];
-  const resizes = [];
-  const complaints = [];
-  const page = { scrollY: 0, nextFrame: 1, contextOptions: null };
+function seaDocument({ gl, page, layout, webgl, missingHero, onCanvas, onDocument }) {
   const rect = (offset, height) => {
     const top = layout.stageTop + offset - page.scrollY;
     return { top, bottom: top + height, left: 0, right: layout.width, width: layout.width, height };
@@ -71,6 +62,10 @@ function seaPage({ webgl = true, compiles = true, reducedMotion = false, layout 
     querySelector: selector => parts[selector] ?? null,
     addEventListener: onDocument.add,
   };
+  return { canvas, document };
+}
+
+function seaWindow({ document, layout, reducedMotion, page, frames, observed, complaints, onWindow }) {
   const quiet = (...args) => complaints.push(args);
   const sandbox = {
     document, innerWidth: layout.width, innerHeight: layout.height, devicePixelRatio: 2,
@@ -79,27 +74,41 @@ function seaPage({ webgl = true, compiles = true, reducedMotion = false, layout 
     matchMedia: query => ({ media: query, matches: reducedMotion && query.includes('prefers-reduced-motion: reduce') }),
     requestAnimationFrame: callback => { const id = page.nextFrame++; frames.set(id, callback); return id; },
     cancelAnimationFrame: id => { frames.delete(id); },
-    IntersectionObserver: class { constructor(callback) { intersections.push(callback); } observe() {} },
-    ResizeObserver: class { constructor(callback) { resizes.push(callback); } observe() {} },
+    IntersectionObserver: class { constructor(callback) { observed.intersections.push(callback); } observe() {} },
+    ResizeObserver: class { constructor(callback) { observed.resizes.push(callback); } observe() {} },
     addEventListener: onWindow.add,
   };
   Object.defineProperty(sandbox, 'scrollY', { get: () => page.scrollY });
   sandbox.window = sandbox;
+  return sandbox;
+}
+
+function runSeaFrames(frames, count = 1) {
+  for (let index = 0; index < count; index += 1) {
+    const pending = [...frames.entries()];
+    frames.clear();
+    pending.forEach(([, callback]) => callback(1000 + 16 * index));
+  }
+}
+
+function seaPage({ webgl = true, compiles = true, reducedMotion = false, layout = DESKTOP, missingHero = false } = {}) {
+  const { gl, seen } = fakeGl(compiles);
+  const onWindow = listenerBag();
+  const onDocument = listenerBag();
+  const onCanvas = listenerBag();
+  const frames = new Map();
+  const observed = { intersections: [], resizes: [] };
+  const complaints = [];
+  const page = { scrollY: 0, nextFrame: 1, contextOptions: null };
+  const { canvas, document } = seaDocument({ gl, page, layout, webgl, missingHero, onCanvas, onDocument });
+  const sandbox = seaWindow({ document, layout, reducedMotion, page, frames, observed, complaints, onWindow });
   vm.createContext(sandbox);
   vm.runInContext(SEA_JS, sandbox);
-
-  const runFrames = (count = 1) => {
-    for (let index = 0; index < count; index += 1) {
-      const pending = [...frames.entries()];
-      frames.clear();
-      pending.forEach(([, callback]) => callback(1000 + 16 * index));
-    }
-  };
   return {
     gl, seen, canvas, document, page, complaints, onWindow, onDocument,
     pendingFrames: () => frames.size,
-    runFrames,
-    setOnScreen: isIntersecting => intersections.forEach(callback => callback([{ isIntersecting }])),
+    runFrames: count => runSeaFrames(frames, count),
+    setOnScreen: isIntersecting => observed.intersections.forEach(callback => callback([{ isIntersecting }])),
     scrollTo: y => { page.scrollY = y; onWindow.fire('scroll'); },
     pointer: (clientX, clientY) => onWindow.fire('pointermove', { clientX, clientY }),
     uniform: name => seen.uniforms.get(name),

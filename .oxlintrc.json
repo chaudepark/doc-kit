@@ -1,11 +1,85 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import"],
   "categories": { "correctness": "off" },
   "rules": {
     "max-depth": ["error", { "max": 2 }],
     "max-nested-callbacks": ["error", { "max": 2 }],
     "complexity": ["error", { "max": 8 }],
     "no-else-return": ["error", { "allowElseIf": false }],
-    "no-lonely-if": "error"
-  }
+    "no-lonely-if": "error",
+    "no-negated-condition": "error",
+    "no-nested-ternary": "error",
+    "import/no-cycle": "error",
+    "max-lines-per-function": ["error", { "max": 40, "skipBlankLines": true, "skipComments": true }]
+  },
+  "overrides": [
+    {
+      "files": ["**/*.ts"],
+      "rules": {
+        "typescript/no-explicit-any": "error",
+        "typescript/no-non-null-assertion": "error",
+        "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+        "typescript/ban-ts-comment": ["error", { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true, "ts-check": true }],
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/no-unsafe-type-assertion": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-unsafe-declaration-merging": "error",
+        "typescript/no-unsafe-enum-comparison": "error",
+        "typescript/no-unsafe-unary-minus": "error",
+        "typescript/explicit-module-boundary-types": "error",
+        "max-lines-per-function": ["error", { "max": 30, "skipBlankLines": true, "skipComments": true }],
+        "max-statements": ["error", { "max": 10 }],
+        "max-params": ["error", { "max": 3 }],
+        "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
+        "id-length": ["error", { "min": 2, "exceptions": ["_", "i", "j"] }],
+        "id-denylist": ["error", "data", "tmp", "temp", "foo", "bar", "baz", "obj", "val", "res", "ret", "arr", "str", "num", "flag", "thing", "stuff", "info", "misc"],
+        "no-restricted-properties": ["error", { "object": "JSON", "property": "parse", "message": "A value from outside is parsed in a schema module (**/schemas/**), through a Zod schema or a type guard." }]
+      }
+    },
+    {
+      "files": ["**/schemas/**/*.ts"],
+      "rules": { "no-restricted-properties": "off" }
+    },
+    {
+      "files": ["**/packages/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/scripts/**", "**/tests/**", "**/apps/**"], "message": "Nothing under packages/ imports from scripts/, tests/ or apps/." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/src/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*"], "message": "The page script (packages/cli/src/, minified into packages/cli/assets/) imports nothing: it is inlined into every built page." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../../cli/catalogs.js"], "message": "Studio (packages/cli/studio/js/) runs in the browser and the WebView: it imports its own modules only (and the catalogs, which the bundle declares), no node: built-in, nothing from the CLI, scripts/ or tests/." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/cli/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../studio/js/**", "!node:*", "!node:*/**"], "message": "The CLI (packages/cli/cli/) imports its own modules, Studio's compiler and node: built-ins only: no dependency, nothing from scripts/, tests/ or apps/." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/bin/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!../cli/**"], "message": "The launcher (packages/cli/bin/) imports the CLI only." }] }]
+      }
+    },
+    {
+      "files": ["**/scripts/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../packages/**", "!node:*", "!node:*/**", "!oxc-minify"], "message": "A script (scripts/) imports other scripts, packages/, node: built-ins and the dev tools named here (oxc-minify) only: nothing from tests/ or apps/." }] }]
+      }
+    }
+  ]
 }
