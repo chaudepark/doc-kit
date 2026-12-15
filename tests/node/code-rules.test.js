@@ -95,14 +95,27 @@ const TYPE_PREDICATE = /\)\s*:\s*(?:asserts\s+[\w$]+|[\w$]+\s+is\s)/;
 const JSON_BUT_STRINGIFY = /\bJSON\b(?!\s*\.\s*stringify\b)/;
 const IMPORT_THE_RULES_CANNOT_SEE = /\bimport\s*\(\s*(?!['"])|\brequire\s*\(|\bcreateRequire\b/;
 const LINT_OR_TYPE_DIRECTIVE = /\b(?:eslint|oxlint)-(?:disable|enable)\b|@ts-(?:ignore|expect-error|nocheck|check)\b/;
+const LOOP_LETTER_BOUND_OUTSIDE_A_FOR_HEADER = /(?<!\bfor\s*\(\s*)\b(?:let|const|var)\s+[ij]\b|\(([^()]*[(,]\s*)?[ij]\s*(?::[^,()]+)?[,)][^()]*\)?\s*(?::[^=]+)?=>|\bfunction\b[^(]*\([^)]*\b[ij]\b\s*[,:)]|(?<![\w$.])[ij]\s*=>/;
+const UNDERSCORE_TOKEN = /(?<![\w$.])_(?![\w$])/g;
+const UNDERSCORE_AS_A_PARAMETER = /[(,[]\s*$/;
+const UNDERSCORE_END_OF_A_PARAMETER = /^\s*[,):\]]/;
+const underscoreReadAsAValue = {
+  test: source => [...source.matchAll(UNDERSCORE_TOKEN)].some(({ index }) => {
+    const before = source.slice(0, index), after = source.slice(index + 1);
+    return !(UNDERSCORE_AS_A_PARAMETER.test(before) && UNDERSCORE_END_OF_A_PARAMETER.test(after));
+  }),
+};
 const isTypeScriptOutsideSchemas = rel => rel.endsWith('.ts') && !rel.split('/').includes('schemas');
 const anySource = () => true;
+const isTypeScript = rel => rel.endsWith('.ts');
 const isShippedOrScript = rel => !rel.startsWith('tests/');
 const MESSAGE_EVENT = /addEventListener\(\s*['"`]message['"`]|\bonmessage\b/;
 
 const SCANS = [
   { finding: 'type predicate outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: TYPE_PREDICATE },
   { finding: 'JSON outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: JSON_BUT_STRINGIFY },
+  { finding: '`_` read as a value', appliesTo: isTypeScript, pattern: underscoreReadAsAValue },
+  { finding: '`i` or `j` bound outside a for header', appliesTo: isTypeScript, pattern: LOOP_LETTER_BOUND_OUTSIDE_A_FOR_HEADER },
   { finding: 'a message event outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: MESSAGE_EVENT },
   { finding: 'an import the lint cannot see', appliesTo: isShippedOrScript, pattern: IMPORT_THE_RULES_CANNOT_SEE },
   { finding: 'a lint or type directive, which a TODO would keep past make lint-comments', appliesTo: anySource, pattern: LINT_OR_TYPE_DIRECTIVE },
@@ -172,6 +185,8 @@ const SCAN_SAMPLES = {
   'packages/cli/cli/todo-disable-directive.ts': ['a lint or type directive, which a TODO would keep past make lint-comments'],
   'rules/json-parse.ts': ['JSON outside schemas'],
   'rules/message-event.ts': ['a message event outside schemas'],
+  'rules/underscore-used.ts': ['`_` read as a value'],
+  'rules/id-length-loop-letter.ts': ['`i` or `j` bound outside a for header'],
   'packages/cli/schemas/settings.ts': [],
   'rules/good.ts': [],
 };
