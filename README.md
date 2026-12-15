@@ -109,16 +109,18 @@ dockit html doc.md      # writes doc.html, one offline page
 
 ## Plain Markdown underneath
 
-A doc-kit file is a Markdown file. One without any doc-kit syntax builds, and passes `dockit check`, as it is; the `:::` blocks and inline marks only add to it. Opened anywhere else, nothing is lost: headings, lists, tables, links, code, images and task lists render as usual, and doc-kit's additions stay readable as plain text. On GitHub (checked with its Markdown renderer):
+A doc-kit file is a Markdown file. One without any doc-kit syntax builds, and passes `dockit check`, as it is; the `:::` blocks and inline marks only add to it. Opened anywhere else, nothing is lost: headings, lists, tables, links, code, images and task lists render as usual, and doc-kit's additions stay readable as plain text. Checked with GitHub's Markdown renderer and in Obsidian 1.15 (reading view):
 
-| You write | GitHub shows |
-| --- | --- |
-| `:::tldr Title` … `:::` (and `:::deep`, `:::steps` …) | The `:::` lines as text, and the Markdown between them as usual; a closing `:::` right after a list joins its last item |
-| `[ledger]{tip="The one record of every payment"}` | The term and its explanation, as typed |
-| `{錯視\|さくし}`, `==mark==`, `[[K]]` | As typed |
-| Frontmatter (`title:`, `lead:`) | A small table at the top |
+| You write | GitHub | Obsidian |
+| --- | --- | --- |
+| `:::tldr Title` … `:::` (and `:::deep`, `:::steps` …) | The `:::` lines as text, and the Markdown between them as usual; a closing `:::` right after a list joins its last item | The same |
+| `[ledger]{tip="The one record of every payment"}` | The term and its explanation, as typed | The same |
+| `{錯視\|さくし}` | As typed | As typed |
+| `==mark==` | As typed | A highlight |
+| `[[K]]` (a key cap in doc-kit) | As typed | A link to a note named K |
+| Frontmatter (`title:`, `lead:`) | A small table at the top | The Properties panel |
 
-Obsidian reads two of them its own way: `==mark==` is a highlight there too, and `[[K]]` is a link to a note named K where doc-kit draws a key cap. [What differs from CommonMark](docs/syntax.en.md#what-differs-from-commonmark) lists the rest.
+[What differs from CommonMark](docs/syntax.en.md#what-differs-from-commonmark) lists the rest.
 
 ## Command reference
 
