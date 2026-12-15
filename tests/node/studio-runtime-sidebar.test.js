@@ -49,7 +49,7 @@ makeEl = id => {
 const FILES = __FILES__.map(name => ({ name, path: '/w/' + name }));
 window.__TAURI_INTERNALS__.invoke = async (cmd, args) => (cmd === 'read_text_file' ? '# ' + args.path + '\n\nText.\n' : null);
 __MODULES__
-ed.setSelectionRange = (s, e) => { ed.selectionStart = s; ed.selectionEnd = e; };
+editor.setSelectionRange = (s, e) => { editor.selectionStart = s; editor.selectionEnd = e; };
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
 const studioReady = async () => { while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1)); };
 const between = (html, re) => (html.match(re) || [])[1] ?? null;

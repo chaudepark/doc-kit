@@ -8,10 +8,10 @@ import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFr
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF } from '../../packages/cli/cli/findings.ts';
-import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { pyStrip } from '../../packages/cli/cli/text.ts';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
-import { DOCKIT_JS, REPO, dockit, tempDir } from './run.js';
+import { DOCKIT_JS, REPO, dockit, temporaryDirectory } from './run.js';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
@@ -117,7 +117,7 @@ function buildAndCheckSample(kit, raw) {
 }
 
 test('cli errors for missing or non utf8 input or missing browser are one line messages not tracebacks issue 76', async t => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const bad = `${dir}/bad.md`;
   fs.writeFileSync(bad, Buffer.from('# Bad \xff bytes\n', 'latin1'));
   fs.writeFileSync(`${dir}/bad.html`, Buffer.from('<p>\xff</p>', 'latin1'));
@@ -146,7 +146,7 @@ test('minify tokenizes strings first so comment lookalikes inside strings stay i
 
 test('built pages carry an offline content security policy and dev pages may reach their event stream issue 73', () => {
   const kit = builtKit();
-  const page = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+  const page = pageAroundFragment('<p>x</p>', { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
   const directives = cspDirectives(page);
   assert.ok(page.indexOf('Content-Security-Policy') < page.indexOf('<style'), 'the policy comes before anything it governs');
   assert.equal(directives['default-src'], "'none'");
@@ -154,7 +154,7 @@ test('built pages carry an offline content security policy and dev pages may rea
   assert.equal(directives['base-uri'], "'none'");
   assert.equal(directives['form-action'], "'none'");
   assert.ok(!('connect-src' in directives));
-  const dev = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
+  const dev = pageAroundFragment('<p>x</p>', { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
   assert.ok(dev.includes("connect-src 'self'"));
   assert.deepEqual(checkPageHtml(page, kit), []);
   assertGoldenJson('gates/assemble-document.json', { page: withoutAssets(page), dev: withoutAssets(dev) });
@@ -165,19 +165,19 @@ const RELOAD_SCRIPT_BODY = PREVIEW_RELOAD_SCRIPT.match(/<script>([\s\S]*)<\/scri
 
 test('built pages run only their own scripts, each named by its hash, never any inline script', () => {
   const kit = builtKit();
-  const page = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+  const page = pageAroundFragment('<p>x</p>', { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
   assert.equal(cspDirectives(page)['script-src'], scriptHashSource(ENHANCE_JS));
-  const dev = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
+  const dev = pageAroundFragment('<p>x</p>', { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
   assert.equal(cspDirectives(dev)['script-src'], `${scriptHashSource(ENHANCE_JS)} ${scriptHashSource(RELOAD_SCRIPT_BODY)}`);
   const japanese = 'const UI={a:\'日本語の読み上げ\'};';
   assert.equal(cspDirectives(compileMd('# T\n', 't.md', { kitJs: japanese }).fullHtml)['script-src'], scriptHashSource(japanese), 'the hash is over the UTF-8 bytes the browser hashes');
   assert.equal(cspDirectives(compileMd('# T\n', 't.md').fullHtml)['script-src'], scriptHashSource(''));
-  const wrapped = pageAroundFragment('<h1>T</h1>\n<script>window.own = 1;</script>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+  const wrapped = pageAroundFragment('<h1>T</h1>\n<script>window.own = 1;</script>', { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
   assert.equal(cspDirectives(wrapped)['script-src'], `${scriptHashSource(ENHANCE_JS)} ${scriptHashSource('window.own = 1;')}`, 'a wrapped HTML fragment keeps running its own scripts');
 });
 
 test('flow svg and interactive checklist rendering', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const src = `${dir}/rel.md`;
   const outHtml = `${dir}/rel.html`;
   fs.writeFileSync(src, RUNBOOK_MD);
@@ -248,7 +248,7 @@ function assertTheParagraphAltGlossaryAndDepthRules() {
 }
 
 test('check cli on markdown and all readability rules', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const src = `${dir}/good.md`;
   fs.writeFileSync(src, RUNBOOK_MD);
   assertTheCheckCommandPassesACleanFileAndFailsOnFindings(dir, src);
@@ -287,7 +287,7 @@ test('doctor names every frequent unexplained term, leftover dockit new text and
 });
 
 test('cli build neutralizes javascript url in page', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const badMd = `${dir}/xss.md`;
   const badOut = `${dir}/xss.html`;
   fs.writeFileSync(badMd, '# XSS Test\n\n[Click](javascript:alert(1))\n');
@@ -297,7 +297,7 @@ test('cli build neutralizes javascript url in page', () => {
 });
 
 test('playground bundle substitutions and ui hooks', () => {
-  const outPg = `${tempDir()}/playground.html`;
+  const outPg = `${temporaryDirectory()}/playground.html`;
   const rPg = dockit(['playground', '-o', outPg]);
   assert.equal(rPg.code, 0, rPg.stderr);
   const pgHtml = readUtf8(outPg);
@@ -358,7 +358,7 @@ test('slugger and frontmatter units', () => {
 });
 
 test('build wrap flags and error paths', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const doc = `${dir}/doc.md`;
   fs.writeFileSync(doc, '# Main\n\n## Sec 1\n\nText.\n\n## Sec 2\n\nMore.\n');
 
@@ -416,7 +416,7 @@ function assertEachBrokenLinkNamesTheClosestId(stderr, page) {
 }
 
 test('a broken anchor names the closest id the page has in dockit html and dockit check issue 143', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   fs.writeFileSync(`${dir}/notes.md`, MISSPELLED_ANCHORS_MD);
   const page = `${dir}/notes.html`;
   const built = dockit(['html', `${dir}/notes.md`, '-o', page]);
@@ -428,7 +428,7 @@ test('a broken anchor names the closest id the page has in dockit html and docki
 });
 
 test('minify cli valid wcag failure and missing input', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const goodCss = `${dir}/good.css`;
   fs.writeFileSync(goodCss, readUtf8(SRC_CSS) + '\n/* comment */\nbody { color: var(--ink-primary); }\n');
   const outOk = `${dir}/good.min.css`;
@@ -457,7 +457,7 @@ test('minify cli valid wcag failure and missing input', () => {
 });
 
 test('pdf cli html input and error paths', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const htmlIn = `${dir}/page.html`;
   fs.writeFileSync(htmlIn, '<!doctype html><html><body><h1>From HTML</h1></body></html>');
   const mdIn = `${dir}/doc.md`;
@@ -516,7 +516,7 @@ test('list and inline escape edge cases', () => {
 });
 
 test('html wraps an html fragment', () => {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const body = `${dir}/body.html`;
   const out = `${dir}/page.html`;
   fs.writeFileSync(body, '<h1>Wrapped Title</h1><p>Clean body.</p>');

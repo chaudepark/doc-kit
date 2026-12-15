@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { STUDIO_SCRIPTS_FILE, classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 import { catalogsDeclaration } from '../../packages/cli/cli/studio.js';
-import { REPO, tempDir } from './run.js';
+import { REPO, temporaryDirectory } from './run.js';
 
 export const STUDIO_JS_DIR = `${REPO}/packages/cli/studio/js`;
 export const STUDIO_COMPILER_JS = `${STUDIO_JS_DIR}/compiler.js`;
@@ -42,18 +42,23 @@ const IMPORTED_SCHEMA_MODULE = /^import \{[^}]*\} from '\.\/(schemas\/[\w-]+)\.[
 export const STUDIO_I18N_PRELUDE = catalogsDeclaration() + shippedStudioScript('i18n.js');
 
 const studioModuleParts = name => studioJsModulesInTheLoadOrderDockitBundlesWith().filter(part => part.startsWith(`${name.replace(/\.js$/, '')}-`));
+const studioModuleWithItsParts = file => [...studioModuleParts(studioModuleName(file)), studioModuleName(file)];
+const studioModuleSources = modules => modules.map(module => fs.readFileSync(studioSourceFile(module), 'utf-8'));
+const importsTheSharedCatalogLookup = sources => sources.some(source => IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source));
 
-export function studioScript(file) {
-  const name = studioModuleName(file);
-  const modules = [...studioModuleParts(name), name];
-  const sources = modules.map(module => fs.readFileSync(studioSourceFile(module), 'utf-8'));
+export function studioScript(file, filesLoadedBefore = []) {
+  const modules = studioModuleWithItsParts(file);
+  const sources = studioModuleSources(modules);
+  const i18nLoadedBefore = importsTheSharedCatalogLookup(studioModuleSources(filesLoadedBefore.flatMap(studioModuleWithItsParts)));
   const schemas = [...new Set(sources.flatMap(source => [...source.matchAll(IMPORTED_SCHEMA_MODULE)].map(([, schema]) => `${schema}.js`)))].map(shippedStudioScript).join('');
-  return (sources.some(source => IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source)) ? STUDIO_I18N_PRELUDE : '') + schemas + modules.map(shippedStudioScript).join('');
+  return (importsTheSharedCatalogLookup(sources) && !i18nLoadedBefore ? STUDIO_I18N_PRELUDE : '') + schemas + modules.map(shippedStudioScript).join('');
 }
 
-export const studioLanguageScriptFollowing = languages =>
+export const studioScripts = files => files.map((file, index) => studioScript(file, files.slice(0, index))).join('\n');
+
+export const studioLanguageScriptAfterTheCompilerFollowing = languages =>
   `Object.defineProperty(globalThis, 'navigator', { value: { languages: ${JSON.stringify(languages)}, language: ${JSON.stringify(languages[0])}, platform: '', userAgent: '' }, configurable: true, writable: true });\n`
-  + studioScript(`${STUDIO_JS_DIR}/language.js`);
+  + studioScript(`${STUDIO_JS_DIR}/language.js`, [STUDIO_COMPILER_JS]);
 
 export const studioJsModulesInTheLoadOrderDockitBundlesWith = () => JSON.parse(fs.readFileSync(`${STUDIO_JS_DIR}/manifest.json`, 'utf-8')).modules;
 
@@ -116,6 +121,7 @@ global.document = {
   activeElement: null,
   documentElement: makeEl('html'),
   getElementById: getEl,
+  getElementsByTagName: () => ({ namedItem: getEl }),
   querySelector: () => null,
   querySelectorAll: () => [],
   createElement: tag => makeEl(tag),
@@ -157,7 +163,7 @@ export function studioBootSource(appSrc) {
 }
 
 export function runNodeScript(script, fileName) {
-  const file = `${tempDir('dockit-studio-runtime-')}/${fileName}`;
+  const file = `${temporaryDirectory('dockit-studio-runtime-')}/${fileName}`;
   fs.writeFileSync(file, script);
   const result = spawnSync(process.execPath, [file], { encoding: 'utf-8', timeout: 30000 });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };

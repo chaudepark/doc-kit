@@ -54,7 +54,7 @@ test('file work runs off the main thread and studio shows limits issue 98', () =
 
 function assertStudioShowsFailuresAndLimits(appJs: string, workspaceJs: string): void {
   assert.match(appJs, /notice\(message\)\s*\{\s*showToast\(/);
-  assert.match(appJs, /catch \(e\) \{ showToast\(ui\('toast\.openFailed', \{ error: errorText\(e\) \}\)\); \}/, 'Studio\'s own failed calls show a toast');
+  assert.match(appJs, /catch \(e\) \{ showToast\(uiText\('toast\.openFailed', \{ error: errorText\(e\) \}\)\); \}/, 'Studio\'s own failed calls show a toast');
   assert.ok(workspaceJs.includes('const seq = ++projSeq;'));
   assert.ok(workspaceJs.includes('if (seq !== projSeq'), 'an answer to an older project search never overwrites a newer one');
   assert.ok(workspaceJs.includes('res.truncated'), 'a capped project search listing says so');

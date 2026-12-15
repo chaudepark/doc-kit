@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { compileMd, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
-import { REPO, dockit, tempDir } from './run.js';
+import { buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';
+import { REPO, dockit, temporaryDirectory } from './run.js';
 
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const read = file => fs.readFileSync(file, 'utf-8');
@@ -72,7 +72,7 @@ function compile(md, base) {
 }
 
 test('mixed ordered and nested task lists preserve all items', () => {
-  const base = tempDir('dockit-tasks-');
+  const base = temporaryDirectory('dockit-tasks-');
   const htmlMix = compile('- [ ] task one\n- plain item\n- [x] task two\n', base).body;
   assert.ok(htmlMix.includes('<ul data-checklist="cl-1">'), htmlMix);
   assert.ok(htmlMix.includes('data-chk="cl-1-0"'));
@@ -119,7 +119,7 @@ function assertNoNulInTerms(terms, label) {
 }
 
 test('compiler blocks nul and nested placeholder injection', () => {
-  const base = tempDir('dockit-placeholder-');
+  const base = temporaryDirectory('dockit-placeholder-');
   write(`${base}/nul.svg`, '<svg><text>\x00INL0\x00</text></svg>');
   for (const [label, md] of Object.entries(INJECTION_CASES)) {
     const { body, terms } = compile(md, base);
@@ -161,7 +161,7 @@ function assertCaseAliasRefused(src, orig, p) {
 }
 
 test('input overwrite protection across aliases symlinks hardlinks and commands', () => {
-  const p = tempDir('dockit-overwrite-');
+  const p = temporaryDirectory('dockit-overwrite-');
   const src = `${p}/same.md`;
   const orig = '# Keep Source\n\nBody text.\n';
   write(src, orig);
@@ -250,7 +250,7 @@ function assertABookFromSeveralDirectoriesNeedsAnOutputDirectory(p, b1, b2) {
 }
 
 test('trailing slash creates directory and book collisions and multi dir guard', () => {
-  const p = tempDir('dockit-outdirs-');
+  const p = temporaryDirectory('dockit-outdirs-');
   const a = `${p}/a.md`;
   write(a, '# Page A\n\nContent.\n');
   assertATrailingSlashMakesADirectory(p, a);
@@ -277,7 +277,7 @@ function assertNoDangerousScheme(attr) {
 }
 
 test('links and images neutralize all dangerous uri schemes', () => {
-  const src = `${tempDir('dockit-uri-')}/uri.md`;
+  const src = `${temporaryDirectory('dockit-uri-')}/uri.md`;
   write(src, URI_MD);
   const out = buildMarkdownFile(src, { kitCss: read(BUILT_CSS).trim() });
   const hrefs = [...out.matchAll(/href="([^"]*)"/gi)].map(m => m[1]);

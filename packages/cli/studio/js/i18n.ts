@@ -49,7 +49,9 @@ const i18nFill = (template: string, params: I18nParams): string =>
 
 const i18nText = (lang: unknown, key: string, params: I18nParams = {}): string => i18nFill(i18nTemplate(lang, key), params);
 
-const i18nCount = (lang: unknown, key: string, ...[count, params = {}]: [count: number, params?: I18nParams | undefined]): string =>
+type I18nCounted = { readonly count: number; readonly params?: I18nParams | undefined };
+
+const i18nCount = (lang: unknown, key: string, { count, params = {} }: I18nCounted): string =>
   i18nText(lang, `${key}.${count === 1 ? 'one' : 'other'}`, { count, ...params });
 
 export { I18N_BASE_LANGUAGE, i18nCount, i18nFill, i18nHasLanguage, i18nLanguageFor, i18nLanguages, i18nTemplate, i18nText };

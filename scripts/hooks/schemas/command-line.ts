@@ -1,12 +1,12 @@
 const commandArguments = (): string[] => process.argv.slice(2);
 
-export type CommitMsgCommand =
+export type CommitMessageCommand =
   | { readonly kind: 'range'; readonly revision: string }
   | { readonly kind: 'message'; readonly text: string }
   | { readonly kind: 'file'; readonly path: string }
   | { readonly kind: 'usage' };
 
-export function commitMsgCommand(): CommitMsgCommand {
+export function commitMessageCommand(): CommitMessageCommand {
   const [option, value] = commandArguments();
   if (option === '--range' && value !== undefined) return { kind: 'range', revision: value };
   if (option === '--message' && value !== undefined) return { kind: 'message', text: value };

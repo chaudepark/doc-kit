@@ -19,36 +19,36 @@ const SLASH_BLOCKS = [
   { key: 'glossary', sub: ':::glossary' },
 ];
 
-const slashItems = () => SLASH_BLOCKS.map(it => ({ ...it, name: ui(`block.${it.key}`), kw: ui(`block.${it.key}.keywords`) }));
+const slashItems = () => SLASH_BLOCKS.map(it => ({ ...it, name: uiText(`block.${it.key}`), kw: uiText(`block.${it.key}.keywords`) }));
 
 let slashStart = -1, slashIdx = 0, slashFiltered = [];
 
 function closeMenus() {
-  exportMenu.classList.remove('open'); exportBtn.setAttribute('aria-expanded', 'false');
-  moreMenu.classList.remove('open'); moreBtn.setAttribute('aria-expanded', 'false');
+  exportMenu.classList.remove('open'); exportButton.setAttribute('aria-expanded', 'false');
+  moreMenu.classList.remove('open'); moreButton.setAttribute('aria-expanded', 'false');
 }
 
 function closeSlash() {
   slashStart = -1;
   slashMenu.classList.remove('open');
-  ed.removeAttribute('aria-activedescendant');
+  editor.removeAttribute('aria-activedescendant');
 }
 
 function insertSnippet(key, replaceSlash = false) {
   if (!SNIPPET_NAMES.has(key)) return;
   const sn = snippetParts(key);
   pushHistory(true);
-  let s = ed.selectionStart, e = ed.selectionEnd;
-  if (replaceSlash && slashStart >= 0) { s = slashStart; e = ed.selectionEnd; }
-  const sel = (replaceSlash ? '' : ed.value.slice(s, e)) || sn[1];
+  let s = editor.selectionStart, e = editor.selectionEnd;
+  if (replaceSlash && slashStart >= 0) { s = slashStart; e = editor.selectionEnd; }
+  const sel = (replaceSlash ? '' : editor.value.slice(s, e)) || sn[1];
   const rep = sn[0] + sel + sn[2];
-  ed.setRangeText(rep, s, e, 'select');
-  ed.selectionStart = s + sn[0].length;
-  ed.selectionEnd = s + sn[0].length + sel.length;
+  editor.setRangeText(rep, s, e, 'select');
+  editor.selectionStart = s + sn[0].length;
+  editor.selectionEnd = s + sn[0].length + sel.length;
   closeSlash();
   closeMenus();
   pushHistory(true);
-  ed.focus();
+  editor.focus();
   markDirty(true);
   render();
 }
@@ -60,18 +60,18 @@ function renderSlash(q) {
   if (!slashFiltered.length) { closeSlash(); return; }
   slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
   slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
-  ed.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
+  editor.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
   slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
-  const below = editorLineTop(ed.selectionStart) + editorLineHeight() - ed.scrollTop;
-  slashMenu.style.top = Math.max(12, Math.min(ed.clientHeight - 220, below)) + 'px';
+  const below = editorLineTop(editor.selectionStart) + editorLineHeight() - editor.scrollTop;
+  slashMenu.style.top = Math.max(12, Math.min(editor.clientHeight - 220, below)) + 'px';
   slashMenu.classList.add('open');
 }
 
 function checkSlashTrigger() {
-  const pos = ed.selectionStart;
-  if (pos !== ed.selectionEnd) { closeSlash(); return; }
-  const lineStart = ed.value.lastIndexOf('\n', pos - 1) + 1;
-  const m = ed.value.slice(lineStart, pos).match(/^\/([\p{L}\p{N}]*)$/u);
+  const pos = editor.selectionStart;
+  if (pos !== editor.selectionEnd) { closeSlash(); return; }
+  const lineStart = editor.value.lastIndexOf('\n', pos - 1) + 1;
+  const m = editor.value.slice(lineStart, pos).match(/^\/([\p{L}\p{N}]*)$/u);
   if (m) { slashStart = lineStart; slashIdx = 0; renderSlash(m[1]); }
   else closeSlash();
 }
@@ -82,7 +82,7 @@ function openMenu(btn, menu) {
   menu.classList.add('open');
   btn.setAttribute('aria-expanded', 'true');
 }
-for (const [btn, menu] of [[exportBtn, exportMenu], [moreBtn, moreMenu]]) {
+for (const [btn, menu] of [[exportButton, exportMenu], [moreButton, moreMenu]]) {
   btn.addEventListener('click', e => {
     e.stopPropagation();
     if (menu.classList.contains('open')) closeMenus();
@@ -113,16 +113,16 @@ for (const [btn, menu] of [[exportBtn, exportMenu], [moreBtn, moreMenu]]) {
   });
 }
 document.addEventListener('click', e => {
-  if (!exportMenu.contains(e.target) && e.target !== exportBtn && !moreMenu.contains(e.target) && e.target !== moreBtn) closeMenus();
-  if (!docPop.contains(e.target) && e.target !== docBtn) { docPop.classList.remove('open'); docBtn.setAttribute('aria-expanded', 'false'); }
+  if (!exportMenu.contains(e.target) && e.target !== exportButton && !moreMenu.contains(e.target) && e.target !== moreButton) closeMenus();
+  if (!docPop.contains(e.target) && e.target !== docButton) { docPop.classList.remove('open'); docButton.setAttribute('aria-expanded', 'false'); }
 });
 
 let cmdItems = [], cmdIdx = 0;
 function buildCmdItems() {
   return [
     ...paletteCommands(),
-    ...slashItems().map(it => ({ label: ui('palette.insertBlock', { name: it.name }), group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
-    ...appState.workspaceFiles.map(f => ({ label: ui('palette.openFile', { name: f.name }), group: ui('sidebar.title'), kbd: '', run: () => openByPath(f.path, f.name) })),
+    ...slashItems().map(it => ({ label: uiText('palette.insertBlock', { name: it.name }), group: it.sub, kbd: '', kw: it.kw, run: () => insertSnippet(it.key) })),
+    ...appState.workspaceFiles.map(f => ({ label: uiText('palette.openFile', { name: f.name }), group: uiText('sidebar.title'), kbd: '', run: () => openByPath(f.path, f.name) })),
   ];
 }
 
@@ -131,14 +131,14 @@ function renderCmdList() {
   const all = buildCmdItems();
   cmdItems = q ? all.filter(x => (x.label + ' ' + x.group + ' ' + (x.kw || '')).toLowerCase().includes(q)) : all.slice(0, 18);
   cmdIdx = Math.max(0, Math.min(cmdIdx, cmdItems.length - 1));
-  if (!cmdItems.length) { cmdList.innerHTML = `<div class="st-side-empty">${esc(ui('palette.noMatch'))}</div>`; return; }
+  if (!cmdItems.length) { cmdList.innerHTML = `<div class="st-side-empty">${esc(uiText('palette.noMatch'))}</div>`; return; }
   cmdList.innerHTML = cmdItems.map((it, i) => `<button type="button" class="st-cmd-item${i === cmdIdx ? ' active' : ''}" data-cmd-i="${i}"><span>${esc(it.label)}</span><span class="st-cmd-meta"><span>${esc(it.group)}</span>${it.kbd ? `<span class="st-kbd">${esc(it.kbd)}</span>` : ''}</span></button>`).join('');
   cmdList.querySelectorAll('[data-cmd-i]').forEach(b => b.addEventListener('click', () => { const it = cmdItems[+b.dataset.cmdI]; closeCmd(); it?.run(); }));
 }
 
 let cmdReturnFocus = null;
 function openCmd() { cmdReturnFocus = document.activeElement; closeMenus(); closeSlash(); cmdBg.classList.add('open'); cmdIn.value = ''; cmdIdx = 0; renderCmdList(); cmdIn.focus(); }
-function closeCmd() { cmdBg.classList.remove('open'); restoreFocus(cmdReturnFocus, ed); cmdReturnFocus = null; }
+function closeCmd() { cmdBg.classList.remove('open'); restoreFocus(cmdReturnFocus, editor); cmdReturnFocus = null; }
 cmdBg.addEventListener('keydown', e => trapTab(e, cmdBg.querySelector('[role=dialog]')));
 
 cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });

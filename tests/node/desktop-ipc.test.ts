@@ -73,7 +73,7 @@ test('tauri commands and camelcase arguments match studio js', () => {
 
 test('studio speaks one language in its page and native menus issue 90', () => {
   assert.match(readRepoText('packages/cli/studio/index.html'), /<html lang="en"/, 'the page starts in the base language; Studio sets <html lang> to the catalog it shows');
-  assert.ok(readRepoText(`${STUDIO_JS}/commands.js`).includes('const commandLabel = c => ui(`command.${c.id}`);'), 'Studio labels each command from the catalog');
+  assert.ok(readRepoText(`${STUDIO_JS}/commands.js`).includes('const commandLabel = c => uiText(`command.${c.id}`);'), 'Studio labels each command from the catalog');
   const menu = nativeMenu();
   assert.ok(menu.items.has('app-quit'));
   for (const cid of sorted(menu.items.keys()).filter(id => id !== 'app-quit')) {

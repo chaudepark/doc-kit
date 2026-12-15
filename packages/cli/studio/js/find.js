@@ -16,14 +16,14 @@ const editorLineHeight = () => appState.edFontSize * EDITOR_LINE_HEIGHT_PER_FONT
 let hiddenEditorCopyMeasuringWrappedLines = null;
 function editorLineTop(pos) {
   const lh = editorLineHeight();
-  const topCountingUnwrappedLines = (ed.value.slice(0, pos).split('\n').length - 1) * lh;
-  const host = ed.parentNode;
+  const topCountingUnwrappedLines = (editor.value.slice(0, pos).split('\n').length - 1) * lh;
+  const host = editor.parentNode;
   if (!host || typeof getComputedStyle !== 'function') return topCountingUnwrappedLines;
   const measure = hiddenEditorCopyIn(host);
-  measure.style.width = ed.offsetWidth + 'px';
-  measure.style.overflowY = ed.scrollHeight > ed.clientHeight ? 'scroll' : 'hidden';
-  measure.value = ed.value.slice(0, pos) + '\u200b';
-  const bottomOfLineAtPos = measure.scrollHeight - (parseFloat(getComputedStyle(ed).paddingBottom) || 0);
+  measure.style.width = editor.offsetWidth + 'px';
+  measure.style.overflowY = editor.scrollHeight > editor.clientHeight ? 'scroll' : 'hidden';
+  measure.value = editor.value.slice(0, pos) + '\u200b';
+  const bottomOfLineAtPos = measure.scrollHeight - (parseFloat(getComputedStyle(editor).paddingBottom) || 0);
   measure.value = '';
   return Number.isFinite(bottomOfLineAtPos) && bottomOfLineAtPos > 0 ? bottomOfLineAtPos - lh : topCountingUnwrappedLines;
 }
@@ -31,7 +31,7 @@ function editorLineTop(pos) {
 function hiddenEditorCopyIn(host) {
   if (hiddenEditorCopyMeasuringWrappedLines) return hiddenEditorCopyMeasuringWrappedLines;
   const copy = document.createElement('textarea');
-  copy.className = ed.className;
+  copy.className = editor.className;
   copy.tabIndex = -1;
   copy.setAttribute('aria-hidden', 'true');
   Object.assign(copy.style, { position: 'absolute', top: '0', left: '0', height: '0', visibility: 'hidden', pointerEvents: 'none' });
@@ -41,17 +41,17 @@ function hiddenEditorCopyIn(host) {
 }
 
 function scrollTextareaToOffset(pos) {
-  ed.scrollTop = Math.max(0, editorLineTop(pos) - ed.clientHeight * 0.35);
+  editor.scrollTop = Math.max(0, editorLineTop(pos) - editor.clientHeight * 0.35);
 }
 
 function jumpToLine(lineNo) {
-  const lines = ed.value.split('\n');
+  const lines = editor.value.split('\n');
   const clamped = Math.max(1, Math.min(lineNo, lines.length));
   let offset = 0;
   for (let i = 0; i < clamped - 1; i++) offset += lines[i].length + 1;
   showEditorIfReading();
-  ed.focus();
-  ed.setSelectionRange(offset, offset + lines[clamped - 1].length);
+  editor.focus();
+  editor.setSelectionRange(offset, offset + lines[clamped - 1].length);
   scrollTextareaToOffset(offset);
   updateCursorStats();
 }
@@ -72,7 +72,7 @@ function refreshFindMatches(jump = true) {
 function findMatchRanges(q) {
   const ranges = [];
   if (!q) return ranges;
-  const hay = findCase ? ed.value : ed.value.toLowerCase();
+  const hay = findCase ? editor.value : editor.value.toLowerCase();
   const ndl = findCase ? q : q.toLowerCase();
   let idx = hay.indexOf(ndl, 0);
   while (idx !== -1) {
@@ -88,10 +88,10 @@ function selectFindMatch(i, focusEd = true) {
   findCur = (i + findMatches.length) % findMatches.length;
   const [s, e] = findMatches[findCur];
   findCnt.textContent = `${findCur + 1}/${findMatches.length}`;
-  ed.setSelectionRange(s, e);
+  editor.setSelectionRange(s, e);
   scrollTextareaToOffset(s);
   updateCursorStats();
-  if (focusEd) ed.focus();
+  if (focusEd) editor.focus();
 }
 
 function openFind(withReplace = false) {
@@ -101,7 +101,7 @@ function openFind(withReplace = false) {
   findBar.classList.add('open');
   findBar.classList.toggle('with-rep', withReplace);
   findTogRep.textContent = withReplace ? '▾' : '▸';
-  const sel = ed.value.slice(ed.selectionStart, ed.selectionEnd);
+  const sel = editor.value.slice(editor.selectionStart, editor.selectionEnd);
   if (sel && !sel.includes('\n') && sel.length < 80) findIn.value = sel;
   findIn.focus();
   findIn.select();
@@ -110,7 +110,7 @@ function openFind(withReplace = false) {
 
 function closeFind() {
   findBar.classList.remove('open');
-  ed.focus();
+  editor.focus();
 }
 
 findTogRep.addEventListener('click', () => {
@@ -141,7 +141,7 @@ document.getElementById('rep-one').addEventListener('click', () => {
   if (!findMatches.length || findCur < 0) return;
   const [s, e] = findMatches[findCur], rep = repIn.value;
   pushHistory(true);
-  ed.setRangeText(rep, s, e, 'select');
+  editor.setRangeText(rep, s, e, 'select');
   pushHistory(true);
   markDirty(true);
   render();
@@ -152,6 +152,6 @@ document.getElementById('rep-all').addEventListener('click', () => {
   if (!q || !findMatches.length) return;
   const rep = repIn.value, cnt = findMatches.length;
   const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), findCase ? 'g' : 'gi');
-  applyEditorValue(ed.value.replace(re, () => rep), uiCount('toast.replaced', cnt));
+  applyEditorValue(editor.value.replace(re, () => rep), uiCount('toast.replaced', cnt));
   refreshFindMatches(false);
 });

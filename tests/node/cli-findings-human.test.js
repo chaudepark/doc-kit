@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../packages/cli/cli/findings.ts';
 import { diagnoseMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
-import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
+import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 
 const ANSI = /\x1b\[/;
 const BOLD = '\x1b[1m';
@@ -47,7 +47,7 @@ function onTerminal(args, { cwd, env = {} }) {
 }
 
 function guideFolder() {
-  const dir = tempDir('dockit-human-');
+  const dir = temporaryDirectory('dockit-human-');
   fs.writeFileSync(`${dir}/guide.md`, MANY_FINDINGS_MD);
   return dir;
 }

@@ -75,7 +75,7 @@ export function diagnoseFiles(files: readonly string[]): FindingsReport[] {
 
 export const HUMAN_FINDING_ORDER: readonly string[] = ['summary', 'glossary', 'two-meanings', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
 const HUMAN_SNIPPET_INDENT = '    ';
-const styled = (code: number, text: string, color: boolean): string => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
+const styled = (code: number, text: string, color: boolean): string => (color ? `\u001b[${code}m${text}\u001b[0m` : text);
 const bold = (text: string, color: boolean): string => styled(1, text, color);
 const dim = (text: string, color: boolean): string => styled(2, text, color);
 

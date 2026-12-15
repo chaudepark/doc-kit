@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node "$(dirname "$0")/../scripts/hooks/commit-msg.ts" "$@"
+exec node "$(dirname "$0")/../scripts/hooks/commit-message.ts" "$@"

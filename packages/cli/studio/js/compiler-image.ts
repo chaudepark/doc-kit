@@ -20,7 +20,7 @@ function _localImageRefusal(target: string): ImageRefusal | null {
 }
 const _hasUrlScheme = (target: string): boolean => /^[A-Za-z][A-Za-z0-9+.-]+:/.test(target);
 function _scriptSafeImageSource(target: string): string {
-  const runsScript = /^(?:javascript|vbscript|file):|^data:(?!image\/)/i.test(target.replace(/[\u0000-\u001f\s]+/g, '')) || target.includes('\x00');
+  const runsScript = /^(?:javascript|vbscript|file):|^data:(?!image\/)/i.test(target.replace(/[\u0000-\u001f\s]+/g, '')) || target.includes('\u0000');
   return runsScript ? '#' : target;
 }
 function _altTextInPlaceOfImage(image: ImageRef): string {
@@ -55,7 +55,7 @@ function _strictUtf8(bytes: Uint8Array): string | null {
 }
 function _looksLikeSvg(bytes: Uint8Array): boolean {
   const head = _strictUtf8(bytes.subarray(0, 4096));
-  if (head === null || head.includes('\x00')) return false;
+  if (head === null || head.includes('\u0000')) return false;
   return /^<svg[\s>]/.test(head.replace(/^(?:\s+|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*/i, ''));
 }
 function _sniffImageMime(bytes: Uint8Array): string | null {
@@ -67,7 +67,7 @@ function _sniffImageMime(bytes: Uint8Array): string | null {
 }
 function _svgMarkupWhenSafe(file: ImageFile): string | null {
   const text = file.text();
-  return _rawHtmlSafe(text) ? text.replace(/<\?xml[^>]*\?>/g, '').replace(/\x00/g, '').trim() : null;
+  return _rawHtmlSafe(text) ? text.replace(/<\?xml[^>]*\?>/g, '').replace(/\u0000/g, '').trim() : null;
 }
 const _optionalFigcaption = (alt: string): string => (alt ? `<figcaption>${_escText(alt)}</figcaption>` : '');
 function _inlineSvgImage(svg: string, image: ImageRef): string {

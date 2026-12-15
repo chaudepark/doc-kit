@@ -91,7 +91,7 @@ function _glossaryEntries(lines: readonly string[]): IndexedGlossaryEntry[] {
   return entries;
 }
 const _escapeForRegExp = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const _glossaryWordPattern = (word: string): string => (/^[A-Za-z0-9 \x5f-]+$/.test(word) ? `(?<![A-Za-z0-9_&#])${_escapeForRegExp(word)}(?![A-Za-z0-9_])` : _escapeForRegExp(word));
+const _glossaryWordPattern = (word: string): string => (/^[A-Za-z0-9 _-]+$/.test(word) ? `(?<![A-Za-z0-9_&#])${_escapeForRegExp(word)}(?![A-Za-z0-9_])` : _escapeForRegExp(word));
 function _glossaryTermPattern(byWord: ReadonlyMap<string, unknown>): RegExp | null {
   if (!byWord.size) return null;
   return new RegExp([...byWord.keys()].sort((longer, shorter) => shorter.length - longer.length).map(_glossaryWordPattern).join('|'), 'g');

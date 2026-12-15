@@ -27,7 +27,7 @@ export const textIn = (lang: string, key: string, params?: TextParams): string =
 
 export type CountParams = TextParams & { readonly count: number };
 
-export const countIn = (lang: string, key: string, params: CountParams): string => textOf(i18nCount(lang, key, params.count, params));
+export const countIn = (lang: string, key: string, params: CountParams): string => textOf(i18nCount(lang, key, { count: params.count, params }));
 
 export const cliText = (key: string, params?: TextParams): string => textIn(cliLang(), key, params);
 

@@ -1,9 +1,7 @@
-import { ui } from './language.ts';
+import { uiText } from './language.ts';
 import { datasetOf, pageElement } from './schemas/page.ts';
 import { saveEditorFontSize } from './schemas/settings.ts';
-import { appState, docBody, docBtn, docPop, ed, esc, showToast } from './state.ts';
-
-declare function jumpToLine(lineNo: number): void;
+import { appState, docBody, docButton, docPop, editor, esc, showToast } from './state.ts';
 
 type EditorWarning = { readonly line: number; readonly message: string };
 type EditorMark = { readonly line: number; readonly rects: readonly DOMRect[] };
@@ -20,6 +18,11 @@ const EDITOR_TEXT_LAYOUT_PROPERTIES = [
   'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
 ] as const;
 let editorWarningsByLine = new Map<number, string[]>();
+let jumpToLineOfFinding: (line: number) => void = () => {};
+
+function jumpToLinesOfFindingsWith(jump: (line: number) => void): void {
+  jumpToLineOfFinding = jump;
+}
 
 function warningsByLine(warnings: Iterable<EditorWarning>): Map<number, string[]> {
   const byLine = new Map<number, string[]>();
@@ -60,8 +63,7 @@ function rectUnderPointer(rect: DOMRect, point: EditorPoint, lineHeight: number)
   return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top - reach && point.y <= rect.bottom + reach;
 }
 
-function lineUnderPointer(marks: readonly EditorMark[], ...[pointerX, pointerY, lineHeight]: [pointerX: number, pointerY: number, lineHeight: number]): number {
-  const point = { x: pointerX, y: pointerY };
+function lineUnderPointer(marks: readonly EditorMark[], point: EditorPoint, lineHeight: number): number {
   for (const { line, rects } of marks) {
     if (rects.some(rect => rectUnderPointer(rect, point, lineHeight))) return line;
   }
@@ -72,13 +74,13 @@ function markWarningsInEditor(warnings: Iterable<EditorWarning>): void {
   editorWarningsByLine = warningsByLine(warnings);
   hideEditorTip();
   edMarks.hidden = editorWarningsByLine.size === 0;
-  edMarksText.innerHTML = editorMarksHtml(ed.value, editorWarningsByLine);
+  edMarksText.innerHTML = editorMarksHtml(editor.value, editorWarningsByLine);
   layoutEditorMarks();
 }
 
 function layoutEditorMarks(): void {
   if (edMarks.hidden || typeof getComputedStyle !== 'function') return;
-  const layout = editorMirrorLayout(getComputedStyle(ed), ed);
+  const layout = editorMirrorLayout(getComputedStyle(editor), editor);
   Object.assign(edMarks.style, layout.frame);
   Object.assign(edMarksText.style, layout.text);
 }
@@ -88,16 +90,16 @@ function setEditorZoom(delta: number): void {
   document.documentElement.style.setProperty('--ed-size', appState.edFontSize + 'px');
   layoutEditorMarks();
   saveEditorFontSize(String(appState.edFontSize));
-  showToast(ui('toast.editorSize', { size: Math.round(appState.edFontSize) }));
+  showToast(uiText('toast.editorSize', { size: Math.round(appState.edFontSize) }));
 }
 
 function followEditorScrollWithMarks(): void {
   hideEditorTip();
-  if (!edMarks.hidden) edMarksText.style.transform = editorMarksTransform(ed);
+  if (!edMarks.hidden) edMarksText.style.transform = editorMarksTransform(editor);
 }
 
 function marksInEditor(): EditorMark[] {
-  return [...edMarksText.querySelectorAll<HTMLElement>('.st-ed-warn')].map(span => ({ line: Number(span.dataset['line']), rects: [...span.getClientRects()] }));
+  return [...edMarksText.querySelectorAll('.st-ed-warn')].map(span => ({ line: Number(datasetOf(span)?.['line']), rects: [...span.getClientRects()] }));
 }
 
 function placeEditorTip(line: number, left: number, top: number): void {
@@ -109,7 +111,7 @@ function placeEditorTip(line: number, left: number, top: number): void {
 
 function showEditorTipAt(event: MouseEvent): void {
   if (edMarks.hidden || typeof getComputedStyle !== 'function') return;
-  const line = lineUnderPointer(marksInEditor(), event.clientX, event.clientY, parseFloat(getComputedStyle(ed).lineHeight) || 0);
+  const line = lineUnderPointer(marksInEditor(), { x: event.clientX, y: event.clientY }, parseFloat(getComputedStyle(editor).lineHeight) || 0);
   if (!line) {
     hideEditorTip();
     return;
@@ -118,7 +120,7 @@ function showEditorTipAt(event: MouseEvent): void {
 }
 
 const KEYS_THAT_MOVE_THE_CARET = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
-const caretLine = (): number => ed.value.slice(0, ed.selectionStart).split('\n').length;
+const caretLine = (): number => editor.value.slice(0, editor.selectionStart).split('\n').length;
 
 function showEditorTipAtCaretLine(): void {
   if (edMarks.hidden) return;
@@ -139,8 +141,8 @@ function jumpToFindingLine(event: Event): void {
   const line = Number(datasetOf(event.target)?.['line']);
   if (!line) return;
   docPop.classList.remove('open');
-  docBtn.setAttribute('aria-expanded', 'false');
-  jumpToLine(line);
+  docButton.setAttribute('aria-expanded', 'false');
+  jumpToLineOfFinding(line);
   showEditorTipAtCaretLine();
 }
 
@@ -148,12 +150,12 @@ function hideEditorTip(): void {
   edTip.hidden = true;
 }
 
-ed.addEventListener('scroll', followEditorScrollWithMarks);
-ed.addEventListener('mousemove', showEditorTipAt);
-ed.addEventListener('mouseleave', hideEditorTip);
-ed.addEventListener('keydown', hideEditorTip);
-ed.addEventListener('keyup', showEditorTipAfterCaretKey);
+editor.addEventListener('scroll', followEditorScrollWithMarks);
+editor.addEventListener('mousemove', showEditorTipAt);
+editor.addEventListener('mouseleave', hideEditorTip);
+editor.addEventListener('keydown', hideEditorTip);
+editor.addEventListener('keyup', showEditorTipAfterCaretKey);
 docBody.addEventListener('click', jumpToFindingLine);
-if (typeof ResizeObserver === 'function') new ResizeObserver(layoutEditorMarks).observe(ed);
+if (typeof ResizeObserver === 'function') new ResizeObserver(layoutEditorMarks).observe(editor);
 
-export { EDITOR_TEXT_LAYOUT_PROPERTIES, KEYS_THAT_MOVE_THE_CARET, caretLine, cssPixels, edMarks, edMarksText, edTip, editorMarksHtml, editorMarksTransform, editorMirrorLayout, editorWarningsByLine, followEditorScrollWithMarks, hideEditorTip, jumpToFindingLine, layoutEditorMarks, lineUnderPointer, markWarningsInEditor, markedEditorLine, marksInEditor, placeEditorTip, setEditorZoom, showEditorTipAfterCaretKey, showEditorTipAt, showEditorTipAtCaretLine, warningsByLine };
+export { EDITOR_TEXT_LAYOUT_PROPERTIES, KEYS_THAT_MOVE_THE_CARET, caretLine, cssPixels, edMarks, edMarksText, edTip, editorMarksHtml, editorMarksTransform, editorMirrorLayout, editorWarningsByLine, followEditorScrollWithMarks, hideEditorTip, jumpToFindingLine, jumpToLinesOfFindingsWith, layoutEditorMarks, lineUnderPointer, markWarningsInEditor, markedEditorLine, marksInEditor, placeEditorTip, setEditorZoom, showEditorTipAfterCaretKey, showEditorTipAt, showEditorTipAtCaretLine, warningsByLine };

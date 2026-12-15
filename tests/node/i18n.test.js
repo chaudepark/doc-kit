@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
-import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/page.js';
+import vm from 'node:vm';
+import { ENHANCE_JS, readerTextByPageLanguage, withReaderText } from '../../packages/cli/cli/page.ts';
+import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { isUserFacingText, jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { pageScriptFiles, pageScriptSources } from './page-script.js';
-import { REPO, tempDir } from './run.js';
+import { REPO, temporaryDirectory } from './run.js';
+import { PAGE_SCRIPT_DIR } from '../../scripts/minify-js.js';
 
 const I18N_DIR = `${REPO}/packages/cli/i18n`;
 const PLACEHOLDER = /\{(\w+)\}/g;
@@ -16,6 +20,14 @@ const catalogLanguages = () => fs.readdirSync(I18N_DIR).filter(name => name.ends
 const placeholders = text => [...new Set([...text.matchAll(PLACEHOLDER)].map(match => match[1]))].sort();
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const HTML_SPECIALS = /[<>&"]/;
+const READER_TEXT_KEYS = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress'];
+const readerTextsOf = catalog => Object.fromEntries(READER_TEXT_KEYS.map(key => [key, catalog[`page.reader.${key}`]]));
+const shippedReaderText = () => JSON.parse(readerTextByPageLanguage().slice(1, -1).replace(/\\(.)/g, (_whole, escaped) => (escaped === 'n' ? '\n' : escaped)));
+const READER_TEXT_MODULES = ['schemas/page-data', 'schemas/reader-text', 'reader-text'];
+const pageReaderTextIn = lang => {
+  const modules = READER_TEXT_MODULES.map(name => classicScriptSource(stripTypeScriptTypes(fs.readFileSync(`${PAGE_SCRIPT_DIR}/${name}.ts`, 'utf-8'))));
+  return vm.runInNewContext(withReaderText(`const rootElement = { lang: ${JSON.stringify(lang)} };\n${modules.join('\n')}\nREADER_TEXT;`));
+};
 
 const EVERY_FINDING = [
   { code: 'summary', line: 1 },
@@ -108,13 +120,30 @@ test('a generated page takes its reader text from the document language', () => 
 
 test('the page script holds the reader text of every catalog and chooses it by the page lang', () => {
   assert.equal(ENHANCE_JS.split(readerTextByPageLanguage()).length, 2, 'the shipped page script holds the reader text once');
-  assert.match(pageScriptSources(), /^const READER_TEXT=__READER_TEXT__;$/m);
+  assert.match(pageScriptSources(), /^const READER_TEXT_JSON='__READER_TEXT__';$/m);
   assert.ok(!ENHANCE_JS.includes('__READER_TEXT__'));
-  for (const lang of catalogLanguages().filter(name => name !== 'en')) assert.ok(readerTextByPageLanguage().includes(`document.documentElement.lang==='${lang}'?{`), lang);
-  assert.doesNotMatch(readerTextByPageLanguage(), /rootElement/, 'the reader text reads only globals: the minified page script renames its own bindings');
-  assert.ok(readerTextByPageLanguage().includes('checklistProgress:(done,total)=>`${done} / ${total} 完了`'));
-  assert.ok(readerTextByPageLanguage().endsWith(`noSearchMatches:'No matches',copied:'Copied',checklistProgress:(done,total)=>\`\${done} / \${total} done\`}`));
+  assert.match(readerTextByPageLanguage(), /^'\{.*\}'$/, 'the reader text is data, a string literal of JSON the page schema module parses and checks');
   assert.doesNotMatch(readerTextByPageLanguage(), /\n/, 'the reader text ships on one line, like the minified script around it');
+  const shipped = shippedReaderText();
+  assert.deepEqual(Object.keys(shipped.byLanguage), catalogLanguages().filter(name => name !== 'en'));
+  for (const lang of catalogLanguages().filter(name => name !== 'en')) assert.deepEqual(shipped.byLanguage[lang], readerTextsOf(readCatalog(lang)), lang);
+  assert.deepEqual(shipped.fallback, readerTextsOf(readCatalog('en')));
+  assert.equal(shipped.byLanguage.ja.checklistProgress, '{done} / {total} 完了');
+});
+
+test('the page script reads the reader text of the page lang as written, else english, and fills its placeholders', () => {
+  const params = { readingTime: ['3'], simpleViewNotice: [4], checklistProgress: [2, 5] };
+  const paramNames = { readingTime: ['mins'], simpleViewNotice: ['foldedCount'], checklistProgress: ['done', 'total'] };
+  for (const lang of [...catalogLanguages(), 'fr', 'ja-JP', 'JA', '']) {
+    const readerText = pageReaderTextIn(lang);
+    for (const key of READER_TEXT_KEYS) {
+      const values = Object.fromEntries((paramNames[key] ?? []).map((name, index) => [name, params[key][index]]));
+      const shown = Object.hasOwn(params, key) ? readerText[key](...params[key]) : readerText[key];
+      assert.equal(shown, i18nText(lang, `page.reader.${key}`, values), `${lang} ${key}`);
+    }
+  }
+  assert.equal(pageReaderTextIn('ja').checklistProgress(2, 5), '2 / 5 完了');
+  assert.equal(pageReaderTextIn('ja-JP').readingTime('3'), '~3 min read');
 });
 
 test('dockit new writes the template of the language from the catalog', () => {
@@ -137,7 +166,7 @@ test('every finding reads in every catalog from the same structured object', () 
 });
 
 test('adding a language is a new catalog file and nothing else', () => {
-  const copy = tempDir('dockit-i18n-');
+  const copy = temporaryDirectory('dockit-i18n-');
   fs.cpSync(`${REPO}/packages/cli`, `${copy}/packages/cli`, { recursive: true });
   const german = { ...readCatalog('en'), 'language.name': 'Deutsch', 'page.chrome.searchPage': 'Seite durchsuchen (/)', 'page.reader.copied': 'Kopiert' };
   fs.writeFileSync(`${copy}/packages/cli/i18n/de.json`, JSON.stringify(german, null, 2));
@@ -146,7 +175,7 @@ test('adding a language is a new catalog file and nothing else', () => {
   assert.equal(result.status, 0, result.stderr);
   const page = fs.readFileSync(`${copy}/guide.html`, 'utf-8');
   assert.ok(page.includes('placeholder="Seite durchsuchen (/)"'), 'the page chrome reads the new catalog');
-  assert.ok(page.includes("document.documentElement.lang==='de'?{"), 'the page script reads the new catalog');
+  assert.ok(page.includes('"de":{"switchToDark":"Dark"') && page.includes('"copied":"Kopiert"'), 'the page script reads the new catalog');
 });
 
 test('the string scanner finds japanese and english sentences but not markup', () => {
@@ -159,7 +188,7 @@ test('the string scanner finds japanese and english sentences but not markup', (
 
 test('generated-page text lives in the catalogs, not in the page code', () => {
   const compilerParts = fs.readdirSync(`${REPO}/packages/cli/studio/js`).filter(name => /^compiler(?:-[a-z-]+)?\.ts$/.test(name)).map(name => `packages/cli/studio/js/${name}`);
-  for (const file of [...pageScriptFiles(), ...['packages/cli/cli/page.js', 'packages/cli/cli/html.js', ...compilerParts, 'packages/cli/studio/js/i18n.ts'].map(rel => `${REPO}/${rel}`)]) {
+  for (const file of [...pageScriptFiles(), ...['packages/cli/cli/page.ts', 'packages/cli/cli/html.js', ...compilerParts, 'packages/cli/studio/js/i18n.ts'].map(rel => `${REPO}/${rel}`)]) {
     const source = fs.readFileSync(file, 'utf-8');
     assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
   }

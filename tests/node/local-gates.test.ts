@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { HOOKS, expectShell, installHook, tempDir } from './gate-helpers.ts';
+import { HOOKS, expectShell, installHook, temporaryDirectory } from './gate-helpers.ts';
 
 const PUSH = 'git push -q origin main';
 const SIGNING_REPO =
@@ -12,7 +12,7 @@ const SIDE_MERGE =
   ' && git checkout -q main && git merge -q --no-ff --no-edit side';
 
 async function pushingRepo(ciExit = 0): Promise<string> {
-  const root = tempDir();
+  const root = temporaryDirectory();
   await expectShell(root, 'git init -q --bare -b main remote.git', { code: 0 });
   const repo = `${root}/work`;
   mkdirSync(repo);

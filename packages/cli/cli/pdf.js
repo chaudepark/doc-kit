@@ -7,7 +7,7 @@ import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.ts
 import { needFile, tellWritten } from './interactive.js';
 import { fail, writeText } from './io.ts';
 import { cliText } from './lang.ts';
-import { buildMarkdownFile } from './page.js';
+import { buildMarkdownFile } from './page.ts';
 import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.ts';
 import { PY_SPACE, formatFixed, startTimer } from './text.ts';
 

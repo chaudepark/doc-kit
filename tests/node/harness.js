@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
-import { ENHANCE_JS } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS } from '../../packages/cli/cli/page.ts';
 import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
 import { formatFixed } from '../../packages/cli/cli/text.ts';
 
@@ -33,9 +33,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const argv = process.argv.slice(2);
 const printTo = argv.find(arg => arg.startsWith('--print-to-pdf=')).slice('--print-to-pdf='.length);
-const tempDir = path.dirname(printTo);
+const temporaryDirectory = path.dirname(printTo);
 fs.copyFileSync(fileURLToPath(argv[argv.length - 1]), printTo);
-fs.writeFileSync('browser-args.json', JSON.stringify(argv.map(arg => arg.replaceAll(tempDir, '<TMP>')), null, 1));
+fs.writeFileSync('browser-args.json', JSON.stringify(argv.map(arg => arg.replaceAll(temporaryDirectory, '<TMP>')), null, 1));
 `, { mode: 0o755 });
 
 after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));

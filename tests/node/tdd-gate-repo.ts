@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { HOOKS, expectShell, installHook, shell, tempDir } from './gate-helpers.ts';
+import { HOOKS, expectShell, installHook, shell, temporaryDirectory } from './gate-helpers.ts';
 
 export const GATE = `${HOOKS}/tdd-gate`;
 export const RUST = 'crates/dockit-core/src/scope.rs';
@@ -44,7 +44,7 @@ export async function subject(repo: string): Promise<string> {
 }
 
 export async function tddRepo(): Promise<string> {
-  const repo = tempDir();
+  const repo = temporaryDirectory();
   for (const [rel, text] of Object.entries(FILES)) writeRepoFile(repo, rel, text);
   await expectShell(repo, 'git init -q -b main && git add -A && git commit -q -m start', { code: 0 });
   installHook(repo, 'pre-commit', `exec "${GATE}" pre`);

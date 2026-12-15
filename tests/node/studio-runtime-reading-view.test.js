@@ -30,7 +30,7 @@ const SHARED_HELPERS = String.raw`
 const mode = () => splitEl.dataset.mode;
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
 const studioReady = async () => { while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1)); };
-ed.setSelectionRange = (s, e) => { ed.selectionStart = s; ed.selectionEnd = e; };
+editor.setSelectionRange = (s, e) => { editor.selectionStart = s; editor.selectionEnd = e; };
 function key(k, props = {}) {
   const ev = Object.assign({
     key: k, code: '', keyCode: 0, isComposing: false, metaKey: false, ctrlKey: true, shiftKey: false, altKey: false,
@@ -56,8 +56,8 @@ const drop = name => toWindow('drop', { preventDefault() {}, dataTransfer: { ite
   await studioReady();
   assert.strictEqual(mode(), 'split', 'the welcome guide is a template to write in, so it opens in the editor');
 
-  ed.blur = () => { document.activeElement = null; };
-  document.activeElement = ed;
+  editor.blur = () => { document.activeElement = null; };
+  document.activeElement = editor;
   await drop('dropped.md');
   assert.strictEqual(appState.currentName, 'dropped.md');
   assert.strictEqual(mode(), 'preview', 'a dropped file opens in the reading view');

@@ -46,13 +46,13 @@ async function runProjectSearch() {
     hits = await tauriInvoke('search_in_folder', { root: appState.workspaceRoot, query: q });
   } catch (e) {
     hits = [];
-    if (seq === projSeq) showToast(ui('toast.searchFailed', { error: errorText(e) }));
+    if (seq === projSeq) showToast(uiText('toast.searchFailed', { error: errorText(e) }));
   }
   if (seq !== projSeq || appState.sideTab !== 'search') return;
   showProjectSearchHits(hits);
 }
 
-const sideNotice = key => `<div class="st-side-empty" data-i18n="${key}">${esc(ui(key))}</div>`;
+const sideNotice = key => `<div class="st-side-empty" data-i18n="${key}">${esc(uiText(key))}</div>`;
 
 function projectSearchCannotRunNotice(q) {
   if (!appState.workspaceRoot) return sideNotice('search.needsFolder');
@@ -231,11 +231,11 @@ async function confirmDiscardUnsaved(kind = 'discard') {
     try {
       return Boolean(await tauriInvoke('confirm_discard_unsaved', { kind }));
     } catch (e) {
-      showToast(ui('toast.confirmFailed', { error: errorText(e) }));
+      showToast(uiText('toast.confirmFailed', { error: errorText(e) }));
       return false;
     }
   }
-  const msg = ui(kind === 'replace' ? 'confirm.replace' : 'confirm.discard');
+  const msg = uiText(kind === 'replace' ? 'confirm.replace' : 'confirm.discard');
   return typeof window.confirm === 'function' ? window.confirm(msg) : true;
 }
 
@@ -256,7 +256,7 @@ function showOpenedFolderInSidebar(res) {
   setSideTab('files');
   renderSidebar(res.files, res.name);
   const opened = { name: res.name, count: res.files.length };
-  showToast(res.truncated ? ui('toast.folderOpenedPartly', opened) : uiCount('toast.folderOpened', opened.count, opened));
+  showToast(res.truncated ? uiText('toast.folderOpenedPartly', opened) : uiCount('toast.folderOpened', opened.count, opened));
 }
 
 function readmeOrFirstFile(files) {
@@ -267,9 +267,9 @@ function setDocument({ name, path, handle, text = '', dirty, toast, keepHistory,
   if (keepHistory) pushHistory(true);
   appState.docSeq++;
   appState.fileHandle = handle || null;
-  ed.value = text;
-  ed.selectionStart = 0;
-  ed.selectionEnd = 0;
+  editor.value = text;
+  editor.selectionStart = 0;
+  editor.selectionEnd = 0;
   setFileMeta(name || 'untitled.md', path || null, Boolean(dirty));
   revealOpenFileInSidebar();
   setViewMode(viewForDocument(text, existingFile));
@@ -285,7 +285,7 @@ function recordDocumentInHistory(text, keepHistory) {
 
 function announceDocument(toast, keepHistory) {
   if (!toast) return;
-  showToast(keepHistory ? ui('toast.undoable', { action: toast }) : toast);
+  showToast(keepHistory ? uiText('toast.undoable', { action: toast }) : toast);
 }
 
 async function newDocument() {
@@ -296,13 +296,13 @@ async function newDocument() {
     handle: null,
     text: presetText('blank'),
     dirty: false,
-    toast: ui('toast.newDocument'),
+    toast: uiText('toast.newDocument'),
     keepHistory: true,
   });
   return true;
 }
 
-async function loadPreset(name, toast = ui('toast.template'), lang = studioLang) {
+async function loadPreset(name, toast = uiText('toast.template'), lang = studioLang) {
   if (!STUDIO_TEMPLATES.has(name)) return false;
   if (!(await confirmDiscardUnsaved('replace'))) return false;
   setDocument({
@@ -331,7 +331,7 @@ async function openByPath(path, name, { skipConfirm = false } = {}) {
     });
     return true;
   } catch (e) {
-    showToast(ui('toast.readFailed', { error: errorText(e) }));
+    showToast(uiText('toast.readFailed', { error: errorText(e) }));
     return false;
   }
 }
@@ -393,7 +393,7 @@ async function openFile() {
 async function pickAndOpenFileInDesktopApp() {
   if (!(await confirmDiscardUnsaved('discard'))) return;
   let res = null;
-  try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast(ui('toast.openFailed', { error: errorText(e) })); }
+  try { res = await tauriInvoke('pick_open_file'); } catch (e) { showToast(uiText('toast.openFailed', { error: errorText(e) })); }
   if (res) await window.__dkNative.openFile(res, { skipConfirm: true });
 }
 
@@ -404,7 +404,7 @@ async function pickAndOpenFileInBrowser() {
     const f = await h.getFile();
     await loadIncomingText(f.name, await f.text(), h, { skipConfirm: true });
   } catch (e) {
-    if (!userClosedFilePicker(e)) showToast(ui('toast.openFailed', { error: errorText(e) }));
+    if (!userClosedFilePicker(e)) showToast(uiText('toast.openFailed', { error: errorText(e) }));
   }
 }
 
@@ -412,13 +412,13 @@ async function openFolder() {
   closeMenus();
   if (IS_TAURI) { await pickAndOpenFolderInDesktopApp(); return; }
   if (appState.isStudioServer) { await listStudioServerFolderInSidebar(); return; }
-  showToast(ui('unavailable.folders'));
+  showToast(uiText('unavailable.folders'));
 }
 
 async function pickAndOpenFolderInDesktopApp() {
   if (!(await confirmDiscardUnsaved('discard'))) return;
   let res = null;
-  try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast(ui('toast.openFailed', { error: errorText(e) })); }
+  try { res = await tauriInvoke('pick_open_folder'); } catch (e) { showToast(uiText('toast.openFailed', { error: errorText(e) })); }
   if (res) await applyOpenedFolder(res, { skipConfirm: true });
 }
 
@@ -430,7 +430,7 @@ async function listStudioServerFolderInSidebar() {
     bodyEl.classList.remove('no-side');
     renderSidebar(d.files, d.root);
   } catch (e) {
-    showToast(ui('toast.listFailed', { error: errorText(e) }));
+    showToast(uiText('toast.listFailed', { error: errorText(e) }));
   }
 }
 
@@ -454,20 +454,20 @@ async function saveFile(forceSaveAs = false) {
   try {
     await saveFileNow(forceSaveAs);
   } catch (e) {
-    if (!userClosedFilePicker(e)) showToast(ui('toast.saveFailed', { error: errorText(e) }));
+    if (!userClosedFilePicker(e)) showToast(uiText('toast.saveFailed', { error: errorText(e) }));
   }
 }
 
 async function saveFileNow(forceSaveAs) {
   const asNew = forceSaveAs === true;
-  const saving = trackSaveOfCurrentText(ed.value);
+  const saving = trackSaveOfCurrentText(editor.value);
   if (IS_TAURI) { await saveFileInDesktopApp(asNew, saving); return; }
   if (!asNew && savesInPlaceOnStudioServer()) { await saveFileOnStudioServer(saving); return; }
   if (!asNew && savesInPlaceToOpenedFileHandle()) { await saveFileToOpenedFileHandle(saving); return; }
   if (window.showSaveFilePicker) { await saveFileWithBrowserPicker(saving); return; }
   downloadBlob(appState.currentName, new Blob([saving.content], { type: 'text/markdown;charset=utf-8' }));
   saving.markCleanIfStillSameDocumentAndText();
-  showToast(ui('toast.downloaded', { name: appState.currentName }));
+  showToast(uiText('toast.downloaded', { name: appState.currentName }));
 }
 
 function trackSaveOfCurrentText(content) {
@@ -475,11 +475,11 @@ function trackSaveOfCurrentText(content) {
   return {
     content,
     markCleanIfStillSameDocumentAndText: () => {
-      if (appState.docSeq === startDoc && ed.value === content) markDirty(false);
+      if (appState.docSeq === startDoc && editor.value === content) markDirty(false);
     },
     showSavedFileIfStillSameDocument: (newName, newPath, newHandle) => {
       if (appState.docSeq !== startDoc) return;
-      const unchanged = ed.value === content;
+      const unchanged = editor.value === content;
       if (newHandle !== undefined) appState.fileHandle = newHandle;
       setFileMeta(newName, newPath, !unchanged);
     },
@@ -499,13 +499,13 @@ async function saveFileInDesktopApp(asNew, saving) {
   if (!asNew && appState.currentPath) {
     await tauriInvoke('write_text_file', { path: appState.currentPath, content });
     saving.markCleanIfStillSameDocumentAndText();
-    showToast(ui('toast.saved'));
+    showToast(uiText('toast.saved'));
     return;
   }
   const saved = await tauriInvoke('pick_save_file', { defaultName: appState.currentName, content });
   if (!saved) return;
   saving.showSavedFileIfStillSameDocument(saved.name, saved.path, null);
-  showToast(ui('toast.savedAs', { name: saved.name }));
+  showToast(uiText('toast.savedAs', { name: saved.name }));
 }
 
 async function saveFileOnStudioServer(saving) {
@@ -516,11 +516,11 @@ async function saveFileOnStudioServer(saving) {
       headers: studioApiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ path: appState.currentPath, content }),
     });
-    if (!r.ok) { showToast(ui('toast.saveFailedHttp', { status: r.status })); return; }
+    if (!r.ok) { showToast(uiText('toast.saveFailedHttp', { status: r.status })); return; }
     saving.markCleanIfStillSameDocumentAndText();
-    showToast(ui('toast.saved'));
+    showToast(uiText('toast.saved'));
   } catch (e) {
-    showToast(ui('toast.saveFailed', { error: errorText(e) }));
+    showToast(uiText('toast.saveFailed', { error: errorText(e) }));
   }
 }
 
@@ -528,7 +528,7 @@ async function saveFileToOpenedFileHandle(saving) {
   const w = await appState.fileHandle.createWritable();
   await w.write(saving.content); await w.close();
   saving.markCleanIfStillSameDocumentAndText();
-  showToast(ui('toast.saved'));
+  showToast(uiText('toast.saved'));
 }
 
 async function saveFileWithBrowserPicker(saving) {
@@ -536,7 +536,7 @@ async function saveFileWithBrowserPicker(saving) {
   const w = await h.createWritable();
   await w.write(saving.content); await w.close();
   saving.showSavedFileIfStillSameDocument(h.name, null, h);
-  showToast(ui('toast.savedAs', { name: h.name }));
+  showToast(uiText('toast.savedAs', { name: h.name }));
 }
 
 async function exportHtml() {
@@ -544,15 +544,15 @@ async function exportHtml() {
   const htmlName = appState.currentName.replace(/\.(md|markdown|txt)$/i, '') + '.html';
   if (IS_TAURI) { await exportHtmlInDesktopApp(htmlName); return; }
   downloadBlob(htmlName, new Blob([appState.lastHtml], { type: 'text/html;charset=utf-8' }));
-  showToast(ui('toast.exported', { name: htmlName }));
+  showToast(uiText('toast.exported', { name: htmlName }));
 }
 
 async function exportHtmlInDesktopApp(htmlName) {
   try {
     const saved = await tauriInvoke('pick_save_html', { defaultName: htmlName, content: appState.lastHtml });
-    if (saved) showToast(ui('toast.exported', { name: saved.name }));
+    if (saved) showToast(uiText('toast.exported', { name: saved.name }));
   } catch (e) {
-    showToast(ui('toast.exportFailed', { error: errorText(e) }));
+    showToast(uiText('toast.exportFailed', { error: errorText(e) }));
   }
 }
 
@@ -569,7 +569,7 @@ function markdownFileDocument(name, txt, handle) {
     handle: handle || null,
     text: txt,
     dirty: false,
-    toast: ui('toast.opened', { name }),
+    toast: uiText('toast.opened', { name }),
     keepHistory: false,
     existingFile: true,
   };

@@ -10,7 +10,7 @@ import { decodeUtf8, fail, isOsError, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { isRepoCheckout } from './maintainer.js';
 import { I18N_CATALOGS } from './catalogs.ts';
-import { ENHANCE_JS } from './page.js';
+import { ENHANCE_JS } from './page.ts';
 import { findBrowser } from './pdf.js';
 import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.ts';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.ts';

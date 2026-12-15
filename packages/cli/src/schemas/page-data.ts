@@ -15,4 +15,4 @@ const parsed=parsedJsonOrEmptyObject(text);
 return{glossary:listOf(parsed,'glossary').map(glossaryEntryOf),terms:termsOf(parsed),search:listOf(parsed,'search').map(searchHitOf)};
 };
 export type { GlossaryEntry, PageData, SearchHit, TermExplanation };
-export { pageDataOf };
+export { fieldOf, pageDataOf, parsedJsonOrEmptyObject, textOf };

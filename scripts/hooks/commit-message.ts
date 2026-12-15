@@ -1,7 +1,7 @@
 import { commitMessageProblems, reportedExitCode } from './conventional-commit.ts';
 import { GitFailure, git } from './git.ts';
 import { quoted } from './quote.ts';
-import { type CommitMsgCommand, commitMsgCommand } from './schemas/command-line.ts';
+import { type CommitMessageCommand, commitMessageCommand } from './schemas/command-line.ts';
 import { parseCommitMessage, readCommitMessageFile } from './schemas/commit-message.ts';
 import { objectNames } from './schemas/push.ts';
 import { strip } from './schemas/text.ts';
@@ -26,7 +26,7 @@ function lintRange(revision: string): number {
   }
 }
 
-function exitCode(command: CommitMsgCommand): number {
+function exitCode(command: CommitMessageCommand): number {
   switch (command.kind) {
     case 'range':
       return lintRange(command.revision);
@@ -40,4 +40,4 @@ function exitCode(command: CommitMsgCommand): number {
   }
 }
 
-process.exitCode = exitCode(commitMsgCommand());
+process.exitCode = exitCode(commitMessageCommand());

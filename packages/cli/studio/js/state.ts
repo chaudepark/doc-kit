@@ -1,12 +1,12 @@
 import { hasDesktopBridge, invokeDesktop } from './schemas/desktop.ts';
-import { isEnabledAndShown, isShownFocusTarget, pageElement } from './schemas/page.ts';
+import { datasetOf, isEnabledAndShown, isShownFocusTarget, pageElement, taggedPageElement, titleOf } from './schemas/page.ts';
 import { savedEditorFontSize } from './schemas/settings.ts';
 
-const KIT_CSS = pageElement('kit-css').textContent;
-const KIT_JS = pageElement('kit-js').textContent;
+const KIT_CSS = taggedPageElement('script', 'kit-css').textContent;
+const KIT_JS = taggedPageElement('script', 'kit-js').textContent;
 
-const studioElementsNamedByTheirId = { ed: pageElement('ed'), pv: pageElement('pv') };
-const { ed, pv } = studioElementsNamedByTheirId;
+const editor = taggedPageElement('textarea', 'ed');
+const previewFrame = taggedPageElement('iframe', 'pv');
 const stat = pageElement('stat');
 const statPos = pageElement('stat-pos');
 const statCount = pageElement('stat-count');
@@ -15,32 +15,32 @@ const bodyEl = pageElement('st-body');
 const splitEl = pageElement('st-split');
 const sideHandle = pageElement('side-handle');
 const splitHandle = pageElement('split-handle');
-const fileLabel = pageElement('file-label');
+const fileLabel = taggedPageElement('button', 'file-label');
 const fileNameEl = pageElement('file-name');
 const sideList = pageElement('side-list');
 const sideTitle = pageElement('side-title');
-const sideFilter = pageElement('side-filter');
-const docBtn = pageElement('btn-doctor');
+const sideFilter = taggedPageElement('input', 'side-filter');
+const docButton = taggedPageElement('button', 'btn-doctor');
 const docPop = pageElement('doc-pop');
 const docTitle = pageElement('doc-pop-title');
 const docBody = pageElement('doc-pop-body');
-const undoBtn = pageElement('btn-undo');
-const redoBtn = pageElement('btn-redo');
-const exportBtn = pageElement('btn-export-menu');
+const undoButton = taggedPageElement('button', 'btn-undo');
+const redoButton = taggedPageElement('button', 'btn-redo');
+const exportButton = taggedPageElement('button', 'btn-export-menu');
 const exportMenu = pageElement('export-menu');
-const moreBtn = pageElement('btn-more-blocks');
+const moreButton = taggedPageElement('button', 'btn-more-blocks');
 const moreMenu = pageElement('more-blocks-menu');
 const cmdBg = pageElement('cmd-palette');
-const cmdIn = pageElement('cmd-in');
+const cmdIn = taggedPageElement('input', 'cmd-in');
 const cmdList = pageElement('cmd-list');
 const slashMenu = pageElement('slash-menu');
-const syncBtn = pageElement('btn-sync');
+const syncButton = taggedPageElement('button', 'btn-sync');
 const toastEl = pageElement('toast');
 const envBadge = pageElement('env-badge');
 const dropEl = pageElement('drop-overlay');
 const linkMod = pageElement('link-modal');
 const linkUrlEl = pageElement('link-url');
-const linkCancelBtn = pageElement('link-cancel');
+const linkCancelButton = taggedPageElement('button', 'link-cancel');
 
 const IS_TAURI = hasDesktopBridge();
 const tauriInvoke = (cmd: string, args: object = {}): unknown => invokeDesktop(cmd, args);
@@ -157,7 +157,7 @@ function setFileMeta(name: string | null | undefined, path: string | null = null
   fileLabel.title = path || appState.currentName;
   fileLabel.classList.toggle('dirty', dirty);
   document.title = (dirty ? '• ' : '') + appState.currentName + ' — doc-kit Studio';
-  sideList.querySelectorAll<HTMLElement>('.st-side-item').forEach(item => item.classList.toggle('active', Boolean(path) && item.title === path));
+  sideList.querySelectorAll('.st-side-item').forEach(item => item.classList.toggle('active', Boolean(path) && titleOf(item) === path));
   syncNativeDirty(dirty);
 }
 
@@ -171,8 +171,8 @@ function markDirty(dirty = true): void {
 
 function setViewMode(mode: string): void {
   splitEl.dataset['mode'] = mode;
-  document.querySelectorAll<HTMLElement>('[data-view]').forEach(button => button.setAttribute('aria-pressed', button.dataset['view'] === mode ? 'true' : 'false'));
-  if (mode === 'preview' && document.activeElement === ed) ed.blur();
+  document.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', datasetOf(button)?.['view'] === mode ? 'true' : 'false'));
+  if (mode === 'preview' && document.activeElement === editor) editor.blur();
 }
 
 const inReadingView = (): boolean => splitEl.dataset['mode'] === 'preview';
@@ -180,7 +180,7 @@ const inReadingView = (): boolean => splitEl.dataset['mode'] === 'preview';
 function toggleReadingView(): void {
   const leavingReadingView = inReadingView();
   setViewMode(leavingReadingView ? 'split' : 'preview');
-  if (leavingReadingView) ed.focus();
+  if (leavingReadingView) editor.focus();
 }
 
 function showEditorIfReading(): void {
@@ -189,4 +189,4 @@ function showEditorIfReading(): void {
 
 const viewForDocument = (text: string, existingFile: unknown): string => (existingFile && text.trim() ? 'preview' : 'split');
 
-export { KIT_CSS, KIT_JS, IS_TAURI, STUDIO_TOKEN, appState, bodyEl, cmdBg, cmdIn, cmdList, docBody, docBtn, docPop, docTitle, dropEl, ed, envBadge, errorText, esc, exportBtn, exportMenu, fileLabel, fileNameEl, focusablesIn, inReadingView, isImeComposing, linkCancelBtn, linkMod, linkUrlEl, markDirty, moreBtn, moreMenu, pv, redoBtn, restoreFocus, setFileMeta, setViewMode, showEditorIfReading, showToast, sideFilter, sideHandle, sideList, sideTitle, slashMenu, splitEl, splitHandle, stat, statCount, statHist, statPos, studioApiHeaders, syncBtn, syncNativeDirty, tauriInvoke, toastEl, toggleReadingView, trapTab, undoBtn, viewForDocument, visW };
+export { IS_TAURI, KIT_CSS, KIT_JS, STUDIO_TOKEN, appState, bodyEl, cmdBg, cmdIn, cmdList, docBody, docButton, docPop, docTitle, dropEl, editor, envBadge, errorText, esc, exportButton, exportMenu, fileLabel, fileNameEl, focusablesIn, inReadingView, isImeComposing, linkCancelButton, linkMod, linkUrlEl, markDirty, moreButton, moreMenu, previewFrame, redoButton, restoreFocus, setFileMeta, setViewMode, showEditorIfReading, showToast, sideFilter, sideHandle, sideList, sideTitle, slashMenu, splitEl, splitHandle, stat, statCount, statHist, statPos, studioApiHeaders, syncButton, syncNativeDirty, tauriInvoke, toastEl, toggleReadingView, trapTab, undoButton, viewForDocument, visW };

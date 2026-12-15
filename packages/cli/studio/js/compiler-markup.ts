@@ -97,7 +97,7 @@ function _heldAt(held: readonly string[], digits: string): string {
   return position < held.length ? (held[position] ?? '') : '';
 }
 function _restorePh(text: string, held: readonly string[], tag: string): string {
-  const marker = `\x00${tag}`;
+  const marker = `\u0000${tag}`;
   if (!text.includes(marker)) return text;
   const pattern = _placeholderPattern(tag);
   const restore = (_: string, digits: string): string => _heldAt(held, digits);
@@ -110,7 +110,7 @@ function _restorePh(text: string, held: readonly string[], tag: string): string 
   return restored;
 }
 function _plainPhText(text: string, held: readonly string[], tag: string): string {
-  return _unescapeHtml(_restorePh(text, held, tag).replace(/<[^>]+>/g, '')).replace(/\x00/g, '');
+  return _unescapeHtml(_restorePh(text, held, tag).replace(/<[^>]+>/g, '')).replace(/\u0000/g, '');
 }
 
 export { _INLINE_HTML_KEPT_WHEN_SAFE, _plainPhText, _restorePh, _subLazyPairs };

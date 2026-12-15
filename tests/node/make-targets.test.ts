@@ -13,6 +13,7 @@ const MAKE_INSTALLS_FROM_THE_LOCKFILE = [
   /^UNCOMMENT := node_modules\/\.bin\/uncomment$/m,
 ];
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+const EXACT_PIN = /^(?:npm:((?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+)|\d+\.\d+\.\d+)$/;
 const COMMENT_LINTER = '@polylint/uncomment';
 const COMMENT_LINTER_BINARIES = ['darwin-arm64', 'linux-x64-gnu'];
 const COMMENT_LINTER_DOWNLOADS_NOTHING = /^allowBuilds:\n(?: {2}.+\n)*? {2}'@polylint\/uncomment': false$/m;
@@ -23,8 +24,9 @@ function assertTheNodeToolsAreLocked(): void {
   assert.match(manifest.packageManager, /^pnpm@\d+\.\d+\.\d+$/);
   const pnpmLock = readRepoText('pnpm-lock.yaml');
   for (const [tool, version] of Object.entries(manifest.devDependencies)) {
-    assert.match(version, EXACT_VERSION, `package.json pins ${tool} exactly`);
-    const locked = new RegExp(`^ {6}'?${escapeRegExp(tool)}'?:\n {8}specifier: ${escapeRegExp(version)}\n {8}version: ${escapeRegExp(version)}(?:\\(.+\\))?$`, 'm');
+    assert.match(version, EXACT_PIN, `package.json pins ${tool} exactly, or aliases one exact version (npm:typescript@7.0.2)`);
+    const resolved = EXACT_PIN.exec(version)?.[1] ?? version;
+    const locked = new RegExp(`^ {6}'?${escapeRegExp(tool)}'?:\n {8}specifier: ${escapeRegExp(version)}\n {8}version: '?${escapeRegExp(resolved)}'?(?:\\(.+\\))?$`, 'm');
     assert.match(pnpmLock, locked, "pnpm-lock.yaml holds the version package.json names; a scoped package's key is quoted in YAML");
   }
 }

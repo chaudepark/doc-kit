@@ -59,7 +59,7 @@ const _PAGE_IDS: readonly string[] = ['all', 'home', 'dk-search', 'dk-search-res
   'dk-drawer', 'dk-drawer-bg', 'dk-drawer-h', 'dk-drawer-in', 'dk-drawer-list', 'dk-data'];
 function _slugBase(text: unknown): string {
   const plain = _unescapeHtml(String(text).replace(/<[^>]+>/g, '')).trim().toLowerCase();
-  return plain.replace(/[^\p{L}\p{N}\x5f\u3040-\u30ff\u4e00-\u9fff-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
+  return plain.replace(/[^\p{L}\p{N}_\u3040-\u30ff\u4e00-\u9fff-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
 }
 function _nextSlug(counts: Map<string, number>, text: unknown): string {
   const base = _slugBase(text);
@@ -72,7 +72,7 @@ function _makeSlugger(reserved: readonly string[] = []): Slugger {
   return text => _nextSlug(counts, text);
 }
 
-const _BOOK_PAGE_LINK = /^([\p{L}\p{N}\x5f.-]+\.md)(#[^\n]*)?\n?$/u;
+const _BOOK_PAGE_LINK = /^([\p{L}\p{N}_.-]+\.md)(#[^\n]*)?\n?$/u;
 function _bookPageLink(url: string, bookFiles: BookFiles): string {
   const link = url.match(_BOOK_PAGE_LINK);
   const file = link?.[1];
@@ -80,7 +80,7 @@ function _bookPageLink(url: string, bookFiles: BookFiles): string {
   return bookFiles[file] + (link?.[2] || '');
 }
 function _rewriteLink(url: string, bookFiles: BookFiles = {}): string {
-  if (url.includes('\x00')) return '#';
+  if (url.includes('\u0000')) return '#';
   return /^(?:javascript|vbscript|data|file):/i.test(url.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : _bookPageLink(url, bookFiles);
 }
 

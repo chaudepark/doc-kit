@@ -38,7 +38,7 @@ function _pageChrome(lang: string): PageChrome {
 const _metaOr = (meta: Readonly<Record<string, string>>, key: string, fallback: string): string => (Object.hasOwn(meta, key) ? (meta[key] ?? fallback) : fallback);
 const _DEEP_BLOCK_OPENER = '<div class="dk-deep" data-deep>';
 function _endOfDivWhoseContentStartsAt(markup: string, contentStart: number): number {
-  const tags = /<div(?![\p{L}\p{N}\x5f])|<\/div>/giu;
+  const tags = /<div(?![\p{L}\p{N}_])|<\/div>/giu;
   tags.lastIndex = contentStart;
   let depth = 1;
   for (let tag = tags.exec(markup); tag; tag = tags.exec(markup)) {

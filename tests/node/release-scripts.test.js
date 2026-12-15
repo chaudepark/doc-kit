@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
-import { REPO, tempDir } from './run.js';
+import { REPO, temporaryDirectory } from './run.js';
 import * as release from '../../scripts/release.js';
 import * as smoke from '../../scripts/smoke-installed.js';
 
@@ -66,7 +66,7 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
   for (const flag of ['--global', '--offline', '--ignore-scripts']) assert.ok(install.includes(flag), flag);
   assert.throws(() => smoke.packCommand('out', null), /npm/);
 
-  const dist = tempDir();
+  const dist = temporaryDirectory();
   const tarball = `${dist}/doc-kit-studio-1.0.0.tgz`;
   writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/version.py']);
   assert.deepEqual(smoke.tarballProblems(dist), ['tarball ships .py']);
@@ -87,7 +87,7 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
   );
   assert.ok(Object.keys(smoke.SHIPPED_COPIES).every(name => smoke.TARBALL_HAS.includes(name)));
   for (const prebuilt of ['package/assets/enhance.js', 'package/studio/scripts.min.json']) assert.ok(smoke.TARBALL_HAS.includes(prebuilt), `the smoke test holds the tarball to the prebuilt ${prebuilt}`);
-  const source = `${tempDir()}/guide.md`;
+  const source = `${temporaryDirectory()}/guide.md`;
   fs.writeFileSync(source, '# Guide\n');
   writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, ['package/docs/guide.md']);
   assert.deepEqual(smoke.copyProblems(dist, { 'package/docs/guide.md': source }), [
@@ -147,7 +147,7 @@ test('a hand-written intro leads the release notes', () => {
   const section = release.buildChangelogSection('1.0.0', '2026-12-09', commits, intro);
   assert.ok(section.startsWith('## [1.0.0] - 2026-12-09\n\nFirst public release.\n\n### Highlights\n- one\n\n### Features\n'), section);
   assert.equal(release.buildChangelogSection('1.0.0', '2026-12-09', commits), release.buildChangelogSection('1.0.0', '2026-12-09', commits, '  \n'));
-  const repo = tempDir();
+  const repo = temporaryDirectory();
   assert.equal(release.readReleaseIntro(repo, '1.0.0'), '');
   fs.mkdirSync(`${repo}/docs/release-notes`, { recursive: true });
   fs.writeFileSync(`${repo}/docs/release-notes/1.0.0.md`, intro);
@@ -156,7 +156,7 @@ test('a hand-written intro leads the release notes', () => {
 });
 
 test('promote-stable fast-forwards stable to a release tag and never back', () => {
-  const root = tempDir();
+  const root = temporaryDirectory();
   const work = `${root}/work`;
   git(root, 'init', '-q', '--bare', '-b', 'main', 'remote.git');
   git(root, 'init', '-q', '-b', 'main', 'work');
@@ -196,7 +196,7 @@ test('a release has content and its notes come from the changelog', () => {
 });
 
 function releaseRepoWithFakeCargo(t) {
-  const dst = `${tempDir()}/repo`;
+  const dst = `${temporaryDirectory()}/repo`;
   copyIntoRepo(dst, release.RELEASE_FILES);
   git(dst, 'init', '-q', '-b', 'main');
   git(dst, 'add', '.');
@@ -205,7 +205,7 @@ function releaseRepoWithFakeCargo(t) {
   const unchanged = why => {
     for (const [rel, data] of Object.entries(before)) assert.ok(fs.readFileSync(`${dst}/${rel}`).equals(data), `${why}: ${rel}`);
   };
-  const bin = tempDir();
+  const bin = temporaryDirectory();
   fs.writeFileSync(`${bin}/cargo`, "#!/bin/sh\nprintf '\\n# lock-refreshed\\n' >> Cargo.lock\n", { mode: 0o755 });
   const savedPath = process.env.PATH;
   process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
@@ -277,7 +277,7 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
 });
 
 test('check-tag holds the manifests to the tag and the tag to main', () => {
-  const dst = `${tempDir()}/repo`;
+  const dst = `${temporaryDirectory()}/repo`;
   copyIntoRepo(dst, ['Cargo.toml', 'Cargo.lock', ...release.VERSIONED_MANIFESTS]);
   const version = release.readSectionVersion(read(`${dst}/Cargo.toml`), '[workspace.package]');
   git(dst, 'init', '-q', '-b', 'main');

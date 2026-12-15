@@ -56,7 +56,8 @@ function compileMd(raw: string, fileName = '', options: CompileOptions = {}): Co
   page.warnings.sort((earlier, later) => earlier.line - later.line);
   return _assemblePage(page, { bodyHtml, fileName }, options);
 }
-function pageAroundFragment(bodyHtml: string, title: string, ...[lang, options = {}]: [lang: string, options?: PageOptions]): CompiledPage {
+type FragmentPage = { readonly title: string; readonly lang: string };
+function pageAroundFragment(bodyHtml: string, { title, lang }: FragmentPage, options: PageOptions = {}): CompiledPage {
   const page: PageFrame = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
   return _assemblePage(page, { bodyHtml, fileName: '' }, { ...options, enableToc: false, trustedScripts: _inlineScriptBodies(bodyHtml) });
 }

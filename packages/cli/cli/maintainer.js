@@ -8,7 +8,7 @@ import { auditWcagCss, loadKitCss, minifyCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.ts';
 import { fail, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
-import { ENHANCE_JS, localImageReader } from './page.js';
+import { ENHANCE_JS, localImageReader } from './page.ts';
 import { baseName, isFile, parentOf, pyPath, resolvePath } from './paths.ts';
 import { formatFixed, startTimer } from './text.ts';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, getVersion } from './version.ts';

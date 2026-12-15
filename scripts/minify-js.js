@@ -12,6 +12,7 @@ export const ENHANCE_SOURCE = `${PAGE_SCRIPT_DIR}/${PAGE_SCRIPT_ENTRY}.ts`;
 export const ENHANCE_OUTPUT = `${PACKAGE_DIR}/assets/enhance.js`;
 export const STUDIO_DIR = `${PACKAGE_DIR}/studio`;
 export const READER_TEXT_PLACEHOLDER = '__READER_TEXT__';
+const READER_TEXT_LITERAL = new RegExp(`(['"\`])${READER_TEXT_PLACEHOLDER}\\1`, 'g');
 export const MINIFY_OPTIONS = { module: false, compress: { target: 'es2022' }, mangle: { toplevel: false } };
 
 export function minifiedScript(name, source, minify) {
@@ -37,7 +38,8 @@ export function pageScriptSource(read) {
 
 export function minifiedEnhanceJs(source, minify) {
   const code = minifiedScript('enhance.js', classicScriptSource(source), minify);
-  if (code.split(READER_TEXT_PLACEHOLDER).length !== 2) throw new Error(`enhance.js: the minified script must keep ${READER_TEXT_PLACEHOLDER} exactly once`);
+  const keepsOneLiteral = code.split(READER_TEXT_PLACEHOLDER).length === 2 && code.match(READER_TEXT_LITERAL)?.length === 1;
+  if (!keepsOneLiteral) throw new Error(`enhance.js: the minified script must keep ${READER_TEXT_PLACEHOLDER} exactly once, as a whole string literal`);
   return code;
 }
 

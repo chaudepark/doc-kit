@@ -108,7 +108,7 @@ function _viewTitle(body: string, vid: string): string {
   return heading ? _unescapeHtml(_groupOf(heading, 1).replace(/<[^>]+>/g, '')).replace(/#/g, '').trim() : vid;
 }
 function _renderView(page: Page, { arg, inner }: Directive): string {
-  const named = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}\x5f-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
+  const named = arg.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'view';
   const vid = _PAGE_IDS.includes(named) ? `${named}-2` : named;
   page.seenSec.clear();
   const body = page.renderBlocks(inner);

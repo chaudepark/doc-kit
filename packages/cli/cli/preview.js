@@ -5,7 +5,7 @@ import { loadKitCss, minifyCss } from './css.js';
 import { needFile } from './interactive.js';
 import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.ts';
 import { cliLang, cliText } from './lang.ts';
-import { PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from './page.js';
+import { PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from './page.ts';
 import { baseName, exists, resolvePath } from './paths.ts';
 import {
   checkLoopbackRequest,

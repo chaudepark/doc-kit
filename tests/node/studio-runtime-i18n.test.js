@@ -57,12 +57,12 @@ const snapshot = () => ({
   lang: document.documentElement.lang,
   page: pageElements.map(el => ({ key: el.dataset.i18n, params: el.dataset.i18nParams, text: el.textContent, title: el.getAttribute('title'), label: el.getAttribute('aria-label'), placeholder: el.getAttribute('placeholder') })),
   toast: toastEl.textContent,
-  doctorButton: docBtn.textContent,
+  doctorButton: docButton.textContent,
   doctorTitle: docTitle.textContent,
   doctorPanel: docBody.innerHTML,
   marks: lastMark(),
   history: document.getElementById('stat-hist').textContent,
-  sync: syncBtn.textContent,
+  sync: syncButton.textContent,
   env: envBadge.textContent,
   palette: buildCmdItems().map(c => c.label),
   picker: pick.innerHTML,
@@ -206,7 +206,7 @@ test('every document template studio inserts comes from the catalogs with one pl
 });
 
 const catalogKeysOfACall = ([, call, key]) => (call === 'uiCount' ? [`studio.${key}.one`, `studio.${key}.other`] : [`studio.${key}`]);
-const STUDIO_KEY_CALL = /\b(ui|uiCount|sideNotice|showUiText\(\s*[\w.]+\s*,)\s*\(?\s*'([\w.-]+)'/g;
+const STUDIO_KEY_CALL = /\b(uiText|uiCount|sideNotice|showUiText\(\s*[\w.]+\s*,)\s*\(?\s*'([\w.-]+)'/g;
 
 test('every catalog key the studio code names exists in english', () => {
   const sources = fs.readdirSync(STUDIO_JS_DIR).filter(isStudioModuleSource).map(name => fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8'));

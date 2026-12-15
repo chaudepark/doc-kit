@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/compiler.ts';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { auditWcagCss, minifyCss, purpleColors } from '../../packages/cli/cli/css.js';
-import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.ts';
 import { pageScriptFiles } from './page-script.js';
 import { REPO } from './run.js';
 
@@ -87,7 +87,7 @@ test('purple is found in any css colour spelling and neutrals blues and selector
   assert.deepEqual(purpleColors('#bad, .purple, #add:hover { color: #111214; animation: fade 1s; } /* purple */'), []);
 });
 
-const assemblePage = (title, body, kit) => pageAroundFragment(body, title, 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+const assemblePage = (title, body, kit) => pageAroundFragment(body, { title, lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
 
 test('the page check refuses purple in author styles but not the kit issue 122', () => {
   const kit = read(BUILT_CSS).trim();

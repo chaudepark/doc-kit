@@ -9,7 +9,7 @@ import { cliLang, uiLang } from '../../packages/cli/cli/lang.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { userFacingLiterals } from './i18n-scan.js';
-import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
+import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const LOCALE_AND_CI = ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE', 'CI', 'NO_COLOR'];
@@ -37,7 +37,7 @@ const notOnTerminal = (args, { cwd, env = {} }) => dockit(args, { cwd, env: { ..
 const FINDINGS_MD = '# Guide\n\nIntro.\n\n#### Skipped level\n\nText.\n\n:::bogus\nText.\n:::\n';
 
 function folderWithFindings() {
-  const dir = tempDir('dockit-i18n-cli-');
+  const dir = temporaryDirectory('dockit-i18n-cli-');
   fs.writeFileSync(`${dir}/guide.md`, FINDINGS_MD);
   return dir;
 }
@@ -98,7 +98,7 @@ test('on an english terminal the messages are the english catalog text', () => {
 });
 
 test('a broken anchor and the id it suggests read japanese on a japanese terminal and english without one issue 143', () => {
-  const cwd = tempDir('dockit-i18n-anchor-');
+  const cwd = temporaryDirectory('dockit-i18n-anchor-');
   fs.writeFileSync(`${cwd}/notes.md`, '# Notes\n\n## Date (2026-12-11) heading\n\nSee [the date](#date-2026-12-11).\n');
   const env = { LANG: 'ja_JP.UTF-8' };
   const onJapanese = onTerminal(['html', 'notes.md'], { cwd, env });
@@ -146,7 +146,7 @@ const ENGLISH_GUIDE = fs.readFileSync(`${REPO}/docs/syntax.en.md`, 'utf-8');
 const JAPANESE_GUIDE = fs.readFileSync(`${REPO}/docs/syntax.md`, 'utf-8');
 
 test('dockit guide prints the syntax guide in the terminal language: japanese for ja, english for every other language issue 137', () => {
-  const cwd = tempDir('dockit-guide-');
+  const cwd = temporaryDirectory('dockit-guide-');
   const cases = [
     [{ LANG: 'ja_JP.UTF-8' }, JAPANESE_GUIDE, 'docs/syntax.md'],
     [{ LANGUAGE: 'ja', LANG: 'en_US.UTF-8' }, JAPANESE_GUIDE, 'docs/syntax.md'],
@@ -163,7 +163,7 @@ test('dockit guide prints the syntax guide in the terminal language: japanese fo
 });
 
 test('dockit guide prints the english guide when piped or with CI set, whatever the locale issue 137', () => {
-  const cwd = tempDir('dockit-guide-');
+  const cwd = temporaryDirectory('dockit-guide-');
   for (const env of [{ LANG: 'ja_JP.UTF-8' }, { LANGUAGE: 'ja' }, {}]) {
     for (const shown of [notOnTerminal(['guide'], { cwd, env }), onTerminal(['guide'], { cwd, env: { ...env, CI: '1' } }), onTerminal(['guide'], { cwd, env: { ...env, CI: '' } })]) {
       assert.equal(shown.code, 0, shown.stderr);
@@ -174,7 +174,7 @@ test('dockit guide prints the english guide when piped or with CI set, whatever 
 });
 
 test('the help in every catalog names dockit guide, and agents read it in english issue 137', () => {
-  const cwd = tempDir('dockit-guide-');
+  const cwd = temporaryDirectory('dockit-guide-');
   for (const [env, lang] of [[{ LANG: 'ja_JP.UTF-8' }, 'ja'], [{ LANG: 'en_US.UTF-8' }, 'en']]) {
     const help = onTerminal(['--help'], { cwd, env });
     assert.equal(help.stdout, i18nText(lang, 'cli.help.top', { usage: 'usage: dockit [-h] [-V] <command> ...' }));
@@ -187,7 +187,7 @@ test('the help in every catalog names dockit guide, and agents read it in englis
 });
 
 test('dockit guide takes no file: an extra argument is a usage error issue 137', () => {
-  const shown = notOnTerminal(['guide', 'doc.md'], { cwd: tempDir('dockit-guide-') });
+  const shown = notOnTerminal(['guide', 'doc.md'], { cwd: temporaryDirectory('dockit-guide-') });
   assert.equal(shown.code, 2);
   assert.equal(shown.stdout, '');
 });

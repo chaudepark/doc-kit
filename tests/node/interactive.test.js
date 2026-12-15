@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { parserUsage } from '../../packages/cli/cli/help.ts';
 import { uiLang } from '../../packages/cli/cli/interactive.js';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
-import { DOCKIT_JS, NO_BROWSER, REPO, tempDir } from './run.js';
+import { DOCKIT_JS, NO_BROWSER, REPO, temporaryDirectory } from './run.js';
 
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
 const withoutKeys = (env, keys) => Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
@@ -27,7 +27,7 @@ fs.writeFileSync(resultFile, JSON.stringify({ rc, shown: shown.join(''), opened 
 `;
 
 function menu(td, typed, lang = 'ja') {
-  const scratch = tempDir('dockit-menu-');
+  const scratch = temporaryDirectory('dockit-menu-');
   const printedFile = `${scratch}/printed.txt`;
   const resultFile = `${scratch}/result.json`;
   const printed = fs.openSync(printedFile, 'w');
@@ -46,7 +46,7 @@ function menu(td, typed, lang = 'ja') {
 }
 
 test('menu makes html of the newest file and offers to open it', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/old.md`, '# Old\n');
   fs.utimesSync(`${p}/old.md`, 1, 1);
   write(`${p}/new.md`, '# New\n');
@@ -64,7 +64,7 @@ test('menu makes html of the newest file and offers to open it', () => {
 });
 
 test('bad input is asked again and end of input quits', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/a.md`, '# A\n');
   const { rc, shown } = menu(p, '9\nabc\n2\n7\nzzz.md\nnotes.txt\n\n\n');
   assert.equal(rc, 0);
@@ -78,7 +78,7 @@ test('bad input is asked again and end of input quits', () => {
 });
 
 test('picker takes a typed or dragged path and shows at most twenty', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   for (let i = 0; i < 25; i++) write(`${p}/f${String(i).padStart(2, '0')}.md`, `# F${i}\n`);
   const sub = `${p}/my docs`;
   fs.mkdirSync(sub);
@@ -93,7 +93,7 @@ test('picker takes a typed or dragged path and shows at most twenty', () => {
 });
 
 test('menu starts a document and checks', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   let { rc } = menu(p, '4\n\n4\nmemo\n0\n', 'en');
   assert.equal(rc, 0);
   assert.ok(isFile(`${p}/doc.md`));
@@ -124,7 +124,7 @@ function dispatchAtATerminal(argv, lang) {
 }
 
 test('at a terminal dockit html lists the findings without the agent brief issue 134', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   fs.copyFileSync(`${REPO}/tests/fixtures/plain_llm.md`, `${p}/report.md`);
   const printed = dispatchAtATerminal(['html', `${p}/report.md`], 'en_US.UTF-8');
   assert.match(printed.replace(/\x1b\[\d+m/g, ''), /^report\.md — \d+ things to fix\n  No summary at the top \(line 1\): /m);
@@ -141,7 +141,7 @@ function runWithoutTerminal(args, cwd) {
 }
 
 test('results speak the menu language at a terminal and stay plain for scripts', async t => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/guide.md`, '# Guide\n\nHello.\n');
   const r = runWithoutTerminal(['html', 'guide.md'], p);
   assert.match(r.stdout, /^built \S*guide\.html \([0-9.]+ KB\) in [0-9.]+ms\n$/, 'scripts may parse this line');
@@ -158,7 +158,7 @@ test('results speak the menu language at a terminal and stay plain for scripts',
 });
 
 test('the menu shows the help of dockit --help under h and comes back', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   for (const lang of ['ja', 'en']) {
     const { rc, shown } = menu(p, 'h\n0\n', lang);
     assert.equal(rc, 0);
@@ -184,7 +184,7 @@ const TERMINAL_WRAPPERS = {
 };
 
 function fakeOpeners() {
-  const bin = tempDir('dockit-openers-');
+  const bin = temporaryDirectory('dockit-openers-');
   const marker = `${bin}/opened`;
   for (const name of ['open', 'xdg-open']) {
     write(`${bin}/${name}`, `#!/bin/sh\necho "$@" >> '${marker}'\n`);
@@ -320,7 +320,7 @@ async function assertACommandWithoutItsFileAsksWithThePickerAndCtrlCEndsWith130A
 }
 
 test('dockit in a real terminal makes html from the menu', { skip: process.platform === 'win32' && 'pseudo-terminals are POSIX only' }, async () => {
-  const td = tempDir();
+  const td = temporaryDirectory();
   write(`${td}/guide.md`, '# Guide\n\nHello.\n');
   const openers = fakeOpeners();
   await makeHtmlFromTheMenuInATerminal(td, openers);

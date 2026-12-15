@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "import"],
+  "plugins": ["typescript", "import", "unicorn"],
   "categories": { "correctness": "off" },
   "rules": {
     "max-depth": ["error", { "max": 2 }],
@@ -12,6 +12,9 @@
     "no-nested-ternary": "error",
     "import/no-cycle": "error",
     "max-lines-per-function": ["error", { "max": 40, "skipBlankLines": true, "skipComments": true }],
+    "no-eval": "error",
+    "no-new-func": "error",
+    "no-warning-comments": ["error", { "terms": ["eslint-disable", "eslint-enable", "oxlint-disable", "oxlint-enable", "@ts-ignore", "@ts-expect-error", "@ts-nocheck", "@ts-check"], "location": "anywhere" }],
     "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }] }]
   },
   "overrides": [
@@ -33,6 +36,8 @@
         "typescript/no-unsafe-enum-comparison": "error",
         "typescript/no-unsafe-unary-minus": "error",
         "typescript/explicit-module-boundary-types": "error",
+        "typescript/no-unnecessary-type-parameters": "error",
+        "unicorn/no-hex-escape": "error",
         "max-lines-per-function": ["error", { "max": 30, "skipBlankLines": true, "skipComments": true }],
         "max-statements": ["error", { "max": 10 }],
         "max-params": ["error", { "max": 3 }],
@@ -62,6 +67,51 @@
     {
       "files": ["**/schemas/**/*.ts"],
       "rules": { "no-restricted-properties": "off", "no-restricted-globals": "off" }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/**/*.{js,ts}", "**/packages/cli/src/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/**/*.ts", "**/packages/cli/src/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/schemas/**/*.ts", "**/packages/cli/src/schemas/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+        ]
+      }
     },
     {
       "files": ["**/packages/**/*.{js,ts}"],

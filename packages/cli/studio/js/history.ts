@@ -1,25 +1,28 @@
-import { showUiText, ui } from './language.ts';
-import { ed, markDirty, redoBtn, showToast, statHist, undoBtn } from './state.ts';
-
-declare function render(): void;
+import { showUiText, uiText } from './language.ts';
+import { editor, markDirty, redoButton, showToast, statHist, undoButton } from './state.ts';
 
 type HistoryStep = { v: string; s: number; e: number };
 
 const HIST_MAX = 200;
 const TYPING_STEP_JOIN_MS = 450;
 let hist: HistoryStep[] = [];
-let histIdx = -1;
+let historyIndex = -1;
 let lastTypeAt = 0;
+let renderEditedText = (): void => {};
+
+function renderEditedTextWith(renderer: () => void): void {
+  renderEditedText = renderer;
+}
 
 function updateHistUI(): void {
-  undoBtn.disabled = histIdx <= 0;
-  redoBtn.disabled = histIdx < 0 || histIdx >= hist.length - 1;
-  showUiText(statHist, 'status.history', { step: histIdx + 1, steps: hist.length });
+  undoButton.disabled = historyIndex <= 0;
+  redoButton.disabled = historyIndex < 0 || historyIndex >= hist.length - 1;
+  showUiText(statHist, 'status.history', { step: historyIndex + 1, steps: hist.length });
 }
 
 function resetHistory(text: string): void {
   hist = [{ v: text, s: 0, e: 0 }];
-  histIdx = 0;
+  historyIndex = 0;
   lastTypeAt = 0;
   updateHistUI();
 }
@@ -50,18 +53,18 @@ function joinTypingStep(current: HistoryStep, step: HistoryStep, now: number): v
 }
 
 function addHistoryStep(step: HistoryStep, now: number): void {
-  if (histIdx < hist.length - 1) hist = hist.slice(0, histIdx + 1);
+  if (historyIndex < hist.length - 1) hist = hist.slice(0, historyIndex + 1);
   hist.push(step);
   if (hist.length > HIST_MAX) hist.shift();
-  histIdx = hist.length - 1;
+  historyIndex = hist.length - 1;
   lastTypeAt = now;
   updateHistUI();
 }
 
 function pushHistory(force = false): void {
-  const step: HistoryStep = { v: ed.value, s: ed.selectionStart, e: ed.selectionEnd };
+  const step: HistoryStep = { v: editor.value, s: editor.selectionStart, e: editor.selectionEnd };
   const now = Date.now();
-  const current = hist[histIdx];
+  const current = hist[historyIndex];
   if (current && current.v === step.v) {
     keepSelection(current, step);
     return;
@@ -73,44 +76,44 @@ function pushHistory(force = false): void {
   addHistoryStep(step, now);
 }
 
-function applyEditorValue(newVal: string, label = ''): void {
+function applyEditorValue(newValue: string, label = ''): void {
   pushHistory(true);
-  ed.value = newVal;
-  ed.selectionStart = 0;
-  ed.selectionEnd = 0;
+  editor.value = newValue;
+  editor.selectionStart = 0;
+  editor.selectionEnd = 0;
   pushHistory(true);
   markDirty(true);
-  render();
-  if (label) showToast(ui('toast.undoable', { action: label }));
+  renderEditedText();
+  if (label) showToast(uiText('toast.undoable', { action: label }));
 }
 
 function showHistoryStep(): void {
-  const step = hist[histIdx];
+  const step = hist[historyIndex];
   if (step === undefined) return;
-  ed.value = step.v;
-  ed.selectionStart = step.s;
-  ed.selectionEnd = step.e;
-  ed.focus();
+  editor.value = step.v;
+  editor.selectionStart = step.s;
+  editor.selectionEnd = step.e;
+  editor.focus();
   markDirty(true);
   updateHistUI();
-  render();
+  renderEditedText();
 }
 
 function doUndo(): void {
-  if (histIdx <= 0) return;
-  histIdx--;
+  if (historyIndex <= 0) return;
+  historyIndex--;
   showHistoryStep();
-  showToast(ui('toast.undone'));
+  showToast(uiText('toast.undone'));
 }
 
 function doRedo(): void {
-  if (histIdx >= hist.length - 1) return;
-  histIdx++;
+  if (historyIndex >= hist.length - 1) return;
+  historyIndex++;
   showHistoryStep();
-  showToast(ui('toast.redone'));
+  showToast(uiText('toast.redone'));
 }
 
-undoBtn.addEventListener('click', doUndo);
-redoBtn.addEventListener('click', doRedo);
+undoButton.addEventListener('click', doUndo);
+redoButton.addEventListener('click', doRedo);
 
-export { HIST_MAX, TYPING_STEP_JOIN_MS, applyEditorValue, doRedo, doUndo, hist, histIdx, lastTypeAt, pushHistory, resetHistory, textRemovedAndInsertedByEdit, updateHistUI };
+export { HIST_MAX, TYPING_STEP_JOIN_MS, applyEditorValue, doRedo, doUndo, hist, historyIndex, lastTypeAt, pushHistory, renderEditedTextWith, resetHistory, textRemovedAndInsertedByEdit, updateHistUI };

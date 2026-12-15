@@ -1,40 +1,41 @@
 import assert from 'node:assert/strict';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
-import { STUDIO_JS, listRepoFiles, readRepoText } from './desktop-helpers.ts';
+import { STUDIO_JS, listRepoFiles, listRepoFilesDeep, readRepoText } from './desktop-helpers.ts';
 
 const PAGE_SCHEMA = `${STUDIO_JS}/schemas/page.ts`;
-const PAGE_ELEMENT_OVERLOAD = /^function pageElement\(id: ([^)]+)\): (HTML\w*Element);$/gm;
-const TAG_OF_ELEMENT_TYPE: Readonly<Record<string, string>> = {
-  HTMLButtonElement: 'button',
-  HTMLIFrameElement: 'iframe',
-  HTMLInputElement: 'input',
-  HTMLScriptElement: 'script',
-  HTMLTextAreaElement: 'textarea',
-};
+const ELEMENT_LOOKUP = /\b(?:taggedPageElement\('([a-z][a-z0-9]*)', |pageElement\()'([\w-]+)'\)/g;
+const ANY_ELEMENT_LOOKUP = /\b(?:taggedPageElement|pageElement)\(/g;
 const TOP_LEVEL_LINE = /^\S.*$/gm;
 const DECLARES_A_FUNCTION_OR_EXPORTS = /^(?:function |export \{|import \{|\})/;
 
-type DeclaredElement = { readonly id: string; readonly elementType: string };
+type RequestedElement = { readonly file: string; readonly tag: string | undefined; readonly id: string };
 
-const declaredElements = (): DeclaredElement[] =>
-  [...readRepoText(PAGE_SCHEMA).matchAll(PAGE_ELEMENT_OVERLOAD)].flatMap(([, ids = '', elementType = '']) =>
-    [...ids.matchAll(/'([\w-]+)'/g)].map(([, id = '']) => ({ id, elementType })));
+function requestedElements(file: string): RequestedElement[] {
+  const source = readRepoText(file);
+  const requested = [...source.matchAll(ELEMENT_LOOKUP)].map(([, tag, id = '']) => ({ file, tag, id }));
+  assert.equal(requested.length, (source.match(ANY_ELEMENT_LOOKUP) ?? []).length, `${file} looks up each element by a literal id, and a literal tag when it names one`);
+  return requested;
+}
 
 function tagsWithId(page: string, id: string): string[] {
   return [...page.matchAll(new RegExp(`<([a-z][a-z0-9]*)\\b[^>]*\\sid="${id}"`, 'g'))].map(([, tag = '']) => tag);
 }
 
+function assertThePageGivesTheTag(page: string, { file, tag, id }: RequestedElement): void {
+  const tags = tagsWithId(page, id);
+  assert.equal(tags.length, 1, `index.html has one element with id="${id}" (${file})`);
+  if (tag === undefined) return;
+  assert.equal(tags[0], tag, `${file} looks up #${id} as a <${tag}>`);
+  assert.doesNotMatch(page, new RegExp(`\\sname="${id}"`), `no element is named "${id}", so namedItem finds #${id} by its id`);
+}
+
 test('the page schema types each Studio element by the tag index.html gives its id', () => {
   const page = readRepoText('packages/cli/studio/index.html');
-  const declared = declaredElements();
-  assert.ok(declared.length > 40, `${declared.length} elements declared`);
-  for (const { id, elementType } of declared) {
-    const tags = tagsWithId(page, id);
-    assert.equal(tags.length, 1, `index.html has one element with id="${id}"`);
-    const tag = TAG_OF_ELEMENT_TYPE[elementType];
-    if (tag !== undefined) assert.equal(tags[0], tag, `#${id} is declared ${elementType}`);
-  }
+  const requested = listRepoFilesDeep(STUDIO_JS, /\.[jt]s$/).filter(file => file !== PAGE_SCHEMA).flatMap(requestedElements);
+  assert.ok(new Set(requested.map(({ id }) => id)).size > 40, `${requested.length} elements looked up`);
+  assert.ok(requested.filter(({ tag }) => tag !== undefined).length >= 14, 'the elements read as a button, input, textarea, iframe or script name their tag');
+  for (const element of requested) assertThePageGivesTheTag(page, element);
 });
 
 test('a studio schema module declares only functions, so it can load after the module that first calls it and twice in one test harness', () => {

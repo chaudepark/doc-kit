@@ -13,14 +13,14 @@ const undoKeysApply = () => !cmdBg.classList.contains('open') && !inTextField();
 
 function printPreview() {
   closeMenus();
-  pv.contentWindow?.focus();
+  previewFrame.contentWindow?.focus();
   const askedCrossOriginPreviewToPrintItself = postToPreview({ type: 'print' });
-  if (!askedCrossOriginPreviewToPrintItself) showToast(ui('toast.previewNotReady'));
+  if (!askedCrossOriginPreviewToPrintItself) showToast(uiText('toast.previewNotReady'));
 }
 
 function toggleDoctor() {
   const o = docPop.classList.toggle('open');
-  docBtn.setAttribute('aria-expanded', o ? 'true' : 'false');
+  docButton.setAttribute('aria-expanded', o ? 'true' : 'false');
   if (o) docBody.querySelector('button')?.focus();
 }
 
@@ -34,7 +34,7 @@ const COMMANDS = [
   { id: 'file-save-as', group: 'file', keys: ['mod+shift+s'], menu: true, run: saveFileAs },
   { id: 'file-open', group: 'file', keys: ['mod+o'], menu: true, run: openFile },
   { id: 'file-open-folder', group: 'file', keys: ['mod+shift+o'], menu: true, when: HOST.folders, unavailable: 'unavailable.folders', run: openFolder },
-  { id: 'file-new', group: 'file', keys: ['mod+n'], menu: true, run: async () => { closeMenus(); if (await newDocument()) ed.focus(); } },
+  { id: 'file-new', group: 'file', keys: ['mod+n'], menu: true, run: async () => { closeMenus(); if (await newDocument()) editor.focus(); } },
   { id: 'file-export-html', group: 'export', keys: ['mod+shift+e'], menu: true, run: exportHtml },
   { id: 'file-export-pdf', group: 'export', keys: ['mod+p'], menu: true, run: printPreview },
   { id: 'view-zoom-in', group: 'view', keys: ['mod+=', 'mod++'], menu: true, run: () => setEditorZoom(1.5) },
@@ -48,25 +48,25 @@ const COMMANDS = [
   { id: 'view-sidebar', group: 'view', keys: ['mod+\\'], menu: true, run: () => bodyEl.classList.toggle('no-side') },
   { id: 'view-doctor', group: 'view', keys: ['mod+shift+m'], menu: true, run: toggleDoctor },
   { id: 'view-cmd', group: 'view', keys: ['mod+k'], menu: true, palette: false, run: () => (cmdBg.classList.contains('open') ? closeCmd() : openCmd()) },
-  { id: 'format-bold', group: 'format', keys: ['mod+b'], keyWhen: () => document.activeElement === ed, run: () => insertSnippet('bold') },
-  { id: 'format-mark', group: 'format', keys: ['mod+shift+h'], keyWhen: () => document.activeElement === ed, run: () => insertSnippet('mark') },
-  { id: 'help-welcome', group: 'template', menu: true, run: () => loadPreset('guide', ui('toast.template.guide')) },
-  { id: 'template-en', group: 'template', run: () => loadPreset('guide', ui('toast.template.en'), I18N_BASE_LANGUAGE) },
-  { id: 'help-runbook', group: 'template', menu: true, run: () => loadPreset('runbook', ui('toast.template.runbook')) },
+  { id: 'format-bold', group: 'format', keys: ['mod+b'], keyWhen: () => document.activeElement === editor, run: () => insertSnippet('bold') },
+  { id: 'format-mark', group: 'format', keys: ['mod+shift+h'], keyWhen: () => document.activeElement === editor, run: () => insertSnippet('mark') },
+  { id: 'help-welcome', group: 'template', menu: true, run: () => loadPreset('guide', uiText('toast.template.guide')) },
+  { id: 'template-en', group: 'template', run: () => loadPreset('guide', uiText('toast.template.en'), I18N_BASE_LANGUAGE) },
+  { id: 'help-runbook', group: 'template', menu: true, run: () => loadPreset('runbook', uiText('toast.template.runbook')) },
 ];
 const COMMAND_BY_ID = new Map(COMMANDS.map(c => [c.id, c]));
 
 const commandAvailable = c => Boolean(c) && (!c.when || c.when());
-const commandLabel = c => ui(`command.${c.id}`);
+const commandLabel = c => uiText(`command.${c.id}`);
 
 function runCommand(id) {
   const c = COMMAND_BY_ID.get(id);
   if (!c) return;
   if (!commandAvailable(c)) {
-    if (c.unavailable) showToast(ui(c.unavailable));
+    if (c.unavailable) showToast(uiText(c.unavailable));
     return Promise.resolve();
   }
-  const showFailureThatEscapedTheCommand = e => showToast(ui('toast.commandFailed', { command: commandLabel(c), error: errorText(e) }));
+  const showFailureThatEscapedTheCommand = e => showToast(uiText('toast.commandFailed', { command: commandLabel(c), error: errorText(e) }));
   try {
     return Promise.resolve(c.run()).catch(showFailureThatEscapedTheCommand);
   } catch (e) {
@@ -133,7 +133,7 @@ function commandForKey(e) {
 function paletteCommands() {
   return COMMANDS
     .filter(c => c.palette !== false && commandAvailable(c))
-    .map(c => ({ label: commandLabel(c), group: ui(`group.${c.group}`), kbd: formatKeys(c.keys && c.keys[0]), run: () => runCommand(c.id) }));
+    .map(c => ({ label: commandLabel(c), group: uiText(`group.${c.group}`), kbd: formatKeys(c.keys && c.keys[0]), run: () => runCommand(c.id) }));
 }
 
 function refreshCommandUi() {

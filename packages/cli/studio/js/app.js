@@ -1,5 +1,8 @@
+renderEditedTextWith(render);
+jumpToLinesOfFindingsWith(jumpToLine);
+
 let renderTimer = 0;
-ed.addEventListener('input', () => {
+editor.addEventListener('input', () => {
   pushHistory(false);
   markDirty(true);
   checkSlashTrigger();
@@ -7,11 +10,11 @@ ed.addEventListener('input', () => {
   clearTimeout(renderTimer);
   renderTimer = setTimeout(render, 55);
 });
-ed.addEventListener('keyup', updateCursorStats);
-ed.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
+editor.addEventListener('keyup', updateCursorStats);
+editor.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
 
 let edTabLeaves = false;
-ed.addEventListener('keydown', e => {
+editor.addEventListener('keydown', e => {
   if (isImeComposing(e)) return;
   const tabLeavesEditorAfterEscape = edTabLeaves;
   edTabLeaves = false;
@@ -38,37 +41,37 @@ function handledKeyInOpenSlashMenu(e) {
 }
 
 function rerenderSlashMenuForTypedQuery() {
-  renderSlash(ed.value.slice(slashStart + 1, ed.selectionStart));
+  renderSlash(editor.value.slice(slashStart + 1, editor.selectionStart));
 }
 
 function indentOrOutdentWithTabUnlessLeavingEditor(e, tabLeavesEditorAfterEscape) {
   if (tabLeavesEditorAfterEscape) return;
   e.preventDefault();
   pushHistory(true);
-  replaceSelectedLinesForTab(e.shiftKey, ed.selectionStart, ed.selectionEnd);
+  replaceSelectedLinesForTab(e.shiftKey, editor.selectionStart, editor.selectionEnd);
   pushHistory(true);
   markDirty(true);
   render();
 }
 
 function replaceSelectedLinesForTab(outdent, s, end) {
-  const ls = ed.value.lastIndexOf('\n', s - 1) + 1;
-  if (outdent) { ed.setRangeText(ed.value.slice(ls, end).replace(/^  /gm, ''), ls, end, 'select'); return; }
-  if (s !== end && ed.value.slice(s, end).includes('\n')) { ed.setRangeText(ed.value.slice(ls, end).replace(/^/gm, '  '), ls, end, 'select'); return; }
-  ed.setRangeText('  ', s, end, 'end');
+  const ls = editor.value.lastIndexOf('\n', s - 1) + 1;
+  if (outdent) { editor.setRangeText(editor.value.slice(ls, end).replace(/^  /gm, ''), ls, end, 'select'); return; }
+  if (s !== end && editor.value.slice(s, end).includes('\n')) { editor.setRangeText(editor.value.slice(ls, end).replace(/^/gm, '  '), ls, end, 'select'); return; }
+  editor.setRangeText('  ', s, end, 'end');
 }
 
 function isPlainEnterWithCollapsedSelection(e) {
-  return e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && ed.selectionStart === ed.selectionEnd;
+  return e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && editor.selectionStart === editor.selectionEnd;
 }
 
 function continueOrEndMarkdownListOnEnter(e) {
-  const pos = ed.selectionStart, ls = ed.value.lastIndexOf('\n', pos - 1) + 1, line = ed.value.slice(ls, pos);
+  const pos = editor.selectionStart, ls = editor.value.lastIndexOf('\n', pos - 1) + 1, line = editor.value.slice(ls, pos);
   const edit = markdownListEditOnEnter(line, ls, pos);
   if (!edit) return;
   e.preventDefault();
   pushHistory(true);
-  ed.setRangeText(edit.text, edit.from, pos, 'end');
+  editor.setRangeText(edit.text, edit.from, pos, 'end');
   pushHistory(true);
   markDirty(true);
   render();
@@ -91,7 +94,7 @@ linkMod.addEventListener('keydown', e => trapTab(e, linkMod.querySelector('[role
 document.getElementById('file-in').addEventListener('change', async e => {
   const f = e.target.files?.[0];
   if (!f) return;
-  try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast(ui('toast.openFailed', { error: errorText(err) })); }
+  try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast(uiText('toast.openFailed', { error: errorText(err) })); }
   e.target.value = '';
 });
 
@@ -122,7 +125,7 @@ async function openMarkdownFilePayload(payload, opts) {
     handle: null,
     text: payload.content,
     dirty: false,
-    toast: ui('toast.opened', { name: payload.name }),
+    toast: uiText('toast.opened', { name: payload.name }),
     existingFile: true,
   });
   noteIgnoredPaths(opts.ignored);
@@ -137,12 +140,12 @@ function wireBrowserFileDropAndUnsavedChangesWarning() {
   window.addEventListener('drop', async e => {
     e.preventDefault(); dragN = 0; dropEl.classList.remove('open');
     if (droppedAFolder(e)) {
-      showToast(ui('toast.folderDropped'));
+      showToast(uiText('toast.folderDropped'));
       return;
     }
     const f = e.dataTransfer?.files?.[0];
     if (!f) return;
-    try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast(ui('toast.openFailed', { error: errorText(err) })); }
+    try { await loadIncomingText(f.name, await f.text()); } catch (err) { showToast(uiText('toast.openFailed', { error: errorText(err) })); }
   });
   window.addEventListener('beforeunload', e => {
     if (!appState.isDirty) return;
@@ -186,7 +189,7 @@ function shortcutIsSwitchedOffHere(cmd) {
 const langPick = document.getElementById('lang-pick');
 
 function languagePickerOptions() {
-  const automatic = ui('language.auto', { name: i18nText(automaticStudioLanguage(), 'language.name') });
+  const automatic = uiText('language.auto', { name: i18nText(automaticStudioLanguage(), 'language.name') });
   return [['', automatic], ...i18nLanguages().map(lang => [lang, i18nText(lang, 'language.name')])];
 }
 
@@ -238,7 +241,7 @@ async function openedDesktopLaunchTarget() {
     const init = await tauriInvoke('get_initial_target');
     if (init && init.kind === 'folder') { await openDesktopLaunchFolder(init); return true; }
     if (init && init.kind === 'file') { await window.__dkNative.openFile(init, { ignored: init.ignored }); return true; }
-  } catch (e) { showToast(ui('toast.openFailed', { error: errorText(e) })); }
+  } catch (e) { showToast(uiText('toast.openFailed', { error: errorText(e) })); }
   return false;
 }
 

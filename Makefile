@@ -13,6 +13,7 @@ SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCA
 
 UNCOMMENT := node_modules/.bin/uncomment
 OXLINT := node_modules/.bin/oxlint
+ESLINT := node_modules/.bin/eslint
 OXC_MINIFY := node_modules/oxc-minify/package.json
 TSC := node_modules/.bin/tsc
 TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts')
@@ -77,13 +78,14 @@ check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, wh
 lint-comments: $(UNCOMMENT) ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
 	$(UNCOMMENT) --check $(COMMENT_SCOPE) .
 
-$(OXLINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC): package.json pnpm-lock.yaml
+$(OXLINT) $(ESLINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
-lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone; JS_FILES= narrows it)
+lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone), then the syntax rules oxlint lacks (eslint, eslint.config.js alone); JS_FILES= narrows both
 	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
 	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
+	$(ESLINT) --config eslint.config.js --max-warnings 0 --no-warn-ignored $(JS_FILES)
 
 typecheck: $(OXLINT) ## Type-check the TypeScript sources (tsc --noEmit, tsconfig.json: strict and more); passes while there are none
 	@if [ -z "$(TS_SOURCES)" ]; then echo "(skip) no TypeScript sources yet (tsconfig.json include)"; exit 0; fi; \

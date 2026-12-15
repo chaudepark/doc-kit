@@ -8,7 +8,7 @@ type AcronymUses = Map<string, AcronymUse>;
 type AcronymCheck = { readonly uses: AcronymUses; readonly isUnexplained: (term: string) => boolean; readonly glossaryUses: RegExp | null };
 
 const _WELL_KNOWN_ACRONYMS: ReadonlySet<string> = new Set([
-  'HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', '\x4aSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT',
+  'HTML', 'CSS', 'URL', 'CLI', 'PDF', 'PNG', 'SVG', 'JPG', 'API', 'JSON', 'YAML', 'HTTP', 'HTTPS', 'UTF', 'FAQ', 'README', 'MIT',
   'ID', 'OK', 'NG', 'PC', 'TV', 'USB', 'AI', 'IT', 'OS', 'GB', 'MB', 'KB', 'TB', 'CSV', 'QR', 'GPS', 'SNS', 'CEO', 'TODO',
 ]);
 const _ACRONYM_RE = /(?<![A-Za-z0-9_])[A-Z][A-Z0-9]+(?![A-Za-z0-9_])/g;

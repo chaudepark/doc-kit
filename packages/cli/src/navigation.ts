@@ -1,5 +1,6 @@
 import { followOrHideOpenBalloonOnScroll } from './balloon.ts';
 import { rootElement } from './dom.ts';
+import { locationHash } from './schemas/address.ts';
 
 const markCurrentTocLink=(tocLinks:readonly Element[],tocLinkByHeadingId:ReadonlyMap<string,Element>,heading:Element):void=>{
 tocLinks.forEach(link=>link.removeAttribute('aria-current'));
@@ -22,7 +23,7 @@ if(!tocLinks.length||!('IntersectionObserver'in window))return;
 observeTocHeadings(tocLinks);
 };
 const markCurrentTab=(tabs:readonly Element[]):void=>{
-const currentHash=location.hash||'#home';
+const currentHash=locationHash()||'#home';
 tabs.forEach(tab=>tab.toggleAttribute('aria-current',tab.getAttribute('href')===currentHash));
 tabs.forEach(tab=>{if(tab.getAttribute('href')===currentHash)tab.setAttribute('aria-current','page');});
 };

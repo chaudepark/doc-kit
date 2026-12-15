@@ -8,7 +8,7 @@ import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutp
 import { needFile, tellWritten } from './interactive.js';
 import { CliExit, fail, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
-import { ENHANCE_JS, buildMarkdownFile } from './page.js';
+import { ENHANCE_JS, buildMarkdownFile } from './page.ts';
 import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.ts';
 import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.ts';
 
@@ -74,7 +74,7 @@ function wrapFragment(src, kitCss) {
   }
   const title = fragmentTitle(body);
   if (!title) throw fail(cliText('cli.html.noTitle', { file: baseName(src) }));
-  return pageAroundFragment(pyStrip(body), title, isJapanese(body) ? 'ja' : 'en', { kitCss, kitJs: ENHANCE_JS }).fullHtml;
+  return pageAroundFragment(pyStrip(body), { title, lang: isJapanese(body) ? 'ja' : 'en' }, { kitCss, kitJs: ENHANCE_JS }).fullHtml;
 }
 
 function sharedOutputDirectory(outArg, many, mdInputs) {

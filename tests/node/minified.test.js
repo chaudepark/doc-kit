@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { ENHANCE_JS, readerTextByPageLanguage } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS, withReaderText } from '../../packages/cli/cli/page.ts';
 import { buildPlaygroundHtml, catalogsDeclaration, classicScriptSource, studioJsModules } from '../../packages/cli/cli/studio.js';
 import { recordedRun } from './recording-dom.js';
 import { pageScriptJs } from './page-script.js';
@@ -11,7 +11,7 @@ import { studioModuleJs } from './studio-dom.js';
 const STUDIO_DIR = `${REPO}/packages/cli/studio`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const bytes = text => Buffer.byteLength(text, 'utf-8');
-const ENHANCE_SOURCE = pageScriptJs().replace(/\n+$/, '').replace('__READER_TEXT__', () => readerTextByPageLanguage());
+const ENHANCE_SOURCE = withReaderText(pageScriptJs().replace(/\n+$/, ''));
 const STUDIO_BUNDLE_OF_THE_SOURCES = '(() => {\n' + catalogsDeclaration() + studioJsModules(STUDIO_DIR).map(name => classicScriptSource(studioModuleJs(name))).join('\n') + '\n})();';
 
 function shippedStudioBundle() {

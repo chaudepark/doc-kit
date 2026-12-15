@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { readText } from '../../packages/cli/cli/io.ts';
-import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { buildErrorPage, makeDevServer } from '../../packages/cli/cli/preview.js';
 import {
   STUDIO_MAX_POST_BYTES,
@@ -24,7 +24,7 @@ import {
 import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
 import { assertGolden, assertGoldenJson } from './golden.js';
-import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
+import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.js';
 
 const CHILD_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', LANG: 'C', DOCKIT_BROWSER: NO_BROWSER };
@@ -33,7 +33,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const itemNames = items => items.map(item => item.name);
 const exitCodeOf = child => new Promise(resolve => child.on('exit', resolve));
 
-const scratchDir = () => tempDir('dockit-servers-');
+const scratchDir = () => temporaryDirectory('dockit-servers-');
 const closeScriptSafely = text => text.replace(/<\/script/gi, '<\\/script');
 const textOf = response => response.body.toString('utf-8');
 

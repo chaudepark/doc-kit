@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-package.js';
-import { DOCKIT_JS, REPO, tempDir } from './run.js';
+import { DOCKIT_JS, REPO, temporaryDirectory } from './run.js';
 
 const PACKAGE_DIR = `${REPO}/packages/cli`;
 const NEEDS_TSC = !fs.existsSync(`${REPO}/node_modules/.bin/tsc`) && 'make deps installs typescript, which builds the package';
-const BUILT = NEEDS_TSC ? null : `${tempDir('dockit-built-')}/package`;
+const BUILT = NEEDS_TSC ? null : `${temporaryDirectory('dockit-built-')}/package`;
 if (BUILT) buildPackage(BUILT);
 const MANIFEST = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/package.json`, 'utf-8'));
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'prepack', 'postpack', 'prepublishOnly', 'publish', 'postpublish'];

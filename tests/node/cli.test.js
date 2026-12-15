@@ -7,14 +7,14 @@ import { test } from 'node:test';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { shortUsage } from '../../packages/cli/cli/main.js';
-import { buildMarkdownFile } from '../../packages/cli/cli/page.js';
+import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/cli/cli/studio.js';
 import { PY_SPACE } from '../../packages/cli/cli/text.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
-import { DOCKIT_JS, NO_BROWSER, REPO, dockit, tempDir } from './run.js';
+import { DOCKIT_JS, NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
@@ -78,7 +78,7 @@ function commandsListedInTheHelp(help) {
 const choicesOfTheInvalidChoiceError = stderr => [...stderr.match(/\(choose from ([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
 
 test('user cli has only these commands and no flag but out', () => {
-  const probe = probeTheParser(tempDir());
+  const probe = probeTheParser(temporaryDirectory());
   assert.deepEqual(sorted(commandsListedInTheHelp(probe.help)), sorted(USER_COMMANDS), 'a new command needs a place in the menu and the README first');
   assert.deepEqual(sorted(choicesOfTheInvalidChoiceError(probe.invalid)), sorted([...USER_COMMANDS, ...MAINTAINER_COMMANDS]));
   assert.deepEqual(sorted(probe.top), sorted(['-h', '--help', '-V', '--version']));
@@ -103,7 +103,7 @@ test('help says what each exit code means', () => {
   const listed = epilog.slice(epilog.indexOf('Exit codes: ') + 'Exit codes: '.length);
   const meaning = Object.fromEntries([...listed.matchAll(/(\d+) ([^,]+?)(?:,|\.(?: |$))/g)].map(m => [m[1], m[2]]));
   assert.deepEqual(sorted(Object.keys(meaning)), sorted(['0', '1', '2', '130']), listed);
-  const missing = dockit(['html', `${tempDir()}/missing.md`]);
+  const missing = dockit(['html', `${temporaryDirectory()}/missing.md`]);
   assert.equal(missing.code, 1, missing.stderr);
   assert.ok(meaning['1'].includes('error'), 'a missing file exits 1 too, not only a failed check');
   assert.equal(dockit(['frobnicate']).code, 2);
@@ -163,7 +163,7 @@ function markdownExamplesOfTheSyntaxGuides() {
 }
 
 test('every markdown example in the syntax guides passes the page check when pasted alone issue 122', () => {
-  const td = tempDir();
+  const td = temporaryDirectory();
   const failed = markdownExamplesOfTheSyntaxGuides().flatMap(({ where, example }, n) => {
     const src = `${td}/example-${n}.md`;
     write(src, example);
@@ -236,7 +236,7 @@ test('agent-facing text points to dockit guide and to the zero-install form issu
 });
 
 test('the removed confluence command says so in one line and writes nothing', async t => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/guide.md`, '# Guide\n');
   write(`${p}/page.html`, '<h1>Page</h1>');
   const removed = `dockit: Confluence support was removed in doc-kit ${getVersion()}; doc-kit writes HTML (dockit html) and PDF (dockit pdf)\n`;
@@ -253,7 +253,7 @@ test('the removed confluence command says so in one line and writes nothing', as
 });
 
 test('without a terminal dockit never prompts', async t => {
-  const td = tempDir();
+  const td = temporaryDirectory();
   const bare = runWithoutTerminal([], { cwd: td });
   assert.equal(bare.code, 2);
   assert.equal(bare.stdout, '');
@@ -273,7 +273,7 @@ test('without a terminal dockit never prompts', async t => {
 });
 
 test('a bare path makes html next to it', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/guide.md`, '# Guide\n\n## One\n\nA.\n\n## Two\n\nB.\n');
   let r = runWithoutTerminal(['guide.md'], { cwd: p });
   assert.equal(r.code, 0, r.stderr);
@@ -294,7 +294,7 @@ test('a bare path makes html next to it', () => {
 });
 
 test('new never overwrites and follows the locale', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   let r = runWithoutTerminal(['new'], { cwd: p, env: { LANG: 'ja_JP.UTF-8' } });
   assert.equal(r.code, 0, r.stderr);
   const first = fs.readFileSync(`${p}/doc.md`, 'utf-8');
@@ -314,7 +314,7 @@ const PLAIN_LLM_MD = `${REPO}/tests/fixtures/plain_llm.md`;
 const fenceAfter = (text, header) => text.slice(text.indexOf(header)).split('\n  ```md\n')[1].split('\n  ```\n')[0];
 
 test('dockit html lists each finding with a snippet to paste, after a brief for agents, and still builds issue 134', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   fs.copyFileSync(PLAIN_LLM_MD, `${p}/report.md`);
   const r = runWithoutTerminal(['html', 'report.md'], { cwd: p });
   assert.equal(r.code, 0, r.stderr);
@@ -348,7 +348,7 @@ const structured = (md, missing = '') => Object.entries(STRUCTURE).filter(([part
 const stdoutOf = (args, cwd) => runWithoutTerminal(args, { cwd }).stdout;
 
 test('the brief shows while the document lacks its structure, then only a pointer to dockit guide issue 145', async t => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   const plain = fs.readFileSync(PLAIN_LLM_MD, 'utf-8');
   assert.ok(plain.includes(TOKEN_PARAGRAPH));
   write(`${p}/report.md`, structured(plain));
@@ -375,7 +375,7 @@ test('the brief shows while the document lacks its structure, then only a pointe
 });
 
 test('dockit html prints nothing extra when there is no finding issue 134', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/note.md`, '# Note\n\nShort and clear.\n');
   const r = runWithoutTerminal(['html', 'note.md'], { cwd: p });
   assert.equal(r.code, 0, r.stderr);
@@ -383,7 +383,7 @@ test('dockit html prints nothing extra when there is no finding issue 134', () =
 });
 
 test('check reads markdown as readability and html as the page check', () => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/guide.md`, '# Guide\n\nShort and clear.\n');
   assert.equal(runWithoutTerminal(['html', 'guide.md'], { cwd: p }).code, 0);
   let r = runWithoutTerminal(['check', 'guide.md', 'guide.html'], { cwd: p });
@@ -458,7 +458,7 @@ async function assertWithoutATerminalTheServerPrintsItsUrlAndOpensNothing(cmd, f
 }
 
 test('servers take the next free port and open no browser without a terminal', async t => {
-  const p = tempDir();
+  const p = temporaryDirectory();
   write(`${p}/a.md`, '# A\n');
   await assertTheStudioServerSkipsABusyPort(p);
   const marker = `${p}/browser-opened`;
@@ -475,7 +475,7 @@ const NEEDS_TSC = !fs.existsSync(`${REPO}/node_modules/.bin/tsc`) && 'make deps 
 let installed = null;
 function installedPackage() {
   if (installed) return installed;
-  const home = tempDir('dockit-installed-');
+  const home = temporaryDirectory('dockit-installed-');
   const pkg = `${home}/node_modules/doc-kit-studio`;
   buildPackage(pkg);
   installed = { home, pkg };
@@ -518,7 +518,7 @@ function snapshotOf(dir) {
 
 test('checkout only defaults fail cleanly outside checkout', { skip: NEEDS_TSC }, async t => {
   const { home, pkg } = installedPackage();
-  const work = tempDir();
+  const work = temporaryDirectory();
   write(`${work}/custom.css`, 'body { color: #fff; }\n');
   const before = snapshotOf(home);
   const cases = [
@@ -560,7 +560,7 @@ test('cli version flags', () => {
 });
 
 function packageLayout({ pyproject = null, packageJson = null, pluginJson = null }) {
-  const root = tempDir('dockit-version-');
+  const root = temporaryDirectory('dockit-version-');
   fs.cpSync(`${PACKAGE_DIR}/cli`, `${root}/packages/cli/cli`, { recursive: true });
   write(`${root}/packages/cli/cli/package.json`, '{"type": "module"}\n');
   if (pyproject !== null) write(`${root}/pyproject.toml`, pyproject);
@@ -603,7 +603,7 @@ test('get version precedence', async t => {
 const SKILL_LAUNCHER = `${REPO}/skills/doc-kit/scripts/dockit`;
 
 function runWithOnlyNode(args, cwd) {
-  const nodeOnly = tempDir('dockit-node-only-');
+  const nodeOnly = temporaryDirectory('dockit-node-only-');
   fs.symlinkSync(process.execPath, `${nodeOnly}/node`);
   return spawnSync(SKILL_LAUNCHER, args, { cwd, env: { PATH: nodeOnly, HOME: cwd, CI: '1', DOCKIT_BROWSER: NO_BROWSER }, encoding: 'utf-8' });
 }
@@ -611,7 +611,7 @@ function runWithOnlyNode(args, cwd) {
 test('the skill launcher is a node script that runs this checkout cli with only node on the path', () => {
   assert.match(fs.readFileSync(SKILL_LAUNCHER, 'utf-8'), /^#!\/usr\/bin\/env node\n/);
   fs.accessSync(SKILL_LAUNCHER, fs.constants.X_OK);
-  const work = tempDir('dockit-skill-');
+  const work = temporaryDirectory('dockit-skill-');
   fs.writeFileSync(`${work}/guide.md`, '# Guide\n\nText.\n');
   const version = runWithOnlyNode(['--version'], work);
   assert.equal(version.status, 0, version.stderr);

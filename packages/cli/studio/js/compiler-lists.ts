@@ -110,11 +110,11 @@ function _persistedChecklistId(page: Page, persist: boolean): string {
 }
 function _plainListHtml(page: Page, shape: ListShape, entries: readonly ListEntry[]): string {
   const tag = shape.isOl ? 'ol' : 'ul';
-  const startNum = shape.isOl ? parseInt(_groupOf(shape.first.match(/\s*(\d+)/), 1), 10) : 1;
+  const startNumber = shape.isOl ? parseInt(_groupOf(shape.first.match(/\s*(\d+)/), 1), 10) : 1;
   const persist = shape.base === 0 && entries.some(entry => entry.done !== null);
   const cid = _persistedChecklistId(page, persist);
   const items = _taskAwareItems(entries, persist, cid);
-  return `<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNum === 1 ? '' : ` start="${startNum}"`}>${items.join('')}</${tag}>`;
+  return `<${tag}${persist ? ` data-checklist="${cid}"` : ''}${startNumber === 1 ? '' : ` start="${startNumber}"`}>${items.join('')}</${tag}>`;
 }
 function _staysInListShownAsText(line: string, base: number): boolean {
   const marker = line.match(_UL_RE) || line.match(_OL_RE);

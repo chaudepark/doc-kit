@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
-import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';
 import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { pageScriptSources } from './page-script.js';
-import { REPO, dockit, tempDir } from './run.js';
+import { REPO, dockit, temporaryDirectory } from './run.js';
 
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const SRC_SAMPLE = `${REPO}/apps/web/sample.md`;
@@ -15,7 +15,7 @@ const countOf = (text, needle) => text.split(needle).length - 1;
 const readUtf8 = file => fs.readFileSync(file, 'utf-8');
 
 function buildPage(name, md) {
-  const dir = tempDir('dockit-compiler-');
+  const dir = temporaryDirectory('dockit-compiler-');
   const src = `${dir}/${name}.md`;
   const out = `${dir}/${name}.html`;
   fs.writeFileSync(src, md);
@@ -24,7 +24,7 @@ function buildPage(name, md) {
   return readUtf8(out);
 }
 
-const wrapBody = (body, kit) => pageAroundFragment(body, 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+const wrapBody = (body, kit) => pageAroundFragment(body, { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
 
 const TAG_NAME = /<([a-zA-Z][^\t\n\r\f />\x00]*)(?:\s|\/(?!>))*/y;
 const ATTRIBUTE = /([^\s/>][^\s/=>]*)(?:\s*=+\s*('[^']*'|"[^"]*"|(?!['"])[^>\s]*))?(?:\s|\/(?!>))*/y;
@@ -105,7 +105,7 @@ function rowsWithMoreCellsThanTheHeader(name, body) {
 const markdownIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.md')).map(name => `${REPO}/${dir}/${name}`);
 
 test('sample passes check cli', () => {
-  const dir = tempDir('dockit-compiler-');
+  const dir = temporaryDirectory('dockit-compiler-');
   const outHtml = `${dir}/sample.html`;
   const build = dockit(['html', SRC_SAMPLE, '-o', outHtml]);
   assert.equal(build.code, 0, build.stderr);
@@ -291,7 +291,7 @@ test('inline code in a table breaks only after slashes hyphens and equals signs 
 });
 
 test('new command en and ja build cleanly', () => {
-  const dir = tempDir('dockit-compiler-');
+  const dir = temporaryDirectory('dockit-compiler-');
   const enMd = `${dir}/en.md`;
   const jaMd = `${dir}/ja.md`;
   for (const [file, lang] of [[enMd, 'en_US.UTF-8'], [jaMd, 'ja_JP.UTF-8']]) {
@@ -348,7 +348,7 @@ Second card.
 });
 
 test('book mode rewrites links and adds nav', () => {
-  const p = tempDir('dockit-compiler-');
+  const p = temporaryDirectory('dockit-compiler-');
   fs.writeFileSync(`${p}/README.md`, '# Book\n\nSee [Chapter 1](01-start.md).\n');
   fs.writeFileSync(`${p}/01-start.md`, '# Chapter 1\n\nHello world.\n');
   const dist = `${p}/dist`;
@@ -363,7 +363,7 @@ test('book mode rewrites links and adds nav', () => {
 });
 
 test('single build into another directory links sibling markdown as html', () => {
-  const p = tempDir('dockit-compiler-');
+  const p = temporaryDirectory('dockit-compiler-');
   fs.writeFileSync(`${p}/a.md`, '# A\n\n[B](b.md) [C](c.md#part) [Gone](z.md) [Home](README.md) [Up](../b.md)\n');
   for (const name of ['b.md', 'c.md', 'README.md']) fs.writeFileSync(`${p}/${name}`, `# ${name}\n`);
   const r = dockit(['html', `${p}/a.md`, '-o', `${p}/site/a.html`]);
@@ -390,7 +390,7 @@ test('no table row in the repository docs splits into more cells than its header
 });
 
 test('asset inlining svg and png', () => {
-  const p = tempDir('dockit-compiler-');
+  const p = temporaryDirectory('dockit-compiler-');
   fs.writeFileSync(`${p}/diag.svg`, '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>');
   const minimalPngHeader = Buffer.from('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR', 'latin1');
   fs.writeFileSync(`${p}/dot.png`, minimalPngHeader);
@@ -403,7 +403,7 @@ test('asset inlining svg and png', () => {
 });
 
 test('images embed the same on runtimes without Uint8Array toBase64, such as Node 24 and older WebViews', () => {
-  const p = tempDir('dockit-compiler-');
+  const p = temporaryDirectory('dockit-compiler-');
   const bytes = Buffer.from('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + '\xff'.repeat(70000), 'latin1');
   fs.writeFileSync(`${p}/dot.png`, bytes);
   const native = Uint8Array.prototype.toBase64;
@@ -477,7 +477,7 @@ test('generated html has no markup injection paths', () => {
     '- Payload: <!-- <script> breaks pages that stop at the first `<`\n' +
     ':::\n\n' +
     '[Tip]{tip="<!--<script>"} and Payload.\n';
-  const root = tempDir('dockit-compiler-');
+  const root = temporaryDirectory('dockit-compiler-');
   fs.writeFileSync(`${root}/logo.svg`, '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>');
   fs.writeFileSync(`${root}/clean.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>');
   const src = `${root}/paths.md`;
@@ -564,7 +564,7 @@ function writeImageTree(root, png) {
 
 test('local images are confined to the source tree', () => {
   const png = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from('\x00\x00\x00\rIHDR', 'latin1'), Buffer.alloc(17)]);
-  const root = tempDir('dockit-compiler-');
+  const root = temporaryDirectory('dockit-compiler-');
   const doc = writeImageTree(root, png);
   const r = dockit(['html', `${doc}/page.md`, '-o', `${root}/out.html`]);
   const out = r.code === 0 ? readUtf8(`${root}/out.html`) : '';
@@ -584,7 +584,7 @@ test('local images are confined to the source tree', () => {
 
 test('text is escaped exactly once on every path and entity references pass through issue 61', () => {
   const md = '# Q&A <Guide> &amp; more\n\n' + '## R&D plans\n\nAT&amp;T &copy; and a bare & here.\n\n' + '## Two\n\n[R&D]{tip="A & B <c>"} [q](https://example.com/s?a=1&b=2)\n';
-  const src = `${tempDir('dockit-compiler-')}/esc.md`;
+  const src = `${temporaryDirectory('dockit-compiler-')}/esc.md`;
   fs.writeFileSync(src, md);
   const out = buildMarkdownFile(src, { kitCss: loadKitCss() });
   assert.ok(!out.includes('&amp;amp;'));
@@ -614,7 +614,7 @@ test('directive inside a code fence is code and unknown unclosed or stray direct
 
 test('headings lift the first h1 avoid page ids and speak the page language issue 67', () => {
   const kit = loadKitCss();
-  const src = `${tempDir('dockit-compiler-')}/h.md`;
+  const src = `${temporaryDirectory('dockit-compiler-')}/h.md`;
   fs.writeFileSync(src, ':::tldr\n- a\n:::\n\n# Real Title\n\n## All\n\nx\n\n## dk-search\n\ny\n');
   const page = buildMarkdownFile(src, { kitCss: kit });
   fs.writeFileSync(src, '# 見出し\n\n## 設定する\n\n本文です。\n');
@@ -632,7 +632,7 @@ test('headings lift the first h1 avoid page ids and speak the page language issu
 
 test('a linked card whose body has its own link stays one card and keeps both links issue 152', () => {
   const kit = loadKitCss();
-  const src = `${tempDir('dockit-compiler-')}/cards.md`;
+  const src = `${temporaryDirectory('dockit-compiler-')}/cards.md`;
   fs.writeFileSync(src, '# Cards\n\n:::cards 3\n### [Syntax guide](syntax.en.html)\nEvery directive with an example. [日本語版](syntax.html)\n\n### [Showcase](showcase/index.html)\nExample pages.\n:::\n');
   const page = buildMarkdownFile(src, { kitCss: kit });
   const grid = page.slice(page.indexOf('<div class="dk-cards">'), page.indexOf('</main>'));

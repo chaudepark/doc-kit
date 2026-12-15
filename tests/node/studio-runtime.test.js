@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { buildMarkdownFile } from '../../packages/cli/cli/page.js';
+import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
-import { REPO, dockit, tempDir } from './run.js';
+import { REPO, dockit, temporaryDirectory } from './run.js';
 import {
   STUDIO_COMPILER_JS,
   STUDIO_JS_DIR,
@@ -16,8 +16,9 @@ import {
   runStudioCompilerThenOutput,
   studioBootSource,
   shippedStudioJsInManifestOrder,
-  studioLanguageScriptFollowing,
+  studioLanguageScriptAfterTheCompilerFollowing,
   studioScript,
+  studioScripts,
 } from './studio-dom.js';
 
 const KITCHEN_SINK = `${REPO}/tests/fixtures/kitchen_sink.md`;
@@ -164,7 +165,7 @@ function eventAttributesAndHtmlInHrefs(html) {
 }
 
 test('html full rendering and gates', () => {
-  const outHtml = `${tempDir()}/kitchen_sink.html`;
+  const outHtml = `${temporaryDirectory()}/kitchen_sink.html`;
   const r = dockit(['html', KITCHEN_SINK, '-o', outHtml]);
   assert.equal(r.code, 0, r.stderr);
   const page = fs.readFileSync(outHtml, 'utf-8');
@@ -307,6 +308,7 @@ global.document = {
   title: '',
   documentElement: makeEl('html'),
   getElementById: getEl,
+  getElementsByTagName: () => ({ namedItem: getEl }),
   querySelector: () => null,
   querySelectorAll: () => [],
   createElement: tag => makeEl(tag),
@@ -363,7 +365,7 @@ async function runBrowserSuite() {
   appState.isStudioServer = true;
   await openByPath('/work/doc.md', 'doc.md');
   assert.strictEqual(appState.currentPath, '/work/doc.md');
-  ed.value = '# Unsaved edit';
+  editor.value = '# Unsaved edit';
   pushHistory(true);
   await loadPreset('runbook', 'Runbook loaded');
   assert.strictEqual(appState.currentPath, null);
@@ -371,7 +373,7 @@ async function runBrowserSuite() {
   assert.strictEqual(appState.currentName, 'untitled.md');
   assert.strictEqual(appState.isDirty, false);
   doUndo();
-  assert.strictEqual(ed.value, '# Unsaved edit', 'undo must restore pre-preset text');
+  assert.strictEqual(editor.value, '# Unsaved edit', 'undo must restore pre-preset text');
   assert.strictEqual(appState.currentPath, null, 'undo must not restore old currentPath');
   fetchCalls.length = 0;
   window.showSaveFilePicker = undefined;
@@ -384,7 +386,7 @@ async function runBrowserSuite() {
   assert.strictEqual(fetchCalls.filter(c => c.opts && c.opts.method === 'POST').length, 0, 'Save As in studio server must not POST to existing path');
 
   await openByPath('/work/doc.md', 'doc.md');
-  ed.value = '# Dirty content';
+  editor.value = '# Dirty content';
   markDirty(true);
   let confirmCalls = 0;
   window.confirm = () => { confirmCalls++; return false; };
@@ -395,7 +397,7 @@ async function runBrowserSuite() {
   const prevRoot = appState.workspaceRoot;
   assert.strictEqual(await applyOpenedFolder({ root: '/other', name: 'other', files: [{ name: 'a.md', path: '/other/a.md' }] }), false);
   assert.strictEqual(appState.workspaceRoot, prevRoot, 'cancelled applyOpenedFolder must not update workspaceRoot');
-  assert.strictEqual(ed.value, '# Dirty content');
+  assert.strictEqual(editor.value, '# Dirty content');
   assert.strictEqual(appState.currentPath, '/work/doc.md');
   assert.strictEqual(appState.isDirty, true);
   assert.strictEqual(confirmCalls, 5);
@@ -423,7 +425,7 @@ async function runBrowserSuite() {
   const hSame = makeHandle('same-saved.md', '');
   window.showSaveFilePicker = () => new Promise(res => { resolvePicker2 = res; });
   const savePromise2 = saveFileAs();
-  ed.value = '# V2 typed during save';
+  editor.value = '# V2 typed during save';
   resolvePicker2(hSame);
   await savePromise2;
   assert.strictEqual(appState.fileHandle, hSame, 'same-doc Save As updates handle');
@@ -454,12 +456,12 @@ async function runTauriSuite() {
 
   await openByPath('/work/orig.md', 'orig.md');
   assert.strictEqual(appState.currentPath, '/work/orig.md');
-  ed.value = '# Important edit';
+  editor.value = '# Important edit';
   pushHistory(true);
   await loadPreset('guide', 'Welcome');
   assert.strictEqual(appState.currentPath, null);
   doUndo();
-  assert.strictEqual(ed.value, '# Important edit');
+  assert.strictEqual(editor.value, '# Important edit');
   assert.strictEqual(appState.currentPath, null);
   tauriCalls.length = 0;
   await saveFile();
@@ -489,7 +491,7 @@ async function runTauriSuite() {
 `;
 
 test('studio js save target isolation', () => {
-  const modulesSrc = ['state.js', 'compiler.js', 'language.js', 'presets.js', 'history.js', 'workspace.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('\n');
+  const modulesSrc = studioScripts(['state.js', 'compiler.js', 'language.js', 'presets.js', 'history.js', 'workspace.js'].map(name => `${STUDIO_JS_DIR}/${name}`));
   const script = withPlaceholders(SAVE_TARGET_HARNESS, { __MODULES__: modulesSrc });
   assertPrinted(runNodeScript(script, 'test_save_targets.cjs'), 'SAVE_TARGET_OK');
 });
@@ -507,8 +509,8 @@ function makeKeyEvent(props) {
   }, props);
 }
 
-ed.value = '- item';
-ed.selectionStart = ed.selectionEnd = ed.value.length;
+editor.value = '- item';
+editor.selectionStart = editor.selectionEnd = editor.value.length;
 for (const props of [
   { key: 'Enter', isComposing: true },
   { key: 'Enter', keyCode: 229 },
@@ -517,17 +519,17 @@ for (const props of [
   { key: 'Tab', keyCode: 229 },
 ]) {
   const ev = makeKeyEvent(props);
-  ed.dispatch('keydown', ev);
+  editor.dispatch('keydown', ev);
   assert.strictEqual(ev.defaultPrevented, false, 'IME event must not be prevented in editor: ' + JSON.stringify(props));
-  assert.strictEqual(ed.value, '- item', 'IME event must not mutate editor text');
+  assert.strictEqual(editor.value, '- item', 'IME event must not mutate editor text');
 }
 
 const enterOk = makeKeyEvent({ key: 'Enter', keyCode: 13, isComposing: false });
-ed.dispatch('keydown', enterOk);
+editor.dispatch('keydown', enterOk);
 assert.strictEqual(enterOk.defaultPrevented, true);
-assert.strictEqual(ed.value, '- item\n- ');
+assert.strictEqual(editor.value, '- item\n- ');
 
-ed.value = '# Keep my document';
+editor.value = '# Keep my document';
 openCmd();
 cmdIn.value = '白紙';
 renderCmdList();
@@ -541,7 +543,7 @@ for (const props of [
   document.dispatch('keydown', ev);
   assert.strictEqual(ev.defaultPrevented, false, 'IME event must not trigger palette: ' + JSON.stringify(props));
   assert.strictEqual(cmdBg.classList.contains('open'), true, 'palette must stay open during IME');
-  assert.strictEqual(ed.value, '# Keep my document', 'IME Enter in palette must not run command');
+  assert.strictEqual(editor.value, '# Keep my document', 'IME Enter in palette must not run command');
 }
 
 openFind(true);
@@ -573,11 +575,11 @@ let now = 1000;
 Date.now = () => now;
 const typeAt = (pos, text) => {
   for (const ch of text) {
-    ed.value = ed.value.slice(0, pos) + ch + ed.value.slice(pos);
+    editor.value = editor.value.slice(0, pos) + ch + editor.value.slice(pos);
     pos += ch.length;
-    ed.selectionStart = ed.selectionEnd = pos;
+    editor.selectionStart = editor.selectionEnd = pos;
     now += 100;
-    ed.dispatch('input', {});
+    editor.dispatch('input', {});
   }
 };
 const steps = start => {
@@ -595,7 +597,7 @@ for (const start of ['', 'end\n']) {
   steps(start);
   typeAt(0, 'a\nb\nc');
   const seen = [];
-  while (histIdx > 0) { doUndo(); seen.push(ed.value); }
+  while (historyIndex > 0) { doUndo(); seen.push(editor.value); }
   assert.deepStrictEqual(seen, ['a\nb' + start, 'a' + start, start], 'undo after typing lines into ' + JSON.stringify(start));
 }
 
@@ -747,7 +749,7 @@ let confirmAnswer = true;
       assert.strictEqual(await openPreviewLink(bad), false, 'must refuse ' + bad);
     }
     assert.deepStrictEqual(reads, [], 'nothing outside the workspace list is read');
-    ed.value = '# Changed'; markDirty(true);
+    editor.value = '# Changed'; markDirty(true);
     confirmAnswer = false;
     assert.strictEqual(await openPreviewLink('setup.markdown'), false);
     assert.strictEqual(appState.currentPath, P('guide', 'intro.md'));
@@ -870,7 +872,7 @@ if (!STUB_TAURI) {
   assert.strictEqual(splitEl.dataset.mode, 'edit');
   assert.strictEqual(key('m', { shiftKey: true }), true, 'Doctor shortcut works in the browser too');
   assert.strictEqual(docPop.classList.contains('open'), true);
-  assert.strictEqual(docBtn.getAttribute('aria-expanded'), 'true');
+  assert.strictEqual(docButton.getAttribute('aria-expanded'), 'true');
   assert.strictEqual(commandAvailable(COMMAND_BY_ID.get('file-open-folder')), false);
   assert.strictEqual(commandAvailable(COMMAND_BY_ID.get('edit-find-project')), false);
   const labels = paletteCommands().map(c => c.label);
@@ -892,11 +894,11 @@ if (!STUB_TAURI) {
   window.__dkNative.action('no-such-command');
   assert.strictEqual(commandAvailable(COMMAND_BY_ID.get('edit-find-project')), true);
 }
-ed.value = 'word';
-ed.selectionStart = 0; ed.selectionEnd = 4;
-document.activeElement = ed;
+editor.value = 'word';
+editor.selectionStart = 0; editor.selectionEnd = 4;
+document.activeElement = editor;
 assert.strictEqual(key('b'), true);
-assert.strictEqual(ed.value, '**word**');
+assert.strictEqual(editor.value, '**word**');
 document.activeElement = null;
 assert.strictEqual(key('b'), false, 'bold shortcut only applies in the editor');
 process.stdout.write('COMMANDS_OK');
@@ -943,7 +945,7 @@ const FRONTMATTER_CASES = {
 };
 
 function assertTheCliPageReadsFrontmatterWithComments() {
-  const src = `${tempDir()}/fm.md`;
+  const src = `${temporaryDirectory()}/fm.md`;
   fs.writeFileSync(src, FRONTMATTER_CASES.comments[0] + '\n## A\n\nx\n\n## B\n\n:::deep\nmore\n:::\n');
   const page = buildMarkdownFile(src, { kitCss: '' });
   assert.ok(page.includes('class="dk-toc"'), 'toc: auto with a comment still shows the TOC');
@@ -1001,7 +1003,7 @@ function addCheckLine(reports, line) {
 }
 
 function dockitCheckFindingLines(docs) {
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   const files = Object.entries(docs).map(([name, md], i) => {
     if (fs.existsSync(`${CORPUS}/${name}`)) return `${CORPUS}/${name}`;
     fs.writeFileSync(`${dir}/${i}.md`, md);
@@ -1033,13 +1035,13 @@ test('studio doctor gives the same findings as dockit check, each on its line is
 const DOCTOR_PANEL_HARNESS = String.raw`
 const assert = require('assert');
 const classes = new Set();
-const docBtn = { textContent: '', dataset: {}, classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } };
+const docButton = { textContent: '', dataset: {}, classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } };
 const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 global.window = { addEventListener() {} };
 global.document = { getElementById: () => null };
-const ed = { value: '', addEventListener() {} };
-const syncBtn = { addEventListener() {} };
+const editor = { value: '', addEventListener() {} };
+const syncButton = { addEventListener() {} };
 const IS_TAURI = false;
 __COMPILER_SRC__
 __LANGUAGE_SRC__
@@ -1047,16 +1049,16 @@ __PREVIEW_SRC__
 const marks = updateDoctor('# Title\n\n#### Skipped\n\n![](a.png)\n');
 assert.deepStrictEqual(marks.map(m => m.line), [3, 5], 'each finding underlines its line');
 assert.strictEqual(marks[0].message, '見出し階層が飛んでいます（h1 → h4: Skipped）。\n→ ここは h2 にします。', 'the reason, then what to do');
-assert.strictEqual(docBtn.textContent, 'Doctor · 2 件');
+assert.strictEqual(docButton.textContent, 'Doctor · 2 件');
 assert.ok(classes.has('warn'));
 assert.strictEqual(docTitle.textContent, 'doc-kit Doctor — 指摘 2 件');
-assert.ok(!/\/100|Score|· [A-D]\b/.test(docBtn.textContent + docTitle.textContent + docBody.innerHTML), 'no score and no grade');
+assert.ok(!/\/100|Score|· [A-D]\b/.test(docButton.textContent + docTitle.textContent + docBody.innerHTML), 'no score and no grade');
 assert.ok(docBody.innerHTML.includes('<button type="button" class="st-pop-line" data-line="3">3 行目</button>'), 'each line is a button that moves the caret there: ' + docBody.innerHTML);
 assert.ok(docBody.innerHTML.includes('data-line="5">5 行目</button>'), docBody.innerHTML);
 assert.ok(docBody.innerHTML.includes('見出し階層が飛んでいます（h1 → h4: Skipped）'), docBody.innerHTML);
 assert.ok(docBody.innerHTML.includes('alt'), docBody.innerHTML);
 updateDoctor('# 題名\n\n短いメモです。\n');
-assert.strictEqual(docBtn.textContent, 'Doctor ✓');
+assert.strictEqual(docButton.textContent, 'Doctor ✓');
 assert.ok(!classes.has('warn'));
 assert.ok(docBody.innerHTML.includes('st-pop-ok'));
 process.stdout.write('DOCTOR_PANEL_OK');
@@ -1065,7 +1067,7 @@ process.stdout.write('DOCTOR_PANEL_OK');
 test('studio doctor shows findings by line in japanese with no score issue 134', () => {
   const script = STUDIO_JS_PREAMBLE + withPlaceholders(DOCTOR_PANEL_HARNESS, {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja-JP']),
+    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja-JP']),
     __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
   });
   assertPrinted(runNodeScript(script, 'test_doctor_panel.cjs'), 'DOCTOR_PANEL_OK');
@@ -1083,12 +1085,12 @@ test('every finding code reads in japanese in studio and in english in the cli i
   assert.deepEqual([...new Set(findingCodes(EVERY_RULE_MD))].sort(), [...EVERY_CODE].sort());
   const studio = JSON.parse(runNodeScript(STUDIO_JS_PREAMBLE + withPlaceholders(DOCTOR_PANEL_HARNESS.replace(/updateDoctor\([\s\S]*$/, '').replace("const assert = require('assert');\n", ''), {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja-JP']),
+    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja-JP']),
     __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
   }) + `process.stdout.write(JSON.stringify(updateDoctor(${JSON.stringify(EVERY_RULE_MD)})));`, 'every_code.cjs').stdout);
   assert.equal(studio.length, findingsOf(EVERY_RULE_MD).length);
   for (const mark of studio) assert.match(mark.message, /^[^\n]*[぀-ヿ一-鿿][^\n]*\n→ [^\n]*[぀-ヿ一-鿿]/, JSON.stringify(mark));
-  const file = `${tempDir()}/every.md`;
+  const file = `${temporaryDirectory()}/every.md`;
   fs.writeFileSync(file, EVERY_RULE_MD);
   const cli = dockit(['check', file]);
   const lines = cli.stdout.split('\n').filter(line => /:\d+: /.test(line));
@@ -1134,17 +1136,17 @@ global.cancelAnimationFrame = () => {};
 const IS_TAURI = true;
 const STUDIO_TOKEN = '';
 const presetText = () => '# Default';
-const ed = { value: '# Secret M&A memo', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
-const pv = { contentWindow: null, srcdoc: '', clientHeight: 100 };
+const editor = { value: '# Secret M&A memo', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
+const previewFrame = { contentWindow: null, srcdoc: '', clientHeight: 100 };
 const stat = { textContent: '' };
 const statPos = { textContent: '', dataset: {} };
 const statCount = { textContent: '', dataset: {} };
-const docBtn = { textContent: '', dataset: {}, classList: { toggle() {} } };
+const docButton = { textContent: '', dataset: {}, classList: { toggle() {} } };
 const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
 const envBadge = { textContent: '', dataset: {} };
-const syncBtn = { setAttribute() {}, textContent: '', addEventListener() {} };
+const syncButton = { setAttribute() {}, textContent: '', addEventListener() {} };
 const secEl = { hidden: true };
 global.document = { documentElement: { dataset: {} }, getElementById: (id) => (id === 'stat-sec' ? secEl : null) };
 const appState = {
@@ -1160,7 +1162,7 @@ const appState = {
 function refreshFindMatches() {}
 function showToast() {}
 function markWarningsInEditor() {}
-function setDocument(opts) { ed.value = opts.text; render(); }
+function setDocument(opts) { editor.value = opts.text; render(); }
 async function tauriInvoke() { return null; }
 async function applyOpenedFolder() {}
 __COMPILER_SRC__
@@ -1170,7 +1172,7 @@ __BOOT_SRC__
 setTimeout(() => {
   assert.strictEqual(store.has('dk-studio-draft'), false, 'desktop startup must purge dk-studio-draft');
   assert.strictEqual(store.has('dk-last-folder'), false, 'desktop startup must purge dk-last-folder');
-  ed.value = '# Top-Secret Confidential Board Memo';
+  editor.value = '# Top-Secret Confidential Board Memo';
   render();
   assert.strictEqual(store.has('dk-studio-draft'), false, 'desktop render must never write dk-studio-draft');
   chooseStudioLanguage('ja');
@@ -1191,7 +1193,7 @@ setTimeout(() => {
 test('desktop localstorage never stores drafts or paths', () => {
   const script = withPlaceholders("const assert = require('assert');\n" + STUDIO_JS_PREAMBLE + DESKTOP_STORAGE_HARNESS, {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['en-US']),
+    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['en-US']),
     __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
     __BOOT_SRC__: studioBootSource(fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')),
   });
@@ -1234,7 +1236,7 @@ function sanitizedPageParts(label, htmlOut) {
 }
 
 test('studio js and the cli share one sanitization', () => {
-  const src = `${tempDir()}/parity.md`;
+  const src = `${temporaryDirectory()}/parity.md`;
   fs.writeFileSync(src, SHARED_SANITIZATION_MD);
   const kitCss = fs.readFileSync(`${REPO}/packages/cli/assets/kit.css`, 'utf-8').trim();
   const cliHtml = buildMarkdownFile(src, { kitCss });

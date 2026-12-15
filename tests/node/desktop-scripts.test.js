@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { REPO, tempDir } from './run.js';
+import { REPO, temporaryDirectory } from './run.js';
 import { findForbiddenDeps, main as checkAirgap } from '../../scripts/check-airgap-deps.js';
 import {
   ScriptExit,
@@ -34,7 +34,7 @@ test('bundle-macos-app takes the version from the cargo workspace, as tauri.conf
   const workspace = /^version\s*=\s*"([^"]+)"/m.exec(cargo.slice(cargo.indexOf('[workspace.package]')))[1];
   assert.equal(readWorkspaceVersion(), workspace);
 
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   fs.writeFileSync(`${dir}/Cargo.toml`, '[package]\nversion = "9.9.9"\n\n[workspace.package]\nedition = "2021"\n  version = "1.2.3"\n');
   assert.equal(readWorkspaceVersion(`${dir}/Cargo.toml`), '1.2.3');
   fs.writeFileSync(`${dir}/Cargo.toml`, '[package]\nversion = "9.9.9"\n');
@@ -55,7 +55,7 @@ test('bundle-macos-app builds the info plist from tauri.conf.json and refuses a 
   assert.deepEqual(merged.CFBundleDocumentTypes, base.CFBundleDocumentTypes, 'the base plist entries stay');
   assert.equal(buildInfoPlist({}, { productName: 'P', identifier: 'i' }, '1.0.0').LSMinimumSystemVersion, '10.15');
 
-  const dir = tempDir();
+  const dir = temporaryDirectory();
   fs.writeFileSync(`${dir}/clean`, '\0binary-without-host-path\0');
   verifyNoHostPathEmbedded(`${dir}/clean`, REPO);
   fs.writeFileSync(`${dir}/dirty`, `\0${fs.realpathSync(REPO)}\0`);
@@ -126,7 +126,7 @@ test('collect-release-assets sanitizes names and refuses a binary with the works
   assert.equal(sanitizeAssetName('  A  (b)--c.deb '), 'a-b-c.deb');
   assert.throws(() => sanitizeAssetName(' () '), /invalid asset filename: ' \(\) '/);
 
-  const root = tempDir();
+  const root = temporaryDirectory();
   const bundleRoot = `${root}/target/release/bundle`;
   fs.mkdirSync(`${bundleRoot}/dmg`, { recursive: true });
   fs.writeFileSync(`${bundleRoot}/dmg/doc-kit Studio_0.9.0_aarch64.dmg`, 'dmg-payload');
@@ -147,7 +147,7 @@ test('collect-release-assets sanitizes names and refuses a binary with the works
 });
 
 test('collect-release-assets collects the bundles and reads the macos version as the release workflow runs it', () => {
-  const workspace = tempDir();
+  const workspace = temporaryDirectory();
   const release = `${workspace}/target/aarch64-apple-darwin/release`;
   fs.mkdirSync(`${release}/bundle/dmg`, { recursive: true });
   fs.mkdirSync(`${release}/bundle/macos/doc-kit Studio.app/Contents`, { recursive: true });

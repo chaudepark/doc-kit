@@ -33,7 +33,7 @@ function _glossaryBalloonOnce(run: InlineRun, word: string): string {
   return run.hold(_termButton(run.page, { key: item.id, label: word, clean: word, desc: item.desc, href: '#' + item.id }));
 }
 function _linkGlossaryTerms(run: InlineRun, text: string, glossary: RegExp): string {
-  return text.split(/(\x00I\d+\x00)/g).map((segment, position) => (
+  return text.split(/(\u0000I\d+\u0000)/g).map((segment, position) => (
     position % 2 === 1 ? segment : segment.replace(glossary, word => _glossaryBalloonOnce(run, word))
   )).join('');
 }
@@ -42,7 +42,7 @@ const _buttonClass = (variant: string): string => (variant === 'btn-primary' ? '
 const _inlineCodeHtml = (code: string): string => `<code>${_escAttr(code)}</code>`;
 const _tableCodeHtml = (code: string): string => `<code>${_escAttr(code).replace(_CODE_BREAK_RE, '$1<wbr>')}</code>`;
 
-const _stripNul: InlineStep = text => (text.includes('\x00') ? text.replace(/\x00/g, '') : text);
+const _stripNul: InlineStep = text => (text.includes('\u0000') ? text.replace(/\u0000/g, '') : text);
 const _holdCode: InlineStep = (text, run) => (text.includes('`') ? text.replace(_CODE_SPAN_RE, (_: string, code: string) => run.hold(run.style.codeHtml(code))) : text);
 const _holdSafeHtml: InlineStep = (text, run) => (text.includes('<') ? _subLazyPairs(text, _INLINE_HTML_KEPT_WHEN_SAFE, html => (_rawHtmlSafe(html) ? run.hold(html) : html)) : text);
 const _escapeText: InlineStep = text => _escDocText(text);
@@ -74,7 +74,7 @@ function _inlineRun(page: Page, style: InlineStyle): InlineRun {
   const held: string[] = [];
   const hold = (html: string): string => {
     held.push(html);
-    return `\x00I${held.length - 1}\x00`;
+    return `\u0000I${held.length - 1}\u0000`;
   };
   return { page, style, held, hold };
 }

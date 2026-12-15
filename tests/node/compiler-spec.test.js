@@ -4,13 +4,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.js';
+import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
-import { REPO, dockit, tempDir } from './run.js';
-import { studioScript as studioScriptOf, studioLanguageScriptFollowing, studioModuleJs } from './studio-dom.js';
+import { REPO, dockit, temporaryDirectory } from './run.js';
+import { studioScript as studioScriptOf, studioLanguageScriptAfterTheCompilerFollowing, studioModuleJs } from './studio-dom.js';
 
 const STUDIO_JS_PREAMBLE = "const KIT_CSS = ''; const KIT_JS = '';\nconst esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n";
 
@@ -61,6 +61,7 @@ global.document = {
   activeElement: null,
   documentElement: makeEl('html'),
   getElementById: getEl,
+  getElementsByTagName: () => ({ namedItem: getEl }),
   querySelector: () => null,
   querySelectorAll: () => [],
   createElement: tag => makeEl(tag),
@@ -148,19 +149,19 @@ global.localStorage = { getItem: () => null, setItem: (k, v) => stored.push([k, 
 let onMessage = null;
 global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; } };
 global.document = { getElementById: id => (id === 'pv-bridge' ? { textContent: '/*bridge*/' } : null) };
-const ed = { value: '# Title\\n\\n## Features\\n\\nBody', selectionStart: 0, scrollHeight: 300, clientHeight: 100, scrollTop: 100, addEventListener() {} };
+const editor = { value: '# Title\\n\\n## Features\\n\\nBody', selectionStart: 0, scrollHeight: 300, clientHeight: 100, scrollTop: 100, addEventListener() {} };
 const stat = { textContent: '' };
 const statPos = { textContent: '', dataset: {} };
 const statCount = { textContent: '', dataset: {} };
-const docBtn = { textContent: '', dataset: {}, classList: { toggle() {} } };
+const docButton = { textContent: '', dataset: {}, classList: { toggle() {} } };
 const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
-const syncBtn = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
+const syncButton = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
 const appState = { lastHtml: '', syncScroll: true, scrollRaf: 0, pvLoaded: false, pvSig: '', pvSession: '', pvScrollY: 0, currentName: 'README.md' };
 const posted = [];
 const frameWin = { postMessage: (m, o) => posted.push([m, o]) };
-const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
+const previewFrame = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
 
 __COMPILER_SRC__
 __LANGUAGE_SRC__
@@ -172,7 +173,7 @@ const PV_BRIDGE_SOURCE = __PV_BRIDGE_SOURCE__;
 
 assert.strictEqual(typeof onMessage, 'function', 'preview.js must listen for messages');
 render();
-const doc1 = pv.srcdoc;
+const doc1 = previewFrame.srcdoc;
 const session1 = appState.pvSession;
 assert.ok(/^[0-9a-f]{32}$/.test(session1), 'per-load session id');
 const csp = doc1.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
@@ -206,16 +207,16 @@ assert.strictEqual(appState.pvLoaded, true);
 assert.deepStrictEqual(posted.map(([m, o]) => [m.type, m.s, o]), [['scroll', session1, '*']]);
 assert.strictEqual(posted[0][0].ratio, 0.5);
 
-ed.value = '# Title\\n\\n## Features\\n\\nBody changed';
+editor.value = '# Title\\n\\n## Features\\n\\nBody changed';
 render();
-assert.strictEqual(pv.srcdoc, doc1, 'no reload for a body edit');
+assert.strictEqual(previewFrame.srcdoc, doc1, 'no reload for a body edit');
 assert.strictEqual(posted[1][0].type, 'patch');
 assert.ok(posted[1][0].main.includes('Body changed'));
 assert.ok(doc1.includes('<title>Title</title>') && doc1.includes('data-mins-full="1"'), 'the preview is the page the CLI writes');
 
-ed.value = '# Title\\n\\n## Features\\n\\n' + 'word '.repeat(700);
+editor.value = '# Title\\n\\n## Features\\n\\n' + 'word '.repeat(700);
 render();
-assert.strictEqual(pv.srcdoc, doc1, 'no reload when only the reading time changes');
+assert.strictEqual(previewFrame.srcdoc, doc1, 'no reload when only the reading time changes');
 assert.strictEqual(posted[2][0].type, 'patch');
 assert.strictEqual(posted[2][0].readtime, 'data-mins-full="4" data-mins-simple="4">~4 min read');
 
@@ -256,12 +257,12 @@ from(msg('store', { key: 'dk-scale', value: 'x'.repeat(70000) }));
 from(msg('store', { key: 'dk-depth', value: 7 }));
 assert.deepStrictEqual(stored, [], 'nothing reaches localStorage');
 
-ed.value = '# Title\\n\\n## Features\\n\\nBody\\n\\n## More\\n\\nText';
+editor.value = '# Title\\n\\n## Features\\n\\nBody\\n\\n## More\\n\\nText';
 render();
-assert.notStrictEqual(pv.srcdoc, doc1);
+assert.notStrictEqual(previewFrame.srcdoc, doc1);
 assert.notStrictEqual(appState.pvSession, session1);
 assert.strictEqual(appState.pvLoaded, false);
-const store = JSON.parse(pv.srcdoc.match(/data-store="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+const store = JSON.parse(previewFrame.srcdoc.match(/data-store="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
 assert.deepStrictEqual(store, { 'dk-theme': 'light', 'dk-chk:srcdoc:Title': '{"cl-1-0":true}' });
 const nToasts = toasts.length;
 from(Object.assign(msg('link', { href: 'other.md' }), { s: session1 }));
@@ -318,18 +319,18 @@ global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 let onMessage = null;
 global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; } };
 global.document = { getElementById: () => null };
-const ed = { value: '', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
+const editor = { value: '', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
 const stat = { textContent: '' };
 const statPos = { textContent: '', dataset: {} };
 const statCount = { textContent: '', dataset: {} };
-const docBtn = { textContent: '', dataset: {}, classList: { toggle() {} } };
+const docButton = { textContent: '', dataset: {}, classList: { toggle() {} } };
 const docTitle = { textContent: '', dataset: {} };
 const docBody = { innerHTML: '' };
 const findBar = { classList: { contains: () => false } };
-const syncBtn = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
+const syncButton = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
 const appState = { lastHtml: '', syncScroll: false, scrollRaf: 0, pvLoaded: false, pvShell: '', pvSession: '', pvScrollY: 0, currentName: 'doc.md' };
 const frameWin = { postMessage() {} };
-const pv = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
+const previewFrame = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
 __COMPILER_SRC__
 __LANGUAGE_SRC__
 __PREVIEW_SRC__
@@ -339,7 +340,7 @@ const shown = () => ({ status: statCount.textContent, header: header()[3], full:
 const pickDepth = value => onMessage({ source: frameWin, origin: 'null', data: { dk: 'pv', s: appState.pvSession, type: 'store', key: 'dk-depth', value } });
 const out = {};
 for (const [name, md] of Object.entries(DOCS)) {
-  ed.value = md;
+  editor.value = md;
   render();
   out[name] = shown();
 }
@@ -403,7 +404,7 @@ process.stdout.write(JSON.stringify(parityOut));
 const HARNESS_THE_EDITOR_MARKS_EACH_WARNED_LINE = `
 const out = {};
 const text = ['---', 'toc: maybe', '---', '  - item  <b>&amp;', '\\tTab\\t![x](/x.png)', '## 長い行です ![y](../y.png)', '', ':::nope', 'x', ':::', 'after'].join('\\n');
-ed.value = text;
+editor.value = text;
 const warnings = compileMd(text).warnings;
 out.warnings = warnings;
 out.byLine = [...warningsByLine([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])];
@@ -431,32 +432,32 @@ out.properties = EDITOR_TEXT_LAYOUT_PROPERTIES;
 
 const rect = (left, top, right, bottom) => ({ left, top, right, bottom, height: bottom - top });
 const marks = [{ line: 4, rects: [rect(40, 100, 300, 117)] }, { line: 9, rects: [rect(40, 200, 560, 217), rect(40, 226, 120, 243)] }];
-out.hits = [[50, 108], [50, 97], [50, 92], [301, 108], [100, 235], [130, 235], [10, 108]].map(([x, y]) => lineUnderPointer(marks, x, y, 26));
+out.hits = [[50, 108], [50, 97], [50, 92], [301, 108], [100, 235], [130, 235], [10, 108]].map(([x, y]) => lineUnderPointer(marks, { x, y }, 26));
 
 global.getComputedStyle = () => style(14.4);
 global.window.innerWidth = 1200;
 const marksLayer = document.getElementById('ed-marks'), marksText = document.getElementById('ed-marks-text'), tip = document.getElementById('ed-tip');
-Object.assign(ed, box(0, 0));
+Object.assign(editor, box(0, 0));
 markWarningsInEditor(warnings);
 out.shown = { hidden: marksLayer.hidden, html: marksText.innerHTML, width: marksText.style.width, frameWidth: marksLayer.style.width, transform: marksText.style.transform };
 marksText.querySelectorAll = sel => (sel === '.st-ed-warn' ? [{ dataset: { line: '6' }, getClientRects: () => [rect(40, 140, 300, 157)] }] : []);
-ed.dispatch('mousemove', { clientX: 60, clientY: 150 });
+editor.dispatch('mousemove', { clientX: 60, clientY: 150 });
 out.tipOverAMark = { hidden: tip.hidden, text: tip.textContent };
-ed.dispatch('mousemove', { clientX: 60, clientY: 400 });
+editor.dispatch('mousemove', { clientX: 60, clientY: 400 });
 out.tipAwayFromMarks = tip.hidden;
-ed.dispatch('mousemove', { clientX: 60, clientY: 150 });
-ed.scrollTop = 321;
-ed.dispatch('scroll', {});
+editor.dispatch('mousemove', { clientX: 60, clientY: 150 });
+editor.scrollTop = 321;
+editor.dispatch('scroll', {});
 out.afterScroll = { tipHidden: tip.hidden, transform: marksText.style.transform };
 tip.offsetWidth = 100;
-ed.selectionStart = text.split('\\n').slice(0, 5).join('\\n').length + 3;
-ed.dispatch('keyup', { key: 'ArrowDown' });
+editor.selectionStart = text.split('\\n').slice(0, 5).join('\\n').length + 3;
+editor.dispatch('keyup', { key: 'ArrowDown' });
 out.tipAtTheCaretLine = { hidden: tip.hidden, text: tip.textContent, left: tip.style.left, top: tip.style.top };
-ed.dispatch('keydown', { key: 'x' });
-ed.dispatch('keyup', { key: 'x' });
+editor.dispatch('keydown', { key: 'x' });
+editor.dispatch('keyup', { key: 'x' });
 out.tipWhileTyping = tip.hidden;
-ed.selectionStart = 0;
-ed.dispatch('keyup', { key: 'ArrowUp' });
+editor.selectionStart = 0;
+editor.dispatch('keyup', { key: 'ArrowUp' });
 out.tipOffTheMarkedLines = tip.hidden;
 markWarningsInEditor([]);
 out.cleared = { hidden: marksLayer.hidden, html: marksText.innerHTML, tipHidden: tip.hidden };
@@ -519,7 +520,7 @@ const fill = (template, values) => Object.entries(values).reduce((text, [key, va
 const countOf = (text, part) => text.split(part).length - 1;
 const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
 const markdownFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.md')).map(name => `${dir}/${name}`);
-const scratchDir = () => tempDir('dockit-compiler-spec-');
+const scratchDir = () => temporaryDirectory('dockit-compiler-spec-');
 const readCorpus = rel => fs.readFileSync(`${CORPUS}/${rel}`, 'utf-8');
 const withoutAssets = page => page.replaceAll(ENHANCE_JS, '<ENHANCE JS>');
 const isMarkdownDirectlyIn = dir => rel => rel.startsWith(`${dir}/`) && !rel.slice(dir.length + 1).includes('/') && rel.endsWith('.md');
@@ -546,7 +547,7 @@ function previewBridgeScriptTag() {
 test('studio preview messages are checked and narrow', () => {
   const script = "const assert = require('assert');\n" + STUDIO_JS_PREAMBLE + fill(HARNESS_STUDIO_HEARS_ONLY_ITS_OPAQUE_PREVIEW_FRAMES_MESSAGES_OF_A_KNOWN_SHAPE, {
     __COMPILER_SRC__: studioScript(COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja']),
+    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja']),
     __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
     __LINKS_SRC__: studioModuleJs('links.js'),
     __PV_BRIDGE_SOURCE__: JSON.stringify(previewBridgeScriptTag()),
@@ -583,7 +584,7 @@ function readingTimeDockitHtmlPutsInThePageHeader(md) {
 test('the status bar shows the reading time the page header shows issue 128', async t => {
   const script = STUDIO_JS_PREAMBLE + fill(HARNESS_THE_STATUS_BAR_READING_TIME_OF_EACH_DOCUMENT_AND_DEPTH, {
     __COMPILER_SRC__: studioScript(COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja']),
+    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja']),
     __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
     __DOCS__: JSON.stringify(STATUS_BAR_DOCS),
   });
@@ -956,7 +957,7 @@ const LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY = [
 ];
 
 function assertTheEditorSourcesWireTheMarks() {
-  assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(ed\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.c\.warnings, \.\.\.updateDoctor\(ed\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
+  assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(editor\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.c\.warnings, \.\.\.updateDoctor\(editor\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
   assert.match(read('packages/cli/studio/index.html'), /id="ed-tip" role="tooltip" aria-live="polite" hidden>/, 'a screen reader hears the reason when the caret reaches a marked line');
   assert.ok(!read(`${STUDIO_JS_DIR}/app.js`).includes('markWarningsInEditor'), 'marks follow a compile, not a keystroke');
   const css = read('packages/cli/studio/styles/studio.css');

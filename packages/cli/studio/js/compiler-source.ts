@@ -2,19 +2,19 @@ type Frontmatter = { meta: Record<string, string>; body: string; keyLines: Recor
 type FrontmatterEntries = Pick<Frontmatter, 'meta' | 'keyLines'>;
 type ProseCounts = { japanese: number; latinLetters: number; latinWords: number };
 
-const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}\x5f-]*)(?:\s+(.*))?$/u;
+const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}_-]*)(?:\s+(.*))?$/u;
 const _DIRECTIVE_CLOSER_RE = /^:{3,}$/;
 const _HEADING_RE = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
 const _FENCE_RE = /^(`{3,}|~{3,})([^\s`~]*)(.*)$/;
 const _UL_RE = /^(\s*)[-*+]\s+(.*)$/;
 const _OL_RE = /^(\s*)\d+[.)]\s+(.*)$/;
-const _HR_RE = /^(?:[-*\x5f]\s*){3,}$/;
+const _HR_RE = /^(?:[-*_]\s*){3,}$/;
 
 const _lineAt = (lines: readonly string[], index: number): string => lines[index] ?? '';
 const _groupOf = (match: RegExpMatchArray | null, group: number): string => match?.[group] ?? '';
 
 function _normalizeInput(raw: string): string {
-  return raw.replace(/\x00/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return raw.replace(/\u0000/g, '').replace(/^\ufeff+/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
 function _frontmatterValue(text: string): string {
   const value = text.trim();

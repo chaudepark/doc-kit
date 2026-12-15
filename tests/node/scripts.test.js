@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
-import { REPO, tempDir } from './run.js';
+import { REPO, temporaryDirectory } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
 import * as buildPackage from '../../scripts/build-package.js';
 import * as minifyJs from '../../scripts/minify-js.js';
@@ -52,7 +52,7 @@ test('ci-plan: docs and other workflows skip rust and an unknown diff runs every
 
 test('ci-plan: make ci-plan prints the plan and writes it to GITHUB_OUTPUT', () => {
   assert.match(MAKEFILE, /^ci-plan: .*## .+\n\t\$\(NODE\) scripts\/ci-plan\.js$/m);
-  const output = path.join(tempDir(), 'github-output');
+  const output = path.join(temporaryDirectory(), 'github-output');
   const run = runScript('ci-plan.js', [], REPO, { ...process.env, EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, 'rust_os=["ubuntu-22.04", "macos-latest", "windows-latest"]\n');
@@ -60,7 +60,7 @@ test('ci-plan: make ci-plan prints the plan and writes it to GITHUB_OUTPUT', () 
 });
 
 test('check-drift fails only for what the build changed', () => {
-  const repo = tempDir();
+  const repo = temporaryDirectory();
   const env = gitEnv();
   const git = (...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: repo, env, encoding: 'utf-8' });
   fs.writeFileSync(`${repo}/built.css`, 'a\n');
@@ -96,7 +96,7 @@ test('check-drift fails only for what the build changed', () => {
 });
 
 test('the site link check finds relative links with no target', () => {
-  const site = tempDir();
+  const site = temporaryDirectory();
   fs.mkdirSync(`${site}/sub`);
   fs.writeFileSync(
     `${site}/index.html`,
@@ -123,7 +123,7 @@ const squeezing = seen => (name, source) => {
 };
 
 test('minify-js: each manifest module is minified as a classic script, in manifest order, without its imports and exports', () => {
-  const studio = tempDir();
+  const studio = temporaryDirectory();
   fs.mkdirSync(`${studio}/js`);
   fs.writeFileSync(`${studio}/js/manifest.json`, JSON.stringify({ modules: ['b.js', 'a.js'] }));
   fs.writeFileSync(`${studio}/js/a.js`, "import { b } from './b.js';\nconst a = b + 1;\nexport { a };\n");
@@ -139,9 +139,10 @@ test('minify-js: a minifier error stops the build, and the page script keeps its
   const failing = () => ({ code: '', errors: [{ message: 'Unexpected token' }] });
   assert.throws(() => minifyJs.minifiedScript('x.js', 'x(', failing), /^Error: x\.js: Unexpected token$/);
   const keep = (_name, source) => ({ code: source, errors: [] });
-  assert.equal(minifyJs.minifiedEnhanceJs('const UI=__READER_TEXT__;\n', keep), 'const UI=__READER_TEXT__;');
+  assert.equal(minifyJs.minifiedEnhanceJs("const UI=JSON.parse('__READER_TEXT__');\n", keep), "const UI=JSON.parse('__READER_TEXT__');");
+  assert.equal(minifyJs.minifiedEnhanceJs('const UI=JSON.parse(`__READER_TEXT__`);\n', keep), 'const UI=JSON.parse(`__READER_TEXT__`);', 'the minifier may pick any quote');
   const minifyingEnhance = broken => () => minifyJs.minifiedEnhanceJs(broken, keep);
-  for (const broken of ['const UI={};', '__READER_TEXT__;__READER_TEXT__;']) assert.throws(minifyingEnhance(broken), /__READER_TEXT__ exactly once/, broken);
+  for (const broken of ['const UI={};', "'__READER_TEXT__';'__READER_TEXT__';", 'const UI=__READER_TEXT__;', "const UI='x__READER_TEXT__';", "const UI='__READER_TEXT__\"';"]) assert.throws(minifyingEnhance(broken), /__READER_TEXT__ exactly once, as a whole string literal/, broken);
 });
 
 test('minify-js: the page script is enhance.ts and every module it imports, each once and before its importers, joined into one function', () => {
@@ -173,7 +174,7 @@ test('minify-js: make build minifies the page script and the Studio scripts with
 });
 
 test('build-package: each files entry takes the JavaScript tsc emitted, else the file itself, never a .ts source, and an entry that matches nothing stops the build', () => {
-  const [compiled, source] = [tempDir(), tempDir()];
+  const [compiled, source] = [temporaryDirectory(), temporaryDirectory()];
   const put = (dir, rel, text = rel) => {
     fs.mkdirSync(path.dirname(`${dir}/${rel}`), { recursive: true });
     fs.writeFileSync(`${dir}/${rel}`, text);
@@ -194,7 +195,7 @@ const filesUnder = dir => fs.readdirSync(dir, { recursive: true }).map(String).f
 const VENDORED_ZOD_GZIP_BUDGET = 32 * 1024;
 
 test('vendor-zod: make build bundles and minifies only the zod exports the schema modules import, into one file', async () => {
-  const [zod, schemas, to] = [tempDir(), tempDir(), tempDir()];
+  const [zod, schemas, to] = [temporaryDirectory(), temporaryDirectory(), temporaryDirectory()];
   fs.writeFileSync(`${zod}/index.js`, 'export const used = () => "kept by the bundle";\nexport const unused = () => "dropped by the bundle";\n');
   fs.writeFileSync(`${zod}/LICENSE`, 'MIT\n');
   fs.mkdirSync(`${schemas}/cli/schemas`, { recursive: true });
@@ -214,7 +215,7 @@ test('vendor-zod: make build bundles and minifies only the zod exports the schem
 });
 
 test('vendor-zod: the committed copy is the pinned zod bundled for the current schema modules, and stays small', { skip: !fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod' }, async () => {
-  const fresh = tempDir();
+  const fresh = temporaryDirectory();
   await vendorZod.vendorZod(vendorZod.ZOD_SOURCE, fresh);
   assert.deepEqual(filesUnder(vendorZod.ZOD_VENDOR), filesUnder(fresh), 'run make build');
   for (const rel of filesUnder(fresh)) assert.ok(fs.readFileSync(`${fresh}/${rel}`).equals(fs.readFileSync(`${vendorZod.ZOD_VENDOR}/${rel}`)), `packages/cli/vendor/zod/${rel} is stale: run make build`);

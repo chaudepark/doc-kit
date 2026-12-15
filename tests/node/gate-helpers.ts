@@ -37,7 +37,7 @@ after(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
 });
 
-export function tempDir(): string {
+export function temporaryDirectory(): string {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'dockit-gates-')));
   made.push(dir);
   return dir;

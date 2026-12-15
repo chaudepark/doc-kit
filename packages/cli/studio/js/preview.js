@@ -1,8 +1,8 @@
 function updateCursorStats() {
-  const pos = ed.selectionStart;
-  const ls = ed.value.slice(0, pos).split('\n');
+  const pos = editor.selectionStart;
+  const ls = editor.value.slice(0, pos).split('\n');
   showUiText(statPos, 'status.position', { line: ls.length, col: ls[ls.length - 1].length + 1 });
-  const chars = ed.value.replace(/\s+/g, '').length;
+  const chars = editor.value.replace(/\s+/g, '').length;
   showUiText(statCount, 'status.count', { chars: chars.toLocaleString(studioLang), mins: readingMinutesThePreviewHeaderShows() });
 }
 
@@ -13,18 +13,18 @@ function readingMinutesThePreviewHeaderShows() {
   return READING_DEPTHS.has(depth) ? minutes[depth] : minutes.initial;
 }
 
-const doctorFindingHtml = f => `<li><button type="button" class="st-pop-line" data-line="${f.line}">${esc(ui('doctor.line', { line: f.line }))}</button> ${esc(findingMessage(studioLang, f))}</li>`;
+const doctorFindingHtml = f => `<li><button type="button" class="st-pop-line" data-line="${f.line}">${esc(uiText('doctor.line', { line: f.line }))}</button> ${esc(findingMessage(studioLang, f))}</li>`;
 
 function updateDoctor(md) {
   const { findings } = diagnoseMd(md);
   const count = findings.length;
-  showText(docBtn, count ? uiCount('doctor.button', count) : ui('doctor.buttonClean'));
-  showText(docTitle, count ? uiCount('doctor.title', count) : ui('doctor.titleClean'));
-  docBtn.classList.toggle('warn', findings.length > 0);
+  showText(docButton, count ? uiCount('doctor.button', count) : uiText('doctor.buttonClean'));
+  showText(docTitle, count ? uiCount('doctor.title', count) : uiText('doctor.titleClean'));
+  docButton.classList.toggle('warn', findings.length > 0);
   docBody.innerHTML = findings.length
     ? `<ul>${findings.map(doctorFindingHtml).join('')}</ul>`
-    : `<p class="st-pop-ok">${esc(ui('doctor.clean'))}</p>`;
-  return findings.map(f => ({ line: f.line, message: ui('doctor.mark', findingText(studioLang, f)) }));
+    : `<p class="st-pop-ok">${esc(uiText('doctor.clean'))}</p>`;
+  return findings.map(f => ({ line: f.line, message: uiText('doctor.mark', findingText(studioLang, f)) }));
 }
 
 const PV_BRIDGE_JS = document.getElementById('pv-bridge')?.textContent || '';
@@ -40,21 +40,21 @@ function pvToken() {
 }
 
 function postToPreview(msg) {
-  if (!appState.pvLoaded || !pv.contentWindow) return false;
-  pv.contentWindow.postMessage(Object.assign({ dk: 'studio', s: appState.pvSession }, msg), '*');
+  if (!appState.pvLoaded || !previewFrame.contentWindow) return false;
+  previewFrame.contentWindow.postMessage(Object.assign({ dk: 'studio', s: appState.pvSession }, msg), '*');
   return true;
 }
 
 function syncPreviewScroll() {
   if (!appState.syncScroll) return;
-  const maxEd = Math.max(1, ed.scrollHeight - ed.clientHeight);
-  postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, ed.scrollTop / maxEd)) });
+  const maxEd = Math.max(1, editor.scrollHeight - editor.clientHeight);
+  postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, editor.scrollTop / maxEd)) });
 }
 
 function onPreviewLink(href) {
   if (/^https?:/i.test(href)) { openExternalLink(href); return; }
   if (typeof workspaceLinkTarget === 'function' && workspaceLinkTarget(href)) { openPreviewLink(href); return; }
-  showToast(ui('toast.previewLinkBlocked'));
+  showToast(uiText('toast.previewLinkBlocked'));
 }
 
 const PREVIEW_MESSAGE_HANDLERS = new Map([
@@ -73,7 +73,7 @@ function onPreviewMessage(ev) {
 }
 
 function isFromCurrentPreviewWindow(ev) {
-  return Boolean(pv.contentWindow) && ev.source === pv.contentWindow && ev.origin === 'null';
+  return Boolean(previewFrame.contentWindow) && ev.source === previewFrame.contentWindow && ev.origin === 'null';
 }
 
 function isMessageOfCurrentPreviewSession(m) {
@@ -156,7 +156,7 @@ function previewParts(c) {
 
 function render() {
   const t0 = performance.now();
-  const c = compileMd(ed.value, appState.currentName, { kitCss: KIT_CSS, kitJs: KIT_JS, messageLang: studioLang });
+  const c = compileMd(editor.value, appState.currentName, { kitCss: KIT_CSS, kitJs: KIT_JS, messageLang: studioLang });
   appState.lastHtml = c.fullHtml;
   appState.readingMinutes = c.readingMinutes;
   const { shell, parts } = previewParts(c);
@@ -167,10 +167,10 @@ function render() {
     appState.pvLoaded = false;
     appState.pvShell = shell;
     appState.pvSession = pvToken();
-    pv.srcdoc = previewDocument(c, appState.pvSession, pvToken());
+    previewFrame.srcdoc = previewDocument(c, appState.pvSession, pvToken());
   }
 
-  markWarningsInEditor([...c.warnings, ...updateDoctor(ed.value)]);
+  markWarningsInEditor([...c.warnings, ...updateDoctor(editor.value)]);
   updateCursorStats();
   if (findBar.classList.contains('open')) refreshFindMatches(false);
   stat.textContent = `${(performance.now() - t0).toFixed(1)}ms · ${(new Blob([appState.lastHtml]).size / 1024).toFixed(1)} KB`;
@@ -179,10 +179,10 @@ function render() {
 
 function keepBrowserDraftButNeverOnDesktop() {
   if (IS_TAURI) return;
-  try { localStorage.setItem('dk-studio-draft', ed.value); } catch (_) {}
+  try { localStorage.setItem('dk-studio-draft', editor.value); } catch (_) {}
 }
 
-ed.addEventListener('scroll', () => {
+editor.addEventListener('scroll', () => {
   if (!appState.syncScroll) return;
   if (appState.scrollRaf) cancelAnimationFrame(appState.scrollRaf);
   appState.scrollRaf = requestAnimationFrame(() => { appState.scrollRaf = 0; syncPreviewScroll(); });
@@ -190,8 +190,8 @@ ed.addEventListener('scroll', () => {
 
 function toggleSyncScroll() {
   appState.syncScroll = !appState.syncScroll;
-  syncBtn.setAttribute('aria-pressed', appState.syncScroll ? 'true' : 'false');
-  showUiText(syncBtn, appState.syncScroll ? 'sync.on' : 'sync.off');
-  showToast(syncBtn.textContent);
+  syncButton.setAttribute('aria-pressed', appState.syncScroll ? 'true' : 'false');
+  showUiText(syncButton, appState.syncScroll ? 'sync.on' : 'sync.off');
+  showToast(syncButton.textContent);
 }
-syncBtn.addEventListener('click', toggleSyncScroll);
+syncButton.addEventListener('click', toggleSyncScroll);

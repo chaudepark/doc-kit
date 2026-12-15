@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { HOOKS, REPO, type ShellRun, expectRun, expectShell, shell, tempDir } from './gate-helpers.ts';
+import { HOOKS, REPO, type ShellRun, expectRun, expectShell, shell, temporaryDirectory } from './gate-helpers.ts';
 
 const NO_COMMIT_YET = '0'.repeat(40);
 
 async function scratchRepository(): Promise<string> {
-  const folder = tempDir();
+  const folder = temporaryDirectory();
   writeFileSync(`${folder}/notes.md`, 'first\n');
   await expectShell(folder, 'git init -q -b main && git add -- notes.md && git commit -q -m "docs: start"', { code: 0 });
   return folder;
