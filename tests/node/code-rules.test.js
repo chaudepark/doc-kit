@@ -22,6 +22,11 @@ const TYPESCRIPT_RULES = {
   'rules/ts-check.ts': ['typescript(ban-ts-comment)'],
   'rules/explicit-module-boundary-types.ts': ['typescript(explicit-module-boundary-types)'],
   'rules/json-parse.ts': ['eslint(no-restricted-properties)'],
+  'rules/storage-global.ts': ['eslint(no-restricted-globals)'],
+  'rules/storage-property.ts': ['eslint(no-restricted-properties)'],
+  'rules/process-argv.ts': ['eslint(no-restricted-properties)', 'typescript(no-unsafe-member-access)', 'typescript(no-unsafe-return)'],
+  'rules/process-env.ts': ['eslint(no-restricted-properties)', 'typescript(no-unsafe-member-access)', 'typescript(no-unsafe-return)'],
+  'rules/tauri-ipc.ts': ['eslint(no-restricted-properties)'],
   'rules/schemas/unsafe-assignment.ts': ['typescript(no-unsafe-assignment)'],
   'rules/schemas/unsafe-member-access.ts': ['typescript(no-unsafe-member-access)'],
   'rules/schemas/unsafe-call.ts': ['typescript(no-unsafe-call)'],
@@ -91,9 +96,12 @@ const LINT_OR_TYPE_DIRECTIVE = /\b(?:eslint|oxlint)-(?:disable|enable)\b|@ts-(?:
 const isTypeScriptOutsideSchemas = rel => rel.endsWith('.ts') && !rel.split('/').includes('schemas');
 const anySource = () => true;
 const isShippedOrScript = rel => !rel.startsWith('tests/');
+const MESSAGE_EVENT = /addEventListener\(\s*['"`]message['"`]|\bonmessage\b/;
+
 const SCANS = [
   { finding: 'type predicate outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: TYPE_PREDICATE },
   { finding: 'JSON outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: JSON_BUT_STRINGIFY },
+  { finding: 'a message event outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: MESSAGE_EVENT },
   { finding: 'an import the lint cannot see', appliesTo: isShippedOrScript, pattern: IMPORT_THE_RULES_CANNOT_SEE },
   { finding: 'a lint or type directive, which a TODO would keep past make lint-comments', appliesTo: anySource, pattern: LINT_OR_TYPE_DIRECTIVE },
 ];
@@ -161,6 +169,7 @@ const SCAN_SAMPLES = {
   'packages/cli/cli/imports-dynamically.js': [],
   'packages/cli/cli/todo-disable-directive.ts': ['a lint or type directive, which a TODO would keep past make lint-comments'],
   'rules/json-parse.ts': ['JSON outside schemas'],
+  'rules/message-event.ts': ['a message event outside schemas'],
   'packages/cli/schemas/settings.ts': [],
   'rules/good.ts': [],
 };

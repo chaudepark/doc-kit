@@ -38,12 +38,29 @@
         "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
         "id-length": ["error", { "min": 2, "exceptions": ["_", "i", "j"] }],
         "id-denylist": ["error", "data", "tmp", "temp", "foo", "bar", "baz", "obj", "val", "res", "ret", "arr", "str", "num", "flag", "thing", "stuff", "info", "misc"],
-        "no-restricted-properties": ["error", { "object": "JSON", "property": "parse", "message": "A value from outside is parsed in a schema module (**/schemas/**), through a Zod schema or a type guard." }]
+        "no-restricted-properties": ["error",
+          { "object":  "JSON", "property":  "parse", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "window", "property":  "localStorage", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "window", "property":  "sessionStorage", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "globalThis", "property":  "localStorage", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "globalThis", "property":  "sessionStorage", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "process", "property":  "argv", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "process", "property":  "env", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "window", "property":  "__TAURI__", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "window", "property":  "__TAURI_INTERNALS__", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "globalThis", "property":  "__TAURI__", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object":  "globalThis", "property":  "__TAURI_INTERNALS__", "message":  "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." }
+        ],
+        "no-restricted-globals": ["error",
+          { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." }
+        ]
       }
     },
     {
       "files": ["**/schemas/**/*.ts"],
-      "rules": { "no-restricted-properties": "off" }
+      "rules": { "no-restricted-properties": "off", "no-restricted-globals": "off" }
     },
     {
       "files": ["**/packages/**/*.{js,ts}"],
