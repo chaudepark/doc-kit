@@ -16,6 +16,7 @@ RULES: List[Tuple[str, re.Pattern, str]] = [
     ("packages/cli/studio/index.html", re.compile(r"^packages/cli/studio/index\.html$"), "suites"),
     ("skills/doc-kit/scripts/dockit", re.compile(r"^skills/doc-kit/scripts/dockit$"), "suites"),
     ("scripts/*.py", re.compile(r"^scripts/[^/]+\.py$"), "suites"),
+    ("scripts/*.js", re.compile(r"^scripts/[^/]+\.js$"), "suites"),
     (".githooks/*", re.compile(r"^\.githooks/[^/]+$"), "suites"),
     ("crates/*/src/**/*.rs", re.compile(r"^crates/[^/]+/src/.+\.rs$"), "rust"),
     ("apps/desktop/src-tauri/src/**/*.rs", re.compile(r"^apps/desktop/src-tauri/src/.+\.rs$"), "rust-or-suites"),

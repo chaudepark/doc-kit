@@ -1322,6 +1322,7 @@ class TestTddGate(unittest.TestCase):
             "tests/node/cli.test.js": "// node tests\n",
             "tests/node/fixture.json": "{}\n",
             "scripts/release.py": "# release\n",
+            "scripts/ci-plan.js": "// ci plan\n",
             "tests/test.py": "# tests\n",
             "tests/fixtures/golden/x.json": "{}\n",
             "tests/spec/01-x.md": "# x\n",
@@ -1346,6 +1347,7 @@ class TestTddGate(unittest.TestCase):
             "packages/cli/cli/main.js",
             "packages/cli/bin/dockit.js",
             "scripts/release.py",
+            "scripts/ci-plan.js",
         ):
             with self.subTest(impl), tempfile.TemporaryDirectory() as td:
                 repo = self._repo(td)
