@@ -131,19 +131,19 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(NODE) scripts/check-site-links.js _site
 
 smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
-	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
+	$(NODE) scripts/smoke-installed.js $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
-	$(PYTHON) scripts/release.py "$(V)"
+	$(NODE) scripts/release.js "$(V)"
 
 check-release-tag: ## Verify the manifests say V and HEAD is on origin/main (usage: make check-release-tag V=x.y.z)
 	@if [ -z "$(V)" ]; then echo "usage: make check-release-tag V=x.y.z" >&2; exit 1; fi
-	$(PYTHON) scripts/release.py "$(V)" --check-tag
+	$(NODE) scripts/release.js "$(V)" --check-tag
 
 promote-stable: ## Fast-forward origin's stable branch (the plugin marketplace's ref) to tag vV after publishing it (usage: make promote-stable V=x.y.z)
 	@if [ -z "$(V)" ]; then echo "usage: make promote-stable V=x.y.z" >&2; exit 1; fi
-	$(PYTHON) scripts/release.py "$(V)" --promote-stable
+	$(NODE) scripts/release.js "$(V)" --promote-stable
 
 ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
 	$(NODE) scripts/ci-plan.js

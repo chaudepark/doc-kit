@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import html
 import importlib.util
-import io
 import json
 import os
 import pathlib
@@ -10,10 +9,8 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import unittest
-import unittest.mock
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 os.environ["DOCKIT_BROWSER"] = str(REPO / "tests" / "no-browser-in-tests")
@@ -78,15 +75,6 @@ def record_a_workflow_step_key(steps: list, items_at: int, line: str):
     return None
 
 
-def write_an_npm_tarball_holding(path: pathlib.Path, manifest: dict, names):
-    with tarfile.open(path, "w:gz") as tf:
-        for name in names:
-            data = json.dumps(manifest).encode("utf-8") if name == "package/package.json" else b""
-            info = tarfile.TarInfo(name)
-            info.size = len(data)
-            tf.addfile(info, io.BytesIO(data))
-
-
 def release_jobs() -> dict:
     wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     parts = re.split(r"(?m)^  ([a-z][\w-]*):\n", wf[wf.index("\njobs:\n") :])[1:]
@@ -149,15 +137,6 @@ class TestVersionConsistency(unittest.TestCase):
 
         lock_vers = self._read_cargo_lock_versions({"dockit-core", "doc-kit-studio"})
         self.assertEqual(lock_vers, {"dockit-core": cargo_ver, "doc-kit-studio": cargo_ver})
-
-    def test_every_agent_manifest_names_the_npm_package_version_and_release_py_bumps_it_issue_139(self):
-        release = TestReleaseAutomation._load_release_script()
-        npm_version = json.loads((REPO / "packages" / "cli" / "package.json").read_text(encoding="utf-8"))["version"]
-        on_disk = {p.relative_to(REPO).as_posix() for p in (*REPO.glob(".*-plugin/plugin.json"), *REPO.glob("*-extension.json"))}
-        self.assertEqual(on_disk, {".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "gemini-extension.json"})
-        self.assertLessEqual(on_disk, set(release.VERSIONED_MANIFESTS), "scripts/release.py bumps every agent manifest")
-        for rel in release.VERSIONED_MANIFESTS:
-            self.assertEqual(json.loads((REPO / rel).read_text(encoding="utf-8"))["version"], npm_version, rel)
 
     @staticmethod
     def _agent_manifests() -> dict:
@@ -285,124 +264,10 @@ class TestReleaseAutomation(unittest.TestCase):
                 os.environ.pop(k, None)
         os.environ.update(self._saved_git_env)
 
-    @staticmethod
-    def _load_release_script():
-        script_path = REPO / "scripts" / "release.py"
-        spec = importlib.util.spec_from_file_location("release_script_mod", str(script_path))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
-    def test_version_validation_and_changelog(self):
-        mod = self._load_release_script()
-        self.assertEqual(mod.validate_version("1.0.0"), (1, 0, 0))
-        for bad in ("v1.0.0", "1.0", "1.0.0-beta.1", "abc"):
-            with self.assertRaises(ValueError):
-                mod.validate_version(bad)
-
-        self.assertFalse(hasattr(mod, "update_pyproject_text"), "pyproject.toml carries no release version any more")
-
-        sec = mod.build_changelog_section(
-            "1.0.0",
-            "2026-12-07",
-            [
-                ("abc1234", "feat(studio): add new widget"),
-                ("def5678", "fix(core): prevent crash"),
-                ("9990001", "feat!: drop legacy format"),
-            ],
-        )
-        self.assertIn("## [1.0.0] - 2026-12-07", sec)
-        self.assertIn("### Breaking Changes", sec)
-        self.assertIn("### Features", sec)
-        self.assertIn("### Fixes", sec)
-
-        existing = "# Changelog\n\n## [0.9.0] - 2026-12-07\n\nBaseline.\n"
-        merged = mod.prepend_changelog(existing, sec, "1.0.0")
-        self.assertLess(merged.index("## [1.0.0]"), merged.index("## [0.9.0]"))
-        with self.assertRaises(ValueError):
-            mod.prepend_changelog(merged, sec, "1.0.0")
-
-    def test_a_hand_written_intro_leads_the_release_notes(self):
-        mod = self._load_release_script()
-        commits = [("abc1234", "feat(cli): add a menu")]
-        intro = "First public release.\n\n### Highlights\n- one\n"
-        sec = mod.build_changelog_section("1.0.0", "2026-12-09", commits, intro=intro)
-        self.assertTrue(sec.startswith("## [1.0.0] - 2026-12-09\n\nFirst public release.\n\n### Highlights\n- one\n\n### Features\n"), sec)
-        self.assertEqual(
-            mod.build_changelog_section("1.0.0", "2026-12-09", commits),
-            mod.build_changelog_section("1.0.0", "2026-12-09", commits, intro="  \n"),
-        )
-        with tempfile.TemporaryDirectory() as td:
-            repo = pathlib.Path(td)
-            self.assertEqual(mod.read_release_intro(repo, "1.0.0"), "")
-            notes_dir = repo / "docs" / "release-notes"
-            notes_dir.mkdir(parents=True)
-            (notes_dir / "1.0.0.md").write_text(intro, encoding="utf-8")
-            self.assertEqual(mod.read_release_intro(repo, "1.0.0"), intro)
-            self.assertEqual(mod.read_release_intro(repo, "1.0.1"), "")
-
-    def test_promote_stable_fast_forwards_stable_to_a_release_tag_and_never_back(self):
-        mod = self._load_release_script()
-        os.environ.update(
-            GIT_AUTHOR_NAME="t",
-            GIT_AUTHOR_EMAIL="t@t",
-            GIT_COMMITTER_NAME="t",
-            GIT_COMMITTER_EMAIL="t@t",
-            GIT_CONFIG_GLOBAL=os.devnull,
-            GIT_CONFIG_SYSTEM=os.devnull,
-        )
-        with tempfile.TemporaryDirectory() as td:
-            root = pathlib.Path(td)
-            sh = lambda line, cwd=root: subprocess.run(["sh", "-c", line], cwd=cwd, capture_output=True, text=True, check=True)  # noqa: E731
-            sh("git init -q --bare -b main remote.git && git init -q -b main work")
-            work = root / "work"
-            sh("git remote add origin ../remote.git && git commit -q --allow-empty -m 'chore: start'", work)
-            sh("git tag -a v0.9.0 -m v0.9.0 && git push -q origin main HEAD:refs/heads/stable", work)
-            sh("git commit -q --allow-empty -m 'feat: more' && git tag -a v1.0.0 -m v1.0.0", work)
-            mod.promote_stable(work, "1.0.0")
-            remote_stable = sh("git rev-parse stable", root / "remote.git").stdout
-            self.assertEqual(remote_stable, sh("git rev-parse 'v1.0.0^{commit}'", work).stdout)
-            with self.assertRaises(subprocess.CalledProcessError, msg="stable never moves back to an older release"):
-                mod.promote_stable(work, "0.9.0")
-            with self.assertRaises(ValueError, msg="only a tag that exists can be promoted"):
-                mod.promote_stable(work, "1.0.1")
-            with self.assertRaises(ValueError, msg="a prerelease never reaches stable"):
-                mod.promote_stable(work, "1.1.0-rc.1")
-        self.assertRegex(
-            (REPO / "Makefile").read_text(encoding="utf-8"),
-            r'(?m)^promote-stable:.*## .*\n(?:\t.*\n)*\t\$\(PYTHON\) scripts/release\.py "\$\(V\)" --promote-stable$',
-        )
-
-    def test_a_release_has_content_and_its_notes_come_from_the_changelog(self):
-        mod = self._load_release_script()
-        with self.assertRaises(ValueError, msg="a tag with no commit since the last one releases nothing"):
-            mod.build_changelog_section("1.0.1", "2026-12-09", [])
-        changelog = (
-            "# Changelog\n\n## [1.1.0] - 2026-12-10\n\n### Breaking Changes\n- **cli**: drop x (`abc`)\n\n### Fixes\n- y (`def`)\n\n"
-            "## [1.0.0] - 2026-12-09\n\n### Features\n- z (`123`)\n\n## [0.9.0] - 2026-12-07\n\nBaseline.\n"
-        )
-        notes = mod.changelog_notes(changelog, "1.1.0")
-        self.assertTrue(notes.startswith("### Breaking Changes\n- **cli**: drop x"), notes)
-        self.assertIn("### Fixes\n- y", notes)
-        self.assertNotIn("## [", notes)
-        self.assertNotIn("z (`123`)", notes)
-        with self.assertRaises(ValueError):
-            mod.changelog_notes(changelog, "2.0.0")
-        with self.assertRaises(ValueError, msg="a section without a single entry is not release notes"):
-            mod.changelog_notes(changelog, "0.9.0")
-        cli = [sys.executable, str(REPO / "scripts" / "release.py")]
-        r = subprocess.run([*cli, "0.9.0", "--notes"], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertRegex(r.stdout, r"(?m)^- \S")
-        self.assertNotIn("## [0.9.0]", r.stdout)
-        r = subprocess.run([*cli, "9.9.9", "--notes"], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("no section for [9.9.9]", r.stderr)
-
     def test_release_workflow_never_re_releases_a_tag_and_ships_the_smoke_tested_npm_tarball(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         verify = wf[wf.index("\n  verify:") : wf.index("\n  build-npm:")]
-        self.assertIn('scripts/release.py "${TAG_NAME#v}" --notes', verify, "a tag without CHANGELOG entries fails before any build")
+        self.assertIn('scripts/release.js "${TAG_NAME#v}" --notes', verify, "a tag without CHANGELOG entries fails before any build")
         draft = wf[wf.index("\n  publish-draft:") : wf.index("\n  verify-published-release:")]
         self.assertIn("actions/checkout@", draft)
         self.assertIn("--notes-file", draft)
@@ -485,141 +350,7 @@ class TestReleaseAutomation(unittest.TestCase):
 
     def test_the_package_name_is_written_once(self):
         self.assertEqual(DIST_NAME, "doc-kit-studio", "the npm name follows the PyPI name: doc-kit reads as the unrelated dockit")
-        self.assertIn(f'PACKAGE_NAME = "{DIST_NAME}"', (REPO / "scripts" / "smoke-installed.py").read_text(encoding="utf-8"))
-
-    def test_release_dry_run_rollback_on_ci_failure_and_success(self):
-        mod = self._load_release_script()
-        with tempfile.TemporaryDirectory() as td:
-            dst = pathlib.Path(td) / "repo"
-            dst.mkdir()
-            for rel in mod.RELEASE_FILES:
-                src = REPO / rel
-                out = dst / rel
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(src.read_bytes())
-
-            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=dst, check=True)
-            subprocess.run(["git", "config", "user.email", "t@t"], cwd=dst, check=True)
-            subprocess.run(["git", "config", "user.name", "t"], cwd=dst, check=True)
-            subprocess.run(["git", "config", "commit.gpgsign", "false"], cwd=dst, check=True)
-            subprocess.run(["git", "config", "tag.gpgsign", "false"], cwd=dst, check=True)
-            subprocess.run(["git", "add", "."], cwd=dst, check=True)
-            subprocess.run(["git", "commit", "-q", "-m", "feat(core): initial commit"], cwd=dst, check=True)
-
-            before_bytes = {rel: (dst / rel).read_bytes() for rel in mod.RELEASE_FILES}
-
-            def fake_refresh_lock(repo_dir: pathlib.Path) -> None:
-                lock = repo_dir / "Cargo.lock"
-                lock.write_text(lock.read_text(encoding="utf-8") + "\n# lock-refreshed\n", encoding="utf-8")
-
-            for downgrade_or_same_version in ("0.1.0", "0.9.0"):
-                self.assertRaises(
-                    ValueError, mod.run_release, dst, downgrade_or_same_version, dry_run=True, skip_fetch=True, date_str="2026-12-07"
-                )
-            with self.assertRaises(ValueError, msg="an invalid --since revision is refused"):
-                mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, since_rev="nosuchrev", date_str="2026-12-07")
-
-            mod.run_release(dst, "1.0.0", dry_run=True, skip_fetch=True, date_str="2026-12-07")
-            for rel, data in before_bytes.items():
-                self.assertEqual((dst / rel).read_bytes(), data, f"--dry-run with no prior tag modified {rel}")
-            self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
-
-            (dst / "Makefile").write_text("ci:\n\texit 1\n", encoding="utf-8")
-            subprocess.run(["git", "add", "Makefile"], cwd=dst, check=True)
-            subprocess.run(["git", "commit", "-q", "-m", "chore: failing ci"], cwd=dst, check=True)
-            head_before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dst, text=True).strip()
-
-            with (
-                unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
-                self.assertRaises(subprocess.CalledProcessError),
-            ):
-                mod.run_release(dst, "1.0.0", skip_fetch=True, date_str="2026-12-07")
-            for rel, data in before_bytes.items():
-                self.assertEqual((dst / rel).read_bytes(), data, f"{rel} was not restored on CI failure")
-            self.assertEqual(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dst, text=True).strip(), head_before)
-            self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "")
-            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=dst, text=True).strip(), "")
-
-            bumped_from = mod.manifest_versions(dst)["packages/cli/package.json"]
-            index_of_an_outer_pre_commit_hook = pathlib.Path(td) / "outer-git-index"
-            with (
-                unittest.mock.patch.object(mod, "refresh_cargo_lock", side_effect=fake_refresh_lock),
-                unittest.mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(index_of_an_outer_pre_commit_hook)}),
-            ):
-                mod.run_release(dst, "1.0.0", skip_fetch=True, skip_ci=True, date_str="2026-12-07")
-            self.assertFalse(index_of_an_outer_pre_commit_hook.exists(), "release.py must not write to outer GIT_INDEX_FILE")
-            self.assertIn('version = "1.0.0"', (dst / "Cargo.toml").read_text(encoding="utf-8"))
-            self.assertIn("# lock-refreshed", (dst / "Cargo.lock").read_text(encoding="utf-8"))
-            bumped = mod.manifest_versions(dst)
-            self.assertEqual(set(mod.VERSIONED_MANIFESTS) - set(mod.RELEASE_FILES), set(), "a release commits every manifest it bumps")
-            self.assertEqual(
-                {rel: bumped[rel] for rel in ("Cargo.toml", *mod.VERSIONED_MANIFESTS)},
-                dict.fromkeys(("Cargo.toml", *mod.VERSIONED_MANIFESTS), "1.0.0"),
-            )
-            for rel in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "gemini-extension.json"):
-                self.assertEqual(
-                    (dst / rel).read_text(encoding="utf-8"),
-                    (REPO / rel).read_text(encoding="utf-8").replace(f'"version": "{bumped_from}"', '"version": "1.0.0"'),
-                    f"only the version of {rel} changes",
-                )
-            self.assertFalse(
-                any("pyproject" in rel or "uv.lock" in rel for rel in bumped), "the dev-tools pyproject.toml carries no release version"
-            )
-            self.assertEqual(json.loads((dst / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"], "1.0.0")
-            npm_package = (dst / "packages" / "cli" / "package.json").read_text(encoding="utf-8")
-            self.assertEqual(json.loads(npm_package)["version"], "1.0.0")
-            self.assertEqual(
-                npm_package,
-                (REPO / "packages" / "cli" / "package.json")
-                .read_text(encoding="utf-8")
-                .replace(
-                    f'"version": "{mod.read_section_version((REPO / "Cargo.toml").read_text(encoding="utf-8"), "[workspace.package]")}"',
-                    '"version": "1.0.0"',
-                ),
-                "only the version changes",
-            )
-            self.assertIn("## [1.0.0] - 2026-12-07", (dst / "CHANGELOG.md").read_text(encoding="utf-8"))
-            self.assertEqual(subprocess.check_output(["git", "tag"], cwd=dst, text=True).strip(), "v1.0.0")
-            self.assertEqual(
-                subprocess.check_output(["git", "log", "-1", "--pretty=%s"], cwd=dst, text=True).strip(),
-                "chore(release): v1.0.0",
-            )
-
-    def test_check_tag_holds_the_manifests_to_the_tag_and_the_tag_to_main(self):
-        mod = self._load_release_script()
-        with tempfile.TemporaryDirectory() as td:
-            dst = pathlib.Path(td) / "repo"
-            for rel in ("Cargo.toml", "Cargo.lock", *mod.VERSIONED_MANIFESTS):
-                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
-                (dst / rel).write_bytes((REPO / rel).read_bytes())
-            version = mod.read_section_version((dst / "Cargo.toml").read_text(encoding="utf-8"), "[workspace.package]")
-            for args in (["init", "-q", "-b", "main"], ["add", "."], ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "chore: start"]):
-                subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=dst, check=True)
-            self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), ["HEAD is not on origin/main"])
-            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=dst, check=True)
-            self.assertEqual(mod.check_tag(dst, version, skip_fetch=True), [])
-            problems = mod.check_tag(dst, "9.9.9", skip_fetch=True)
-            self.assertEqual(len(problems), 7, problems)
-            for label in (
-                "Cargo.toml",
-                ".claude-plugin/plugin.json",
-                ".cursor-plugin/plugin.json",
-                "gemini-extension.json",
-                "packages/cli/package.json",
-                "Cargo.lock (dockit-core)",
-                "Cargo.lock (doc-kit-studio)",
-            ):
-                self.assertIn(label, "\n".join(problems))
-        r = subprocess.run(
-            [sys.executable, str(REPO / "scripts" / "release.py"), "9.9.9", "--check-tag", "--skip-fetch"], capture_output=True, text=True
-        )
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("packages/cli/package.json", r.stderr)
-        make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertIn('scripts/release.py "$(V)" --check-tag', make)
-        wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        verify = wf[wf.index("\n  verify:") : wf.index("\n  build-npm:")]
-        self.assertIn('make check-release-tag V="${TAG_NAME#v}"', verify)
+        self.assertIn(f"const PACKAGE_NAME = '{DIST_NAME}';", (REPO / "scripts" / "smoke-installed.js").read_text(encoding="utf-8"))
 
     def test_publishing_a_release_checks_its_tag_in_a_checkout_of_that_tag(self):
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
@@ -1026,90 +757,10 @@ class TestCiPlan(unittest.TestCase):
 
 class TestMakeTargets(unittest.TestCase):
     @staticmethod
-    def _load(name: str):
-        spec = importlib.util.spec_from_file_location(name.replace("-", "_"), str(REPO / "scripts" / f"{name}.py"))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
-    @staticmethod
     def _git_env() -> dict:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
         return env
-
-    def test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships(self):
-        mod = self._load("smoke-installed")
-        out, prefix, tgz = pathlib.Path("out"), pathlib.Path("prefix"), pathlib.Path("d.tgz")
-        self.assertEqual(mod.pack_command(out, "/bin/npm")[:3], ["/bin/npm", "pack", "--ignore-scripts"])
-        install = mod.install_command(tgz, prefix, "/bin/npm")
-        for flag in ("--global", "--offline", "--ignore-scripts"):
-            self.assertIn(flag, install)
-        with self.assertRaises(SystemExit) as cm:
-            mod.pack_command(out, None)
-        self.assertIn("npm", str(cm.exception.code))
-        with tempfile.TemporaryDirectory() as td:
-            dist = pathlib.Path(td)
-            write_an_npm_tarball_holding(
-                dist / "doc-kit-studio-1.0.0.tgz", {"name": "doc-kit-studio"}, (*mod.TARBALL_HAS, "package/cli/version.py")
-            )
-            self.assertEqual(mod.tarball_problems(dist), ["tarball ships .py"])
-            write_an_npm_tarball_holding(dist / "doc-kit-studio-1.0.0.tgz", {"name": "dockit", "scripts": {}}, mod.TARBALL_HAS[:-1])
-            self.assertEqual(
-                mod.tarball_problems(dist),
-                [
-                    f"tarball lacks {mod.TARBALL_HAS[-1]}",
-                    "package.json declares scripts",
-                    "package.json names 'dockit', not doc-kit-studio",
-                ],
-            )
-            (dist / "doc-kit-studio-1.0.0.tgz").unlink()
-            self.assertIn("one npm tarball", mod.tarball_problems(dist)[0])
-        self.assertEqual(
-            {name: source.relative_to(REPO).as_posix() for name, source in mod.SHIPPED_COPIES.items()},
-            {"package/docs/syntax.en.md": "docs/syntax.en.md", "package/docs/syntax.md": "docs/syntax.md"},
-        )
-        self.assertTrue(set(mod.SHIPPED_COPIES) <= set(mod.TARBALL_HAS))
-        with tempfile.TemporaryDirectory() as td:
-            dist, source = pathlib.Path(td, "dist"), pathlib.Path(td, "guide.md")
-            dist.mkdir()
-            source.write_text("# Guide\n", encoding="utf-8")
-            write_an_npm_tarball_holding(dist / "doc-kit-studio-1.0.0.tgz", {"name": "doc-kit-studio"}, ("package/docs/guide.md",))
-            self.assertEqual(
-                mod.copy_problems(dist, {"package/docs/guide.md": source}),
-                [f"tarball's package/docs/guide.md differs from {source}; run make build"],
-            )
-            source.write_bytes(b"")
-            self.assertEqual(mod.copy_problems(dist, {"package/docs/guide.md": source}), [])
-        make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(make, r"(?m)^smoke-installed: .*## .+\n\t\$\(PYTHON\) scripts/smoke-installed\.py")
-
-    def test_smoke_installed_also_installs_the_tarball_with_pnpm_yarn_and_bun_into_a_throwaway_home_issue_137(self):
-        mod = self._load("smoke-installed")
-        home, tgz = pathlib.Path("/tmp/h"), pathlib.Path("/tmp/d.tgz")
-        self.assertEqual(mod.OTHER_MANAGERS, ("pnpm", "yarn", "bun"))
-        pnpm = mod.install_plan("pnpm", "/bin/pnpm", tgz, home)
-        self.assertEqual(pnpm.command[:3], ["/bin/pnpm", "add", "--global"])
-        self.assertIn("--offline", pnpm.command)
-        self.assertEqual(pnpm.env["PNPM_HOME"], str(home))
-        self.assertTrue(all(home in d.parents or d == home for d in pnpm.bin_dirs))
-        yarn = mod.install_plan("yarn", "/bin/yarn", tgz, home)
-        self.assertEqual(yarn.command[:4], ["/bin/yarn", "global", "add", "--prefix"])
-        for flag in ("--offline", "--ignore-scripts", "--non-interactive"):
-            self.assertIn(flag, yarn.command)
-        bun = mod.install_plan("bun", "/bin/bun", tgz, home)
-        self.assertEqual(bun.command, ["/bin/bun", "add", "--global", str(tgz)])
-        self.assertEqual((bun.env["BUN_INSTALL"], bun.bin_dirs), (str(home), [home / "bin"]))
-        for plan in (pnpm, yarn, bun):
-            self.assertEqual(plan.command[-1], str(tgz), "each manager installs the packed tarball, not the registry's")
-        self.assertIsNone(mod.skip_reason("yarn", "/bin/yarn", "1.22.22"))
-        self.assertIn("no global install", mod.skip_reason("yarn", "/bin/yarn", "4.19.0"))
-        self.assertIn("not on PATH", mod.skip_reason("bun", None, ""))
-        self.assertIsNone(mod.skip_reason("pnpm", "/bin/pnpm", "12.26.0"))
-        for readme in ("README.md", "README.ja.md"):
-            text = (REPO / readme).read_text(encoding="utf-8")
-            listed = re.findall(r"`(\w+) (?:add -g|global add) doc-kit-studio`", text)
-            self.assertEqual(listed, list(mod.OTHER_MANAGERS), f"{readme} lists only the managers make smoke-installed installs with")
 
     def test_dev_tools_come_from_the_lockfiles(self):
         make = (REPO / "Makefile").read_text(encoding="utf-8")
