@@ -42,6 +42,8 @@ const TYPESCRIPT_RULES = {
   'rules/max-lines.ts': ['eslint(max-lines)'],
   'rules/id-length.ts': ['eslint(id-length)'],
   'rules/id-denylist.ts': ['eslint(id-denylist)'],
+  'rules/id-length-two-letters.ts': ['eslint(id-length)'],
+  'rules/id-denylist-abbreviation.ts': ['eslint(id-denylist)'],
   'rules/no-negated-condition.ts': ['eslint(no-negated-condition)'],
   'rules/no-nested-ternary.ts': ['eslint(no-nested-ternary)'],
   'rules/cycle-first.ts': ['import(no-cycle)'],
