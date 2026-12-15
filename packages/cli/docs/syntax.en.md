@@ -100,7 +100,7 @@ Recommended practices and shortcuts.
 
 ## 4. Cards & Before → After (`:::cards`, `:::ba`)
 
-Use `:::cards` (auto-fit) or `:::cards 2` (2-column grid) for visual navigation or steps, and `:::ba Left | Right` with `---` in the middle for side-by-side comparisons.
+Use `:::cards` (auto-fit) or `:::cards 2` (2-column grid) for visual navigation or steps, and `:::ba Left | Right` with `---` in the middle for side-by-side comparisons. A link cannot hold another link, so a `### [Title](#anchor)` card whose text has a link of its own stays a plain card, with its title as the link.
 
 ```markdown
 :::cards 2

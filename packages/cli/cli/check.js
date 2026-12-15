@@ -306,6 +306,8 @@ class PageInspector {
     this.externalFetches = [];
     this.scriptMarkup = [];
     this.cardLinks = [];
+    this.openLinks = 0;
+    this.nestedLinks = [];
     this.viewHeadings = new Map();
     this.cardTarget = null;
     this.captureCard = false;
@@ -328,6 +330,7 @@ class PageInspector {
     this.recordForbiddenTag(tag, attributes);
     for (const [name, value] of attributes) this.inspectAttribute(tag, name, value || '');
     this.recordInternalLink(tag, attributes, classes);
+    this.enterLink(tag);
     this.startCardTitleCapture(classes);
     this.enterViewOrCaptureItsHeading(tag, attributes, classes);
     this.enterStyleOrScript(tag, attributes);
@@ -384,6 +387,12 @@ class PageInspector {
     if (name === 'srcset' || name === 'imagesrcset') this.externalFetches.push(...Array(countExternalSrcsetCandidates(value)).fill(location));
   }
 
+  enterLink(tag) {
+    if (tag !== 'a') return;
+    if (this.openLinks) this.nestedLinks.push(this.located('<a> inside <a>'));
+    this.openLinks += 1;
+  }
+
   recordInternalLink(tag, attributes, classes) {
     if (tag !== 'a') return;
     const href = pyStrip(attributes.get('href') || '');
@@ -420,6 +429,7 @@ class PageInspector {
   }
 
   handleEndTag(tag) {
+    if (tag === 'a') this.openLinks = Math.max(0, this.openLinks - 1);
     if (tag === 'script') this.inScript = false;
     if (tag === 'style') {
       this.inStyle = false;
@@ -513,6 +523,7 @@ function forbiddenMarkupProblems(inspector) {
     ['cli.page.inlineStyle', inspector.inlineStyles],
     ['cli.page.scriptMarkup', inspector.scriptMarkup],
     ['cli.page.externalFetch', inspector.externalFetches],
+    ['cli.page.nestedLink', inspector.nestedLinks],
   ];
   return reports.filter(([, locations]) => locations.length).map(([key, locations]) => cliText(key, { where: locations.slice(0, SHOWN_LOCATIONS_PER_PROBLEM).join(', ') }));
 }

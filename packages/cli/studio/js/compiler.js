@@ -1474,10 +1474,11 @@ function _cardHeadingHtml(page, head) {
   const step = head.match(/^(\d+)\.\s+(.+)$/);
   return step ? `<span class="dk-badge dk-badge-step">${step[1]}</span><span>${_inlineTitle(page, step[2])}</span>` : _inlineTitle(page, head);
 }
+const _HAS_LINK = /<a\b/;
 function _renderCard(page, { head, tag, lines }) {
   const link = head.match(_CARD_LINK_HEADING_RE), bodyHtml = _renderBlocks(page, lines);
   const grp = tag ? ` data-group="${_escAttr(tag)}"` : '', pill = tag ? `<span class="dk-badge">${_escAttr(tag)}</span>` : '';
-  if (link) {
+  if (link && !_HAS_LINK.test(bodyHtml)) {
     return `<a class="dk-card"${grp} href="${_escAttr(_rewriteLink(link[2].trim(), page.bookFiles))}"><h3 class="dk-card-title"><span>${_inlineTitle(page, link[1])}</span><span class="dk-card-arrow" aria-hidden="true">→</span></h3>${pill}${bodyHtml}</a>`;
   }
   return `<div class="dk-card"${grp}><h3 class="dk-card-title">${_cardHeadingHtml(page, head)}</h3>${pill}${bodyHtml}</div>`;
