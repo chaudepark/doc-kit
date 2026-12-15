@@ -29,7 +29,7 @@ test('ci-plan: the desktop build scripts in scripts still run the rust jobs issu
   for (const script of ['bundle-macos-app.js', 'check-airgap-deps.js', 'collect-release-assets.js']) {
     assert.deepEqual(rustRunnerOses('push', [`scripts/${script}`]), LINUX_AND_WINDOWS, script);
   }
-  assert.deepEqual(rustRunnerOses('push', ['scripts/release.py']), []);
+  assert.deepEqual(rustRunnerOses('push', ['scripts/release.js']), []);
 });
 
 test('ci-plan: a change to the ci plumbing alone lints rust on linux only', () => {

@@ -82,11 +82,12 @@ doc-kit itself is Node.js; Rust builds the desktop app, and Python runs the repo
 | --- | --- | --- |
 | The compiler, CLI, Studio, `kit.css`, the docs or the site (`packages/cli/`, `docs/`, `apps/web/`) | Node.js and pnpm, plus Python and uv for the Git hooks (every commit runs `make lint-comments`) and for `make site` | `make test-node`, `make lint-js`, `make site` |
 | The desktop app (`apps/desktop/src-tauri/`, `crates/`) | The above, plus the Rust toolchain (and the WebKitGTK headers on Linux) | `make test-rust`, `make lint-rust`, `make studio` |
-| The hooks, `scripts/` or `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
+| `scripts/` | Node.js | `make test-node`, `make lint-js` |
+| The hooks or `tests/test.py` | Python and uv | `make test-py`, `make lint-py` |
 
 `make ci` (which `pre-push` runs) needs all of these:
 
-- **Python 3.11+** — for the repository tooling only (Git hooks, `scripts/`, `tests/test.py`); `dockit` itself is Node.
+- **Python 3.11+** — for the repository tooling only (Git hooks, `tests/test.py`); `dockit` itself and `scripts/` are Node.
 - **[`uv`](https://docs.astral.sh/uv/)** — runs the Python dev tools (ruff, uncomment) from `uv.lock`.
 - **Rust toolchain** pinned in [`rust-toolchain.toml`](rust-toolchain.toml) (`rustup` installs it on the first `cargo` run).
 - **Linux only**: the WebKitGTK headers Tauri builds against, the same list CI installs:

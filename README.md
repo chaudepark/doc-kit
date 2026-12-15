@@ -140,7 +140,7 @@ A doc-kit file is a Markdown file. One without any doc-kit syntax builds, and pa
 
 ## Repository layout
 
-Three runtimes, three jobs. **Node.js** is doc-kit itself (the CLI, the compiler and Studio's frontend, with no dependencies) and is all a user needs. **Rust** builds the desktop app. **Python** is repository tooling only: the Git hooks, `scripts/` and `tests/test.py`, with ruff and uncomment pinned in `uv.lock`; nothing doc-kit ships runs it. [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) says which one each kind of change needs.
+Three runtimes, three jobs. **Node.js** is doc-kit itself (the CLI, the compiler and Studio's frontend, with no dependencies) and is all a user needs. **Rust** builds the desktop app. **Python** is repository tooling only: the Git hooks and `tests/test.py`, with ruff and uncomment pinned in `uv.lock`, and it is moving to Node ([#149](https://github.com/chaudepark/doc-kit/issues/149)); nothing doc-kit ships runs it. The scripts in `scripts/` are Node. [CONTRIBUTING.md](CONTRIBUTING.md#prerequisites) says which one each kind of change needs.
 
 ```text
 apps/desktop/src-tauri/  # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP)
