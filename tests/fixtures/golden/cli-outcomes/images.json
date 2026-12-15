@@ -10,7 +10,7 @@
    "doc/link.png": "-> ../secret.png",
    "doc/note.txt": "not an image",
    "doc/page.md": "# Images\n\n![dot](img/dot.png)\n\n![outside](../secret.png)\n\n![link](link.png)\n\n![svg](img/pic.svg \"Caption\")\n\n![text](note.txt)\n\n![big](big.png)\n\n![dir](img)\n\n![gone](nope.png)\n\n![abs](/etc/hosts)\n\n![web](https://example.com/a.png)\n",
-   "page.html": "sha256:b039ec1a220a5da8152069d259722b7e7f8df8020a074b6723f5575e3d24364d (2070 bytes)",
+   "page.html": "sha256:2bbd8cce29b49b6aa66e1d3b74893cd484c9f8dc3c6e93b2fbda12ab16ff62d9 (2070 bytes)",
    "secret.png": "base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
   }
  }

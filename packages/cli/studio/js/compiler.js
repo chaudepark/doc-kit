@@ -621,9 +621,11 @@ function _imageHtml(page, alt, target, block) {
   const img = `<img src="${_escAttr(src)}" alt="${_escAttr(alt)}">`;
   return block ? `<figure class="dk-fig">${img}<figcaption>${_escText(alt)}</figcaption></figure>` : img;
 }
+const _PAGE_ID_ATTRIBUTE = new RegExp(String.raw`[\s"'/]id\s*=\s*["']?(?:${_PAGE_IDS.join('|')})(?=["'\s/>]|$)`, 'i');
 function _rawHtmlSafe(h) {
   const flat = _unescapeHtml(h).replace(/[\u0000- \u007f-\u009f]+/g, '');
   return !(
+    _PAGE_ID_ATTRIBUTE.test(_unescapeHtml(h)) ||
     /[\s"'/]on[a-z]+\s*=/i.test(h) ||
     /<\s*\/?\s*(?:script|iframe|frame|frameset|object|embed|applet|base|meta|link|form|portal|noscript|template|math)\b/i.test(h) ||
     /(?:javascript|vbscript|livescript):/i.test(flat) ||
