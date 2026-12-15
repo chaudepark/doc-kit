@@ -3,6 +3,50 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.13.1] - 2026-12-15
+
+doc-kit 0.13.1 is a security release. Update if you build pages from Markdown you did not write yourself, such as files from other people or from an AI agent.
+
+```sh
+npm install -g doc-kit-studio
+```
+
+What's fixed:
+
+- **Pages run only their own scripts.** A page built from untrusted Markdown could run script when its reader opened the glossary or used search: raw HTML could take the id of the page's data island, and the reader script put that data into the page as markup. Pages built by `dockit html` and by Studio's Export HTML (browser and desktop) were affected; Studio's own preview was not.
+  - Each page's Content-Security-Policy now names its own scripts by SHA-256 hash, and `'unsafe-inline'` is gone.
+  - Raw HTML that takes an id the reader script looks up (`dk-data`, `dk-search`, …) is shown as text, and a `:::view` named after one gets `-2`, as a heading does.
+  - The reader script builds glossary and search items with DOM methods and never reads page data as markup.
+- **Wrapped HTML fragments** (`dockit html fragment.html`) still run their plain `<script>` blocks, but no longer run inline event handlers or `javascript:` URLs. `dockit check` already refused both.
+
+Also:
+
+- **The README shows Studio first**, explains how doc-kit's syntax reads on GitHub and in Obsidian, and quotes the same speed figures as the website: about 3 ms to build and check a page, about 80 ms for one `dockit html` run with Node.js start-up.
+- **doc-kit.app** has a new landing page.
+
+### Features
+- **web**: Tides design system and a WebGL tide hero for doc-kit.app (#154) (`c2cb52b`)
+- **web**: add original doc-kit.app landing page with interactive preview (#153) (`f901cc0`)
+- **web**: serve a landing page at doc-kit.app (`0b69151`)
+
+### Fixes
+- run only hashed scripts in built pages; keep raw HTML from spoofing the data island (#157) (`6a2cfc0`)
+
+### Refactoring
+- **desktop**: move desktop/ to apps/desktop/ and its scripts into scripts/ (#150) (`978e376`)
+- **web**: move src/sample.md and showcase/ into apps/web/ (#150) (`0a88b37`)
+- **cli**: move doc_kit/ and src/kit.css into packages/cli/ (#150) (`503bcde`)
+
+### Documentation
+- **release-notes**: introduce 0.13.1 (`c6e6127`)
+- **readme**: show Studio up front and answer the third-party review (#158) (`973fc9b`)
+
+### CI & Build
+- **make**: run make ci without mise and group make help (`20fbf3b`)
+
+### Maintenance
+- **deps**: update dev tools (#156) (`389faad`)
+
 ## [0.13.0] - 2026-12-12
 
 doc-kit now speaks your language, runs on every supported Node.js LTS line, and installs into more coding agents.
