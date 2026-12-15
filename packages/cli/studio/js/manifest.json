@@ -3,6 +3,9 @@
   "modules": [
     "i18n.js",
     "state.js",
+    "schemas/page.js",
+    "schemas/settings.js",
+    "schemas/desktop.js",
     "language.js",
     "presets.js",
     "compiler.js",

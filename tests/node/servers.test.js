@@ -297,7 +297,7 @@ test('the Studio scripts ship prebuilt and minified, one per manifest module, so
 test('the repo manifest lists every studio script once, i18n.js first and app.js last', () => {
   const jsDir = `${REPO}/packages/cli/studio/js`;
   const modules = JSON.parse(fs.readFileSync(`${jsDir}/manifest.json`, 'utf-8')).modules;
-  assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir).filter(isStudioModuleSource).map(studioModuleName).sort(), 'a manifest name is the built module: app.js, whether its source is app.js or app.ts');
+  assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir, { recursive: true }).filter(isStudioModuleSource).map(studioModuleName).sort(), 'a manifest name is the built module: app.js, whether its source is app.js or app.ts');
   assert.deepEqual(studioJsModules(`${REPO}/packages/cli/studio`), modules);
   assert.deepEqual(modules.slice(0, 2), ['i18n.js', 'state.js']);
   assert.equal(modules.at(-1), 'app.js');

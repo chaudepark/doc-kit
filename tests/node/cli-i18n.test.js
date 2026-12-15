@@ -7,7 +7,7 @@ import { PARSER_USAGES } from '../../packages/cli/cli/help.js';
 import { PYTHON_ERROR_PAGE } from '../../packages/cli/cli/studio.js';
 import { cliLang, uiLang } from '../../packages/cli/cli/lang.js';
 import { compileMd } from '../../packages/cli/studio/js/compiler.js';
-import { i18nText } from '../../packages/cli/studio/js/i18n.js';
+import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { userFacingLiterals } from './i18n-scan.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
 

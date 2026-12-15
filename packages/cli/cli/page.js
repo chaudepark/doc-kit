@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { compileMd } from '../studio/js/compiler.js';
-import { I18N_BASE_LANGUAGE, i18nLanguages, i18nTemplate } from '../studio/js/i18n.js';
+import { I18N_BASE_LANGUAGE, i18nLanguages, i18nTemplate } from '../studio/js/i18n.ts';
 import { decodeUtf8Sig, readText } from './io.js';
 import { cliLang } from './lang.js';
 import { baseName, exists, isFile, joinPath, parentOf, resolvePath } from './paths.ts';

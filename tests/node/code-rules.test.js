@@ -64,6 +64,7 @@ const LAYER_RULES = {
   'packages/cli/studio/js/imports-the-cli.js': ['eslint(no-restricted-imports)'],
   'packages/cli/studio/js/imports-a-script.ts': ['eslint(no-restricted-imports)'],
   'packages/cli/studio/js/imports-a-dependency.ts': ['eslint(no-restricted-imports)'],
+  'packages/cli/studio/js/reads-local-storage.ts': ['eslint(no-restricted-globals)'],
   'packages/cli/cli/imports-a-script.ts': ['eslint(no-restricted-imports)'],
   'packages/cli/cli/imports-a-test.js': ['eslint(no-restricted-imports)'],
   'packages/cli/cli/imports-an-app.ts': ['eslint(no-restricted-imports)'],
@@ -222,6 +223,7 @@ const SCAN_SAMPLES = {
   'rules/underscore-used.ts': ['`_` read as a value'],
   'rules/id-length-loop-letter.ts': ['`i` or `j` bound outside a for header'],
   'packages/cli/schemas/settings.ts': [],
+  'packages/cli/studio/js/schemas/settings.ts': [],
   'rules/good.ts': [],
 };
 

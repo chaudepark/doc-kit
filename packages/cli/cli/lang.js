@@ -1,4 +1,4 @@
-import { i18nCount, i18nLanguageFor, i18nText } from '../studio/js/i18n.js';
+import { i18nCount, i18nLanguageFor, i18nText } from '../studio/js/i18n.ts';
 
 const LOCALE_VARIABLES_IN_GETTEXT_ORDER = ['LANGUAGE', 'LC_ALL', 'LC_MESSAGES', 'LANG'];
 

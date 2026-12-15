@@ -1,6 +1,6 @@
 import { array, object, record, string, unknown } from '../../vendor/zod/index.js';
 
-const STUDIO_MODULE_NAME = /^[a-z][a-z0-9_-]*\.js$/;
+const STUDIO_MODULE_NAME = /^(?:schemas\/)?[a-z][a-z0-9_-]*\.js$/;
 
 const namedOnce = (names: readonly string[]): boolean => new Set(names).size === names.length;
 
