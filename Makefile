@@ -106,8 +106,8 @@ test-rust: ## Run pure-Rust dockit-core unit tests
 test-py: ## Run the Python tests of the repository tooling (hooks, release, CI, desktop contracts)
 	$(PYTHON) tests/test.py
 
-test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/), with the golden outcomes of every corpus document
-	node --test tests/node/
+test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/*.test.js), with the golden outcomes of every corpus document
+	node --test tests/node/*.test.js
 
 NODE_LTS ?= 22 24
 
