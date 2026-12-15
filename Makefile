@@ -7,16 +7,17 @@ HELP_RELEASE := release check-release-tag promote-stable ci-plan
 PYTHON ?= python3
 NODE ?= node
 DOCKIT := $(NODE) packages/cli/bin/dockit.js
-STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/*.js packages/cli/studio/js/manifest.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/cli/*.js packages/cli/bin/*.js) packages/cli/src/kit.css
+STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/manifest.json packages/cli/studio/scripts.min.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/i18n/*.json packages/cli/cli/*.js packages/cli/bin/*.js) packages/cli/src/kit.css
 WEB := apps/web
 SHOWCASE_SRCS := $(WEB)/showcase/index.md $(sort $(filter-out $(WEB)/showcase/index.md,$(wildcard $(WEB)/showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
 
 UV_RUN := uv run --locked --only-group dev
 OXLINT := node_modules/.bin/oxlint
+OXC_MINIFY := node_modules/oxc-minify/package.json
 COMMENT_SCOPE ?=
 PY_FILES ?=
-JS_FILES ?= packages/cli/studio/js packages/cli/assets packages/cli/cli packages/cli/bin scripts tests/node
+JS_FILES ?= packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
 	$(DOCKIT) playground -o $@
@@ -33,8 +34,9 @@ deps: ## Install the dev tools the lockfiles pin (uv.lock, pnpm-lock.yaml)
 	uv sync --locked --only-group dev
 	pnpm install --frozen-lockfile
 
-build: ## Rebuild minified kit.css and Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
+build: $(OXC_MINIFY) ## Rebuild minified kit.css, the minified page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json), the Studio bundle (apps/desktop/dist/index.html), and copy the syntax guides into the npm package (packages/cli/docs/)
 	$(DOCKIT) minify
+	$(NODE) scripts/minify-js.js
 	$(DOCKIT) playground -o apps/desktop/dist/index.html
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
@@ -49,10 +51,10 @@ fmt: ## Format Rust workspace (rustfmt) and Python files (ruff)
 
 ci: check-hooks lint test check-drift site smoke-installed ## Run everything CI checks (hooks + lint + test + check-drift + site + smoke-installed); pre-push runs it
 
-studio: apps/desktop/dist/index.html ## Build Studio frontend and launch Tauri desktop app in dev mode
+studio: build ## Build Studio frontend (make build) and launch Tauri desktop app in dev mode
 	cargo run -p doc-kit-studio
 
-app: apps/desktop/dist/index.html ## Build and ad-hoc sign local macOS release .app bundle
+app: build ## Build Studio frontend (make build), then build and ad-hoc sign local macOS release .app bundle
 	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
 	$(NODE) scripts/bundle-macos-app.js
 
@@ -76,12 +78,12 @@ lint-py: ## Run ruff check (flat code: pyproject.toml) and format --check (PY_FI
 	$(UV_RUN) ruff check $(PY_FILES)
 	$(UV_RUN) ruff format --check $(PY_FILES)
 
-$(OXLINT): package.json pnpm-lock.yaml
+$(OXLINT) $(OXC_MINIFY): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
 lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
-	@for f in packages/cli/studio/js/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
+	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
 	$(OXLINT) --deny-warnings $(JS_FILES)
 
 lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check

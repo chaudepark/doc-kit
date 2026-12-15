@@ -146,6 +146,7 @@
   "cli.studio.manifestUnreadable": "Studio の JS マニフェストを読めません: {path}: {error}",
   "cli.studio.moduleMissing": "Studio の JS ファイルが見つかりません: {path}",
   "cli.studio.pathNotFound": "dockit studio: 見つかりません: {path}",
+  "cli.studio.scriptsUnreadable": "ビルド済みの Studio スクリプトを読めません: {path}: {error}",
   "cli.studio.stylesheetMissing": "Studio のスタイルシートが見つかりません: studio/styles/studio.css",
   "cli.studio.symlinkRefused": "シンボリックリンクのファイルは開けません: {path}",
   "cli.studio.symlinkTarget": "dockit studio: シンボリックリンクのファイルは開けません: {path}",

@@ -21,6 +21,7 @@ import {
   serveOnFreePort,
   studioJsModules,
 } from '../../packages/cli/cli/studio.js';
+import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.js';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.js';
 import { assertGolden, assertGoldenJson } from './golden.js';
 import { NO_BROWSER, REPO, dockit, tempDir } from './run.js';
@@ -228,12 +229,12 @@ describe('studio server', () => {
 const FROZEN_STUDIO_CSS = "/* studio */\nbody {\n  color: red;\n}\n.x::after { content: '</style>'; }\n";
 const FROZEN_STUDIO_MODULES = ['b.js', 'a.js', 'c.js'];
 const FROZEN_STUDIO_FILES = {
-  'a.js': "const A = '__KIT_CSS__ and __STUDIO_TOKEN__';\nexport { A };\n",
-  'b.js': "const B = '</script>';\nconst C = '</SCRIPT >';\n",
-  'c.js': "const D = 'export { e };';\nexport { f,\n g };\n",
+  'a.js': "const A=`__KIT_CSS__ and __STUDIO_TOKEN__`",
+  'b.js': 'const B=`</script>`,C=`</SCRIPT >`;',
+  'c.js': 'const D=`export { e };`;',
 };
 
-function fakeStudio(dir, modules, files, css = 'body { color: red; }') {
+function fakeStudio(dir, modules, scripts, css = 'body { color: red; }') {
   const studio = path.join(dir, 'studio');
   fs.mkdirSync(path.join(studio, 'js'), { recursive: true });
   fs.mkdirSync(path.join(studio, 'styles'));
@@ -245,9 +246,12 @@ function fakeStudio(dir, modules, files, css = 'body { color: red; }') {
       + '<script>__STUDIO_JS__</script></body></html>',
   );
   fs.writeFileSync(path.join(studio, 'js', 'manifest.json'), JSON.stringify({ modules }));
-  for (const [name, src] of Object.entries(files)) fs.writeFileSync(path.join(studio, 'js', name), src);
+  fs.writeFileSync(path.join(studio, STUDIO_SCRIPTS_FILE), JSON.stringify(scripts));
   return studio;
 }
+
+const SHIPPED_STUDIO_SCRIPTS = JSON.parse(fs.readFileSync(`${REPO}/packages/cli/studio/${STUDIO_SCRIPTS_FILE}`, 'utf-8'));
+const STUDIO_SOURCE = name => fs.readFileSync(`${REPO}/packages/cli/studio/js/${name}`, 'utf-8');
 
 test('the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script', () => {
   const token = 'tok"en<&>\'';
@@ -261,8 +265,23 @@ test('the playground fills a fixed Studio template exactly as frozen, around the
   assertGolden('servers/playground-fake-studio.html', out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n'));
   const real = buildPlaygroundHtml(token);
   assert.ok(real.includes('<meta name="dk-studio-token" content="tok&quot;en&lt;&amp;&gt;&#x27;">'));
-  const markers = studioJsModules(`${REPO}/packages/cli/studio`).map(name => real.indexOf(`// --- ${name} ---`));
-  assert.ok(markers.every((at, i) => at > (markers[i - 1] ?? 0)), 'every Studio module is inlined, in manifest order');
+  const shipped = studioJsModules(`${REPO}/packages/cli/studio`).map(name => closeScriptSafely(SHIPPED_STUDIO_SCRIPTS[name]));
+  assert.ok(real.includes(`<script>(()=>{${catalogsDeclaration()}${shipped.join(';')}})();</script>`), 'every prebuilt Studio script is inlined, in manifest order, in one shared scope');
+});
+
+test('the Studio scripts ship prebuilt and minified, one per manifest module, so the user never runs a minifier', () => {
+  const modules = studioJsModules(`${REPO}/packages/cli/studio`);
+  assert.deepEqual(Object.keys(SHIPPED_STUDIO_SCRIPTS), modules, 'packages/cli/studio/scripts.min.json holds the manifest modules in order: run make build');
+  for (const name of modules) {
+    const shipped = SHIPPED_STUDIO_SCRIPTS[name];
+    const source = classicScriptSource(STUDIO_SOURCE(name));
+    assert.ok(Buffer.byteLength(shipped) < Buffer.byteLength(source), `${name} ships smaller than its source`);
+    assert.doesNotMatch(shipped, /^\s|^(?:import|export) \{|\n {2}/m, `${name} ships without indentation, imports or exports`);
+    for (const declared of source.matchAll(/^(?:async )?function\*? ?([\w$]+)|^(?:const|let|var) ([\w$]+)/gm)) {
+      const binding = declared[1] ?? declared[2];
+      assert.match(shipped, new RegExp(`(?<![\\w$.])${binding.replace('$', '\\$')}(?![\\w$])`), `${name}: top-level ${binding} keeps its name, which the other modules and the runtime tests call it by`);
+    }
+  }
 });
 
 test('the repo manifest lists every studio script once, i18n.js first and app.js last', () => {
@@ -289,24 +308,40 @@ test('strips only a whole-line import of another doc-kit module, which the bundl
 test('the bundle declares every catalog before the first module', () => {
   const out = buildPlaygroundHtml('tok');
   const declared = out.indexOf('const I18N_CATALOGS = ');
-  assert.ok(declared > 0 && declared < out.indexOf('// --- i18n.js ---'));
+  assert.ok(declared > 0 && declared < out.indexOf(SHIPPED_STUDIO_SCRIPTS['i18n.js']));
   assert.ok(out.includes(catalogsDeclaration()));
   assert.match(catalogsDeclaration(), /^const I18N_CATALOGS = \{"en":\{.*\},"ja":\{.*\}\};\n$/s);
 });
 
 test('follows manifest order and fills placeholders in one pass', () => {
-  const studio = fakeStudio(scratchDir(), ['b.js', 'a.js'], { 'a.js': "const A = '__KIT_CSS__ and __STUDIO_TOKEN__';\n", 'b.js': "const B = '</script>';\n" });
+  const studio = fakeStudio(scratchDir(), ['b.js', 'a.js'], { 'a.js': "const A='__KIT_CSS__ and __STUDIO_TOKEN__';", 'b.js': "const B='</script>';", 'c.js': 'const C=1;' });
   const out = buildPlaygroundHtml('tok"en', studio);
-  assert.ok(out.indexOf('// --- b.js ---') < out.indexOf('// --- a.js ---'));
-  assert.ok(out.includes("const A = '__KIT_CSS__ and __STUDIO_TOKEN__';"));
-  assert.ok(out.includes("const B = '<\\/script>';"));
+  assert.ok(out.includes("const B='<\\/script>';;const A='__KIT_CSS__ and __STUDIO_TOKEN__';})();"), 'the manifest orders the prebuilt scripts, and only its modules are inlined');
+  assert.ok(!out.includes('const C=1;'));
   assert.ok(out.includes('content="tok&quot;en"'));
   assert.doesNotMatch(out.split('<script>')[0], /__(STUDIO|KIT)_[A-Z]+__/);
 });
 
+test('broken prebuilt Studio scripts raise StudioAssetError', () => {
+  for (const scripts of [null, '{', 'null', '[]', JSON.stringify({ 'a.js': 1 }), JSON.stringify({})]) {
+    const studio = fakeStudio(scratchDir(), ['a.js'], { 'a.js': '1;' });
+    const scriptsPath = path.join(studio, STUDIO_SCRIPTS_FILE);
+    if (scripts === null) fs.rmSync(scriptsPath);
+    else fs.writeFileSync(scriptsPath, scripts);
+    assert.throws(() => buildPlaygroundHtml('', studio), StudioAssetError, String(scripts));
+  }
+  const studio = fakeStudio(scratchDir(), ['a.js'], { 'a.js': '1;' });
+  fs.rmSync(path.join(studio, STUDIO_SCRIPTS_FILE));
+  assert.throws(() => buildPlaygroundHtml('', studio), { message: `Studio JS asset not found: ${path.join(studio, STUDIO_SCRIPTS_FILE)}` });
+  fs.writeFileSync(path.join(studio, STUDIO_SCRIPTS_FILE), '{');
+  assert.throws(() => buildPlaygroundHtml('', studio), { message: new RegExp(`^Prebuilt Studio scripts are unreadable: ${path.join(studio, STUDIO_SCRIPTS_FILE)}: `) });
+  fs.writeFileSync(path.join(studio, STUDIO_SCRIPTS_FILE), '{}');
+  assert.throws(() => buildPlaygroundHtml('', studio), { message: `Studio JS asset not found: ${path.join(studio, STUDIO_SCRIPTS_FILE)}: a.js` });
+});
+
 test('a broken manifest raises StudioAssetError', () => {
   for (const manifest of [null, '{', JSON.stringify({ modules: [] }), JSON.stringify({ modules: ['../x.js'] }), JSON.stringify({ modules: ['a.js', 'a.js'] }), JSON.stringify({ modules: ['a.js', 'gone.js'] })]) {
-    const studio = fakeStudio(scratchDir(), ['a.js'], { 'a.js': '1;\n' });
+    const studio = fakeStudio(scratchDir(), ['a.js'], { 'a.js': '1;' });
     const manifestPath = path.join(studio, 'js', 'manifest.json');
     if (manifest === null) fs.rmSync(manifestPath);
     else fs.writeFileSync(manifestPath, manifest);
@@ -326,7 +361,7 @@ const BROKEN_MANIFESTS = {
 const isPackageSource = src => !src.includes('__pycache__') && !src.endsWith('.py');
 
 function writeManifest(jsDir, manifest) {
-  fs.writeFileSync(path.join(jsDir, 'a.js'), '1;\n');
+  fs.writeFileSync(path.join(jsDir, '..', STUDIO_SCRIPTS_FILE), JSON.stringify({ 'a.js': '1;' }));
   fs.rmSync(path.join(jsDir, 'manifest.json'), { force: true });
   if (manifest !== null) fs.writeFileSync(path.join(jsDir, 'manifest.json'), manifest);
 }
@@ -351,9 +386,9 @@ test('a broken manifest makes dockit playground exit 1 with one dockit playgroun
   }
 });
 
-test('the studio server re-bundles the Studio scripts on each page load', async t => {
+test('the studio server re-reads the prebuilt Studio scripts on each page load', async t => {
   const dir = scratchDir();
-  const studio = fakeStudio(dir, ['a.js'], { 'a.js': "const VERSION = 'one';\n" });
+  const studio = fakeStudio(dir, ['a.js'], { 'a.js': "const VERSION='one';" });
   fs.mkdirSync(path.join(dir, 'docs'));
   fs.writeFileSync(path.join(dir, 'docs', 'a.md'), '# A\n');
   const { server, token } = await makeStudioServer(path.join(dir, 'docs'), { studioDir: studio });
@@ -362,13 +397,13 @@ test('the studio server re-bundles the Studio scripts on each page load', async 
   const page = () => request(port, 'GET', '/', { Host: `127.0.0.1:${port}` });
   let got = await page();
   assert.equal(got.status, 200);
-  assert.ok(textOf(got).includes("const VERSION = 'one';"));
+  assert.ok(textOf(got).includes("const VERSION='one';"));
   assert.ok(textOf(got).includes(token));
-  fs.writeFileSync(path.join(studio, 'js', 'a.js'), "const VERSION = 'two';\n");
+  fs.writeFileSync(path.join(studio, STUDIO_SCRIPTS_FILE), JSON.stringify({ 'a.js': "const VERSION='two';" }));
   got = await page();
   assert.equal(got.status, 200);
-  assert.ok(textOf(got).includes("const VERSION = 'two';"));
-  fs.rmSync(path.join(studio, 'js', 'a.js'));
+  assert.ok(textOf(got).includes("const VERSION='two';"));
+  fs.rmSync(path.join(studio, STUDIO_SCRIPTS_FILE));
   got = await page();
   assert.equal(got.status, 500);
   assert.ok(textOf(got).includes('Studio JS asset not found'));

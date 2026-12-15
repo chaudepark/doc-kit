@@ -529,8 +529,9 @@ test('a view named after an id the reader script looks up gets a suffix, as a he
 });
 
 test('the reader script puts page data into the page as text, never as markup', () => {
-  const markupBuiltFromData = [...ENHANCE_JS.matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!UI\.)/.test(value));
+  const markupBuiltFromData = [...fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8').matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!UI\.)/.test(value));
   assert.deepEqual(markupBuiltFromData, []);
+  assert.equal([...ENHANCE_JS.matchAll(/innerHTML=/g)].length, [...fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8').matchAll(/innerHTML=/g)].length, 'the shipped script sets markup where its source does, and nowhere else');
 });
 
 function writeImageTree(root, png) {

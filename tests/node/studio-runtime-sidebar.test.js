@@ -8,7 +8,7 @@ import {
   STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES,
   STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
   runNodeScript,
-  studioJsSourceInManifestOrder,
+  shippedStudioJsInManifestOrder,
 } from './studio-dom.js';
 
 const STUDIO_CSS = fs.readFileSync(`${REPO}/packages/cli/studio/styles/studio.css`, 'utf-8');
@@ -143,7 +143,7 @@ function studioSidebar() {
   if (observed) return observed;
   const script = Object.entries({
     __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-    __MODULES__: studioJsSourceInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
+    __MODULES__: shippedStudioJsInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
     __FILES__: JSON.stringify(WORKSPACE_IN_THE_PATH_ORDER_THE_DESKTOP_LISTS),
   }).reduce((text, [placeholder, value]) => text.replaceAll(placeholder, () => value), HARNESS_WITH_A_DOM_STUB_THAT_KEEPS_CHILDREN);
   const result = runNodeScript(script, 'test_studio_sidebar.cjs');

@@ -15,7 +15,7 @@ import {
   runNodeScript,
   runStudioCompilerThenOutput,
   studioBootSource,
-  studioJsSourceInManifestOrder,
+  shippedStudioJsInManifestOrder,
   studioLanguageScriptFollowing,
   studioScript,
 } from './studio-dom.js';
@@ -34,7 +34,7 @@ function withPlaceholders(harness, sources) {
 function domStubbedStudioScript(harness, extra = {}) {
   return withPlaceholders(harness, {
     __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-    __MODULES__: studioJsSourceInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
+    __MODULES__: shippedStudioJsInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
     ...extra,
   });
 }
@@ -1192,7 +1192,7 @@ test('desktop localstorage never stores drafts or paths', () => {
   const script = withPlaceholders("const assert = require('assert');\n" + STUDIO_JS_PREAMBLE + DESKTOP_STORAGE_HARNESS, {
     __COMPILER_SRC__: studioScript(STUDIO_COMPILER_JS),
     __LANGUAGE_SRC__: studioLanguageScriptFollowing(['en-US']),
-    __PREVIEW_SRC__: fs.readFileSync(`${STUDIO_JS_DIR}/preview.js`, 'utf-8'),
+    __PREVIEW_SRC__: studioScript(`${STUDIO_JS_DIR}/preview.js`),
     __BOOT_SRC__: studioBootSource(fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')),
   });
   assertPrinted(runNodeScript(script, 'test_desktop_storage.cjs'), 'DESKTOP_STORAGE_OK');

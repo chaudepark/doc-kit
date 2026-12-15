@@ -147,9 +147,9 @@ apps/desktop/src-tauri/  # Tauri v2 のデスクトップアプリ（メニュ�
 apps/web/                # Pages サイト専用のソース（make site）：サンプルページ（sample.md）＆ ジャンル別の例（showcase/）
 crates/dockit-core/      # Rust のドメインロジック（フォルダ走査・横断検索・AuthorizedScope）
 packages/cli/            # dockit の npm パッケージ：CLI（bin/・cli/）と、その下で動く Studio のコンパイラ
-packages/cli/src/        # デザインシステム CSS のソース（kit.css）
-packages/cli/assets/     # ビルド済み kit.css（src/kit.css から生成）＆ ページ用スクリプト（enhance.js）
-packages/cli/studio/     # Studio の画面（HTML・CSS と js/manifest.json に並ぶ JS モジュール）
+packages/cli/src/        # デザインシステム CSS（kit.css）＆ ページ用スクリプト（enhance.js）の読めるソース
+packages/cli/assets/     # ページに埋め込む kit.css・enhance.js（make build が src/ から minify）
+packages/cli/studio/     # Studio の画面（HTML・CSS、js/manifest.json に並ぶ JS モジュールと、その minify 版 scripts.min.json）
 skills/doc-kit/          # エージェント用スキル（SKILL.md）＆ Claude Code プラグインの起動用 scripts/dockit
 docs/                    # 日英の書き方ガイド
 scripts/                 # make のターゲットが動かす CI・リリース・デスクトップのビルド用スクリプト

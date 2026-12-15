@@ -8,7 +8,7 @@ python3 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
 PY_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '\.py$|^\.githooks/(commit-msg|tdd-gate|pre-push)$' | tr '\n' ' ' || true)
-JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|assets|cli|bin)|scripts|tests/node)/[^/]*\.js$' | tr '\n' ' ' || true)
+JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/[^/]*\.js$' | tr '\n' ' ' || true)
 
 HAS_PY_CONFIG=0
 HAS_JS_CONFIG=0

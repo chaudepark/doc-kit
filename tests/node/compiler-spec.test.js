@@ -5,13 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.js';
-import { classicScriptSource } from '../../packages/cli/cli/studio.js';
 import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.js';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.js';
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, tempDir } from './run.js';
-import { STUDIO_I18N_PRELUDE, studioLanguageScriptFollowing } from './studio-dom.js';
+import { studioScript as studioScriptOf, studioLanguageScriptFollowing } from './studio-dom.js';
 
 const STUDIO_JS_PREAMBLE = "const KIT_CSS = ''; const KIT_JS = '';\nconst esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n";
 
@@ -508,7 +507,7 @@ const SPEC_DIR = 'tests/spec';
 const SPEC_EXPECTATION_SUFFIXES_LONGEST_FIRST = ['.studio.html', '.meta.json', '.html'];
 
 const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
-const studioScript = rel => (rel === COMPILER_JS ? STUDIO_I18N_PRELUDE : '') + classicScriptSource(read(rel));
+const studioScript = rel => studioScriptOf(`${REPO}/${rel}`);
 const goldenInput = name => JSON.parse(fs.readFileSync(`${GOLDEN_DIR}/${name}`, 'utf-8'));
 const NESTING_LIMITS_OF_THE_PYTHON_COMPILER = goldenInput('compiler-spec/nesting-limits.json');
 const MAX_NESTING_DEPTH = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.MAX_NESTING_DEPTH;

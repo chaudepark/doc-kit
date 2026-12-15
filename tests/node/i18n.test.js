@@ -106,11 +106,14 @@ test('a generated page takes its reader text from the document language', () => 
 });
 
 test('the page script holds the reader text of every catalog and chooses it by the page lang', () => {
-  assert.ok(ENHANCE_JS.includes(`const UI=${readerTextByPageLanguage()};`));
+  assert.equal(ENHANCE_JS.split(readerTextByPageLanguage()).length, 2, 'the shipped page script holds the reader text once');
+  assert.match(fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8'), /^const UI=__READER_TEXT__;$/m);
   assert.ok(!ENHANCE_JS.includes('__READER_TEXT__'));
-  for (const lang of catalogLanguages().filter(name => name !== 'en')) assert.ok(readerTextByPageLanguage().includes(`rootElement.lang==='${lang}'?{`), lang);
+  for (const lang of catalogLanguages().filter(name => name !== 'en')) assert.ok(readerTextByPageLanguage().includes(`document.documentElement.lang==='${lang}'?{`), lang);
+  assert.doesNotMatch(readerTextByPageLanguage(), /rootElement/, 'the reader text reads only globals: the minified page script renames its own bindings');
   assert.ok(readerTextByPageLanguage().includes('checklistProgress:(done,total)=>`${done} / ${total} 完了`'));
-  assert.ok(readerTextByPageLanguage().endsWith(`noSearchMatches:'No matches',\ncopied:'Copied',\nchecklistProgress:(done,total)=>\`\${done} / \${total} done\`,\n}`));
+  assert.ok(readerTextByPageLanguage().endsWith(`noSearchMatches:'No matches',copied:'Copied',checklistProgress:(done,total)=>\`\${done} / \${total} done\`}`));
+  assert.doesNotMatch(readerTextByPageLanguage(), /\n/, 'the reader text ships on one line, like the minified script around it');
 });
 
 test('dockit new writes the template of the language from the catalog', () => {
@@ -142,7 +145,7 @@ test('adding a language is a new catalog file and nothing else', () => {
   assert.equal(result.status, 0, result.stderr);
   const page = fs.readFileSync(`${copy}/guide.html`, 'utf-8');
   assert.ok(page.includes('placeholder="Seite durchsuchen (/)"'), 'the page chrome reads the new catalog');
-  assert.ok(page.includes("rootElement.lang==='de'?{"), 'the page script reads the new catalog');
+  assert.ok(page.includes("document.documentElement.lang==='de'?{"), 'the page script reads the new catalog');
 });
 
 test('the string scanner finds japanese and english sentences but not markup', () => {
@@ -154,9 +157,9 @@ test('the string scanner finds japanese and english sentences but not markup', (
 });
 
 test('generated-page text lives in the catalogs, not in the page code', () => {
-  for (const file of ['packages/cli/assets/enhance.js', 'packages/cli/cli/page.js', 'packages/cli/cli/html.js', 'packages/cli/studio/js/compiler.js', 'packages/cli/studio/js/i18n.js']) {
+  for (const file of ['packages/cli/src/enhance.js', 'packages/cli/cli/page.js', 'packages/cli/cli/html.js', 'packages/cli/studio/js/compiler.js', 'packages/cli/studio/js/i18n.js']) {
     const source = fs.readFileSync(`${REPO}/${file}`, 'utf-8');
     assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
   }
-  assert.deepEqual(userFacingLiterals(fs.readFileSync(`${REPO}/packages/cli/assets/enhance.js`, 'utf-8')), []);
+  assert.deepEqual(userFacingLiterals(fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8')), []);
 });

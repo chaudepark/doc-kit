@@ -82,6 +82,7 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
     { 'package/docs/syntax.en.md': 'docs/syntax.en.md', 'package/docs/syntax.md': 'docs/syntax.md' },
   );
   assert.ok(Object.keys(smoke.SHIPPED_COPIES).every(name => smoke.TARBALL_HAS.includes(name)));
+  for (const prebuilt of ['package/assets/enhance.js', 'package/studio/scripts.min.json']) assert.ok(smoke.TARBALL_HAS.includes(prebuilt), `the smoke test holds the tarball to the prebuilt ${prebuilt}`);
   const source = `${tempDir()}/guide.md`;
   fs.writeFileSync(source, '# Guide\n');
   writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, ['package/docs/guide.md']);

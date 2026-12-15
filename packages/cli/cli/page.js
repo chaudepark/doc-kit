@@ -5,17 +5,7 @@ import { decodeUtf8Sig, readText } from './io.js';
 import { cliLang } from './lang.js';
 import { baseName, exists, isFile, joinPath, parentOf, resolvePath } from './paths.js';
 
-const READER_TEXT_LINES = [
-  ['switchToDark', 'switchToLight'],
-  ['hideDeepBlock', 'showDeepBlock'],
-  ['readingTime'],
-  ['simpleViewNotice'],
-  ['fullViewNotice'],
-  ['listen', 'stopListening', 'speechLang'],
-  ['noSearchMatches'],
-  ['copied'],
-  ['checklistProgress'],
-];
+const READER_TEXT_KEYS = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress'];
 const READER_TEXT_PARAMS = { readingTime: ['mins'], simpleViewNotice: ['foldedCount'], checklistProgress: ['done', 'total'] };
 
 const singleQuoted = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
@@ -28,11 +18,11 @@ function readerTextEntry(lang, key) {
   return params ? `${key}:${arrowParams(params)}=>${templateLiteral(text)}` : `${key}:${singleQuoted(text)}`;
 }
 
-const readerTextObject = lang => `{\n${READER_TEXT_LINES.map(keys => keys.map(key => readerTextEntry(lang, key)).join(',') + ',').join('\n')}\n}`;
+const readerTextObject = lang => `{${READER_TEXT_KEYS.map(key => readerTextEntry(lang, key)).join(',')}}`;
 
 export function readerTextByPageLanguage() {
   const translated = i18nLanguages().filter(lang => lang !== I18N_BASE_LANGUAGE);
-  return translated.map(lang => `rootElement.lang===${singleQuoted(lang)}?${readerTextObject(lang)}:`).join('') + readerTextObject(I18N_BASE_LANGUAGE);
+  return translated.map(lang => `document.documentElement.lang===${singleQuoted(lang)}?${readerTextObject(lang)}:`).join('') + readerTextObject(I18N_BASE_LANGUAGE);
 }
 
 export const ENHANCE_JS = readText(new URL('../assets/enhance.js', import.meta.url)).replace(/\n+$/, '').replace('__READER_TEXT__', () => readerTextByPageLanguage());

@@ -6,7 +6,7 @@ import {
   STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES,
   STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
   runNodeScript,
-  studioJsSourceInManifestOrder,
+  shippedStudioJsInManifestOrder,
 } from './studio-dom.js';
 
 const TOGGLE = 'view-mode-toggle';
@@ -15,7 +15,7 @@ const TOGGLE_LABEL = '表示：プレビューと分割を切替';
 function studioScriptWith(harness, sources) {
   const all = {
     __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-    __MODULES__: studioJsSourceInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
+    __MODULES__: shippedStudioJsInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
     ...sources,
   };
   return Object.entries(all).reduce((script, [placeholder, source]) => script.replaceAll(placeholder, () => source), harness);

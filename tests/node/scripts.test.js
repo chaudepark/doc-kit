@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { REPO, tempDir } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
+import * as minifyJs from '../../scripts/minify-js.js';
 
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
 const EVERYWHERE = ['ubuntu-22.04', 'macos-latest', 'windows-latest'];
@@ -111,4 +112,41 @@ test('the site link check finds relative links with no target', () => {
     'error: sub/page.html: syntax.en.md -> no such file\nerror: sub/page.html: /doc-kit/x.html -> root-relative; the Pages site lives under /doc-kit/\n',
   );
   assert.match(MAKEFILE, /^site:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts\/check-site-links\.js _site$/m, 'make site checks _site\'s links');
+});
+
+const squeezing = seen => (name, source) => {
+  seen.push([name, source]);
+  return { code: `${source.replace(/\s+/g, '')}\n\n`, errors: [] };
+};
+
+test('minify-js: each manifest module is minified as a classic script, in manifest order, without its imports and exports', () => {
+  const studio = tempDir();
+  fs.mkdirSync(`${studio}/js`);
+  fs.writeFileSync(`${studio}/js/manifest.json`, JSON.stringify({ modules: ['b.js', 'a.js'] }));
+  fs.writeFileSync(`${studio}/js/a.js`, "import { b } from './b.js';\nconst a = b + 1;\nexport { a };\n");
+  fs.writeFileSync(`${studio}/js/b.js`, 'const b = 1;\n');
+  fs.writeFileSync(`${studio}/js/unlisted.js`, 'const c = 1;\n');
+  const seen = [];
+  const scripts = minifyJs.minifiedStudioScripts(studio, squeezing(seen));
+  assert.deepEqual(Object.entries(scripts), [['b.js', 'constb=1;'], ['a.js', 'consta=b+1;']]);
+  assert.deepEqual(seen, [['b.js', 'const b = 1;\n'], ['a.js', 'const a = b + 1;\n']]);
+});
+
+test('minify-js: a minifier error stops the build, and the page script keeps its reader-text placeholder exactly once', () => {
+  const failing = () => ({ code: '', errors: [{ message: 'Unexpected token' }] });
+  assert.throws(() => minifyJs.minifiedScript('x.js', 'x(', failing), /^Error: x\.js: Unexpected token$/);
+  const keep = (_name, source) => ({ code: source, errors: [] });
+  assert.equal(minifyJs.minifiedEnhanceJs('const UI=__READER_TEXT__;\n', keep), 'const UI=__READER_TEXT__;');
+  const minifyingEnhance = broken => () => minifyJs.minifiedEnhanceJs(broken, keep);
+  for (const broken of ['const UI={};', '__READER_TEXT__;__READER_TEXT__;']) assert.throws(minifyingEnhance(broken), /__READER_TEXT__ exactly once/, broken);
+});
+
+test('minify-js: make build minifies the page script and the Studio scripts with oxc-minify, a dev tool the npm package never needs', () => {
+  assert.match(MAKEFILE, /^build: \$\(OXC_MINIFY\) ## .+\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n/m);
+  assert.match(MAKEFILE, /^apps\/desktop\/dist\/index\.html: \$\(STUDIO_SRCS\)\n\t\$\(DOCKIT\) playground -o \$@$/m, 'the desktop bundle (make lint-rust in CI) builds from the committed minified scripts, without the minifier');
+  assert.deepEqual(minifyJs.MINIFY_OPTIONS, { module: false, compress: { target: 'es2022' }, mangle: { toplevel: false } }, 'classic scripts whose top-level names the other modules and the runtime tests share');
+  assert.equal(path.relative(REPO, minifyJs.ENHANCE_SOURCE), 'packages/cli/src/enhance.js');
+  assert.equal(path.relative(REPO, minifyJs.ENHANCE_OUTPUT), 'packages/cli/assets/enhance.js');
+  const root = JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8'));
+  assert.match(root.devDependencies['oxc-minify'], /^\d+\.\d+\.\d+$/, 'oxc-minify is pinned exactly, like oxlint');
 });

@@ -122,7 +122,7 @@ function hookProducers() {
   return [
     ...jsFilesIn('packages/cli/cli'),
     ...jsFilesIn('packages/cli/bin'),
-    `${REPO}/packages/cli/assets/enhance.js`,
+    `${REPO}/packages/cli/src/enhance.js`,
     ...jsFilesIn('packages/cli/studio/js'),
     `${REPO}/packages/cli/studio/index.html`,
     `${REPO}/apps/web/sample.md`,
@@ -154,7 +154,7 @@ test('every kit css hook is one something emits', () => {
   assert.deepEqual(readerFontScales, ['112.5%', '125%'], 'the reader font scales are 100% / 112.5% / 125%');
 });
 
-const PRODUCT_JS_DIRS = ['packages/cli/cli', 'packages/cli/bin', 'packages/cli/studio/js', 'packages/cli/assets'];
+const PRODUCT_JS_DIRS = ['packages/cli/cli', 'packages/cli/bin', 'packages/cli/studio/js', 'packages/cli/src', 'packages/cli/assets'];
 
 test('product keeps no leftovers of removed features issue 50', () => {
   const sources = PRODUCT_JS_DIRS.flatMap(jsFilesIn);

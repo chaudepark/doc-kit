@@ -11,9 +11,9 @@ const PACKAGE_DIR = `${REPO}/packages/cli`;
 const MANIFEST = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/package.json`, 'utf-8'));
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'prepack', 'postpack', 'prepublishOnly', 'publish', 'postpublish'];
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
-const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/styles/studio.css'];
+const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/scripts.min.json', 'studio/styles/studio.css'];
 const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
-const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css']);
+const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.js']);
 const RELATIVE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|\bnew URL\(\s*)'(\.{1,2}\/[^']+)'/g;
 
 function packedFiles() {
@@ -64,10 +64,11 @@ test('the bin is an executable Node script', () => {
 
 test('npm pack takes exactly the files the CLI loads and the Studio page it serves', () => {
   const packed = packedFiles();
-  const studioScripts = JSON.parse(fs.readFileSync(`${PACKAGE_DIR}/studio/js/manifest.json`, 'utf-8')).modules.map(name => `studio/js/${name}`);
   const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
-  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...studioScripts, ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES]);
+  const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES]);
   assert.deepEqual(packed.map(file => file.path).sort(), [...expected].sort());
+  assert.ok(!packed.some(file => file.path.startsWith('src/')), 'the readable sources of the minified assets stay in the repository');
+  assert.ok(!packed.some(file => file.path === 'studio/js/app.js'), 'the Studio page ships its scripts prebuilt (studio/scripts.min.json), not as modules');
   assert.equal(packed.find(file => file.path === MANIFEST.bin.dockit).mode & 0o111, 0o111);
 });
 

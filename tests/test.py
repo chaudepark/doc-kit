@@ -775,6 +775,18 @@ class TestMakeTargets(unittest.TestCase):
             self.assertIn(f"  {tool}:", pnpm_lock)
         self.assertIn("node_modules/", (REPO / ".gitignore").read_text(encoding="utf-8").splitlines())
 
+    def test_every_job_that_runs_check_drift_sets_up_pnpm_for_the_minifier(self):
+        make = (REPO / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(make, r"(?m)^build: \$\(OXC_MINIFY\) ##", "make build minifies the page and Studio scripts with oxc-minify")
+        drifting = []
+        for wf in ("test.yml", "release.yml"):
+            text = (REPO / ".github" / "workflows" / wf).read_text(encoding="utf-8")
+            jobs = re.split(r"(?m)^  (?=[a-z][\w-]*:\n)", text.split("\njobs:\n", 1)[1])
+            drifting += [job for job in jobs if "check-drift" in job]
+        self.assertEqual(len(drifting), 2, "test.yml and release.yml each run make check-drift once")
+        for job in drifting:
+            self.assertIn("pnpm/action-setup@", job, job.split(":", 1)[0])
+
     @unittest.skipUnless(shutil.which("uv"), "uv is not installed")
     def test_uv_lock_holds_without_anyones_personal_uv_config(self):
         with tempfile.TemporaryDirectory() as empty_config_home:
@@ -916,7 +928,9 @@ class TestFlatCommentFreeCode(unittest.TestCase):
         self.assertIn("make test-node", runs)
         pre = (REPO / ".githooks" / "pre-commit").read_text(encoding="utf-8")
         self.assertIn("make test-node", pre)
-        self.assertIn("packages/cli/(studio/js|assets|cli|bin)|scripts|tests/node", pre)
+        self.assertIn(
+            "packages/cli/(studio/js|src|cli|bin)|scripts|tests/node", pre, "the readable sources are linted, never the minified assets"
+        )
         self.assertIn("|scripts/*.js|", pre, "a staged dev script runs the Node tests")
 
 
@@ -957,7 +971,8 @@ class TestTddGate(unittest.TestCase):
         repo = pathlib.Path(td).resolve()
         files = {
             "skills/doc-kit/scripts/dockit": "#!/usr/bin/env node\n",
-            "packages/cli/assets/enhance.js": "// enhance\n",
+            "packages/cli/src/enhance.js": "// enhance\n",
+            "packages/cli/assets/enhance.js": "// minified enhance\n",
             "packages/cli/studio/js/app.js": "// app\n",
             "packages/cli/studio/index.html": "<!doctype html>\n",
             "packages/cli/studio/styles/studio.css": "body {}\n",
@@ -985,7 +1000,7 @@ class TestTddGate(unittest.TestCase):
     def test_implementation_without_its_test_is_stopped_and_with_it_committed(self):
         for impl in (
             "skills/doc-kit/scripts/dockit",
-            "packages/cli/assets/enhance.js",
+            "packages/cli/src/enhance.js",
             "packages/cli/studio/js/app.js",
             "packages/cli/studio/index.html",
             "packages/cli/cli/main.js",
@@ -1004,6 +1019,14 @@ class TestTddGate(unittest.TestCase):
                 r = self._sh(repo, f"git commit -q -m x -- {impl} tests/test.py")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(self._subject(repo), "x")
+
+    def test_a_minified_asset_is_built_from_its_gated_source_and_held_by_check_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td)
+            self._touch(repo, "packages/cli/assets/enhance.js")
+            r = self._sh(repo, "git commit -q -m x -- packages/cli/assets/enhance.js")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self._subject(repo), "x")
 
     def test_any_test_suite_spec_or_fixture_counts_as_the_test_of_the_compilers(self):
         for test in ("tests/fixtures/golden/x.json", "tests/spec/01-x.md", "tests/node/cli.test.js"):

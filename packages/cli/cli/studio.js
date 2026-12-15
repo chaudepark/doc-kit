@@ -12,16 +12,14 @@ import { isRepoCheckout } from './maintainer.js';
 import { I18N_CATALOGS } from './catalogs.js';
 import { ENHANCE_JS } from './page.js';
 import { findBrowser } from './pdf.js';
+import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.js';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.js';
 import { formatFixed, pyStrip, startTimer } from './text.js';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.js';
 
-export { isRepoCheckout };
+export { StudioAssetError, classicScriptSource, isRepoCheckout, studioJsModules };
 
 const STUDIO_PLACEHOLDER = /__(STUDIO_TOKEN|STUDIO_CSS|STUDIO_JS|KIT_CSS|KIT_JS)__/g;
-const STUDIO_MODULE_NAME = /^[a-z][a-z0-9_-]*\.js$/;
-const MODULE_EXPORT_STATEMENT = /(?:^|(?<=\n))export \{[^}]*\};\n?/g;
-const RELATIVE_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{[^}]*\} from '\.{1,2}\/[^']+';\n?/g;
 const STUDIO_MD_EXTS = ['.md', '.markdown'];
 const STUDIO_EXCLUDED_DIRS = ['node_modules', 'target', 'dist'];
 export const STUDIO_MAX_POST_BYTES = 16 * 1024 * 1024;
@@ -35,8 +33,6 @@ const FRAMING_GUARD_HEADERS = { 'Content-Security-Policy': "frame-ancestors 'non
 const CLIENT_DISCONNECT_CODES = ['EPIPE', 'ECONNRESET', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END'];
 const PARSER_ERRORS_ANSWERED_LIKE_PYTHON = ['HPE_INVALID_CONTENT_LENGTH', 'HPE_INVALID_METHOD'];
 const DEFAULT_PARSER_ERROR_STATUS = { HPE_HEADER_OVERFLOW: 431, ERR_HTTP_REQUEST_TIMEOUT: 408 };
-
-export class StudioAssetError extends Error {}
 
 export class StudioFileRefused extends Error {}
 
@@ -65,38 +61,9 @@ export function resolveStudioDir(studioDir = STUDIO_DIR) {
   return isFile(joinPath(studioDir, 'index.html')) ? studioDir : null;
 }
 
-function readManifest(manifest) {
-  try {
-    return JSON.parse(decodeUtf8(fs.readFileSync(manifest)));
-  } catch (error) {
-    if (error.code === 'ENOENT') throw new StudioAssetError(cliText('cli.studio.manifestMissing', { path: manifest }));
-    throw new StudioAssetError(cliText('cli.studio.manifestUnreadable', { path: manifest, error: error.message }));
-  }
-}
-
-const isPlainModuleName = name => typeof name === 'string' && STUDIO_MODULE_NAME.test(name);
-
-export function studioJsModules(studioDir) {
-  const manifest = joinPath(studioDir, 'js/manifest.json');
-  const data = readManifest(manifest);
-  const modules = data !== null && typeof data === 'object' && !Array.isArray(data) ? data.modules : undefined;
-  const valid = Array.isArray(modules) && modules.length > 0 && modules.every(isPlainModuleName) && new Set(modules).size === modules.length;
-  if (!valid) throw new StudioAssetError(cliText('cli.studio.manifestInvalid', { path: manifest }));
-  return modules;
-}
-
-export const classicScriptSource = moduleSource => moduleSource.replace(MODULE_EXPORT_STATEMENT, '').replace(RELATIVE_IMPORT_STATEMENT, '');
-
 export const catalogsDeclaration = () => `const I18N_CATALOGS = ${JSON.stringify(I18N_CATALOGS)};\n`;
 
-function bundleStudioJsIntoOneSharedScope(studioDir) {
-  const chunks = studioJsModules(studioDir).map(name => {
-    const modPath = joinPath(studioDir, `js/${name}`);
-    if (!isFile(modPath)) throw new StudioAssetError(cliText('cli.studio.moduleMissing', { path: modPath }));
-    return `// --- ${name} ---\n` + classicScriptSource(readText(modPath));
-  });
-  return '(() => {\n' + catalogsDeclaration() + chunks.join('\n') + '\n})();';
-}
+const bundleStudioJsIntoOneSharedScope = studioDir => '(()=>{' + catalogsDeclaration() + prebuiltStudioScripts(studioDir).join(';') + '})();';
 
 function studioCss(studioDir) {
   const cssPath = joinPath(studioDir, 'styles/studio.css');

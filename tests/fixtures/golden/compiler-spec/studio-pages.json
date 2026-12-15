@@ -1,58 +1,58 @@
 {
  "no-heading.md": {
-  "sha256": "7e89fbf4cba9a3b9280633a76415f3f7c002d5e00134a5fa7532bf739969ce2c",
+  "sha256": "72c5548b5fab0dd3e12c6c792a8c70f677905f37aec954ffd6b990ede9c5022d",
   "bytes": 1488
  },
  "a.b.md": {
-  "sha256": "3c08efad4b766c5c255a8a6933492961a5e2f3438f0568f30a015e8411c3e40f",
+  "sha256": "b0dbcacbda1d34d9cc4bb7e2c736b8d2d1722cb24a78b2a5b4a0578194d7793a",
   "bytes": 1468
  },
  "quoted.md": {
-  "sha256": "eb4ffa600c8058b02c33eb965ea0c82fec4ac7388206bfd91ef21f1715fc2d84",
+  "sha256": "c51d180912828ea92d86f77b6a4185978b29e05c952c17f8d896c43d7bfaadd3",
   "bytes": 2993
  },
  "toc-forced.md": {
-  "sha256": "6a8526c57b99df582c44b656754d11ac7d35e4b3fe65432f391b4ad1b63a75a6",
+  "sha256": "f06e5272b7f06cd06b3f95f0cdba1a09cc15f0cd06e9577cccee441117cd45a0",
   "bytes": 2587
  },
  "toc-off.md": {
-  "sha256": "3b13f4dc7d3a62f8d8b0b277703a712c983318e9cffdc33925891cf1897e40f8",
+  "sha256": "cee729abbc2eaae16a91bbc9de3eb10bdcb4354484052bad0416b9fb0f3d1096",
   "bytes": 2136
  },
  "toc-empty.md": {
-  "sha256": "957468fc8898f0baa8ec4d20b6835a2fea95d3fbc1d26be164ccfc9888a6565c",
+  "sha256": "a38009f01dcbbf602353ce8857371003be84e51bc09ddfa554bf66e639cf8a07",
   "bytes": 2140
  },
  "lang-and-depth.md": {
-  "sha256": "07f0418bf15fe39b42cda8a0a57d658fdd75e01a057d0c8059c1209758348a12",
+  "sha256": "a8ac914bbf8fd7eeca37829c37db2b8a1afe8e8d156841057644982c99570c01",
   "bytes": 6880
  },
  "depth-without-deep.md": {
-  "sha256": "aa2d22cd3aeee76a2beba342ed5a7431745ea3f394f2b2a5e16a815569f24a17",
+  "sha256": "703770290afc2c43c34d7cc02afee4f2ad087b90e51eb0ec58fd83558fe997e3",
   "bytes": 2841
  },
  "lang-fr.md": {
-  "sha256": "0917b22f68646e25f24d353f6d747007a94097e5d7a7cd914660d213cdbceca6",
+  "sha256": "ad0ab25acc367391dc8149566d6f815fb6d3342f8db28d0053d0a3ec8e9d5868",
   "bytes": 2819
  },
  "views.md": {
-  "sha256": "c2cf4d3a664abe6e7e29eb3adc3c869c18d1774d8523129a3d27ff0cc883d673",
+  "sha256": "c3c416934076f0c5e47a8bbde729d91c699761d7996adbe71d7bb20c726eb549",
   "bytes": 2982
  },
  "glossary-ja.md": {
-  "sha256": "810db2ad094a5310683428882b64106562f6395c34e550259da4e29042fc56b6",
+  "sha256": "8191a1d15117b41d9594b1038d2fcc40b726fe0c19cdaeca52fae6d1b2a05f57",
   "bytes": 14672
  },
  "tip-only.md": {
-  "sha256": "9428ca73f9780198a5da0269b9b32a6f6f49e9a75f12d9451f5a4eff14be14f9",
+  "sha256": "2dc2ef9593f66b487a76eeea50bc5b0ae97e166598dc0709f52b8472195a15c7",
   "bytes": 1981
  },
  "references.md": {
-  "sha256": "c46d7834469f82c765c58c9a39d489808398a33d293d100a74e711618eb0e2f7",
+  "sha256": "8a3ea688e668fbaaa05013b9c8c8f02cf71a21af10140b7c07af0c85d8cd6e44",
   "bytes": 3387
  },
  "code-and-comments.md": {
-  "sha256": "b5d380466012076ea4d515e69c95b218cf6fc811997bae96283e344de39523de",
+  "sha256": "a68879651b0be4177af00af7f5f202f3a7275341678a3458349855224ed12ab1",
   "bytes": 4132
  }
 }

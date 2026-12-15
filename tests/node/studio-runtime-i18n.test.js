@@ -5,7 +5,7 @@ import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/stud
 import { i18nFill } from '../../packages/cli/studio/js/i18n.js';
 import { jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { REPO } from './run.js';
-import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, runNodeScript, studioJsSourceInManifestOrder } from './studio-dom.js';
+import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, runNodeScript, shippedStudioJsInManifestOrder } from './studio-dom.js';
 
 const STUDIO_PAGE = `${REPO}/packages/cli/studio/index.html`;
 const MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT = ['resizer.js'];
@@ -91,7 +91,7 @@ const choose = value => { pick.value = value; pick.dispatch('change', { target: 
 `;
 
 function runStudio({ languages, storage = {}, tauri = false, choices = [], catalogs = null }) {
-  const modules = studioJsSourceInManifestOrder(MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT);
+  const modules = shippedStudioJsInManifestOrder(MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT);
   const withCatalogs = catalogs ? modules.replace(/^const I18N_CATALOGS = .*;\n/, () => `const I18N_CATALOGS = ${JSON.stringify(catalogs)};\n`) : modules;
   const script = Object.entries({
     __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,

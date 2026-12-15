@@ -147,9 +147,9 @@ apps/desktop/src-tauri/  # Tauri v2 desktop app (menus, dialogs, Info.plist, CSP
 apps/web/                # The Pages site's own sources (make site): the sample page (sample.md) and example pages (showcase/)
 crates/dockit-core/      # Rust domain logic (workspace scan, project search, AuthorizedScope)
 packages/cli/            # The dockit npm package: the CLI (bin/, cli/) over the Studio compiler
-packages/cli/src/        # Design system CSS source (kit.css)
-packages/cli/assets/     # Built kit.css (from src/kit.css) and the page script (enhance.js)
-packages/cli/studio/     # Studio frontend (HTML, CSS, and the JS modules js/manifest.json lists)
+packages/cli/src/        # Readable sources of the design system CSS (kit.css) and the page script (enhance.js)
+packages/cli/assets/     # kit.css and enhance.js as pages embed them, minified from src/ by make build
+packages/cli/studio/     # Studio frontend (HTML, CSS, the JS modules js/manifest.json lists, and scripts.min.json, their minified build)
 skills/doc-kit/          # Agent skill (SKILL.md) and the scripts/dockit launcher the Claude Code plugin runs
 docs/                    # Syntax guides (English and Japanese)
 scripts/                 # CI, release and desktop build scripts the make targets run

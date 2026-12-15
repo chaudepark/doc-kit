@@ -19,6 +19,8 @@ export const TARBALL_HAS = [
   'package/assets/kit.css',
   'package/studio/index.html',
   'package/studio/js/manifest.json',
+  'package/studio/scripts.min.json',
+  'package/assets/enhance.js',
   'package/docs/syntax.en.md',
   'package/docs/syntax.md',
 ];

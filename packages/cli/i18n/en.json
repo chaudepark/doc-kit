@@ -146,6 +146,7 @@
   "cli.studio.manifestUnreadable": "Studio JS manifest is unreadable: {path}: {error}",
   "cli.studio.moduleMissing": "Studio JS asset not found: {path}",
   "cli.studio.pathNotFound": "dockit studio: path not found: {path}",
+  "cli.studio.scriptsUnreadable": "Prebuilt Studio scripts are unreadable: {path}: {error}",
   "cli.studio.stylesheetMissing": "Studio stylesheet asset not found: studio/styles/studio.css",
   "cli.studio.symlinkRefused": "symlink files are not allowed: {path}",
   "cli.studio.symlinkTarget": "dockit studio: symlink files are not allowed: {path}",

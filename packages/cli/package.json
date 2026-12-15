@@ -33,8 +33,10 @@
     "assets/kit.css",
     "i18n/*.json",
     "studio/index.html",
-    "studio/js/*.js",
+    "studio/js/compiler.js",
+    "studio/js/i18n.js",
     "studio/js/manifest.json",
+    "studio/scripts.min.json",
     "studio/styles/studio.css"
   ],
   "engines": {

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { catalogsDeclaration, classicScriptSource } from '../../packages/cli/cli/studio.js';
+import path from 'node:path';
+import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.js';
+import { catalogsDeclaration } from '../../packages/cli/cli/studio.js';
 import { REPO, tempDir } from './run.js';
 
 export const STUDIO_JS_DIR = `${REPO}/packages/cli/studio/js`;
@@ -12,12 +14,20 @@ const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&
 const visW = s => [...s.replace(/<[^>]+>|[\x60*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
 `;
 
+export const STUDIO_SCRIPTS_SHIPPED = `${REPO}/packages/cli/studio/${STUDIO_SCRIPTS_FILE}`;
+const SHIPPED_STUDIO_SCRIPTS = JSON.parse(fs.readFileSync(STUDIO_SCRIPTS_SHIPPED, 'utf-8'));
+
+export function shippedStudioScript(name) {
+  assert.equal(typeof SHIPPED_STUDIO_SCRIPTS[name], 'string', `${name} is not in packages/cli/studio/${STUDIO_SCRIPTS_FILE}: run make build`);
+  return SHIPPED_STUDIO_SCRIPTS[name] + ';\n';
+}
+
 const IMPORTS_THE_SHARED_CATALOG_LOOKUP = /^import \{[^}]*\} from '\.\/i18n\.js';$/m;
-export const STUDIO_I18N_PRELUDE = catalogsDeclaration() + classicScriptSource(fs.readFileSync(`${STUDIO_JS_DIR}/i18n.js`, 'utf-8'));
+export const STUDIO_I18N_PRELUDE = catalogsDeclaration() + shippedStudioScript('i18n.js');
 
 export function studioScript(file) {
   const source = fs.readFileSync(file, 'utf-8');
-  return (IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source) ? STUDIO_I18N_PRELUDE : '') + classicScriptSource(source);
+  return (IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source) ? STUDIO_I18N_PRELUDE : '') + shippedStudioScript(path.basename(file));
 }
 
 export const studioLanguageScriptFollowing = languages =>
@@ -26,14 +36,14 @@ export const studioLanguageScriptFollowing = languages =>
 
 export const studioJsModulesInTheLoadOrderDockitBundlesWith = () => JSON.parse(fs.readFileSync(`${STUDIO_JS_DIR}/manifest.json`, 'utf-8')).modules;
 
-export function studioJsSourceInManifestOrder(leavingOutModulesTheHarnessStubs = []) {
+export function shippedStudioJsInManifestOrder(leavingOutModulesTheHarnessStubs = []) {
   const loadOrder = studioJsModulesInTheLoadOrderDockitBundlesWith();
   const unknown = leavingOutModulesTheHarnessStubs.filter(name => !loadOrder.includes(name)).sort();
   assert.deepEqual(unknown, [], `not in studio/js/manifest.json: ${JSON.stringify(unknown)}`);
   return catalogsDeclaration() + loadOrder
     .filter(name => !leavingOutModulesTheHarnessStubs.includes(name))
-    .map(name => classicScriptSource(fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8')))
-    .join('\n');
+    .map(shippedStudioScript)
+    .join('');
 }
 
 export const STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES = ['preview.js', 'resizer.js'];
