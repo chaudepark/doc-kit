@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STUDIO_SCRIPTS_FILE, classicScriptSource, studioJsModules } from '../packages/cli/cli/studio-scripts.ts';
 import { withCompiledSources } from './build-package.js';
 
 const PACKAGE_DIR = fileURLToPath(new URL('../packages/cli', import.meta.url));
-export const ENHANCE_SOURCE = `${PACKAGE_DIR}/src/enhance.js`;
+export const PAGE_SCRIPT_DIR = `${PACKAGE_DIR}/src`;
+export const PAGE_SCRIPT_ENTRY = 'enhance';
+export const ENHANCE_SOURCE = `${PAGE_SCRIPT_DIR}/${PAGE_SCRIPT_ENTRY}.ts`;
 export const ENHANCE_OUTPUT = `${PACKAGE_DIR}/assets/enhance.js`;
 export const STUDIO_DIR = `${PACKAGE_DIR}/studio`;
 export const READER_TEXT_PLACEHOLDER = '__READER_TEXT__';
@@ -15,6 +18,21 @@ export function minifiedScript(name, source, minify) {
   const { code, errors } = minify(name, source);
   if (errors.length) throw new Error(`${name}: ${errors.map(error => error.message).join('; ')}`);
   return code.replace(/\n+$/, '');
+}
+
+const PAGE_MODULE_IMPORT = /^import \{[^}]*\} from '(\.\/[\w./-]+)\.[jt]s';$/gm;
+
+function addPageModule(name, read, joined) {
+  if (joined.has(name)) return;
+  const source = read(name);
+  for (const [, imported] of source.matchAll(PAGE_MODULE_IMPORT)) addPageModule(path.posix.join(path.posix.dirname(name), imported), read, joined);
+  joined.set(name, source);
+}
+
+export function pageScriptSource(read) {
+  const joined = new Map();
+  addPageModule(PAGE_SCRIPT_ENTRY, read, joined);
+  return '(()=>{\n' + [...joined.values()].map(classicScriptSource).join('\n') + '\n})();';
 }
 
 export function minifiedEnhanceJs(source, minify) {
@@ -37,7 +55,8 @@ function write(file, text, from) {
 
 function minifyCompiled(compiledDir, minify) {
   fs.copyFileSync(`${STUDIO_DIR}/js/manifest.json`, `${compiledDir}/studio/js/manifest.json`);
-  write(ENHANCE_OUTPUT, minifiedEnhanceJs(fs.readFileSync(`${compiledDir}/src/enhance.js`, 'utf-8'), minify) + '\n', ENHANCE_SOURCE);
+  const compiledPageModule = name => fs.readFileSync(`${compiledDir}/src/${name}.js`, 'utf-8');
+  write(ENHANCE_OUTPUT, minifiedEnhanceJs(pageScriptSource(compiledPageModule), minify) + '\n', ENHANCE_SOURCE);
   write(`${STUDIO_DIR}/${STUDIO_SCRIPTS_FILE}`, JSON.stringify(minifiedStudioScripts(`${compiledDir}/studio`, minify)) + '\n', `${STUDIO_DIR}/js`);
 }
 

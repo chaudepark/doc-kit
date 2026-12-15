@@ -72,7 +72,13 @@
     {
       "files": ["**/packages/cli/src/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*"], "message": "The page script (packages/cli/src/, minified into packages/cli/assets/) imports nothing: it is inlined into every built page." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "**/vendor/zod/**"], "message": "The page script (packages/cli/src/, joined into one script and minified into packages/cli/assets/enhance.js) imports its own modules only: it is inlined into every built page." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/src/schemas/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "**/vendor/zod/**"], "message": "A page schema module (packages/cli/src/schemas/) imports other page schema modules only: the page script runs as one classic script, which cannot import Zod." }] }]
       }
     },
     {

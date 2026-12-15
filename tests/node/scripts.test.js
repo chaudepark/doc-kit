@@ -144,12 +144,29 @@ test('minify-js: a minifier error stops the build, and the page script keeps its
   for (const broken of ['const UI={};', '__READER_TEXT__;__READER_TEXT__;']) assert.throws(minifyingEnhance(broken), /__READER_TEXT__ exactly once/, broken);
 });
 
+test('minify-js: the page script is enhance.ts and every module it imports, each once and before its importers, joined into one function', () => {
+  const modules = {
+    enhance: "import { shown } from './shown.ts';\nimport { saved } from './schemas/saved.ts';\nshown(saved);\n",
+    shown: "import { saved } from './schemas/saved.ts';\nconst shown = value => value === saved;\nexport { shown };\n",
+    'schemas/saved': "const saved = localStorage.getItem('dk-theme');\nexport { saved };\n",
+  };
+  const read = [];
+  const joined = minifyJs.pageScriptSource(name => (read.push(name), modules[name]));
+  assert.equal(joined, "(()=>{\nconst saved = localStorage.getItem('dk-theme');\n\nconst shown = value => value === saved;\n\nshown(saved);\n\n})();");
+  assert.deepEqual(read, ['enhance', 'shown', 'schemas/saved'], 'a module two others import is read and joined once');
+  const reached = [];
+  minifyJs.pageScriptSource(name => (reached.push(name), fs.readFileSync(`${minifyJs.PAGE_SCRIPT_DIR}/${name}.ts`, 'utf-8')));
+  const sources = fs.globSync('**/*.{js,ts}', { cwd: minifyJs.PAGE_SCRIPT_DIR }).map(rel => rel.replace(/\.[jt]s$/, ''));
+  assert.deepEqual(reached.sort(), sources.sort(), 'every page script module is reached from enhance.ts, so none is left out of the shipped script');
+  assert.ok(reached.some(name => name.startsWith('schemas/')), 'the schema modules ship inside the one page script');
+});
+
 test('minify-js: make build minifies the page script and the Studio scripts with oxc-minify, a dev tool the npm package never needs', () => {
   assert.match(MAKEFILE, /^build: \$\(OXC_MINIFY\) ## .+\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n(?:\t.+\n)*\t\$\(NODE\) scripts\/build-package\.js\n/m, 'make build ends by building the npm package from what it minified and copied');
   assert.match(fs.readFileSync(`${REPO}/scripts/minify-js.js`, 'utf-8'), /withCompiledSources\(/, 'the page script and Studio modules are compiled by tsc (TypeScript or JavaScript alike) before they are minified');
   assert.match(MAKEFILE, /^apps\/desktop\/dist\/index\.html: \$\(STUDIO_SRCS\)\n\t\$\(DOCKIT\) playground -o \$@$/m, 'the desktop bundle (make lint-rust in CI) builds from the committed minified scripts, without the minifier');
   assert.deepEqual(minifyJs.MINIFY_OPTIONS, { module: false, compress: { target: 'es2022' }, mangle: { toplevel: false } }, 'classic scripts whose top-level names the other modules and the runtime tests share');
-  assert.equal(path.relative(REPO, minifyJs.ENHANCE_SOURCE), 'packages/cli/src/enhance.js');
+  assert.equal(path.relative(REPO, minifyJs.ENHANCE_SOURCE), 'packages/cli/src/enhance.ts');
   assert.equal(path.relative(REPO, minifyJs.ENHANCE_OUTPUT), 'packages/cli/assets/enhance.js');
   const root = JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8'));
   assert.match(root.devDependencies['oxc-minify'], /^\d+\.\d+\.\d+$/, 'oxc-minify is pinned exactly, like oxlint');

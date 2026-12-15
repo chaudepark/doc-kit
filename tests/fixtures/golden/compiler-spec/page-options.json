@@ -1,21 +1,21 @@
 {
  "book": {
   "page": {
-   "sha256": "f5428ef870cef0c4de8e9665530693b504903b57fdc70910a50b81871bc224e2",
+   "sha256": "54f23a044236561ee14da008b773f7a36234ea8f5a0490561ad716a9bcd8e31b",
    "bytes": 4236
   },
   "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead\n"
  },
  "print": {
   "page": {
-   "sha256": "99ecfa6597f3109c0383d2e3efe34bbca3054b770674b906acf32e06272ba5ee",
+   "sha256": "aeb078d96f1ef0b3c03a3c30caf5f51c011751ebc90cb606acbebdd96f497678",
    "bytes": 3316
   },
   "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead\n"
  },
  "preview": {
   "page": {
-   "sha256": "aa318fbda540c1dcd31d4a1f5bc2bf42851f7a18f6edc0aac0008d76d85c762c",
+   "sha256": "1d5f32b30b0926e88cb0fc16f3656005d6817f8d7fa2d383e1d1e903e3ccc0bc",
    "bytes": 4174
   },
   "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead\n"

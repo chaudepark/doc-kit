@@ -17,7 +17,7 @@ const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependenc
 const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/scripts.min.json', 'studio/styles/studio.css'];
 const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
 const VENDORED_LICENSES = ['vendor/zod/LICENSE'];
-const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.js']);
+const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.ts']);
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bnew URL\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 
 function packedFiles() {

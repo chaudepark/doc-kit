@@ -5,6 +5,7 @@ import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.js';
 import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
+import { pageScriptSources } from './page-script.js';
 import { REPO, dockit, tempDir } from './run.js';
 
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
@@ -529,9 +530,9 @@ test('a view named after an id the reader script looks up gets a suffix, as a he
 });
 
 test('the reader script puts page data into the page as text, never as markup', () => {
-  const markupBuiltFromData = [...fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8').matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!UI\.)/.test(value));
+  const markupBuiltFromData = [...pageScriptSources().matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!READER_TEXT\.)/.test(value));
   assert.deepEqual(markupBuiltFromData, []);
-  assert.equal([...ENHANCE_JS.matchAll(/innerHTML=/g)].length, [...fs.readFileSync(`${REPO}/packages/cli/src/enhance.js`, 'utf-8').matchAll(/innerHTML=/g)].length, 'the shipped script sets markup where its source does, and nowhere else');
+  assert.equal([...ENHANCE_JS.matchAll(/innerHTML=/g)].length, [...pageScriptSources().matchAll(/innerHTML=/g)].length, 'the shipped script sets markup where its source does, and nowhere else');
 });
 
 function writeImageTree(root, png) {

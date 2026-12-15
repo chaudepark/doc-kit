@@ -60,6 +60,7 @@ const JAVASCRIPT_RULES = {
 
 const LAYER_RULES = {
   'packages/cli/src/imports-a-module.js': ['eslint(no-restricted-imports)'],
+  'packages/cli/src/schemas/imports-a-page-module.ts': ['eslint(no-restricted-imports)'],
   'packages/cli/studio/js/imports-a-node-built-in.ts': ['eslint(no-restricted-imports)'],
   'packages/cli/studio/js/imports-the-cli.js': ['eslint(no-restricted-imports)'],
   'packages/cli/studio/js/imports-a-script.ts': ['eslint(no-restricted-imports)'],
