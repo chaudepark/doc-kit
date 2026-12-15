@@ -495,9 +495,9 @@ class TestReleaseAutomation(unittest.TestCase):
         self.assertIn("path: dist/*.tgz", build)
         self.assertIn("needs: [build-npm, build-desktop]", draft)
         self.assertNotRegex(wf, r"(?i)pypi|pnpm publish", "PyPI publishing stopped; the CLI is published to npm only")
-        self.assertEqual([job for job, body in release_jobs().items() if "npm publish" in body], ["publish-npm"])
+        self.assertEqual([job for job, body in release_jobs().items() if re.search(r"\bnpm (?:stage )?publish\b", body)], ["publish-npm"])
 
-    def test_publish_npm_installs_nothing_and_publishes_only_the_checksummed_tarball(self):
+    def test_publish_npm_installs_nothing_and_stages_only_the_checksummed_tarball_issue_135(self):
         jobs = release_jobs()
         verify, publish = jobs["verify-published-release"], jobs["publish-npm"]
         self.assertLess(
@@ -520,21 +520,32 @@ class TestReleaseAutomation(unittest.TestCase):
             r"\b(?:npm (?:ci|install|i|add|run|run-script|exec|rebuild|pack|test|start|link)|pnpm|yarn|npx|corepack|make)\b",
             "nothing in the publish job installs a package or runs a lifecycle script",
         )
-        publishes = re.findall(r"(?m)^\s*run: (npm publish [^\n]+)$", publish)
+        self.assertNotRegex(publish, r"\bnpm publish\b", "CI only stages: the maintainer makes a version live on npmjs.com with 2FA")
+        publishes = re.findall(r"(?m)^\s*run: (npm stage publish [^\n]+)$", publish)
         self.assertEqual(len(publishes), 1, publish)
         for flag in ("--ignore-scripts", "--provenance", "--access public"):
             self.assertIn(flag, publishes[0])
         self.assertIn('"./doc-kit-studio-${TAG_NAME#v}.tgz"', publishes[0], "the tarball published is the one named by the release tag")
-        self.assertLess(publish.index("sha256sum -c"), publish.index("npm publish"), "the checksum is checked before anything is published")
+        self.assertLess(
+            publish.index("sha256sum -c"), publish.index("npm stage publish"), "the checksum is checked before anything is staged"
+        )
+        self.assertLess(
+            publish.index('"$(npm --version)"'), publish.index("npm stage publish"), "npm 11.15.0 or later is checked before staging"
+        )
         self.assertIn("SHA256SUMS.txt", publish)
         wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertEqual(
             set(re.findall(r"secrets\.(\w+)", wf)), {"GITHUB_TOKEN"}, "trusted publishing needs no npm token, so none is stored"
         )
 
-    def test_smoke_npm_installs_the_published_version_from_the_registry_and_runs_it(self):
+    def test_smoke_npm_waits_for_the_maintainers_approval_then_installs_the_version_and_runs_it_issue_135(self):
         smoke = release_jobs()["smoke-npm"]
         self.assertIn("needs: [publish-npm]", smoke)
+        self.assertIn("timeout-minutes: 75", smoke, "the wait has a limit")
+        wait = smoke[smoke.index("for i in $(seq 1 120); do") : smoke.index("npm install ")]
+        self.assertIn('npm view "doc-kit-studio@${VERSION}" version --prefer-online', wait, "a staged version is not served until approved")
+        self.assertIn("sleep 30", wait)
+        self.assertIn("npm stage approve", wait, "a timeout says how to approve and rerun")
         self.assertIn("    permissions:\n      contents: read\n    steps:", smoke)
         install = re.search(r"(?m)^\s*(npm install [^\n]+)$", smoke).group(1)
         for part in ("--global --prefix", "--ignore-scripts", '"doc-kit-studio@${VERSION}"'):
