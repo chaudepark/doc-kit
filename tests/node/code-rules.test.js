@@ -107,6 +107,8 @@ const underscoreReadAsAValue = {
 };
 const isTypeScriptOutsideSchemas = rel => rel.endsWith('.ts') && !rel.split('/').includes('schemas');
 const anySource = () => true;
+const runsInTheBrowser = rel => /(?:^|\/)packages\/cli\/(?:studio\/js|src)\//.test(rel);
+const NODE_GLOBAL = /(?<![\w$.'"`])(?:process|Buffer|require|__dirname|__filename|global|setImmediate)(?![\w$])/;
 const isTypeScript = rel => rel.endsWith('.ts');
 const isShippedOrScript = rel => !rel.startsWith('tests/');
 const MESSAGE_EVENT = /addEventListener\(\s*['"`]message['"`]|\bonmessage\b/;
@@ -116,6 +118,7 @@ const SCANS = [
   { finding: 'JSON outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: JSON_BUT_STRINGIFY },
   { finding: '`_` read as a value', appliesTo: isTypeScript, pattern: underscoreReadAsAValue },
   { finding: '`i` or `j` bound outside a for header', appliesTo: isTypeScript, pattern: LOOP_LETTER_BOUND_OUTSIDE_A_FOR_HEADER },
+  { finding: 'a Node global in code that runs in the browser', appliesTo: runsInTheBrowser, pattern: NODE_GLOBAL },
   { finding: 'a message event outside schemas', appliesTo: isTypeScriptOutsideSchemas, pattern: MESSAGE_EVENT },
   { finding: 'an import the lint cannot see', appliesTo: isShippedOrScript, pattern: IMPORT_THE_RULES_CANNOT_SEE },
   { finding: 'a lint or type directive, which a TODO would keep past make lint-comments', appliesTo: anySource, pattern: LINT_OR_TYPE_DIRECTIVE },
@@ -184,6 +187,8 @@ const SCAN_SAMPLES = {
   'packages/cli/cli/imports-dynamically.js': [],
   'packages/cli/cli/todo-disable-directive.ts': ['a lint or type directive, which a TODO would keep past make lint-comments'],
   'rules/json-parse.ts': ['JSON outside schemas'],
+  'packages/cli/studio/js/reads-a-node-global.ts': ['a Node global in code that runs in the browser'],
+  'packages/cli/src/reads-a-node-global.js': ['a Node global in code that runs in the browser'],
   'rules/message-event.ts': ['a message event outside schemas'],
   'rules/underscore-used.ts': ['`_` read as a value'],
   'rules/id-length-loop-letter.ts': ['`i` or `j` bound outside a for header'],
