@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -157,6 +158,22 @@ test('built pages carry an offline content security policy and dev pages may rea
   assert.ok(dev.includes("connect-src 'self'"));
   assert.deepEqual(checkPageHtml(page, kit), []);
   assertGoldenJson('gates/assemble-document.json', { page: withoutAssets(page), dev: withoutAssets(dev) });
+});
+
+const scriptHashSource = script => `'sha256-${createHash('sha256').update(script, 'utf-8').digest('base64')}'`;
+const RELOAD_SCRIPT_BODY = PREVIEW_RELOAD_SCRIPT.match(/<script>([\s\S]*)<\/script>/)[1];
+
+test('built pages run only their own scripts, each named by its hash, never any inline script', () => {
+  const kit = builtKit();
+  const page = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+  assert.equal(cspDirectives(page)['script-src'], scriptHashSource(ENHANCE_JS));
+  const dev = pageAroundFragment('<p>x</p>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
+  assert.equal(cspDirectives(dev)['script-src'], `${scriptHashSource(ENHANCE_JS)} ${scriptHashSource(RELOAD_SCRIPT_BODY)}`);
+  const japanese = 'const UI={a:\'日本語の読み上げ\'};';
+  assert.equal(cspDirectives(compileMd('# T\n', 't.md', { kitJs: japanese }).fullHtml)['script-src'], scriptHashSource(japanese), 'the hash is over the UTF-8 bytes the browser hashes');
+  assert.equal(cspDirectives(compileMd('# T\n', 't.md').fullHtml)['script-src'], scriptHashSource(''));
+  const wrapped = pageAroundFragment('<h1>T</h1>\n<script>window.own = 1;</script>', 'T', 'en', { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+  assert.equal(cspDirectives(wrapped)['script-src'], `${scriptHashSource(ENHANCE_JS)} ${scriptHashSource('window.own = 1;')}`, 'a wrapped HTML fragment keeps running its own scripts');
 });
 
 test('flow svg and interactive checklist rendering', () => {

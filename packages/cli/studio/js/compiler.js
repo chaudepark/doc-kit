@@ -1947,7 +1947,88 @@ function _pageChrome(lang) {
   if (!_PAGE_CHROME_BY_LANGUAGE.has(shown)) _PAGE_CHROME_BY_LANGUAGE.set(shown, _pageChromeIn(shown));
   return _PAGE_CHROME_BY_LANGUAGE.get(shown);
 }
-const _OFFLINE_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+const _SHA256_ROUND_CONSTANTS = new Int32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const _SHA256_INITIAL_STATE = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+const _rotr = (x, n) => (x >>> n) | (x << (32 - n));
+function _sha256PaddedMessage(bytes) {
+  const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padded.length - 8, Math.floor(bytes.length / 0x20000000));
+  view.setUint32(padded.length - 4, (bytes.length * 8) >>> 0);
+  return view;
+}
+function _sha256Schedule(view, offset, w) {
+  for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4);
+  for (let i = 16; i < 64; i++) {
+    const s0 = _rotr(w[i - 15], 7) ^ _rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+    const s1 = _rotr(w[i - 2], 17) ^ _rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+    w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+  }
+}
+function _sha256Compress(state, w) {
+  let [a, b, c, d, e, f, g, h] = state;
+  for (let i = 0; i < 64; i++) {
+    const t1 = (h + (_rotr(e, 6) ^ _rotr(e, 11) ^ _rotr(e, 25)) + ((e & f) ^ (~e & g)) + _SHA256_ROUND_CONSTANTS[i] + w[i]) | 0;
+    const t2 = ((_rotr(a, 2) ^ _rotr(a, 13) ^ _rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+    [h, g, f, e, d, c, b, a] = [g, f, e, (d + t1) | 0, c, b, a, (t1 + t2) | 0];
+  }
+  [a, b, c, d, e, f, g, h].forEach((word, i) => { state[i] = (state[i] + word) | 0; });
+}
+function _sha256(bytes) {
+  const view = _sha256PaddedMessage(bytes);
+  const state = new Int32Array(_SHA256_INITIAL_STATE);
+  const w = new Int32Array(64);
+  for (let offset = 0; offset < view.byteLength; offset += 64) {
+    _sha256Schedule(view, offset, w);
+    _sha256Compress(state, w);
+  }
+  const digest = new DataView(new ArrayBuffer(32));
+  state.forEach((word, i) => digest.setInt32(i * 4, word));
+  return new Uint8Array(digest.buffer);
+}
+function _utf8Bytes(text) {
+  const bytes = [];
+  for (const ch of text) {
+    const cp = ch.length === 1 && ch >= '\ud800' && ch <= '\udfff' ? 0xfffd : ch.codePointAt(0);
+    if (cp < 0x80) bytes.push(cp);
+    else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    else if (cp < 0x10000) bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    else bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+  }
+  return Uint8Array.from(bytes);
+}
+const _BASE64_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function _base64OfDigest(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    const digits = [18, 12, 6, 0].map(shift => _BASE64_DIGITS[(n >> shift) & 0x3f]).join('');
+    out += digits.slice(0, Math.min(4, bytes.length - i + 1)).padEnd(4, '=');
+  }
+  return out;
+}
+const _SCRIPT_HASH_SOURCES = new Map();
+const _SCRIPT_HASH_SOURCES_KEPT = 16;
+function _scriptHashSource(script) {
+  if (!_SCRIPT_HASH_SOURCES.has(script)) {
+    if (_SCRIPT_HASH_SOURCES.size >= _SCRIPT_HASH_SOURCES_KEPT) _SCRIPT_HASH_SOURCES.clear();
+    _SCRIPT_HASH_SOURCES.set(script, `'sha256-${_base64OfDigest(_sha256(_utf8Bytes(script)))}'`);
+  }
+  return _SCRIPT_HASH_SOURCES.get(script);
+}
+const _INLINE_SCRIPT_BODY = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+const _inlineScriptBodies = html => [...String(html).matchAll(_INLINE_SCRIPT_BODY)].map(m => m[1]);
+const _offlinePageCsp = scripts =>
+  `default-src 'none'; style-src 'unsafe-inline'; script-src ${[...new Set(scripts.map(_scriptHashSource))].join(' ')}; img-src data:; font-src data:; base-uri 'none'; form-action 'none'`;
 const _DEEP_BLOCK_OPENER = '<div class="dk-deep" data-deep>';
 const _FIRST_H1_WITH_SURROUNDING_SPACE = /\s*(<h1\b[^>]*>[\s\S]*?<\/h1>)\s*/;
 const _metaOr = (meta, key, fallback) => (Object.hasOwn(meta, key) ? meta[key] : fallback);
@@ -2075,9 +2156,9 @@ function _pageView(page, bodyHtml, lang) {
 }
 const _RELOAD_STREAM_CSP = "; connect-src 'self'";
 const _bookNavAt = (bookNav, placement) => bookNav.replaceAll('class="dk-book"', `class="dk-book ${placement}"`);
-const _PAGE_DEFAULTS = { kitCss: '', kitJs: '', bookNav: '', enableToc: true, reloadScript: '' };
+const _PAGE_DEFAULTS = { kitCss: '', kitJs: '', bookNav: '', enableToc: true, reloadScript: '', trustedScripts: [] };
 function _assemblePage(page, bodyHtml, fileName, options) {
-  const { kitCss, kitJs, bookNav, enableToc, reloadScript } = { ..._PAGE_DEFAULTS, ...options };
+  const { kitCss, kitJs, bookNav, enableToc, reloadScript, trustedScripts } = { ..._PAGE_DEFAULTS, ...options };
   const title = page.meta.title || page.h1 || _fileStem(fileName) || 'doc-kit';
   const lang = page.meta.lang || _languageOf(page.ja);
   const view = _pageView(page, bodyHtml, lang);
@@ -2085,7 +2166,7 @@ function _assemblePage(page, bodyHtml, fileName, options) {
   const header = _headerHtml(page, view, h1Html);
   const tocHtml = _tocHtml(page, view.words, enableToc);
   const depthAttr = view.defaultSimple ? ' data-depth="simple"' : '';
-  const csp = _OFFLINE_PAGE_CSP + (reloadScript ? _RELOAD_STREAM_CSP : '');
+  const csp = _offlinePageCsp([kitJs, ..._inlineScriptBodies(reloadScript), ...trustedScripts]) + (reloadScript ? _RELOAD_STREAM_CSP : '');
   const fullHtml = `<!doctype html>\n<html lang="${_escAttr(lang)}"${depthAttr}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n`
     + `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<title>${_escAttr(title)}</title>\n<style data-doc-kit>${kitCss}</style>\n</head>\n<body>\n`
     + `<div class="dk-progress" aria-hidden="true"></div>\n<div class="${tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n${_bookNavAt(bookNav, 'dk-book-top')}\n${header}\n${tocHtml}\n`
@@ -2102,6 +2183,6 @@ function compileMd(raw, fileName = '', options = {}) {
 }
 function pageAroundFragment(bodyHtml, title, lang, options = {}) {
   const page = { meta: { title, lang }, h1: null, ja: false, hasDeep: false, hasHome: false, views: [], headings: [], search: [], terms: {}, gloss: [], warnings: [] };
-  return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false });
+  return _assemblePage(page, bodyHtml, '', { ...options, enableToc: false, trustedScripts: _inlineScriptBodies(bodyHtml) });
 }
 export { compileMd, diagnoseMd, findingMessage, findingTerms, findingText, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

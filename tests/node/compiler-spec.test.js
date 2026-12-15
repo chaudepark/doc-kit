@@ -178,6 +178,7 @@ const session1 = appState.pvSession;
 assert.ok(/^[0-9a-f]{32}$/.test(session1), 'per-load session id');
 const csp = doc1.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
 assert.ok(csp, 'the preview carries its own CSP');
+assert.strictEqual(doc1.split('http-equiv="Content-Security-Policy"').length - 1, 1, "the page's own hash policy gives way to the preview's nonce policy");
 const scriptSrc = csp[1].split(';').map(x => x.trim()).find(x => x.startsWith('script-src'));
 assert.ok(/^script-src 'nonce-[0-9a-f]{32}'$/.test(scriptSrc), 'scripts run by nonce only: ' + scriptSrc);
 const nonce = scriptSrc.match(/nonce-([0-9a-f]+)/)[1];
