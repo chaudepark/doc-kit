@@ -16,7 +16,7 @@ UV_RUN := uv run --locked --only-group dev
 OXLINT := node_modules/.bin/oxlint
 COMMENT_SCOPE ?=
 PY_FILES ?=
-JS_FILES ?= packages/cli/studio/js packages/cli/assets packages/cli/cli packages/cli/bin tests/node
+JS_FILES ?= packages/cli/studio/js packages/cli/assets packages/cli/cli packages/cli/bin scripts tests/node
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
 	$(DOCKIT) playground -o $@
@@ -81,7 +81,7 @@ $(OXLINT): package.json pnpm-lock.yaml
 	@touch $@
 
 lint-js: $(OXLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold them flat (oxlint, .oxlintrc.json; JS_FILES= narrows it)
-	@for f in packages/cli/studio/js/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
+	@for f in packages/cli/studio/js/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do node --check "$$f" || exit 1; done
 	$(OXLINT) --deny-warnings $(JS_FILES)
 
 lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
@@ -116,7 +116,7 @@ test-node-lts: ## Run the Node tests on the other supported LTS lines (22, 24) t
 	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test --test-reporter=dot tests/node/*.test.js || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test tests/node/*.test.js"; exit 1; }; done
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
-	$(PYTHON) scripts/check-drift.py $(MAKE) --no-print-directory build
+	$(NODE) scripts/check-drift.js $(MAKE) --no-print-directory build
 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(PYTHON) -c 'import shutil; shutil.rmtree("_site", ignore_errors=True)'
@@ -128,7 +128,7 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(DOCKIT) playground -o _site/playground.html
 	$(DOCKIT) html $(SHOWCASE_SRCS) -o _site/showcase
 	$(DOCKIT) check _site/sample.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
-	$(PYTHON) scripts/check-site-links.py _site
+	$(NODE) scripts/check-site-links.js _site
 
 smoke-installed: ## Pack the npm tarball, install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
 	$(PYTHON) scripts/smoke-installed.py $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
@@ -146,4 +146,4 @@ promote-stable: ## Fast-forward origin's stable branch (the plugin marketplace's
 	$(PYTHON) scripts/release.py "$(V)" --promote-stable
 
 ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
-	$(PYTHON) scripts/ci-plan.py
+	$(NODE) scripts/ci-plan.js

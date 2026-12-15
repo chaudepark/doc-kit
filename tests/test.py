@@ -1096,42 +1096,6 @@ class TestRepositoryContracts(unittest.TestCase):
 
 
 class TestCiPlan(unittest.TestCase):
-    @staticmethod
-    def _plan():
-        spec = importlib.util.spec_from_file_location("ci_plan", str(REPO / "scripts" / "ci-plan.py"))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
-    def test_a_rust_change_runs_every_os_on_a_pull_request_and_leaves_macos_to_pre_push_on_main(self):
-        plan = self._plan()
-        everywhere = ["ubuntu-22.04", "macos-latest", "windows-latest"]
-        self.assertEqual(plan.rust_runner_oses("pull_request", ["crates/dockit-core/src/lib.rs"]), everywhere)
-        self.assertEqual(plan.rust_runner_oses("push", ["apps/desktop/src-tauri/src/commands.rs"]), ["ubuntu-22.04", "windows-latest"])
-        self.assertEqual(plan.rust_runner_oses("push", ["packages/cli/studio/js/app.js", "README.md"]), ["ubuntu-22.04", "windows-latest"])
-
-    def test_the_desktop_build_scripts_in_scripts_still_run_the_rust_jobs_issue_150(self):
-        plan = self._plan()
-        for script in ("bundle-macos-app.py", "check-airgap-deps.py", "collect-release-assets.py"):
-            self.assertEqual(plan.rust_runner_oses("push", [f"scripts/{script}"]), ["ubuntu-22.04", "windows-latest"], script)
-        self.assertEqual(plan.rust_runner_oses("push", ["scripts/release.py"]), [])
-
-    def test_a_change_to_the_ci_plumbing_alone_lints_rust_on_linux_only(self):
-        plan = self._plan()
-        for event in ("push", "pull_request"):
-            self.assertEqual(plan.rust_runner_oses(event, [".github/workflows/test.yml"]), ["ubuntu-22.04"])
-            self.assertEqual(plan.rust_runner_oses(event, ["Makefile", "docs/syntax.md"]), ["ubuntu-22.04"])
-
-    def test_docs_and_other_workflows_skip_rust_and_an_unknown_diff_runs_everything(self):
-        plan = self._plan()
-        self.assertEqual(plan.rust_runner_oses("push", ["docs/syntax.md", ".github/workflows/release.yml", "renovate.json"]), [])
-        self.assertEqual(plan.rust_runner_oses("workflow_dispatch", None), ["ubuntu-22.04", "macos-latest", "windows-latest"])
-        self.assertEqual(plan.rust_runner_oses("push", None), ["ubuntu-22.04", "macos-latest", "windows-latest"])
-
-    def test_make_ci_plan_is_a_listed_target(self):
-        make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(make, r"(?m)^ci-plan: .*## .+\n\t\$\(PYTHON\) scripts/ci-plan\.py$")
-
     def test_renovate_batches_updates_into_few_weekly_pull_requests(self):
         renovate = json.loads((REPO / "renovate.json").read_text(encoding="utf-8"))
         self.assertTrue(renovate.get("schedule"), "updates arrive on a schedule, not one PR per release")
@@ -1154,40 +1118,6 @@ class TestMakeTargets(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
         return env
-
-    def test_check_drift_fails_only_for_what_the_build_changed(self):
-        script = REPO / "scripts" / "check-drift.py"
-        with tempfile.TemporaryDirectory() as td:
-            repo = pathlib.Path(td)
-            (repo / "built.css").write_text("a\n", encoding="utf-8")
-            (repo / "notes.md").write_text("mine\n", encoding="utf-8")
-            for args in (["init", "-q"], ["add", "."], ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "chore: start"]):
-                subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=repo, check=True, env=self._git_env())
-            (repo / "notes.md").write_text("my uncommitted edit\n", encoding="utf-8")
-            (repo / "draft.md").write_text("untracked\n", encoding="utf-8")
-
-            def drift(build: str) -> subprocess.CompletedProcess:
-                cmd = [sys.executable, str(script), "sh", "-c", build]
-                return subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env=self._git_env())
-
-            r = drift("echo a > built.css")
-            self.assertEqual(r.returncode, 0, "a build that changes nothing passes, whatever else is uncommitted: " + r.stderr)
-            for build, path in (
-                ("echo b > built.css", "built.css"),
-                ("echo new > stray.txt", "stray.txt"),
-                ("echo more >> draft.md", "draft.md"),
-                ("rm notes.md", "notes.md"),
-            ):
-                r = drift(build)
-                self.assertEqual(r.returncode, 1, build)
-                self.assertIn(path, r.stderr, build)
-                subprocess.run(["git", "checkout", "-q", "--", "built.css"], cwd=repo, env=self._git_env())
-                (repo / "stray.txt").unlink(missing_ok=True)
-                (repo / "notes.md").write_text("my uncommitted edit\n", encoding="utf-8")
-                (repo / "draft.md").write_text("untracked\n", encoding="utf-8")
-            self.assertEqual(drift("exit 3").returncode, 3, "a failing build fails the check with its own code")
-        make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(make, r"(?m)^check-drift:.*\n\t\$\(PYTHON\) scripts/check-drift\.py \$\(MAKE\) [^\n]*build$")
 
     def test_smoke_installed_packs_the_npm_tarball_and_checks_what_it_ships(self):
         mod = self._load("smoke-installed")
@@ -1289,28 +1219,6 @@ class TestMakeTargets(unittest.TestCase):
             env.pop("UV_EXCLUDE_NEWER", None)
             result = subprocess.run(["uv", "lock", "--check"], cwd=REPO, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_site_link_check_finds_relative_links_with_no_target(self):
-        script = REPO / "scripts" / "check-site-links.py"
-        with tempfile.TemporaryDirectory() as td:
-            site = pathlib.Path(td)
-            (site / "sub").mkdir()
-            (site / "index.html").write_text(
-                '<a href="sub/page.html#top">ok</a><a href="https://example.com/x.md">ext</a><a href="#here">frag</a>'
-                '<img src="data:image/png;base64,AA"><script>const t = `<a href="${u}">`;</script>',
-                encoding="utf-8",
-            )
-            (site / "sub" / "page.html").write_text('<a href="../index.html">up</a>', encoding="utf-8")
-            ok = subprocess.run([sys.executable, str(script), str(site)], capture_output=True, text=True)
-            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
-            (site / "sub" / "page.html").write_text('<a href="../index.html">up</a><a href="syntax.en.md">EN</a>', encoding="utf-8")
-            bad = subprocess.run([sys.executable, str(script), str(site)], capture_output=True, text=True)
-            self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
-            self.assertIn("syntax.en.md", bad.stderr)
-        make = (REPO / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(
-            make, r"(?m)^site:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts/check-site-links\.py _site$", "make site checks _site's links"
-        )
 
 
 class TestFlatCommentFreeCode(unittest.TestCase):
@@ -1437,13 +1345,16 @@ class TestFlatCommentFreeCode(unittest.TestCase):
             r"(?m)^test-node: .*## .+\n\tnode --test tests/node/\*\.test\.js$",
             "a file list, since Node 22 and 24 read a directory as a module",
         )
-        self.assertRegex(make, r"(?m)^JS_FILES \?= .*\bpackages/cli/cli packages/cli/bin tests/node$")
+        self.assertRegex(
+            make, r"(?m)^JS_FILES \?= .*\bpackages/cli/cli packages/cli/bin scripts tests/node$", "the Node dev scripts are linted too"
+        )
         self.assertTrue((REPO / "tests" / "node" / "parity.test.js").is_file(), "the golden outcomes of the CLI")
         runs = {s["run"].strip() for s in TestRepositoryContracts._workflow_steps(".github/workflows/test.yml") if s["run"]}
         self.assertIn("make test-node", runs)
         pre = (REPO / ".githooks" / "pre-commit").read_text(encoding="utf-8")
         self.assertIn("make test-node", pre)
-        self.assertIn("packages/cli/(studio/js|assets|cli|bin)|tests/node", pre)
+        self.assertIn("packages/cli/(studio/js|assets|cli|bin)|scripts|tests/node", pre)
+        self.assertIn("|scripts/*.js|", pre, "a staged dev script runs the Node tests")
 
 
 class TestTddGate(unittest.TestCase):

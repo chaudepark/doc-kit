@@ -59,7 +59,7 @@ function attributeValue(valueIndicator, rawValue) {
   return value ? unescapeAttributeValue(value) : value;
 }
 
-class PythonHtmlParser {
+export class PythonHtmlParser {
   constructor(handler) {
     this.handler = handler;
     this.rawdata = '';
