@@ -49,7 +49,7 @@ function registeredCommands(): Set<string> {
 
 function studioInvokeCalls(): Map<string, Array<readonly [string, ReadonlySet<string>]>> {
   const calls = new Map<string, Array<readonly [string, ReadonlySet<string>]>>();
-  for (const rel of listRepoFiles(STUDIO_JS, /\.js$/)) {
+  for (const rel of listRepoFiles(STUDIO_JS, /\.[jt]s$/)) {
     for (const call of tauriInvokeCallsWithALiteralCommandName(readRepoText(rel))) {
       calls.set(call.command, [...(calls.get(call.command) ?? []), [rel, call.argumentKeys] as const]);
     }

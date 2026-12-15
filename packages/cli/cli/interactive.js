@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { i18nText } from '../studio/js/i18n.js';
+import { i18nText } from '../studio/js/i18n.ts';
 import { guideText } from './guide.js';
 import { parserUsage } from './help.js';
 import { CliExit } from './io.js';

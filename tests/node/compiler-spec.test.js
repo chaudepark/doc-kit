@@ -10,7 +10,7 @@ import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../pac
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, tempDir } from './run.js';
-import { studioScript as studioScriptOf, studioLanguageScriptFollowing } from './studio-dom.js';
+import { studioScript as studioScriptOf, studioLanguageScriptFollowing, studioModuleJs } from './studio-dom.js';
 
 const STUDIO_JS_PREAMBLE = "const KIT_CSS = ''; const KIT_JS = '';\nconst esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n";
 
@@ -548,7 +548,7 @@ test('studio preview messages are checked and narrow', () => {
     __COMPILER_SRC__: studioScript(COMPILER_JS),
     __LANGUAGE_SRC__: studioLanguageScriptFollowing(['ja']),
     __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
-    __LINKS_SRC__: read(`${STUDIO_JS_DIR}/links.js`),
+    __LINKS_SRC__: studioModuleJs('links.js'),
     __PV_BRIDGE_SOURCE__: JSON.stringify(previewBridgeScriptTag()),
   });
   const r = runNodeScript(script, 'test_preview_messages.js');

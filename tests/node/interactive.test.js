@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { parserUsage } from '../../packages/cli/cli/help.js';
 import { uiLang } from '../../packages/cli/cli/interactive.js';
-import { i18nText } from '../../packages/cli/studio/js/i18n.js';
+import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { DOCKIT_JS, NO_BROWSER, REPO, tempDir } from './run.js';
 
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];

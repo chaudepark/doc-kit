@@ -3,14 +3,14 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
-import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
+import { STUDIO_SCRIPTS_FILE, classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 import { catalogsDeclaration } from '../../packages/cli/cli/studio.js';
 import { REPO, tempDir } from './run.js';
 
 export const STUDIO_JS_DIR = `${REPO}/packages/cli/studio/js`;
 export const STUDIO_COMPILER_JS = `${STUDIO_JS_DIR}/compiler.js`;
 
-export const studioModuleName = file => path.basename(file).replace(/\.ts$/, '.js');
+export const studioModuleName = file => path.relative(STUDIO_JS_DIR, path.resolve(STUDIO_JS_DIR, file)).replace(/\.ts$/, '.js');
 export const isStudioModuleSource = name => /\.[jt]s$/.test(name);
 
 export function studioSourceFile(name) {
@@ -21,7 +21,7 @@ export function studioSourceFile(name) {
 export function studioModuleJs(name) {
   const file = studioSourceFile(name);
   const source = fs.readFileSync(file, 'utf-8');
-  return file.endsWith('.ts') ? stripTypeScriptTypes(source) : source;
+  return classicScriptSource(file.endsWith('.ts') ? stripTypeScriptTypes(source) : source);
 }
 
 export const STUDIO_JS_PREAMBLE = String.raw`const KIT_CSS = ''; const KIT_JS = '';
@@ -37,12 +37,14 @@ export function shippedStudioScript(name) {
   return SHIPPED_STUDIO_SCRIPTS[name] + ';\n';
 }
 
-const IMPORTS_THE_SHARED_CATALOG_LOOKUP = /^import \{[^}]*\} from '\.\/i18n\.js';$/m;
+const IMPORTS_THE_SHARED_CATALOG_LOOKUP = /^import \{[^}]*\} from '\.\/i18n\.[jt]s';$/m;
+const IMPORTED_SCHEMA_MODULE = /^import \{[^}]*\} from '\.\/(schemas\/[\w-]+)\.[jt]s';$/gm;
 export const STUDIO_I18N_PRELUDE = catalogsDeclaration() + shippedStudioScript('i18n.js');
 
 export function studioScript(file) {
   const source = fs.readFileSync(studioSourceFile(studioModuleName(file)), 'utf-8');
-  return (IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source) ? STUDIO_I18N_PRELUDE : '') + shippedStudioScript(studioModuleName(file));
+  const schemas = [...source.matchAll(IMPORTED_SCHEMA_MODULE)].map(([, schema]) => shippedStudioScript(`${schema}.js`)).join('');
+  return (IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source) ? STUDIO_I18N_PRELUDE : '') + schemas + shippedStudioScript(studioModuleName(file));
 }
 
 export const studioLanguageScriptFollowing = languages =>

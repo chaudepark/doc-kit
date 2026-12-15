@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/studio/js/compiler.js';
-import { i18nFill } from '../../packages/cli/studio/js/i18n.js';
+import { i18nFill } from '../../packages/cli/studio/js/i18n.ts';
 import { jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
 import { REPO } from './run.js';
 import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, isStudioModuleSource, runNodeScript, shippedStudioJsInManifestOrder } from './studio-dom.js';

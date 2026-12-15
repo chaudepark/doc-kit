@@ -1,4 +1,4 @@
-import { I18N_BASE_LANGUAGE, i18nHasLanguage, i18nLanguages, i18nTemplate, i18nText } from './i18n.js';
+import { I18N_BASE_LANGUAGE, i18nHasLanguage, i18nLanguages, i18nTemplate, i18nText } from './i18n.ts';
 const _DIR_OPEN_RE = /^(:{3,})\s*([a-zA-Z][\p{L}\p{N}_-]*)(?:\s+(.*))?$/u;
 const _DIRECTIVE_CLOSER_RE = /^:{3,}$/;
 const _languageOf = ja => (ja ? 'ja' : 'en');

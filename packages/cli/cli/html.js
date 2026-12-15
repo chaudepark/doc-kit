@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.js';
-import { i18nText } from '../studio/js/i18n.js';
+import { i18nText } from '../studio/js/i18n.ts';
 import { checkPageHtml } from './check.js';
 import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.js';
 import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
