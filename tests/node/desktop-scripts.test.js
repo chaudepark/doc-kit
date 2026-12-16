@@ -7,14 +7,14 @@ import { test } from 'vitest';
 import { REPO, temporaryDirectory } from './run.js';
 import {
   ScriptExit,
-  buildInfoPlist,
+  buildAppPlist,
   formatMb,
   readTauriConfig,
   readWorkspaceVersion,
   serializePlist,
   verifyNoHostPathEmbedded,
-} from '../../scripts/bundle-macos-app.js';
-import { collectBundles, sanitizeAssetName, verifyNoHostPathEmbedded as verifyReleaseBinary } from '../../scripts/collect-release-assets.js';
+} from '../../scripts/bundle-macos-app.ts';
+import { collectBundles, sanitizeAssetName, verifyNoHostPathEmbedded as verifyReleaseBinary } from '../../scripts/collect-release-assets.ts';
 
 const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
 const MAKEFILE = read('Makefile');
@@ -44,7 +44,7 @@ test('bundle-macos-app builds the info plist from tauri.conf.json and refuses a 
   const tauriConf = readTauriConfig();
   const version = readWorkspaceVersion();
   const base = plist.parse(read('apps/desktop/src-tauri/Info.plist'));
-  const merged = buildInfoPlist(base, tauriConf, version);
+  const merged = buildAppPlist(base, tauriConf, version);
   assert.equal(merged.CFBundleName, tauriConf.productName);
   assert.equal(merged.CFBundleDisplayName, tauriConf.productName);
   assert.equal(merged.CFBundleIdentifier, tauriConf.identifier);
@@ -52,7 +52,7 @@ test('bundle-macos-app builds the info plist from tauri.conf.json and refuses a 
   assert.equal(merged.CFBundleShortVersionString, version);
   assert.equal(merged.LSMinimumSystemVersion, tauriConf.bundle.macOS.minimumSystemVersion);
   assert.deepEqual(merged.CFBundleDocumentTypes, base.CFBundleDocumentTypes, 'the base plist entries stay');
-  assert.equal(buildInfoPlist({}, { productName: 'P', identifier: 'i' }, '1.0.0').LSMinimumSystemVersion, '10.15');
+  assert.equal(buildAppPlist({}, { productName: 'P', identifier: 'i' }, '1.0.0').LSMinimumSystemVersion, '10.15');
 
   const dir = temporaryDirectory();
   fs.writeFileSync(`${dir}/clean`, '\0binary-without-host-path\0');
@@ -115,7 +115,7 @@ test('bundle-macos-app and collect-release-assets print sizes in mb with two dec
 });
 
 test('make app bundles with node after the custom-protocol build', () => {
-  assert.match(MAKEFILE, /^app:.*\n\tcargo build --release -p doc-kit-studio --features tauri\/custom-protocol\n\t\$\(NODE\) scripts\/bundle-macos-app\.js$/m);
+  assert.match(MAKEFILE, /^app:.*\n\tcargo build --release -p doc-kit-studio --features tauri\/custom-protocol\n\t\$\(NODE\) scripts\/bundle-macos-app\.ts$/m);
 });
 
 test('collect-release-assets sanitizes names and refuses a binary with the workspace path', () => {
@@ -156,7 +156,7 @@ test('collect-release-assets collects the bundles and reads the macos version as
     serializePlist({ CFBundleShortVersionString: '0.9.0', CFBundleVersion: '0.9.0' }),
   );
   const args = ['--bundles', ' dmg, ', '--rust-target', 'aarch64-apple-darwin', '--runner-os', 'macOS', '--workspace-root', workspace];
-  const run = runScript('collect-release-assets.js', [...args, '--out-dir', 'assets'], workspace);
+  const run = runScript('collect-release-assets.ts', [...args, '--out-dir', 'assets'], workspace);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(
     run.stdout,
@@ -166,16 +166,16 @@ test('collect-release-assets collects the bundles and reads the macos version as
   assert.deepEqual(fs.readdirSync(`${workspace}/assets`), ['doc-kit-studio_0.9.0_aarch64.dmg']);
 
   fs.writeFileSync(`${release}/doc-kit-studio`, `\0${workspace}/target\0`);
-  const dirty = runScript('collect-release-assets.js', args, workspace);
+  const dirty = runScript('collect-release-assets.ts', args, workspace);
   assert.equal(dirty.status, 1);
   assert.equal(dirty.stderr, `error: release binary ${release}/doc-kit-studio embeds workspace path (${workspace})\n`);
 
-  const usage = runScript('collect-release-assets.js', ['--out-dir', 'x'], workspace);
+  const usage = runScript('collect-release-assets.ts', ['--out-dir', 'x'], workspace);
   assert.equal(usage.status, 2);
-  assert.match(usage.stderr, /^usage: collect-release-assets\.js /);
-  assert.match(usage.stderr, /\ncollect-release-assets\.js: error: the following arguments are required: --bundles, --runner-os\n$/);
+  assert.match(usage.stderr, /^usage: collect-release-assets\.ts /);
+  assert.match(usage.stderr, /\ncollect-release-assets\.ts: error: the following arguments are required: --bundles, --runner-os\n$/);
 
   const workflow = read('.github/workflows/release.yml');
-  assert.match(workflow, /\n {10}node scripts\/collect-release-assets\.js \\\n {12}--bundles /);
+  assert.match(workflow, /\n {10}node scripts\/collect-release-assets\.ts \\\n {12}--bundles /);
 });
 

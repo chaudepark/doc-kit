@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
-import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-package.js';
+import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-package.ts';
 import { DOCKIT_JS, REPO, temporaryDirectory } from './run.js';
 
 const PACKAGE_DIR = `${REPO}/packages/cli`;

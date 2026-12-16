@@ -7,8 +7,8 @@ const RETIRED_ROOTS = ['desktop', 'doc_kit', 'src', 'showcase'];
 const MOVED_FILES = [
   'apps/desktop/src-tauri/Cargo.toml',
   'apps/desktop/README.md',
-  'scripts/bundle-macos-app.js',
-  'scripts/collect-release-assets.js',
+  'scripts/bundle-macos-app.ts',
+  'scripts/collect-release-assets.ts',
   'packages/cli/package.json',
   'packages/cli/bin/dockit.ts',
   'packages/cli/src/kit.css',

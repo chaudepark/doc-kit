@@ -6,10 +6,10 @@ import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { test } from 'vitest';
 import { REPO, temporaryDirectory } from './run.js';
-import { rustRunnerOses } from '../../scripts/ci-plan.js';
-import * as buildPackage from '../../scripts/build-package.js';
-import * as minifyJs from '../../scripts/minify-js.js';
-import * as vendor from '../../scripts/vendor.js';
+import { rustRunnerOses } from '../../scripts/ci-plan.ts';
+import * as buildPackage from '../../scripts/build-package.ts';
+import * as minifyJs from '../../scripts/minify-js.ts';
+import * as vendor from '../../scripts/vendor.ts';
 import { classicScriptSource, vendoredStylesheets } from '../../packages/cli/cli/studio-scripts.ts';
 
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
@@ -32,18 +32,18 @@ test('ci-plan: a rust change runs every os on a pull request and leaves macos to
 });
 
 test('ci-plan: the desktop build scripts in scripts still run the rust jobs issue 150', () => {
-  for (const script of ['bundle-macos-app.js', 'collect-release-assets.js']) {
+  for (const script of ['bundle-macos-app.ts', 'collect-release-assets.ts', 'schemas/desktop.ts']) {
     assert.deepEqual(rustRunnerOses('push', [`scripts/${script}`]), LINUX_AND_WINDOWS, script);
   }
   for (const config of ['clippy.toml', 'deny.toml', '.config/nextest.toml', 'apps/desktop/src-tauri/clippy.toml']) assert.deepEqual(rustRunnerOses('push', [config]), LINUX_AND_WINDOWS, config);
-  assert.deepEqual(rustRunnerOses('push', ['scripts/release.js']), []);
+  assert.deepEqual(rustRunnerOses('push', ['scripts/release.ts']), []);
 });
 
 test('ci-plan: a change to the ci plumbing alone lints rust on linux only', () => {
   for (const event of ['push', 'pull_request']) {
     assert.deepEqual(rustRunnerOses(event, ['.github/workflows/test.yml']), ['ubuntu-22.04']);
     assert.deepEqual(rustRunnerOses(event, ['Makefile', 'docs/syntax.md']), ['ubuntu-22.04']);
-    assert.deepEqual(rustRunnerOses(event, ['scripts/ci-plan.js']), ['ubuntu-22.04']);
+    for (const plumbing of ['scripts/ci-plan.ts', 'scripts/schemas/ci-plan.ts']) assert.deepEqual(rustRunnerOses(event, [plumbing]), ['ubuntu-22.04'], plumbing);
   }
 });
 
@@ -54,9 +54,9 @@ test('ci-plan: docs and other workflows skip rust and an unknown diff runs every
 });
 
 test('ci-plan: make ci-plan prints the plan and writes it to GITHUB_OUTPUT', () => {
-  assert.match(MAKEFILE, /^ci-plan: .*## .+\n\t\$\(NODE\) scripts\/ci-plan\.js$/m);
+  assert.match(MAKEFILE, /^ci-plan: .*## .+\n\t\$\(NODE\) scripts\/ci-plan\.ts$/m);
   const output = path.join(temporaryDirectory(), 'github-output');
-  const run = runScript('ci-plan.js', [], REPO, { ...process.env, EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output });
+  const run = runScript('ci-plan.ts', [], REPO, { ...process.env, EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, 'rust_os=["ubuntu-22.04", "macos-latest", "windows-latest"]\n');
   assert.equal(fs.readFileSync(output, 'utf-8'), run.stdout);
@@ -76,7 +76,7 @@ test('check-drift fails only for what the build changed', () => {
     fs.writeFileSync(`${repo}/draft.md`, 'untracked\n');
   };
   uncommitted();
-  const drift = build => runScript('check-drift.js', ['sh', '-c', build], repo, env);
+  const drift = build => runScript('check-drift.ts', ['sh', '-c', build], repo, env);
 
   const clean = drift('echo a > built.css');
   assert.equal(clean.status, 0, `a build that changes nothing passes, whatever else is uncommitted: ${clean.stderr}`);
@@ -94,8 +94,8 @@ test('check-drift fails only for what the build changed', () => {
     uncommitted();
   }
   assert.equal(drift('exit 3').status, 3, 'a failing build fails the check with its own code');
-  assert.equal(runScript('check-drift.js', [], repo, env).status, 2, 'no build command prints the usage');
-  assert.match(MAKEFILE, /^check-drift:.*\n\t\$\(NODE\) scripts\/check-drift\.js \$\(MAKE\) [^\n]*build$/m);
+  assert.equal(runScript('check-drift.ts', [], repo, env).status, 2, 'no build command prints the usage');
+  assert.match(MAKEFILE, /^check-drift:.*\n\t\$\(NODE\) scripts\/check-drift\.ts \$\(MAKE\) [^\n]*build$/m);
 });
 
 test('the site link check finds relative links with no target', () => {
@@ -108,16 +108,16 @@ test('the site link check finds relative links with no target', () => {
   );
   fs.writeFileSync(`${site}/a b.html`, '');
   fs.writeFileSync(`${site}/sub/page.html`, '<a href="../index.html">up</a>');
-  const ok = runScript('check-site-links.js', [site]);
+  const ok = runScript('check-site-links.ts', [site]);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   fs.writeFileSync(`${site}/sub/page.html`, '<a href="../index.html">up</a><a href="syntax.en.md">EN</a><a href="/doc-kit/x.html">root</a>');
-  const bad = runScript('check-site-links.js', [site]);
+  const bad = runScript('check-site-links.ts', [site]);
   assert.equal(bad.status, 1, bad.stdout + bad.stderr);
   assert.equal(
     bad.stderr,
     'error: sub/page.html: syntax.en.md -> no such file\nerror: sub/page.html: /doc-kit/x.html -> root-relative; the Pages site lives under /doc-kit/\n',
   );
-  assert.match(MAKEFILE, /^site:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts\/check-site-links\.js _site$/m, 'make site checks _site\'s links');
+  assert.match(MAKEFILE, /^site:[^\n]*\n(?:\t[^\n]*\n)*?\t[^\n]*scripts\/check-site-links\.ts _site$/m, 'make site checks _site\'s links');
 });
 
 const squeezing = seen => (name, source) => {
@@ -181,8 +181,8 @@ test('minify-js: the page script is enhance.ts and every module it imports, each
 });
 
 test('minify-js: make build minifies the page script and the Studio scripts with rolldown, a dev tool the npm package never needs', () => {
-  assert.match(MAKEFILE, /^build: \$\(ROLLDOWN\) ## .+\n\t\$\(NODE\) scripts\/vendor\.js\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n(?:\t.+\n)*\t\$\(NODE\) scripts\/build-package\.js\n/m, 'make build ends by building the npm package from what it minified and copied');
-  const minifier = fs.readFileSync(`${REPO}/scripts/minify-js.js`, 'utf-8');
+  assert.match(MAKEFILE, /^build: \$\(ROLLDOWN\) ## .+\n\t\$\(NODE\) scripts\/vendor\.ts\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.ts\n(?:\t.+\n)*\t\$\(NODE\) scripts\/build-package\.ts\n/m, 'make build ends by building the npm package from what it minified and copied');
+  const minifier = fs.readFileSync(`${REPO}/scripts/minify-js.ts`, 'utf-8');
   assert.match(minifier, /withCompiledSources\(/, 'the page script and Studio modules are compiled by tsc (TypeScript or JavaScript alike) before they are minified');
   assert.match(minifier, /import\('rolldown\/utils'\)/, 'rolldown minifies with the oxc minifier it bundles');
   assert.match(MAKEFILE, /^apps\/desktop\/dist\/index\.html: \$\(STUDIO_SRCS\)\n\t\$\(DOCKIT\) playground -o \$@$/m, 'the desktop bundle (make lint-rust in CI) builds from the committed minified scripts, without the minifier');
@@ -248,9 +248,9 @@ test('vendor: make build bundles and minifies only the exports the package modul
   assert.ok(!bundle.includes('\n  '), 'the bundle is minified');
   assert.equal(fs.readFileSync(`${to}/fake/index.d.ts`, 'utf-8'), "export { used } from 'fake-lib';\nexport type * from 'fake-lib';\n", 'a value nobody imports is a type error until make build bundles it');
   const unnamed = packageImporting({ 'cli/c.js': "import { other } from '../vendor/unknown/index.js';\nimport { used } from '../vendor/fake/index.js';\n" });
-  await assert.rejects(vendor.vendor({ nodeModules, to, root: unnamed, libraries: { fake: 'fake-lib' } }), /vendor\/unknown\/, which scripts\/vendor\.js LIBRARIES does not name/);
+  await assert.rejects(vendor.vendor({ nodeModules, to, root: unnamed, libraries: { fake: 'fake-lib' } }), /vendor\/unknown\/, which scripts\/vendor\.ts LIBRARIES does not name/);
   await assert.rejects(vendor.vendor({ nodeModules, to, root: packageImporting({ 'cli/d.js': '' }), libraries }), /drop it from LIBRARIES/);
-  assert.match(MAKEFILE, /^build: .+\n\t\$\(NODE\) scripts\/vendor\.js\n/m, 'make build vendors the libraries first, since the Studio scripts it minifies inline them, so make check-drift catches a stale copy');
+  assert.match(MAKEFILE, /^build: .+\n\t\$\(NODE\) scripts\/vendor\.ts\n/m, 'make build vendors the libraries first, since the Studio scripts it minifies inline them, so make check-drift catches a stale copy');
   assert.equal(path.relative(REPO, vendor.VENDOR_DIR), 'packages/cli/vendor');
 });
 

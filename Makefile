@@ -40,16 +40,16 @@ deps: ## Install the dev tools the lockfile pins (pnpm-lock.yaml)
 	pnpm install --frozen-lockfile
 
 build: $(ROLLDOWN) ## Bundle the libraries the product imports into packages/cli/vendor/ (rolldown), rebuild minified kit.css, the page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json) compiled by tsc and minified, the Studio bundle (apps/desktop/dist/index.html), copy the syntax guides into packages/cli/docs/, then make package
-	$(NODE) scripts/vendor.js
+	$(NODE) scripts/vendor.ts
 	$(DOCKIT) minify
-	$(NODE) scripts/minify-js.js
+	$(NODE) scripts/minify-js.ts
 	$(DOCKIT) playground -o apps/desktop/dist/index.html
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
-	$(NODE) scripts/build-package.js
+	$(NODE) scripts/build-package.ts
 
 package: $(TSC) ## Build the npm package into packages/cli/dist/ (gitignored): the JavaScript tsc emits from packages/cli (tsconfig.build.json) and the other files package.json's files list names; no .ts ships
-	$(NODE) scripts/build-package.js
+	$(NODE) scripts/build-package.ts
 
 test: test-rust test-node ## Run all Rust and Node test suites
 
@@ -65,7 +65,7 @@ studio: build ## Build Studio frontend (make build) and launch Tauri desktop app
 
 app: build ## Build Studio frontend (make build), then build and ad-hoc sign local macOS release .app bundle
 	cargo build --release -p doc-kit-studio --features tauri/custom-protocol
-	$(NODE) scripts/bundle-macos-app.js
+	$(NODE) scripts/bundle-macos-app.ts
 
 dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html guide.md")
 	$(DOCKIT) $(ARGS)
@@ -136,7 +136,7 @@ test-node-lts: ## Run the Node tests on the other supported LTS lines (22, 24) t
 	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- $(VITEST) run --reporter=dot || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- $(VITEST) run"; exit 1; }; done
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
-	$(NODE) scripts/check-drift.js $(MAKE) --no-print-directory build
+	$(NODE) scripts/check-drift.ts $(MAKE) --no-print-directory build
 
 site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(NODE) -e "require('node:fs').rmSync('_site', { recursive: true, force: true })"
@@ -148,22 +148,22 @@ site: ## Build and WCAG-verify static GitHub Pages site into _site/
 	$(DOCKIT) playground -o _site/playground.html
 	$(DOCKIT) html $(SHOWCASE_SRCS) -o _site/showcase
 	$(DOCKIT) check _site/sample.html _site/syntax.en.html _site/syntax.html $(SHOWCASE_HTMLS)
-	$(NODE) scripts/check-site-links.js _site
+	$(NODE) scripts/check-site-links.ts _site
 
 smoke-installed: package ## Pack the npm tarball (from packages/cli/dist/), install it into a fresh prefix, run its dockit outside the checkout (DIST_DIR=dist keeps it)
-	$(NODE) scripts/smoke-installed.js $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
+	$(NODE) scripts/smoke-installed.ts $(if $(DIST_DIR),--dist-dir $(DIST_DIR))
 
 release: ## Prepare release commit and annotated tag (usage: make release V=1.0.0)
 	@if [ -z "$(V)" ]; then echo "usage: make release V=x.y.z" >&2; exit 1; fi
-	$(NODE) scripts/release.js "$(V)"
+	$(NODE) scripts/release.ts "$(V)"
 
 check-release-tag: ## Verify the manifests say V and HEAD is on origin/main (usage: make check-release-tag V=x.y.z)
 	@if [ -z "$(V)" ]; then echo "usage: make check-release-tag V=x.y.z" >&2; exit 1; fi
-	$(NODE) scripts/release.js "$(V)" --check-tag
+	$(NODE) scripts/release.ts "$(V)" --check-tag
 
 promote-stable: ## Fast-forward origin's stable branch (the plugin marketplace's ref) to tag vV after publishing it (usage: make promote-stable V=x.y.z)
 	@if [ -z "$(V)" ]; then echo "usage: make promote-stable V=x.y.z" >&2; exit 1; fi
-	$(NODE) scripts/release.js "$(V)" --promote-stable
+	$(NODE) scripts/release.ts "$(V)" --promote-stable
 
 ci-plan: ## Print which OSes CI lints Rust on for this change (rust_os=[...]; writes GITHUB_OUTPUT in CI)
-	$(NODE) scripts/ci-plan.js
+	$(NODE) scripts/ci-plan.ts

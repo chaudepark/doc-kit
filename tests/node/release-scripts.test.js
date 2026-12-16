@@ -8,9 +8,17 @@ import { packTar } from 'modern-tar';
 import { REPO, temporaryDirectory } from './run.js';
 import { jobNamed, parseWorkflow, scriptOf } from './schemas/repository-workflows.ts';
 import { which } from '../../packages/cli/cli/browser.ts';
-import * as release from '../../scripts/release.js';
-import * as smoke from '../../scripts/smoke-installed.js';
+import * as releaseChangelog from '../../scripts/release-changelog.ts';
+import * as releaseGit from '../../scripts/release-git.ts';
+import * as releaseManifests from '../../scripts/release-manifests.ts';
+import * as releaseRun from '../../scripts/release-run.ts';
+import * as releaseVersion from '../../scripts/release-version.ts';
+import * as smokeInstalled from '../../scripts/smoke-installed.ts';
+import * as smokeManagers from '../../scripts/smoke-managers.ts';
+import * as smokeTarball from '../../scripts/smoke-tarball.ts';
 
+const release = { ...releaseChangelog, ...releaseGit, ...releaseManifests, ...releaseRun, ...releaseVersion };
+const smoke = { ...smokeInstalled, ...smokeManagers, ...smokeTarball };
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
 const RELEASE_YML = fs.readFileSync(`${REPO}/.github/workflows/release.yml`, 'utf-8');
 const read = file => fs.readFileSync(file, 'utf-8');
@@ -56,7 +64,7 @@ test('dockit pdf and smoke-installed find a program with one which, on PATH spli
   assert.equal(which(`${second}/tool`, []), `${second}/tool`, 'a path is taken as it is, not looked up');
   vi.stubEnv('PATH', [first, second].join(path.delimiter));
   assert.equal(which('tool'), `${second}/tool`);
-  assert.match(fs.readFileSync(`${REPO}/scripts/smoke-installed.js`, 'utf-8'), /^import \{ which \} from '\.\.\/packages\/cli\/cli\/browser\.ts';$/m, 'smoke-installed looks programs up with the CLI\'s which');
+  assert.match(fs.readFileSync(`${REPO}/scripts/smoke-process.ts`, 'utf-8'), /^import \{ which \} from '\.\.\/packages\/cli\/cli\/browser\.ts';$/m, 'smoke-installed looks programs up with the CLI\'s which');
 });
 
 test('smoke-installed packs the npm tarball and checks what it ships', async () => {
@@ -96,23 +104,23 @@ test('smoke-installed packs the npm tarball and checks what it ships', async () 
   ]);
   fs.writeFileSync(source, '');
   assert.deepEqual(await smoke.copyProblems(dist, { 'package/docs/guide.md': source }), []);
-  assert.match(MAKEFILE, /^smoke-installed: .*## .+\n\t\$\(NODE\) scripts\/smoke-installed\.js/m);
+  assert.match(MAKEFILE, /^smoke-installed: .*## .+\n\t\$\(NODE\) scripts\/smoke-installed\.ts/m);
   assert.match(MAKEFILE, /^smoke-installed: package ##/m, 'make smoke-installed builds packages/cli/dist first');
-  assert.match(MAKEFILE, /^package: \$\(TSC\) ## .+\n\t\$\(NODE\) scripts\/build-package\.js$/m);
+  assert.match(MAKEFILE, /^package: \$\(TSC\) ## .+\n\t\$\(NODE\) scripts\/build-package\.ts$/m);
 });
 
 test('smoke-installed also installs the tarball with pnpm, yarn and bun into a throwaway home issue 137', () => {
   const home = '/tmp/h', tgz = '/tmp/d.tgz';
   assert.deepEqual(smoke.OTHER_MANAGERS, ['pnpm', 'yarn', 'bun']);
-  const pnpm = smoke.installPlan('pnpm', '/bin/pnpm', tgz, home);
+  const pnpm = smoke.installPlan('pnpm', { program: '/bin/pnpm', tarball: tgz, home });
   assert.deepEqual(pnpm.command.slice(0, 3), ['/bin/pnpm', 'add', '--global']);
   assert.ok(pnpm.command.includes('--offline'));
   assert.equal(pnpm.env.PNPM_HOME, home);
   assert.ok(pnpm.binDirs.every(dir => dir === home || dir.startsWith(`${home}/`)));
-  const yarn = smoke.installPlan('yarn', '/bin/yarn', tgz, home);
+  const yarn = smoke.installPlan('yarn', { program: '/bin/yarn', tarball: tgz, home });
   assert.deepEqual(yarn.command.slice(0, 4), ['/bin/yarn', 'global', 'add', '--prefix']);
   for (const flag of ['--offline', '--ignore-scripts', '--non-interactive']) assert.ok(yarn.command.includes(flag), flag);
-  const bun = smoke.installPlan('bun', '/bin/bun', tgz, home);
+  const bun = smoke.installPlan('bun', { program: '/bin/bun', tarball: tgz, home });
   assert.deepEqual(bun.command, ['/bin/bun', 'add', '--global', tgz]);
   assert.deepEqual([bun.env.BUN_INSTALL, bun.binDirs], [home, [`${home}/bin`]]);
   for (const plan of [pnpm, yarn, bun]) assert.equal(plan.command.at(-1), tgz, "each manager installs the packed tarball, not the registry's");
@@ -131,7 +139,7 @@ test('release takes a strict version and sorts the changelog by commit type', ()
   for (const bad of ['v1.0.0', '1.0', '1.0.0-beta.1', 'abc', '1.0.0\n']) assert.throws(() => release.validateVersion(bad), release.ReleaseError, bad);
   assert.equal(release.updatePyprojectText, undefined, 'pyproject.toml carries no release version any more');
 
-  const section = release.buildChangelogSection('1.0.0', '2026-12-07', [
+  const section = release.buildChangelogSection({ version: '1.0.0', date: '2026-12-07' }, [
     ['abc1234', 'feat(studio): add new widget'],
     ['def5678', 'fix(core): prevent crash'],
     ['9990001', 'feat!: drop legacy format'],
@@ -145,9 +153,9 @@ test('release takes a strict version and sorts the changelog by commit type', ()
 test('a hand-written intro leads the release notes', () => {
   const commits = [['abc1234', 'feat(cli): add a menu']];
   const intro = 'First public release.\n\n### Highlights\n- one\n';
-  const section = release.buildChangelogSection('1.0.0', '2026-12-09', commits, intro);
+  const section = release.buildChangelogSection({ version: '1.0.0', date: '2026-12-09' }, commits, intro);
   assert.ok(section.startsWith('## [1.0.0] - 2026-12-09\n\nFirst public release.\n\n### Highlights\n- one\n\n### Features\n'), section);
-  assert.equal(release.buildChangelogSection('1.0.0', '2026-12-09', commits), release.buildChangelogSection('1.0.0', '2026-12-09', commits, '  \n'));
+  assert.equal(release.buildChangelogSection({ version: '1.0.0', date: '2026-12-09' }, commits), release.buildChangelogSection({ version: '1.0.0', date: '2026-12-09' }, commits, '  \n'));
   const repo = temporaryDirectory();
   assert.equal(release.readReleaseIntro(repo, '1.0.0'), '');
   fs.mkdirSync(`${repo}/docs/release-notes`, { recursive: true });
@@ -172,12 +180,12 @@ test('promote-stable fast-forwards stable to a release tag and never back', () =
   assert.throws(() => release.promoteStable(work, '0.9.0'), release.CalledProcessError, 'stable never moves back to an older release');
   assert.throws(() => release.promoteStable(work, '1.0.1'), release.ReleaseError, 'only a tag that exists can be promoted');
   assert.throws(() => release.promoteStable(work, '1.1.0-rc.1'), release.ReleaseError, 'a prerelease never reaches stable');
-  assert.match(MAKEFILE, /^promote-stable:.*## .*\n(?:\t.*\n)*\t\$\(NODE\) scripts\/release\.js "\$\(V\)" --promote-stable$/m);
-  assert.match(MAKEFILE, /^release:.*## .*\n(?:\t.*\n)*\t\$\(NODE\) scripts\/release\.js "\$\(V\)"$/m);
+  assert.match(MAKEFILE, /^promote-stable:.*## .*\n(?:\t.*\n)*\t\$\(NODE\) scripts\/release\.ts "\$\(V\)" --promote-stable$/m);
+  assert.match(MAKEFILE, /^release:.*## .*\n(?:\t.*\n)*\t\$\(NODE\) scripts\/release\.ts "\$\(V\)"$/m);
 });
 
 test('a release has content and its notes come from the changelog', () => {
-  assert.throws(() => release.buildChangelogSection('1.0.1', '2026-12-09', []), release.ReleaseError, 'a tag with no commit since the last one releases nothing');
+  assert.throws(() => release.buildChangelogSection({ version: '1.0.1', date: '2026-12-09' }, []), release.ReleaseError, 'a tag with no commit since the last one releases nothing');
   const changelog = '# Changelog\n\n## [1.1.0] - 2026-12-10\n\n### Breaking Changes\n- **cli**: drop x (`abc`)\n\n### Fixes\n- y (`def`)\n\n'
     + '## [1.0.0] - 2026-12-09\n\n### Features\n- z (`123`)\n\n## [0.9.0] - 2026-12-07\n\nBaseline.\n';
   const notes = release.changelogNotes(changelog, '1.1.0');
@@ -187,11 +195,11 @@ test('a release has content and its notes come from the changelog', () => {
   assert.ok(!notes.includes('z (`123`)'));
   assert.throws(() => release.changelogNotes(changelog, '2.0.0'), release.ReleaseError);
   assert.throws(() => release.changelogNotes(changelog, '0.9.0'), release.ReleaseError, 'a section without a single entry is not release notes');
-  const ok = runScript('release.js', ['0.9.0', '--notes']);
+  const ok = runScript('release.ts', ['0.9.0', '--notes']);
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /^- \S/m);
   assert.ok(!ok.stdout.includes('## [0.9.0]'));
-  const missing = runScript('release.js', ['9.9.9', '--notes']);
+  const missing = runScript('release.ts', ['9.9.9', '--notes']);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no section for \[9\.9\.9\]/);
 });
@@ -214,14 +222,14 @@ function releaseRepoWithFakeCargo() {
 
 function assertADryRunChangesNothing(dst, unchanged) {
   for (const downgradeOrSame of ['0.1.0', '0.9.0']) {
-    assert.throws(() => release.runRelease(dst, downgradeOrSame, { dryRun: true, skipFetch: true, dateStr: '2026-12-07' }), release.ReleaseError);
+    assert.throws(() => release.runRelease(dst, downgradeOrSame, { dryRun: true, skipFetch: true, date: '2026-12-07' }), release.ReleaseError);
   }
   assert.throws(
-    () => release.runRelease(dst, '1.0.0', { dryRun: true, skipFetch: true, sinceRev: 'nosuchrev', dateStr: '2026-12-07' }),
+    () => release.runRelease(dst, '1.0.0', { dryRun: true, skipFetch: true, sinceRev: 'nosuchrev', date: '2026-12-07' }),
     release.ReleaseError,
     'an invalid --since revision is refused',
   );
-  release.runRelease(dst, '1.0.0', { dryRun: true, skipFetch: true, dateStr: '2026-12-07' });
+  release.runRelease(dst, '1.0.0', { dryRun: true, skipFetch: true, date: '2026-12-07' });
   unchanged('--dry-run with no prior tag modified');
   assert.equal(git(dst, 'tag'), '');
 }
@@ -231,7 +239,7 @@ function assertAFailingMakeCiRollsBack(dst, unchanged) {
   git(dst, 'add', 'Makefile');
   git(dst, 'commit', '-q', '-m', 'chore: failing ci');
   const headBefore = git(dst, 'rev-parse', 'HEAD');
-  assert.throws(() => release.runRelease(dst, '1.0.0', { skipFetch: true, dateStr: '2026-12-07' }), release.CalledProcessError);
+  assert.throws(() => release.runRelease(dst, '1.0.0', { skipFetch: true, date: '2026-12-07' }), release.CalledProcessError);
   unchanged('not restored on CI failure');
   assert.equal(git(dst, 'rev-parse', 'HEAD'), headBefore);
   assert.equal(git(dst, 'tag'), '');
@@ -242,11 +250,11 @@ function releaseOutsideAnOuterGitIndex(dst) {
   const outerIndex = `${path.dirname(dst)}/outer-git-index`;
   process.env.GIT_INDEX_FILE = outerIndex;
   try {
-    release.runRelease(dst, '1.0.0', { skipFetch: true, skipCi: true, dateStr: '2026-12-07' });
+    release.runRelease(dst, '1.0.0', { skipFetch: true, skipCi: true, date: '2026-12-07' });
   } finally {
     delete process.env.GIT_INDEX_FILE;
   }
-  assert.ok(!fs.existsSync(outerIndex), 'release.js must not write to an outer GIT_INDEX_FILE');
+  assert.ok(!fs.existsSync(outerIndex), 'release.ts must not write to an outer GIT_INDEX_FILE');
 }
 
 function assertAReleaseCommitsAndTags(dst) {
@@ -296,10 +304,10 @@ test('check-tag holds the manifests to the tag and the tag to main', () => {
   ]) {
     assert.ok(problems.join('\n').includes(label), label);
   }
-  const cli = runScript('release.js', ['9.9.9', '--check-tag', '--skip-fetch']);
+  const cli = runScript('release.ts', ['9.9.9', '--check-tag', '--skip-fetch']);
   assert.equal(cli.status, 1);
   assert.ok(cli.stderr.includes('packages/cli/package.json'), cli.stderr);
-  assert.ok(MAKEFILE.includes('scripts/release.js "$(V)" --check-tag'));
+  assert.ok(MAKEFILE.includes('scripts/release.ts "$(V)" --check-tag'));
   const verify = scriptOf(jobNamed(parseWorkflow(RELEASE_YML), 'verify'));
   assert.ok(verify.split('\n').includes('make check-release-tag V="${TAG_NAME#v}"'));
 });
@@ -310,14 +318,14 @@ test('every agent manifest names the npm package version and release bumps it is
   const plugins = top.filter(name => /^\..*-plugin$/.test(name) && fs.existsSync(`${REPO}/${name}/plugin.json`)).map(name => `${name}/plugin.json`);
   const onDisk = [...plugins, ...top.filter(name => name.endsWith('-extension.json'))].sort();
   assert.deepEqual(onDisk, ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', 'gemini-extension.json']);
-  assert.ok(onDisk.every(rel => release.VERSIONED_MANIFESTS.includes(rel)), 'scripts/release.js bumps every agent manifest');
+  assert.ok(onDisk.every(rel => release.VERSIONED_MANIFESTS.includes(rel)), 'scripts/release.ts bumps every agent manifest');
   for (const rel of release.VERSIONED_MANIFESTS) assert.equal(JSON.parse(read(`${REPO}/${rel}`)).version, npmVersion, rel);
 });
 
 test('the release scripts parse their command line with node parseArgs', () => {
-  const help = runScript('release.js', ['--help']);
+  const help = runScript('release.ts', ['--help']);
   assert.equal(help.status, 0, help.stderr);
-  assert.ok(help.stdout.startsWith('usage: release.js [-h] [--dry-run] [--since SINCE] [--allow-branch]\n'), help.stdout);
+  assert.ok(help.stdout.startsWith('usage: release.ts [-h] [--dry-run] [--since SINCE] [--allow-branch]\n'), help.stdout);
   assert.ok(help.stdout.includes('  --promote-stable  Fast-forward origin\'s stable branch'), help.stdout);
   for (const [args, error] of [
     [[], 'the following arguments are required: version'],
@@ -327,17 +335,17 @@ test('the release scripts parse their command line with node parseArgs', () => {
     [['1.0.0', '--s', 'x'], "Unknown option '--s'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--s\""],
     [['1.0.0', '--notes=x'], "Option '--notes' does not take an argument"],
   ]) {
-    const run = runScript('release.js', args);
+    const run = runScript('release.ts', args);
     assert.equal(run.status, 2, args.join(' '));
-    assert.ok(run.stderr.startsWith('usage: release.js [-h]'), run.stderr);
-    assert.ok(run.stderr.endsWith(`\nrelease.js: error: ${error}\n`), run.stderr);
+    assert.ok(run.stderr.startsWith('usage: release.ts [-h]'), run.stderr);
+    assert.ok(run.stderr.endsWith(`\nrelease.ts: error: ${error}\n`), run.stderr);
   }
-  const bad = runScript('release.js', ['1.0', '--notes']);
+  const bad = runScript('release.ts', ['1.0', '--notes']);
   assert.deepEqual([bad.status, bad.stderr], [1, 'release failed: invalid version "1.0": expected strict X.Y.Z (e.g. 1.0.0)\n']);
-  const smokeHelp = runScript('smoke-installed.js', ['--help']);
-  assert.equal(smokeHelp.stdout, 'usage: smoke-installed.js [-h] [--dist-dir DIST_DIR]\n\n'
+  const smokeHelp = runScript('smoke-installed.ts', ['--help']);
+  assert.equal(smokeHelp.stdout, 'usage: smoke-installed.ts [-h] [--dist-dir DIST_DIR]\n\n'
     + 'Pack the npm package, install the tarball into a fresh prefix and run its\n`dockit` outside the checkout.\n\n'
     + 'options:\n  -h, --help           show this help message and exit\n  --dist-dir DIST_DIR  also keep the packed tarball here\n');
-  const smokeExtra = runScript('smoke-installed.js', ['x']);
-  assert.deepEqual([smokeExtra.status, smokeExtra.stderr], [2, 'usage: smoke-installed.js [-h] [--dist-dir DIST_DIR]\nsmoke-installed.js: error: Unexpected argument \'x\'. This command does not take positional arguments\n']);
+  const smokeExtra = runScript('smoke-installed.ts', ['x']);
+  assert.deepEqual([smokeExtra.status, smokeExtra.stderr], [2, 'usage: smoke-installed.ts [-h] [--dist-dir DIST_DIR]\nsmoke-installed.ts: error: Unexpected argument \'x\'. This command does not take positional arguments\n']);
 });

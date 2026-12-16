@@ -26,7 +26,7 @@ function stepIndex(job: WorkflowJob, found: (step: WorkflowJob['steps'][number])
 const uploadsOrDownloads = (job: WorkflowJob, artifact: string): number => stepIndex(job, step => step.inputs['name'] === artifact, `moves the ${artifact} artifact`);
 
 function assertTheDraftIsWrittenOnceFromTheChangelog(): void {
-  assert.ok(scriptOf(releaseJob('verify')).includes('scripts/release.js "${TAG_NAME#v}" --notes'), 'a tag without CHANGELOG entries fails before any build');
+  assert.ok(scriptOf(releaseJob('verify')).includes('scripts/release.ts "${TAG_NAME#v}" --notes'), 'a tag without CHANGELOG entries fails before any build');
   const draft = releaseJob('publish-draft');
   assert.deepEqual(draft.needs, ['build-npm', 'build-desktop']);
   assert.ok(usesOf(draft).some(uses => uses.startsWith('actions/checkout@')));
@@ -135,7 +135,7 @@ test('smoke npm waits for the maintainers approval then runs the released bytes 
 test('the package name is written once', () => {
   const packageName = textAt(readJsonRecord('packages/cli/package.json'), 'name');
   assert.equal(packageName, 'doc-kit-studio', 'the npm name follows the PyPI name: doc-kit reads as the unrelated dockit');
-  assert.ok(readRepoText('scripts/smoke-installed.js').includes(`const PACKAGE_NAME = '${packageName}';`));
+  assert.ok(readRepoText('scripts/smoke-tarball.ts').includes(`const PACKAGE_NAME = '${packageName}';`));
 });
 
 function assertTheReleaseIsGated(workflow: string): void {

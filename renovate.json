@@ -110,7 +110,7 @@
       "automerge": true
     },
     {
-      "description": "Libraries bundled into the npm package by scripts/vendor.js; the regenerate workflow reruns it on the pull request",
+      "description": "Libraries bundled into the npm package by scripts/vendor.ts; the regenerate workflow reruns it on the pull request",
       "matchPackageNames": [
         "zod",
         "entities",

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { PAGE_SCRIPT_DIR, pageScriptSource } from '../../scripts/minify-js.js';
+import { PAGE_SCRIPT_DIR, pageScriptSource } from '../../scripts/minify-js.ts';
 
 export const pageScriptFiles = () => fs.globSync('**/*.{js,ts}', { cwd: PAGE_SCRIPT_DIR }).sort().map(rel => `${PAGE_SCRIPT_DIR}/${rel}`);
 

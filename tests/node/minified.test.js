@@ -11,7 +11,7 @@ import { catalogsDeclaration } from '../../packages/cli/cli/playground.ts';
 import { classicScriptSource, studioJsModules } from '../../packages/cli/cli/studio-scripts.ts';
 import { pageScriptJs } from './page-script.js';
 import { REPO } from './run.js';
-import { ENHANCE_OUTPUT } from '../../scripts/minify-js.js';
+import { ENHANCE_OUTPUT } from '../../scripts/minify-js.ts';
 import { newWindow, studioModuleJs, studioPage } from './studio-dom.js';
 
 const STUDIO_DIR = `${REPO}/packages/cli/studio`;

@@ -12,7 +12,7 @@ import { isUserFacingText, jsStringLiteralsOf, userFacingLiterals } from './i18n
 import { pageScriptFiles, pageScriptSources } from './page-script.js';
 import { REPO, temporaryDirectory } from './run.js';
 import { newWindow } from './studio-dom.js';
-import { PAGE_SCRIPT_DIR } from '../../scripts/minify-js.js';
+import { PAGE_SCRIPT_DIR } from '../../scripts/minify-js.ts';
 
 const I18N_DIR = `${REPO}/packages/cli/i18n`;
 const PLACEHOLDER = /\{(\w+)\}/g;
