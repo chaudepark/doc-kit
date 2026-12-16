@@ -24,6 +24,7 @@ import {
 import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
 import { assertGolden, assertGoldenJson } from './golden.js';
+import { identifierName, parseJs } from './js-ast.ts';
 import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.js';
 
@@ -262,6 +263,9 @@ function fakeStudio(dir, modules, scripts, css = 'body { color: red; }') {
 
 const SHIPPED_STUDIO_SCRIPTS = JSON.parse(fs.readFileSync(`${REPO}/packages/cli/studio/${STUDIO_SCRIPTS_FILE}`, 'utf-8'));
 const STUDIO_SOURCE = name => studioModuleJs(name);
+const DECLARES_ITS_NAME = new Set(['FunctionDeclaration', 'ClassDeclaration']);
+const bindingsOf = statement => (statement.type === 'VariableDeclaration' ? statement.declarations.map(({ id }) => identifierName(id)) : [DECLARES_ITS_NAME.has(statement.type) ? statement.id.name : undefined]);
+const topLevelBindings = (name, source) => parseJs(name, source).program.body.flatMap(bindingsOf).filter(binding => binding !== undefined);
 
 test('the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script', () => {
   const token = 'tok"en<&>\'';
@@ -287,8 +291,7 @@ test('the Studio scripts ship prebuilt and minified, one per manifest module, so
     const source = classicScriptSource(STUDIO_SOURCE(name));
     assert.ok(Buffer.byteLength(shipped) < Buffer.byteLength(source), `${name} ships smaller than its source`);
     assert.doesNotMatch(shipped, /^\s|^(?:import|export) \{|\n {2}/m, `${name} ships without indentation, imports or exports`);
-    for (const declared of source.matchAll(/^(?:async )?function\*? ?([\w$]+)|^(?:const|let|var) ([\w$]+)/gm)) {
-      const binding = declared[1] ?? declared[2];
+    for (const binding of topLevelBindings(name, source)) {
       assert.match(shipped, new RegExp(`(?<![\\w$.])${binding.replace('$', '\\$')}(?![\\w$])`), `${name}: top-level ${binding} keeps its name, which the other modules and the runtime tests call it by`);
     }
   }
