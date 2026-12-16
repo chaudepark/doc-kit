@@ -1,7 +1,16 @@
 const rootElement=document.documentElement;
+const elementById=(id:string):HTMLElement|null=>document.getElementById(id);
+const firstMatching=(selector:string):Element|null=>document.querySelector(selector);
+const allMatching=(selector:string):NodeListOf<Element>=>document.querySelectorAll(selector);
+const newElement=<Tag extends keyof HTMLElementTagNameMap>(tag:Tag):HTMLElementTagNameMap[Tag]=>document.createElement(tag);
 const eventElement=(event:Event):Element|null=>event.target instanceof Element?event.target:null;
 const restartFlash=(element:HTMLElement):void=>{element.classList.remove('dk-flash');void element.offsetWidth;element.classList.add('dk-flash');};
 const focusIfFocusable=(element:Element|null):void=>{if(element instanceof HTMLElement||element instanceof SVGElement)element.focus();};
 const setHidden=(element:Element,hidden:boolean):void=>{if(element instanceof HTMLElement)element.hidden=hidden;};
+const isOpen=(element:Element|null):boolean=>!!element?.classList.contains('is-open');
+const markOpen=(element:Element):void=>element.classList.add('is-open');
+const markClosed=(element:Element|null):void=>element?.classList.remove('is-open');
+const markExpanded=(element:Element,expanded:boolean):void=>element.setAttribute('aria-expanded',String(expanded));
+const markPressed=(scope:ParentNode,attribute:string,value:string|null):void=>scope.querySelectorAll(`[${attribute}]`).forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute(attribute)===value)));
 const isTypingInField=():boolean=>['INPUT','TEXTAREA'].includes(document.activeElement?.tagName??'');
-export { eventElement, focusIfFocusable, isTypingInField, restartFlash, rootElement, setHidden };
+export { allMatching, elementById, eventElement, firstMatching, focusIfFocusable, isOpen, isTypingInField, markClosed, markExpanded, markOpen, markPressed, newElement, restartFlash, rootElement, setHidden };

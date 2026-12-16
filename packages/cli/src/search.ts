@@ -1,26 +1,26 @@
-import { isTypingInField } from './dom.ts';
+import { elementById, isTypingInField, markClosed, markOpen, newElement } from './dom.ts';
 import { pageDataReparsedWhenItsTextChanged } from './page-data.ts';
-import { READER_TEXT } from './reader-text.ts';
+import { readerText } from './reader-text.ts';
 import type { SearchHit } from './schemas/page-data.ts';
 import { jumpTo } from './views.ts';
 
-const searchInput=document.getElementById('dk-search');
-const searchResults=document.getElementById('dk-search-res');
-const clearSearchResults=(results:HTMLElement):void=>{results.classList.remove('is-open');results.innerHTML='';};
-const hideSearchResults=():void=>searchResults?.classList.remove('is-open');
+const searchInput=elementById('dk-search');
+const searchResults=elementById('dk-search-res');
+const clearSearchResults=(results:HTMLElement):void=>{markClosed(results);results.innerHTML='';};
+const hideSearchResults=():void=>markClosed(searchResults);
 const showNoSearchMatches=(results:HTMLElement):void=>{
-results.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${READER_TEXT.noSearchMatches}</div></div>`;
-results.classList.add('is-open');
+results.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${readerText('noSearchMatches')}</div></div>`;
+markOpen(results);
 };
-const searchHitPart=(className:string,text:string):HTMLDivElement=>{const part=document.createElement('div');part.className=className;part.textContent=text;return part;};
+const searchHitPart=(className:string,text:string):HTMLDivElement=>{const part=newElement('div');part.className=className;part.textContent=text;return part;};
 const searchHitButton=(hit:SearchHit):HTMLButtonElement=>{
-const button=document.createElement('button');button.type='button';button.className='dk-search-item';button.dataset['jump']=hit.href;
+const button=newElement('button');button.type='button';button.className='dk-search-item';button.dataset['jump']=hit.href;
 button.append(searchHitPart('dk-search-item-title',hit.title),searchHitPart('dk-search-item-sub',hit.sub));
 return button;
 };
 const showSearchHits=(results:HTMLElement,hits:readonly SearchHit[]):void=>{
 results.replaceChildren(...hits.map(searchHitButton));
-results.classList.add('is-open');
+markOpen(results);
 };
 const runSearch=():void=>{
 if(!(searchInput instanceof HTMLInputElement)||!searchResults)return;

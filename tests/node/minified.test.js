@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import zlib from 'node:zlib';
 import { ENHANCE_JS, withReaderText } from '../../packages/cli/cli/page.ts';
 import { buildPlaygroundHtml, catalogsDeclaration, classicScriptSource, studioJsModules } from '../../packages/cli/cli/studio.js';
 import { recordedRun } from './recording-dom.js';
 import { pageScriptJs } from './page-script.js';
 import { REPO } from './run.js';
+import { ENHANCE_OUTPUT } from '../../scripts/minify-js.js';
 import { studioModuleJs } from './studio-dom.js';
 
 const STUDIO_DIR = `${REPO}/packages/cli/studio`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const bytes = text => Buffer.byteLength(text, 'utf-8');
 const ENHANCE_SOURCE = withReaderText(pageScriptJs().replace(/\n+$/, ''));
+const PAGE_SCRIPT_BUDGET = { raw: 13_300, gzip: 5_200 };
+const BUDGET_SLACK = 0.02;
 const STUDIO_BUNDLE_OF_THE_SOURCES = '(() => {\n' + catalogsDeclaration() + studioJsModules(STUDIO_DIR).map(name => classicScriptSource(studioModuleJs(name))).join('\n') + '\n})();';
 
 function shippedStudioBundle() {
@@ -33,6 +37,15 @@ test('the page script every built page embeds is minified from its sources in pa
   assert.ok(bytes(ENHANCE_JS) < bytes(ENHANCE_SOURCE) * 0.7, `${bytes(ENHANCE_JS)} bytes shipped, ${bytes(ENHANCE_SOURCE)} in the source`);
   assert.doesNotMatch(ENHANCE_JS, /\n/, 'the shipped page script is one line');
   assert.doesNotMatch(ENHANCE_JS, /\brootElement\b|\bshowTheme\b/, 'its own bindings are renamed');
+});
+
+test('the page script every built page embeds stays within its byte budget, raw and gzipped, and the budget follows it down', () => {
+  const shipped = Buffer.from(read(ENHANCE_OUTPUT).replace(/\n+$/, ''));
+  const sizes = { raw: shipped.length, gzip: zlib.gzipSync(shipped, { level: 9 }).length };
+  for (const [unit, budget] of Object.entries(PAGE_SCRIPT_BUDGET)) {
+    assert.ok(sizes[unit] <= budget, `packages/cli/assets/enhance.js is ${sizes[unit]} bytes ${unit}, over its budget of ${budget}: every page carries it, so shrink it, or raise PAGE_SCRIPT_BUDGET with the reason in the commit`);
+    assert.ok(sizes[unit] >= budget * (1 - BUDGET_SLACK), `packages/cli/assets/enhance.js is ${sizes[unit]} bytes ${unit}, more than ${BUDGET_SLACK * 100}% under its budget of ${budget}: lower PAGE_SCRIPT_BUDGET, so the script cannot grow back silently`);
+  }
 });
 
 test('the shipped page script calls the browser exactly as its readable source does, at load and on every event', async () => {

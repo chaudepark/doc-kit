@@ -26,7 +26,7 @@ const shippedReaderText = () => JSON.parse(readerTextByPageLanguage().slice(1, -
 const READER_TEXT_MODULES = ['schemas/page-data', 'schemas/reader-text', 'reader-text'];
 const pageReaderTextIn = lang => {
   const modules = READER_TEXT_MODULES.map(name => classicScriptSource(stripTypeScriptTypes(fs.readFileSync(`${PAGE_SCRIPT_DIR}/${name}.ts`, 'utf-8'))));
-  return vm.runInNewContext(withReaderText(`const rootElement = { lang: ${JSON.stringify(lang)} };\n${modules.join('\n')}\nREADER_TEXT;`));
+  return vm.runInNewContext(withReaderText(`const rootElement = { lang: ${JSON.stringify(lang)} };\n${modules.join('\n')}\n({ readerText, filledReaderText });`));
 };
 
 const EVERY_FINDING = [
@@ -132,18 +132,16 @@ test('the page script holds the reader text of every catalog and chooses it by t
 });
 
 test('the page script reads the reader text of the page lang as written, else english, and fills its placeholders', () => {
-  const params = { readingTime: ['3'], simpleViewNotice: [4], checklistProgress: [2, 5] };
-  const paramNames = { readingTime: ['mins'], simpleViewNotice: ['foldedCount'], checklistProgress: ['done', 'total'] };
+  const filled = { readingTime: { mins: '3' }, simpleViewNotice: { foldedCount: 4 }, checklistProgress: { done: 2, total: 5 } };
   for (const lang of [...catalogLanguages(), 'fr', 'ja-JP', 'JA', '']) {
-    const readerText = pageReaderTextIn(lang);
+    const { readerText, filledReaderText } = pageReaderTextIn(lang);
     for (const key of READER_TEXT_KEYS) {
-      const values = Object.fromEntries((paramNames[key] ?? []).map((name, index) => [name, params[key][index]]));
-      const shown = Object.hasOwn(params, key) ? readerText[key](...params[key]) : readerText[key];
-      assert.equal(shown, i18nText(lang, `page.reader.${key}`, values), `${lang} ${key}`);
+      const shown = Object.hasOwn(filled, key) ? filledReaderText(key, filled[key]) : readerText(key);
+      assert.equal(shown, i18nText(lang, `page.reader.${key}`, filled[key] ?? {}), `${lang} ${key}`);
     }
   }
-  assert.equal(pageReaderTextIn('ja').checklistProgress(2, 5), '2 / 5 完了');
-  assert.equal(pageReaderTextIn('ja-JP').readingTime('3'), '~3 min read');
+  assert.equal(pageReaderTextIn('ja').filledReaderText('checklistProgress', { done: 2, total: 5 }), '2 / 5 完了');
+  assert.equal(pageReaderTextIn('ja-JP').filledReaderText('readingTime', { mins: '3' }), '~3 min read');
 });
 
 test('dockit new writes the template of the language from the catalog', () => {

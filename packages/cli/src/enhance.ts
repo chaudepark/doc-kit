@@ -58,13 +58,14 @@ if(!target.closest('.dk-search-wrap'))hideSearchResults();
 if(firstClickActionHandles(PAGE_CONTROL_CLICKS,event))return;
 await copyCodeFromButton(target);
 };
+const listenToDocument=<Type extends keyof DocumentEventMap>(type:Type,listener:(event:DocumentEventMap[Type])=>void):void=>document.addEventListener(type,listener);
 const listenToThePage=():void=>{
-document.addEventListener('mouseover',showBalloonForHoveredTerm);
-document.addEventListener('mouseout',hideBalloonSoonAfterMouseLeaves);
-document.addEventListener('focusin',showBalloonForFocusedTerm);
-document.addEventListener('focusout',hideBalloonSoonAfterFocusLeaves);
-document.addEventListener('keydown',handleShortcutKey);
-document.addEventListener('click',handleClick);
+listenToDocument('mouseover',showBalloonForHoveredTerm);
+listenToDocument('mouseout',hideBalloonSoonAfterMouseLeaves);
+listenToDocument('focusin',showBalloonForFocusedTerm);
+listenToDocument('focusout',hideBalloonSoonAfterFocusLeaves);
+listenToDocument('keydown',handleShortcutKey);
+listenToDocument('click',handleClick);
 };
 const restoreSavedSettings=():void=>{
 try{restoreSavedScale();restoreSavedTheme();restoreSavedDepth();}catch{}
