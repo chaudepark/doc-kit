@@ -11,6 +11,9 @@
   "minimumReleaseAge": "7 days",
   "prConcurrentLimit": 3,
   "platformAutomerge": false,
+  "gitIgnoredAuthors": [
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
@@ -104,29 +107,17 @@
         "@tauri-apps/*"
       ],
       "groupName": "Tauri",
-      "automerge": false
+      "automerge": true
     },
     {
-      "description": "Libraries bundled into the npm package by scripts/vendor.js: an update must rerun it, so a person merges these",
+      "description": "Libraries bundled into the npm package by scripts/vendor.js; the regenerate workflow reruns it on the pull request",
       "matchPackageNames": [
         "zod",
         "entities",
         "@noble/hashes"
       ],
       "groupName": "bundled libraries",
-      "labels": [
-        "vendored"
-      ],
-      "automerge": false
-    },
-    {
-      "description": "A 0.x minor is a breaking release under semver: its own pull request, merged by a person",
-      "matchCurrentVersion": "<1.0.0",
-      "matchUpdateTypes": [
-        "minor"
-      ],
-      "groupName": "0.x minor updates",
-      "automerge": false
+      "automerge": true
     },
     {
       "matchUpdateTypes": [

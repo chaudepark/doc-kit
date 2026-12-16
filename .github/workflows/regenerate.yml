@@ -1,0 +1,91 @@
+name: regenerate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: [package.json, pnpm-lock.yaml]
+
+permissions: {}
+
+concurrency:
+  group: regenerate-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'renovate/') || startsWith(github.head_ref, 'dependabot/')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+      - name: make deps
+        run: make deps
+      - name: make build
+        run: make build
+      - name: Collect the regenerated files
+        id: collect
+        run: |
+          git add --all
+          git diff --cached --name-only --no-renames --diff-filter=D > deleted.txt
+          if [ -s deleted.txt ]; then cat deleted.txt; echo "make build deleted files; regenerate this branch by hand" >&2; exit 1; fi
+          git diff --cached --name-only --no-renames > changed.txt
+          if [ -s changed.txt ]; then
+            cat changed.txt
+            tar -cf regenerated.tar -T changed.txt
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.collect.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: regenerated
+          path: |
+            changed.txt
+            regenerated.tar
+          retention-days: 1
+
+  commit:
+    needs: build
+    if: ${{ needs.build.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: regenerated
+      - name: Commit the regenerated files to the pull request branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          QUERY: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }"
+        run: |
+          mkdir files
+          tar -xf regenerated.tar -C files
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const env = process.env;
+            const paths = fs.readFileSync("changed.txt", "utf8").split("\n").filter(Boolean);
+            const additions = paths.map(path => ({ path, contents: fs.readFileSync("files/" + path).toString("base64") }));
+            const input = { branch: { repositoryNameWithOwner: env.REPO, branchName: env.BRANCH }, expectedHeadOid: env.HEAD_SHA, message: { headline: "build(deps): regenerate the bundled libraries" }, fileChanges: { additions } };
+            fs.writeFileSync("request.json", JSON.stringify({ query: env.QUERY, variables: { input } }));
+          '
+          gh api graphql --input request.json
+      - name: Run CI on the new commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref }}
+        run: gh workflow run test.yml --repo "$REPO" --ref "$BRANCH"
