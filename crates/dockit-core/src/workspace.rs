@@ -894,7 +894,7 @@ mod tests {
         let root = root_dir.path();
         fs::write(root.join(OsStr::from_bytes(b"a\xff.md")), "# Lossy\n").unwrap();
         fs::write(root.join("b.md"), "# Fine\n").unwrap();
-        let (files, _) = list_markdown(&root, limits());
+        let (files, _) = list_markdown(root, limits());
         let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["b.md"]);
     }

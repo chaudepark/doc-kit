@@ -155,7 +155,7 @@ fn has_hidden_component(p: &Path) -> bool {
 }
 
 pub(crate) fn canonicalize_existing(p: &Path) -> Option<PathBuf> {
-    fs::canonicalize(p).ok()
+    dunce::canonicalize(p).ok()
 }
 
 fn canonicalize_new_file(p: &Path) -> Option<PathBuf> {
@@ -202,19 +202,65 @@ fn canonicalize_user_picked_file_resolving_symlinks_to_existing_files(p: &Path) 
     }
 }
 
+struct CheckedFile {
+    meta: fs::Metadata,
+    #[cfg(windows)]
+    handle: same_file::Handle,
+}
+
 #[cfg(unix)]
-fn same_file_identity(before: &fs::Metadata, after: &fs::Metadata) -> bool {
+fn check_without_following_symlinks(p: &Path) -> io::Result<CheckedFile> {
+    fs::symlink_metadata(p).map(|meta| CheckedFile { meta })
+}
+
+#[cfg(windows)]
+fn check_without_following_symlinks(p: &Path) -> io::Result<CheckedFile> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    let link_or_file_itself = OpenOptions::new()
+        .access_mode(0)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(p)?;
+    let meta = link_or_file_itself.metadata()?;
+    let handle = same_file::Handle::from_file(link_or_file_itself)?;
+    Ok(CheckedFile { meta, handle })
+}
+
+#[cfg(unix)]
+fn same_file_identity(checked: &CheckedFile, opened: &fs::File) -> io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
-    before.dev() == after.dev() && before.ino() == after.ino()
+    let opened = opened.metadata()?;
+    Ok(checked.meta.dev() == opened.dev() && checked.meta.ino() == opened.ino())
 }
 
-#[cfg(not(unix))]
-fn same_file_identity(_before: &fs::Metadata, _after: &fs::Metadata) -> bool {
-    true
+#[cfg(windows)]
+fn same_file_identity(checked: &CheckedFile, opened: &fs::File) -> io::Result<bool> {
+    Ok(same_file::Handle::from_file(opened.try_clone()?)? == checked.handle)
 }
 
-fn is_same_regular_file(checked: &fs::Metadata, opened: &fs::Metadata) -> bool {
-    opened.is_file() && same_file_identity(checked, opened)
+#[cfg(unix)]
+fn still_the_checked_file_closing_both_before_the_rename(
+    checked: CheckedFile,
+    now: CheckedFile,
+) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    checked.meta.dev() == now.meta.dev() && checked.meta.ino() == now.meta.ino()
+}
+
+#[cfg(windows)]
+fn still_the_checked_file_closing_both_before_the_rename(
+    checked: CheckedFile,
+    now: CheckedFile,
+) -> bool {
+    checked.handle == now.handle
+}
+
+fn is_same_regular_file(checked: &CheckedFile, opened: &fs::File) -> io::Result<bool> {
+    Ok(opened.metadata()?.is_file() && same_file_identity(checked, opened)?)
 }
 
 fn parent_unchanged_since_check(canon: &Path) -> bool {
@@ -240,15 +286,14 @@ fn reject_symlinked_or_non_regular_final_component(meta: &fs::Metadata) -> Resul
 
 fn ensure_opened_file_is_the_checked_one_in_an_unchanged_parent(
     canon: &Path,
-    checked: &fs::Metadata,
+    checked: &CheckedFile,
     opened: &fs::File,
 ) -> Result<fs::Metadata, ScopeError> {
-    let opened_meta = opened.metadata()?;
-    if !is_same_regular_file(checked, &opened_meta) {
+    if !is_same_regular_file(checked, opened)? {
         return Err(ScopeError::AccessDenied);
     }
     ensure_parent_unchanged_since_check(canon)?;
-    Ok(opened_meta)
+    Ok(opened.metadata()?)
 }
 
 pub fn read_verified(authorized: &AuthorizedPath) -> Result<String, ScopeError> {
@@ -283,8 +328,8 @@ pub(crate) fn read_verified_bytes_within(
     canon: &Path,
     limit_bytes: u64,
 ) -> Result<Vec<u8>, ScopeError> {
-    let checked = fs::symlink_metadata(canon)?;
-    reject_symlinked_or_non_regular_final_component(&checked)?;
+    let checked = check_without_following_symlinks(canon)?;
+    reject_symlinked_or_non_regular_final_component(&checked.meta)?;
     let file = fs::File::open(canon)?;
     let opened =
         ensure_opened_file_is_the_checked_one_in_an_unchanged_parent(canon, &checked, &file)?;
@@ -416,10 +461,10 @@ fn may_fall_back_to_in_place_write(temp_creation_error: &io::Error) -> bool {
 
 fn write_in_place_verified(
     canon: &Path,
-    checked: &fs::Metadata,
+    checked: &CheckedFile,
     content: &str,
 ) -> Result<(), ScopeError> {
-    reject_symlinked_or_non_regular_final_component(checked)?;
+    reject_symlinked_or_non_regular_final_component(&checked.meta)?;
     let mut file = OpenOptions::new().write(true).open(canon)?;
     ensure_opened_file_is_the_checked_one_in_an_unchanged_parent(canon, checked, &file)?;
     file.write_all(content.as_bytes())?;
@@ -430,9 +475,11 @@ fn write_in_place_verified(
 
 fn existing_regular_file_refusing_symlinks(
     canon: &Path,
-) -> Result<Option<fs::Metadata>, ScopeError> {
-    match fs::symlink_metadata(canon) {
-        Ok(meta) => reject_symlinked_or_non_regular_final_component(&meta).map(|()| Some(meta)),
+) -> Result<Option<CheckedFile>, ScopeError> {
+    match check_without_following_symlinks(canon) {
+        Ok(checked) => {
+            reject_symlinked_or_non_regular_final_component(&checked.meta).map(|()| Some(checked))
+        }
         Err(err) if is_not_found(&err) => Ok(None),
         Err(err) => Err(ScopeError::Io(err)),
     }
@@ -440,10 +487,10 @@ fn existing_regular_file_refusing_symlinks(
 
 fn ensure_existing_file_is_writable_before_creating_any_temp_file(
     canon: &Path,
-    checked: &fs::Metadata,
+    checked: &CheckedFile,
 ) -> Result<(), ScopeError> {
     let probe = OpenOptions::new().write(true).open(canon)?;
-    if !is_same_regular_file(checked, &probe.metadata()?) {
+    if !is_same_regular_file(checked, &probe)? {
         return Err(ScopeError::AccessDenied);
     }
     Ok(())
@@ -451,7 +498,7 @@ fn ensure_existing_file_is_writable_before_creating_any_temp_file(
 
 fn write_in_place_when_the_directory_refuses_temp_files(
     canon: &Path,
-    existing: Option<&fs::Metadata>,
+    existing: Option<&CheckedFile>,
     content: &str,
     temp_creation_error: io::Error,
 ) -> Result<(), ScopeError> {
@@ -469,12 +516,12 @@ fn close_before_rename_or_hard_link_as_windows_requires(file: fs::File) {
 
 fn replace_the_checked_file_if_unchanged(
     canon: &Path,
-    checked: &fs::Metadata,
+    checked: CheckedFile,
     temp: &mut TempFileRemovedOnDropUnlessDisarmed,
 ) -> Result<(), ScopeError> {
-    let now = fs::symlink_metadata(canon)?;
-    reject_symlinked_or_non_regular_final_component(&now)?;
-    if !same_file_identity(checked, &now) {
+    let now = check_without_following_symlinks(canon)?;
+    reject_symlinked_or_non_regular_final_component(&now.meta)?;
+    if !still_the_checked_file_closing_both_before_the_rename(checked, now) {
         return Err(ScopeError::AccessDenied);
     }
     fs::rename(&temp.path, canon)?;
@@ -523,7 +570,10 @@ fn write_atomic_canonical(canon: &Path, content: &str) -> Result<(), ScopeError>
     if let Some(checked) = &existing {
         ensure_existing_file_is_writable_before_creating_any_temp_file(canon, checked)?;
     }
-    if let Some(checked) = existing.as_ref().filter(|m| has_multiple_hard_links(m)) {
+    if let Some(checked) = existing
+        .as_ref()
+        .filter(|c| has_multiple_hard_links(&c.meta))
+    {
         return write_in_place_verified(canon, checked, content);
     }
 
@@ -539,14 +589,14 @@ fn write_atomic_canonical(canon: &Path, content: &str) -> Result<(), ScopeError>
         }
     };
     if let Some(checked) = &existing {
-        preserve_file_metadata(&temp_file, checked);
+        preserve_file_metadata(&temp_file, &checked.meta);
     }
     temp_file.write_all(content.as_bytes())?;
     temp_file.sync_all()?;
     close_before_rename_or_hard_link_as_windows_requires(temp_file);
 
     ensure_parent_unchanged_since_check(canon)?;
-    match &existing {
+    match existing {
         Some(checked) => replace_the_checked_file_if_unchanged(canon, checked, &mut temp)?,
         None => create_the_new_file_without_overwriting_one_created_meanwhile(canon, &mut temp)?,
     }
@@ -939,6 +989,46 @@ mod tests {
     }
 
     #[test]
+    fn the_identity_checks_tell_two_files_apart_on_every_platform() {
+        let root_dir = temp_dir("identity");
+        let root = root_dir.path();
+        let checked_doc = root.join("checked.md");
+        let other_doc = root.join("other.md");
+        fs::write(&checked_doc, "checked").unwrap();
+        fs::write(&other_doc, "other").unwrap();
+        let check = |p: &Path| check_without_following_symlinks(p).unwrap();
+        let open = |p: &Path| fs::File::open(p).unwrap();
+
+        assert!(is_same_regular_file(&check(&checked_doc), &open(&checked_doc)).unwrap());
+        assert!(!is_same_regular_file(&check(&checked_doc), &open(&other_doc)).unwrap());
+        assert!(still_the_checked_file_closing_both_before_the_rename(
+            check(&checked_doc),
+            check(&checked_doc)
+        ));
+        assert!(!still_the_checked_file_closing_both_before_the_rename(
+            check(&checked_doc),
+            check(&other_doc)
+        ));
+        assert!(matches!(
+            write_in_place_verified(&other_doc, &check(&checked_doc), "pwned"),
+            Err(ScopeError::AccessDenied)
+        ));
+        assert_eq!(fs::read_to_string(&other_doc).unwrap(), "other");
+    }
+
+    #[test]
+    fn canonical_paths_carry_no_windows_verbatim_prefix_into_studio() {
+        let dir = temp_dir("canon-plain");
+        let canon = canonicalize_existing(dir.path()).unwrap();
+        assert!(
+            !canon.to_string_lossy().starts_with(r"\\?\"),
+            "{}",
+            canon.display()
+        );
+        assert!(canon.is_absolute());
+    }
+
+    #[test]
     fn atomic_write_leaves_no_temp_files_and_supports_explicit_saves() {
         let root_dir = temp_dir("atomic-clean");
         let root = root_dir.path();
@@ -1271,7 +1361,7 @@ mod tests {
         fs::write(&hidden, "SECRET").unwrap();
         fs::write(&visible, "# Visible").unwrap();
 
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
         assert!(scope.authorize_read(&hidden).is_none());
         assert!(scope.authorize_write(&hidden).is_none());
         assert!(scope.authorize_read(&visible).is_some());
@@ -1288,9 +1378,9 @@ mod tests {
         let root = root_dir.path();
         let visible = root.join(OsStr::from_bytes(b"a\xff.md"));
         fs::write(&visible, "# Visible").unwrap();
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
         assert!(scope.authorize_read(&visible).is_some());
-        let payload = crate::workspace::build_folder_payload(&root);
+        let payload = crate::workspace::build_folder_payload(root);
         assert_eq!(payload.files, Vec::new());
     }
 

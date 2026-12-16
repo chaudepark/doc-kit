@@ -777,11 +777,14 @@ dependencies = [
 name = "dockit-core"
 version = "0.13.2"
 dependencies = [
+ "dunce",
  "icu_properties",
+ "same-file",
  "serde",
  "serde_json",
  "tempfile",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
