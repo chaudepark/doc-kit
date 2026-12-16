@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.ts';
-import { checkPageHtml } from '../../packages/cli/cli/check.js';
+import { PythonHtmlParser, checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF } from '../../packages/cli/cli/findings.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
@@ -327,9 +327,21 @@ test('playground bundle substitutions and ui hooks', () => {
   for (const hook of hooks) assert.ok(pgHtml.includes(hook), hook);
   const pvTag = pgHtml.match(/<iframe id="pv"[^>]*>/)[0];
   assert.ok(!pvTag.includes('allow-same-origin'), "the preview has an opaque origin, never the app's origin, storage or bridge");
-  const studioTpl = readUtf8(`${REPO}/packages/cli/studio/index.html`);
-  assert.ok(!studioTpl.includes('style='));
+  assert.deepEqual(elementsWithAStyleAttribute(readUtf8(`${REPO}/packages/cli/studio/index.html`)), [], 'Studio styles live in its stylesheet, never in a style attribute');
+  assert.deepEqual(elementsWithAStyleAttribute('<p data-style="x" title="style=y">a</p><b style="color: red">b</b>'), ['b'], 'a data-style attribute or style= in a value is not a style attribute');
 });
+
+function elementsWithAStyleAttribute(html) {
+  const styled = [];
+  new PythonHtmlParser({
+    handleStartTag: (tag, attrs) => {
+      if (attrs.some(([name]) => name === 'style')) styled.push(tag);
+    },
+    handleData: () => {},
+    handleEndTag: () => {},
+  }).feedAndClose(html);
+  return styled;
+}
 
 test('slugger and frontmatter units', () => {
   const sequence = compileMd('# Doc\n\n## 日本語 見出し\n\n## `foo` & Bar\n\n## !!!\n\n## Setup\n\n## Setup\n\n## Setup\n').bodyHtml;
