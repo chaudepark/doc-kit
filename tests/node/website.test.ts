@@ -1,18 +1,27 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import vm from 'node:vm';
+import { Script } from 'node:vm';
 import { test } from 'vitest';
 import { contrastRatio } from '../../packages/cli/cli/colors.ts';
 import { SITE_SCRIPTS, siteScript } from '../../scripts/build-site.ts';
 import { declarationList } from './css-ast.ts';
 import { REPO } from './run.ts';
 
+type Tokens = ReadonlyMap<string, string>;
+type ContrastPair = readonly [foreground: string, background: string, minimum: number];
+
+interface Contrast {
+  readonly pair: string;
+  readonly ratio: number;
+  readonly minimum: number;
+}
+
 const WEB = `${REPO}/apps/web`;
-const read = file => fs.readFileSync(file, 'utf-8');
+const read = (file: string): string => fs.readFileSync(file, 'utf-8');
 const TIDES = `${WEB}/tides.css`;
 const TOKEN_USERS = [...fs.globSync('**/*.ts', { cwd: WEB }).sort(), 'index.html'];
 const SEA_JS = siteScript('tides-sea');
-const CORE_PALETTE = {
+const CORE_PALETTE: Readonly<Record<string, string>> = {
   '--tide-abyss': '#071226',
   '--tide-deep': '#14305f',
   '--tide-blue': '#4a8bd6',
@@ -30,70 +39,75 @@ const ALPHA_MIX = /^color-mix\(in srgb,\s*(#[0-9a-fA-F]{6})\s+([\d.]+)%,\s*trans
 
 const INKS = ['--ink', '--ink-body', '--ink-muted'];
 const SURFACES = ['--bg', '--bg-elev', '--bg-card', '--bg-subtle'];
-const AA = 4.5;
+const WCAG_AA = 4.5;
 const NON_TEXT = 3;
 const HERO_SKIES = ['--hero-bg', '--hero-sky'];
 const HERO_INKS = ['--hero-ink', '--hero-ink-strong', '--hero-ink-soft', '--hero-badge-ink'];
 const TEXT_TOKENS = [...INKS, '--accent', '--accent-hover'];
-const CONTRAST_PAIRS = [
-  ...INKS.flatMap(ink => SURFACES.map(surface => [ink, surface, AA])),
-  ['--accent', '--bg', AA],
-  ['--accent', '--bg-card', AA],
-  ['--accent-hover', '--bg', AA],
-  ['--accent-hover', '--bg-card', AA],
-  ['--accent-ink', '--accent', AA],
-  ['--accent-ink', '--accent-hover', AA],
+const CONTRAST_PAIRS: readonly ContrastPair[] = [
+  ...INKS.flatMap(ink => SURFACES.map((surface): ContrastPair => [ink, surface, WCAG_AA])),
+  ['--accent', '--bg', WCAG_AA],
+  ['--accent', '--bg-card', WCAG_AA],
+  ['--accent-hover', '--bg', WCAG_AA],
+  ['--accent-hover', '--bg-card', WCAG_AA],
+  ['--accent-ink', '--accent', WCAG_AA],
+  ['--accent-ink', '--accent-hover', WCAG_AA],
   ['--border-strong', '--bg', NON_TEXT],
-  ...HERO_INKS.flatMap(ink => HERO_SKIES.map(sky => [ink, sky, AA])),
-  ['--hero-cta-ink', '--hero-cta', AA],
-  ['--hero-cta-ink', '--hero-cta-hover', AA],
+  ...HERO_INKS.flatMap(ink => HERO_SKIES.map((sky): ContrastPair => [ink, sky, WCAG_AA])),
+  ['--hero-cta-ink', '--hero-cta', WCAG_AA],
+  ['--hero-cta-ink', '--hero-cta-hover', WCAG_AA],
 ];
 
-const themeBlock = (css, selector) => new Map(declarationList(css, selector).filter(([name]) => name.startsWith('--')));
+const themeBlock = (css: string, selector: string): Map<string, string> => new Map(declarationList(css, selector).filter(([name]) => name.startsWith('--')));
 
-function themes() {
+function themes(): { readonly dark: Tokens; readonly light: Tokens } {
   const css = read(TIDES);
   const dark = themeBlock(css, DARK_BLOCK);
   const light = new Map([...dark, ...themeBlock(css, LIGHT_BLOCK)]);
   return { dark, light };
 }
 
-function resolve(tokens, name, seen = new Set()) {
-  assert.ok(tokens.has(name), `${name} is not defined in tides.css`);
+function resolve(tokens: Tokens, name: string, seen: ReadonlySet<string> = new Set()): string {
+  const value = tokens.get(name);
+  assert.ok(value !== undefined, `${name} is not defined in tides.css`);
   assert.ok(!seen.has(name), `${name} refers to itself`);
   const next = new Set([...seen, name]);
-  return tokens.get(name).replace(VAR_REFERENCE, (_, inner) => resolve(tokens, inner, next));
+  return value.replace(VAR_REFERENCE, (_match, inner: string) => resolve(tokens, inner, next));
 }
 
-const channels = hex => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
-const hexOf = rgb => `#${rgb.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
+const channels = (hex: string): number[] => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
+const hexOf = (rgb: readonly number[]): string => `#${rgb.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
 
-function opaqueOver(value, backgroundHex) {
+function opaqueOver(value: string, backgroundHex: string): string | null {
   if (HEX.test(value)) return value;
   const mix = ALPHA_MIX.exec(value);
   if (!mix) return null;
   const alpha = Number(mix[2]) / 100;
   const under = channels(backgroundHex);
-  return hexOf(channels(mix[1]).map((top, index) => alpha * top + (1 - alpha) * under[index]));
+  return hexOf(channels(mix[1] ?? '').map((top, index) => alpha * top + (1 - alpha) * (under[index] ?? 0)));
 }
 
-function contrastOf(tokens, [foreground, background, minimum]) {
+function contrastOf(tokens: Tokens, [foreground, background, minimum]: ContrastPair): Contrast {
   const backgroundHex = resolve(tokens, background);
   assert.match(backgroundHex, HEX, `${background} must resolve to an opaque #rrggbb colour, got ${backgroundHex}`);
   const foregroundHex = opaqueOver(resolve(tokens, foreground), backgroundHex);
   assert.ok(foregroundHex, `${foreground} must resolve to #rrggbb or color-mix(in srgb, #rrggbb N%, transparent)`);
-  return { pair: `${foreground} on ${background}`, ratio: contrastRatio(foregroundHex, backgroundHex), minimum };
+  const ratio = contrastRatio(foregroundHex, backgroundHex);
+  assert.ok(ratio !== null, `${foreground} on ${background} has no contrast ratio`);
+  return { pair: `${foreground} on ${background}`, ratio, minimum };
 }
 
-const rawColorsOnLine = (line, index) => [...line.matchAll(RAW_COLOR)].map(([found]) => `${index + 1}: ${found}`);
-const rawColorsIn = name => read(`${WEB}/${name}`).split('\n').flatMap(rawColorsOnLine).map(where => `apps/web/${name}:${where}`);
-const tokensUsedIn = name => [...read(`${WEB}/${name}`).matchAll(VAR_REFERENCE)].map(([, token]) => token);
-const describeFailure = theme => ({ pair, ratio, minimum }) => `${theme}: ${pair} is ${ratio.toFixed(2)}:1, needs ${minimum}:1`;
+const rawColorsOnLine = (line: string, index: number): string[] => [...line.matchAll(RAW_COLOR)].map(([found]) => `${index + 1}: ${found}`);
+const rawColorsIn = (name: string): string[] => read(`${WEB}/${name}`).split('\n').flatMap(rawColorsOnLine).map(where => `apps/web/${name}:${where}`);
+const tokensUsedIn = (name: string): string[] => [...read(`${WEB}/${name}`).matchAll(VAR_REFERENCE)].map(([, token]) => token ?? '');
+const describeFailure = (theme: string) => ({ pair, ratio, minimum }: Contrast): string => `${theme}: ${pair} is ${ratio.toFixed(2)}:1, needs ${minimum}:1`;
 
-function contrastFailures([theme, tokens]) {
+function contrastFailures([theme, tokens]: readonly [string, Tokens]): string[] {
   const results = CONTRAST_PAIRS.map(pair => contrastOf(tokens, pair));
   return results.filter(({ ratio, minimum }) => ratio < minimum).map(describeFailure(theme));
 }
+
+const siteRecipe = (): string => /^site:.*(?:\n\t.*)+/m.exec(read(`${REPO}/Makefile`))?.[0] ?? assert.fail('the Makefile has no site recipe');
 
 test('the website takes every colour from tides css', () => {
   const offenders = TOKEN_USERS.flatMap(rawColorsIn);
@@ -111,15 +125,13 @@ test('tides css is loaded before site css and shipped by make site', () => {
   const tides = html.indexOf('<link rel="stylesheet" href="tides.css">');
   const site = html.indexOf('<link rel="stylesheet" href="site.css">');
   assert.ok(tides >= 0 && site > tides, 'index.html links tides.css before site.css');
-  const recipe = /^site:.*(?:\n\t.*)+/m.exec(read(`${REPO}/Makefile`))[0];
-  assert.match(recipe, /cp [^\n]*\$\(WEB\)\/tides\.css[^\n]* _site\//, 'make site copies tides.css into _site/');
+  assert.match(siteRecipe(), /cp [^\n]*\$\(WEB\)\/tides\.css[^\n]* _site\//, 'make site copies tides.css into _site/');
 });
 
 test('the hero sea script is loaded by index html and shipped by make site next to site js', () => {
   const html = read(`${WEB}/index.html`);
   assert.ok(html.includes('<script src="tides-sea.js"></script>'), 'index.html loads tides-sea.js');
-  const recipe = /^site:.*(?:\n\t.*)+/m.exec(read(`${REPO}/Makefile`))[0];
-  assert.match(recipe, /^\t\$\(NODE\) [^\n]*scripts\/build-site\.ts _site$/m, 'make site builds the website scripts into _site/');
+  assert.match(siteRecipe(), /^\t\$\(NODE\) [^\n]*scripts\/build-site\.ts _site$/m, 'make site builds the website scripts into _site/');
   assert.deepEqual(SITE_SCRIPTS, ['site', 'tides-sea'], 'make site builds tides-sea.js next to site.js');
 });
 
@@ -129,7 +141,7 @@ test('make site joins each website script and the modules it imports into one cl
     const script = siteScript(entry);
     assert.ok(html.includes(`<script src="${entry}.js"></script>`), `index.html loads ${entry}.js`);
     assert.doesNotMatch(script, /^\s*(?:import|export)\b/m, `${entry}.js keeps no import or export`);
-    assert.doesNotThrow(() => new vm.Script(script, { filename: `${entry}.js` }), `${entry}.js parses as a classic script`);
+    assert.doesNotThrow(() => new Script(script, { filename: `${entry}.js` }), `${entry}.js parses as a classic script`);
   }
 });
 
@@ -162,7 +174,7 @@ test('tides is the muted blue navy and cream palette', () => {
 
 test('tide blue is never text on the light theme', () => {
   const { light } = themes();
-  const blue = CORE_PALETTE['--tide-blue'];
+  const blue = CORE_PALETTE['--tide-blue'] ?? '';
   assert.deepEqual(TEXT_TOKENS.filter(token => resolve(light, token).includes(blue)), []);
 });
 

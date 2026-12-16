@@ -51,6 +51,6 @@ test('ci never cancels a main run and skips rust for other changes', () => {
   assert.equal(rust.condition, "${{ needs.changes.outputs.rust_os != '[]' }}", 'Rust jobs skip docs-only changes');
   assert.deepEqual(rust.matrix['os'], ['${{ fromJSON(needs.changes.outputs.rust_os) }}'], 'make ci-plan picks the runner OSes');
   assert.equal(scriptOf(jobNamed(workflow, 'changes')), 'make ci-plan');
-  const benchmark = 'a benchmark nobody asserts on only spends runner time (tests/node/gates.test.js::performance under 50ms has the threshold)';
+  const benchmark = 'a benchmark nobody asserts on only spends runner time (tests/node/gates.test.ts::performance under 50ms has the threshold)';
   assert.ok(!stepNames(workflow).includes('Run benchmark'), benchmark);
 });
