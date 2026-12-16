@@ -37,7 +37,7 @@ function assertThePageGivesTheTag(page: string, { file, tag, id }: RequestedElem
 test('the page schema types each Studio element by the tag index.html gives its id', () => {
   const page = readRepoText('packages/cli/studio/index.html');
   const requested = listRepoFilesDeep(STUDIO_JS, /\.[jt]s$/).filter(file => file !== PAGE_SCHEMA).flatMap(requestedElements);
-  assert.ok(new Set(requested.map(({ id }) => id)).size > 40, `${requested.length} elements looked up`);
+  assert.ok(new Set(requested.map(({ id }) => id)).size >= 39, `${requested.length} elements looked up`);
   assert.ok(requested.filter(({ tag }) => tag !== undefined).length >= 14, 'the elements read as a button, input, textarea, iframe or script name their tag');
   for (const element of requested) assertThePageGivesTheTag(page, element);
 });

@@ -22,7 +22,7 @@ import {
   serveOnFreePort,
   studioJsModules,
 } from '../../packages/cli/cli/studio.js';
-import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
+import { STUDIO_SCRIPTS_FILE, vendoredStylesheets } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
 import { identifierName, parseJs } from './js-ast.ts';
 import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
@@ -275,7 +275,9 @@ test('the playground fills a fixed Studio template exactly as frozen, around the
   assert.equal(out.split(kitCss).length, 2, 'the kit CSS is inlined exactly once');
   assert.equal(out.split(kitJs).length, 2, 'the enhance script is inlined exactly once');
   assert.equal(out.split(catalogsDeclaration()).length, 2, 'the catalogs are declared exactly once');
-  expect(out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n')).toMatchSnapshot();
+  const vendoredCss = minifyCss(vendoredStylesheets());
+  assert.ok(vendoredCss.includes('.pce-textarea') && out.split(`<style>${vendoredCss}`).length === 2, 'the stylesheets of the vendored libraries come first in the Studio CSS, exactly once');
+  expect(out.replace(vendoredCss, () => '<VENDORED CSS>').replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n')).toMatchSnapshot();
   const real = buildPlaygroundHtml(token);
   assert.ok(real.includes('<meta name="dk-studio-token" content="tok&quot;en&lt;&amp;&gt;&#x27;">'));
   const shipped = studioJsModules(`${REPO}/packages/cli/studio`).map(name => closeScriptSafely(SHIPPED_STUDIO_SCRIPTS[name]));
@@ -301,7 +303,7 @@ test('the repo manifest lists every studio script once, i18n.js first and app.js
   const modules = JSON.parse(fs.readFileSync(`${jsDir}/manifest.json`, 'utf-8')).modules;
   assert.deepEqual([...modules].sort(), fs.readdirSync(jsDir, { recursive: true }).filter(isStudioModuleSource).map(studioModuleName).sort(), 'a manifest name is the built module: app.js, whether its source is app.js or app.ts');
   assert.deepEqual(studioJsModules(`${REPO}/packages/cli/studio`), modules);
-  assert.deepEqual(modules.slice(0, 2), ['i18n.js', 'state.js']);
+  assert.deepEqual(modules.slice(0, 3), ['i18n.js', 'editor.js', 'state.js'], 'the editor exists before state.js and every module that reads or writes its text');
   assert.equal(modules.at(-1), 'app.js');
   assert.equal(resolveStudioDir(), `${REPO}/packages/cli/studio`);
   assert.equal(resolveStudioDir(scratchDir()), null);

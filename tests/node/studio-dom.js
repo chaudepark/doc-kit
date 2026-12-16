@@ -29,8 +29,10 @@ const BUNDLE_OPEN = '(()=>{';
 const BUNDLE_CLOSE = '})();';
 const SHIPPED_CATALOGS = /^const I18N_CATALOGS = .*;\n/;
 const STUDIO_URL = 'file:///Users/me/studio.html';
+const FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
 const BROWSER_SETTINGS = {
   errorCapture: 'disabled',
+  navigator: { userAgent: FIREFOX },
   enableIframePageLoading: true,
   navigation: { disableMainFrameNavigation: true, disableChildPageNavigation: true, disableFallbackToSetURL: true },
 };
@@ -46,6 +48,33 @@ export function studioPage(token = '') {
 
 const bundleBodyInTheGlobalScope = bundle => bundle.slice(BUNDLE_OPEN.length, -BUNDLE_CLOSE.length);
 
+function inputTypeOf(command, text) {
+  if (command === 'delete') return 'deleteContentBackward';
+  return text === '\n' ? 'insertLineBreak' : 'insertText';
+}
+
+function editFocusedField(window, command, text) {
+  const field = window.document.activeElement;
+  if (!['insertText', 'delete'].includes(command) || typeof field?.setSelectionRange !== 'function') return false;
+  const init = { bubbles: true, inputType: inputTypeOf(command, text), data: command === 'delete' ? null : text };
+  if (!field.dispatchEvent(new window.InputEvent('beforeinput', { ...init, cancelable: true }))) return true;
+  const [start, end, inserted] = [field.selectionStart, field.selectionEnd, init.data ?? ''];
+  field.value = field.value.slice(0, start) + inserted + field.value.slice(end);
+  field.setSelectionRange(start + inserted.length, start + inserted.length);
+  field.dispatchEvent(new window.InputEvent('input', init));
+  return true;
+}
+
+const ADJACENT_INSERTS = { beforebegin: 'before', afterbegin: 'prepend', beforeend: 'append', afterend: 'after' };
+
+function insertAdjacentHtmlInDocumentOrderAsBrowsersDo(window) {
+  window.Element.prototype.insertAdjacentHTML = function insertAdjacentHTML(position, html) {
+    const template = this.ownerDocument.createElement('template');
+    template.innerHTML = html;
+    this[ADJACENT_INSERTS[position.toLowerCase()]](template.content);
+  };
+}
+
 const WINDOW_DEFAULTS = { url: STUDIO_URL, width: 1280, height: 800, languages: ['en-US'], storage: {} };
 
 export function newWindow(options = {}) {
@@ -56,6 +85,8 @@ export function newWindow(options = {}) {
     language: { value: languages.at(0) ?? '', configurable: true },
   });
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
+  window.document.execCommand = (command, _showUi, text = '') => editFocusedField(window, command, text);
+  insertAdjacentHtmlInDocumentOrderAsBrowsersDo(window);
   return window;
 }
 
@@ -92,6 +123,10 @@ function studioInWindow(window) {
       const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
       (document.activeElement ?? document.body).dispatchEvent(event);
       return event.defaultPrevented;
+    },
+    type(text) {
+      document.getElementById('ed').focus();
+      for (const character of text) document.execCommand('insertText', false, character);
     },
     click: element => element.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true })),
     settle: async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise(resolve => setTimeout(resolve, 0)); },

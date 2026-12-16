@@ -57,8 +57,9 @@ const previewBridgeSource = () => read('packages/cli/studio/index.html').match(/
 function previewTalk(studio) {
   const { window, binding, byId } = studio;
   const editor = byId('ed');
-  Object.defineProperties(editor, { scrollHeight: { value: 300 }, clientHeight: { value: 100 } });
-  editor.scrollTop = 100;
+  const editorScroller = editor.closest('.st-editor');
+  Object.defineProperties(editorScroller, { scrollHeight: { value: 300 }, clientHeight: { value: 100 } });
+  editorScroller.scrollTop = 100;
   const postMessage = vi.spyOn(BrowserWindow.prototype, 'postMessage');
   const setItem = vi.spyOn(window.localStorage, 'setItem');
   const shown = toastsShownIn(studio);
@@ -643,142 +644,56 @@ describe('deep nesting is capped with a warning and both compilers give the same
   test('the bodies and warnings are the recorded ones, and each kind is capped', () => assertTheDeepNestingGoldenAndCaps(studio));
 });
 
-const MONOSPACE_ADVANCE_PER_FONT_SIZE = 0.6;
-const LINES_OF_A_LONG_DOCUMENT = [120, 0, 33, 250, 7, 81];
-const px = value => Number(String(value).replace(/px$/, ''));
-
-function monospaceRows(chars, contentWidth, fontSize) {
-  const perRow = Math.max(1, Math.floor(contentWidth / (fontSize * MONOSPACE_ADVANCE_PER_FONT_SIZE)));
-  return Math.max(1, Math.ceil(chars / perRow));
-}
-
-function rowTops(contentWidth, paddingTop, lineHeight, scrollTop, fontSize) {
-  const tops = [];
-  let rows = 0;
-  for (const chars of LINES_OF_A_LONG_DOCUMENT) {
-    tops.push(Math.round((paddingTop + rows * lineHeight - scrollTop) * 1e6) / 1e6);
-    rows += monospaceRows(chars, contentWidth, fontSize);
-  }
-  return tops;
-}
-
-function rowsAndTopsOfAMonospaceLayout(textStyle, fontSize) {
-  const translateY = Number(textStyle.transform.match(/translate\([^,]+, (-?[\d.]+)px\)/)[1]);
-  const contentWidth = px(textStyle.width) - px(textStyle.paddingLeft) - px(textStyle.paddingRight);
-  return rowTops(contentWidth, px(textStyle.paddingTop), px(textStyle.lineHeight), -translateY, fontSize);
-}
-
-function rowsAndTopsOfAMonospaceTextarea(style, box, fontSize) {
-  const contentWidth = box.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
-  return rowTops(contentWidth, px(style.paddingTop), px(style.lineHeight), box.scrollTop, fontSize);
-}
-
 const EDITOR_TEXT_LINES = ['---', 'toc: maybe', '---', '  - item  <b>&amp;', '\tTab\t![x](/x.png)', '## 長い行です ![y](../y.png)', '', ':::nope', 'x', ':::', 'after'];
-const LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY = [
-  'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'whiteSpace', 'overflowWrap', 'wordBreak',
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
-];
+const WARNED_LINE_BOX = [40, 140, 260, 17];
 
 function assertTheEditorSourcesWireTheMarks() {
   assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(editor\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.c\.warnings, \.\.\.updateDoctor\(editor\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
   assert.match(read('packages/cli/studio/index.html'), /id="ed-tip" role="tooltip" aria-live="polite" hidden>/, 'a screen reader hears the reason when the caret reaches a marked line');
   assert.ok(!read(`${STUDIO_JS_DIR}/app.js`).includes('markWarningsInEditor'), 'marks follow a compile, not a keystroke');
-  const css = read('packages/cli/studio/styles/studio.css');
-  assert.match(css, /\.st-ed-marks \{[^}]*position: absolute;[^}]*pointer-events: none;/);
-  assert.match(css, /\.st-ed-marks-text \{[^}]*color: transparent;/);
-  assert.match(css, /\.st-ed-warn \{[^}]*text-decoration: underline wavy var\(--warn\)/);
-  assert.match(read('packages/cli/studio/index.html'), /id="ed-marks" aria-hidden="true" hidden><div class="st-ed-marks-text" id="ed-marks-text"><\/div><\/div>\s*<textarea id="ed"/);
+  assert.match(read('packages/cli/studio/styles/studio.css'), /\.st-editor \.st-ed-warn \{[^}]*text-decoration: underline wavy var\(--warn\)/);
 }
 
-function assertTheMarksLayerHtml(out) {
-  assert.deepEqual(out.warnings.map(warningLineOf), [2, 5, 6, 8]);
-  assert.deepEqual(out.byLine, [[6, ['B', 'C']], [2, ['A']]]);
-  const marked = [...out.html.matchAll(/<span class="st-ed-warn" data-line="(\d+)">(.*?)<\/span>/g)].map(m => [m[1], m[2]]);
-  assert.deepEqual(marked, [['2', 'toc: maybe'], ['5', 'Tab\t![x](/x.png)'], ['6', '## 長い行です ![y](../y.png)'], ['8', ':::nope']]);
-  assert.ok(out.html.includes('\t<span'), 'leading whitespace stays outside the underline');
-  assert.ok(out.html.includes('&lt;b&gt;&amp;amp;'), 'the text is escaped once');
-  assert.equal(unescapeHtml(out.html.replace(/<[^>]+>/g, '')), EDITOR_TEXT_LINES.slice(0, 8).join('\n'), "the layer holds the editor's text up to the last marked line");
-  assert.equal(out.htmlWithAStaleLine, 'one\n  <span class="st-ed-warn" data-line="2">two</span>  ');
-  assert.equal(out.htmlUpToTheLastWarnedLine, 'a\n<span class="st-ed-warn" data-line="2">b</span>');
-}
+const warnedLinesIn = ({ document }) => [...document.querySelectorAll('.pce-line')].map((line, k) => [k + 1, line]).filter(([, line]) => line.classList.contains('st-ed-warn')).map(([k, line]) => [k, line.textContent.replace(/\n$/, '')]);
 
-function assertTheMirrorLaysOutLikeTheTextarea(c, properties) {
-  assert.deepEqual(Object.fromEntries(properties.map(k => [k, c.layout.text[k]])), Object.fromEntries(properties.map(k => [k, c.style[k]])));
-  assert.deepEqual(rowsAndTopsOfAMonospaceLayout(c.layout.text, c.size), rowsAndTopsOfAMonospaceTextarea(c.style, c.box, c.size));
-  assert.deepEqual(c.layout.frame, { left: '4px', top: '7px', width: `${c.box.clientWidth}px`, height: '400px' });
-}
-
-function assertTheLayerShowsHidesAndScrolls(out) {
-  assert.deepEqual(out.hits, [4, 4, 0, 0, 9, 0, 0]);
-  assert.equal(out.shown.hidden, false);
-  assert.deepEqual([...out.shown.html.matchAll(/data-line="(\d+)"/g)].map(m => m[1]), ['2', '5', '6', '8']);
-  assert.deepEqual([out.shown.width, out.shown.frameWidth, out.shown.transform], ['600px', '600px', 'translate(0px, 0px)']);
-  assert.deepEqual(out.tipOverAMark, { hidden: false, text: `image "../y.png" not embedded: '..' leaves the document's folder; its alt text is shown instead` });
-  assert.equal(out.tipAwayFromMarks, true);
-  assert.deepEqual(out.afterScroll, { tipHidden: true, transform: 'translate(0px, -321px)' });
-  assert.deepEqual(out.tipAtTheCaretLine, { hidden: false, text: out.tipOverAMark.text, left: '52px', top: '175px' }, 'moving the caret onto a marked line shows its reason under the line, without a mouse');
-  assert.equal(out.tipWhileTyping, true, 'typing does not pop the reason up');
-  assert.equal(out.tipOffTheMarkedLines, true);
-  assert.deepEqual(out.cleared, { hidden: true, html: '', tipHidden: true });
-}
-
-const EDITOR_FONT_SIZES = [11, 12.9, 14.4, 15.9, 18, 20.25, 24];
-const EDITOR_SCROLLS_AND_SCROLLBARS = [[0, 0], [987.5, 15]];
-const EDITOR_LAYOUTS = EDITOR_FONT_SIZES.flatMap(size => EDITOR_SCROLLS_AND_SCROLLBARS.map(([scrollTop, scrollbar]) => ({ size, scrollTop, scrollbar })));
-
-const editorTextStyle = size => ({
-  fontFamily: 'ui-monospace, Menlo', fontSize: `${size}px`, fontStyle: 'normal', fontWeight: '400', fontStretch: '100%', fontVariant: 'normal',
-  fontKerning: 'auto', fontFeatureSettings: 'normal', fontVariationSettings: 'normal', lineHeight: `${size * 1.8}px`, letterSpacing: 'normal',
-  wordSpacing: '0px', tabSize: '2', textIndent: '0px', textTransform: 'none', textRendering: 'auto', direction: 'ltr', whiteSpace: 'pre-wrap',
-  overflowWrap: 'break-word', wordBreak: 'normal', lineBreak: 'auto', hyphens: 'manual',
-  paddingTop: '20px', paddingRight: '36px', paddingBottom: '64px', paddingLeft: '36px',
-});
-const editorBox = (scrollTop, scrollbar) => ({ offsetLeft: 3, offsetTop: 5, clientLeft: 1, clientTop: 2, offsetWidth: 602, clientWidth: 600 - scrollbar, clientHeight: 400, scrollTop, scrollLeft: 0 });
-const pointerRect = (left, top, right, bottom) => ({ left, top, right, bottom, height: bottom - top });
-
-function editorMarksOfText({ binding, byId }) {
+function editorMarksOfText(studio) {
+  const { binding, byId, type } = studio;
   const text = EDITOR_TEXT_LINES.join('\n');
-  const { warningsByLine, editorMarksHtml, unwrapMarkup, editorMirrorLayout, lineUnderPointer } = Object.fromEntries(['warningsByLine', 'editorMarksHtml', 'unwrapMarkup', 'editorMirrorLayout', 'lineUnderPointer'].map(name => [name, binding(name)]));
-  const marksHtml = (source, warnings) => unwrapMarkup(editorMarksHtml(source, warningsByLine(warnings)));
-  byId('ed').value = text;
+  binding('setDocument')({ text });
   const warnings = binding('compileMd')(text).warnings;
-  const marks = [{ line: 4, rects: [pointerRect(40, 100, 300, 117)] }, { line: 9, rects: [pointerRect(40, 200, 560, 217), pointerRect(40, 226, 120, 243)] }];
-  return structuredClone({
-    warnings,
-    byLine: [...warningsByLine([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])],
-    html: marksHtml(text, warnings),
-    htmlWithAStaleLine: marksHtml('one\n  two  ', [{ line: 2, message: 'm' }, { line: 9, message: 'gone' }]),
-    htmlUpToTheLastWarnedLine: marksHtml('a\nb\nc\nd', [{ line: 2, message: 'm' }]),
-    layouts: EDITOR_LAYOUTS.map(c => ({ ...c, style: editorTextStyle(c.size), box: editorBox(c.scrollTop, c.scrollbar), layout: editorMirrorLayout(editorTextStyle(c.size), editorBox(c.scrollTop, c.scrollbar)) })),
-    properties: binding('EDITOR_TEXT_LAYOUT_PROPERTIES'),
-    hits: [[50, 108], [50, 97], [50, 92], [301, 108], [100, 235], [130, 235], [10, 108]].map(([x, y]) => lineUnderPointer(marks, { x, y }, 26)),
-  });
+  binding('markWarningsInEditor')(warnings);
+  const out = { warnings: structuredClone(warnings), marked: warnedLinesIn(studio) };
+  out.byLine = structuredClone([...binding('warningsByLine')([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])]);
+  byId('ed').setSelectionRange(EDITOR_TEXT_LINES[0].length, EDITOR_TEXT_LINES[0].length);
+  type('\n');
+  out.afterALineAbove = warnedLinesIn(studio);
+  binding('markWarningsInEditor')(binding('compileMd')(byId('ed').value).warnings);
+  out.afterTheNextCompile = warnedLinesIn(studio);
+  binding('setDocument')({ text });
+  binding('markWarningsInEditor')(warnings);
+  return out;
 }
 
-function layEditorOut({ window, byId }) {
-  vi.spyOn(window, 'getComputedStyle').mockReturnValue(editorTextStyle(14.4));
-  const box = editorBox(0, 0);
-  Object.defineProperties(byId('ed'), Object.fromEntries(Object.entries(box).filter(([name]) => name !== 'scrollTop').map(([name, value]) => [name, { value }])));
+function layEditorOut({ window, document, byId }) {
+  const warnedLine = document.querySelectorAll('.pce-line')[5];
+  const box = function () { return this === warnedLine ? new window.DOMRect(...WARNED_LINE_BOX) : new window.DOMRect(0, 0, 0, 0); };
+  vi.spyOn(window.HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(box);
   Object.defineProperty(byId('ed-tip'), 'offsetWidth', { value: 100 });
-  const markedLineRects = function () { return this.dataset.line === '6' ? [new window.DOMRect(40, 140, 260, 17)] : []; };
-  vi.spyOn(window.HTMLSpanElement.prototype, 'getClientRects').mockImplementation(markedLineRects);
 }
 
-function editorTipFollowing({ window, binding, byId }) {
-  const [editor, marksLayer, marksText, tip] = ['ed', 'ed-marks', 'ed-marks-text', 'ed-tip'].map(byId);
-  const hover = (clientX, clientY) => editor.dispatchEvent(new window.MouseEvent('mousemove', { clientX, clientY }));
-  const press = (type, key) => editor.dispatchEvent(new window.KeyboardEvent(type, { key }));
+function editorTipFollowing({ window, binding, byId, document }) {
+  const [editor, tip] = ['ed', 'ed-tip'].map(byId);
+  const view = editor.closest('.st-editor');
+  const hover = (clientX, clientY) => editor.dispatchEvent(new window.MouseEvent('mousemove', { clientX, clientY, bubbles: true }));
+  const press = (type, key) => editor.dispatchEvent(new window.KeyboardEvent(type, { key, bubbles: true }));
   const out = {};
-  binding('markWarningsInEditor')(binding('compileMd')(editor.value).warnings);
-  out.shown = { hidden: marksLayer.hidden, html: marksText.innerHTML, width: marksText.style.width, frameWidth: marksLayer.style.width, transform: marksText.style.transform };
   hover(60, 150);
   out.tipOverAMark = { hidden: tip.hidden, text: tip.textContent };
   hover(60, 400);
   out.tipAwayFromMarks = tip.hidden;
   hover(60, 150);
-  editor.scrollTop = 321;
-  editor.dispatchEvent(new window.Event('scroll'));
-  out.afterScroll = { tipHidden: tip.hidden, transform: marksText.style.transform };
+  view.dispatchEvent(new window.Event('scroll'));
+  out.tipHiddenByAScroll = tip.hidden;
   editor.setSelectionRange(EDITOR_TEXT_LINES.slice(0, 5).join('\n').length + 3, EDITOR_TEXT_LINES.slice(0, 5).join('\n').length + 3);
   press('keyup', 'ArrowDown');
   out.tipAtTheCaretLine = { hidden: tip.hidden, text: tip.textContent, left: tip.style.left, top: tip.style.top };
@@ -789,7 +704,7 @@ function editorTipFollowing({ window, binding, byId }) {
   press('keyup', 'ArrowUp');
   out.tipOffTheMarkedLines = tip.hidden;
   binding('markWarningsInEditor')([]);
-  out.cleared = { hidden: marksLayer.hidden, html: marksText.innerHTML, tipHidden: tip.hidden };
+  out.cleared = { marked: warnedLinesIn({ document }), tipHidden: tip.hidden };
   return out;
 }
 
@@ -799,21 +714,34 @@ function editorMarksIn(studio) {
   return { ...out, ...editorTipFollowing(studio) };
 }
 
-const assertTheMirrorCopiesEveryLayoutProperty = copied => assert.deepEqual(LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY.filter(property => !copied.includes(property)), []);
+const lineNumberOf = ([line]) => line;
+const oneLineFurther = ([line, text]) => [line + 1, text];
+const MARKED_LINES = [[2, 'toc: maybe'], [5, '\tTab\t![x](/x.png)'], [6, '## 長い行です ![y](../y.png)'], [8, ':::nope']];
+const REASON_OF_LINE_6 = `image "../y.png" not embedded: '..' leaves the document's folder; its alt text is shown instead`;
 
-describe('the editor underlines the line of each warning in a layer that wraps and scrolls with it issue 128', () => {
+describe('the editor underlines the line of each warning and tells its reason issue 128', () => {
   const out = {};
   beforeAll(async () => {
     Object.assign(out, await withStudio({ width: 1200 }, editorMarksIn));
     assertTheEditorSourcesWireTheMarks();
-    assertTheMarksLayerHtml(out);
   });
-  for (const [k, { size, scrollTop, scrollbar }] of EDITOR_LAYOUTS.entries()) {
-    test(`size=${size} scroll=${scrollTop} scrollbar=${scrollbar}`, () => assertTheMirrorLaysOutLikeTheTextarea(out.layouts[k], out.properties));
-  }
-  afterAll(() => {
-    assertTheMirrorCopiesEveryLayoutProperty(out.properties);
-    assertTheLayerShowsHidesAndScrolls(out);
+  test('each line with a warning is marked, once however many warnings it has', () => {
+    assert.deepEqual(out.warnings.map(warningLineOf), [2, 5, 6, 8]);
+    assert.deepEqual(out.byLine, [[6, ['B', 'C']], [2, ['A']]]);
+    assert.deepEqual(out.marked, MARKED_LINES);
+  });
+  test('the marks stay on their line numbers while the text changes, and move with the next compile', () => {
+    assert.deepEqual(out.afterALineAbove.map(lineNumberOf), [2, 5, 6, 8], 'the editor redraws its lines on every edit, and the marks are drawn again');
+    assert.deepEqual(out.afterTheNextCompile, MARKED_LINES.map(oneLineFurther));
+  });
+  test('the reason shows under the pointer or the caret, and hides while typing, scrolling or away', () => {
+    assert.deepEqual(out.tipOverAMark, { hidden: false, text: REASON_OF_LINE_6 });
+    assert.equal(out.tipAwayFromMarks, true);
+    assert.equal(out.tipHiddenByAScroll, true);
+    assert.deepEqual(out.tipAtTheCaretLine, { hidden: false, text: REASON_OF_LINE_6, left: '52px', top: '175px' }, 'moving the caret onto a marked line shows its reason under the line, without a mouse');
+    assert.equal(out.tipWhileTyping, true, 'typing does not pop the reason up');
+    assert.equal(out.tipOffTheMarkedLines, true);
+    assert.deepEqual(out.cleared, { marked: [], tipHidden: true });
   });
 });
 

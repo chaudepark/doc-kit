@@ -10,7 +10,7 @@ import { rustRunnerOses } from '../../scripts/ci-plan.js';
 import * as buildPackage from '../../scripts/build-package.js';
 import * as minifyJs from '../../scripts/minify-js.js';
 import * as vendor from '../../scripts/vendor.js';
-import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
+import { classicScriptSource, vendoredStylesheets } from '../../packages/cli/cli/studio-scripts.ts';
 
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
 const EVERYWHERE = ['ubuntu-22.04', 'macos-latest', 'windows-latest'];
@@ -254,12 +254,48 @@ test('vendor: make build bundles and minifies only the exports the package modul
   assert.equal(path.relative(REPO, vendor.VENDOR_DIR), 'packages/cli/vendor');
 });
 
+const MULTI_MODULE_LIBRARY = {
+  'package.json': JSON.stringify({ name: 'multi-lib', type: 'module', exports: { '.': './core.js', './extra': './extra.js', './register': './register.js', './style.css': './dist/style.css' } }),
+  'core.js': 'export const core = () => "core";\nexport const shared = () => "shared from core";\nexport const spare = () => "spare core";\n',
+  'extra.js': 'export const extra = () => "extra";\nexport const shared = () => "shared from extra";\n',
+  'register.js': 'globalThis.registered = "registered by a side effect";\nexport default 1;\n',
+  'dist/style.css': '.x{color:red}\n',
+  LICENSE: 'MIT\r\nCopyright\r\n',
+};
+
+function multiModuleLibrary() {
+  const nodeModules = `${temporaryDirectory()}/node_modules`;
+  for (const [rel, text] of Object.entries(MULTI_MODULE_LIBRARY)) {
+    fs.mkdirSync(path.dirname(`${nodeModules}/multi-lib/${rel}`), { recursive: true });
+    fs.writeFileSync(`${nodeModules}/multi-lib/${rel}`, text);
+  }
+  return nodeModules;
+}
+
+test('vendor: a library of several modules bundles each imported name from the first module that exports it, keeps the side effects of the others, and copies its stylesheets and licence', async () => {
+  const [nodeModules, to] = [multiModuleLibrary(), temporaryDirectory()];
+  const libraries = { multi: ['multi-lib', 'multi-lib/extra', 'multi-lib/register', 'multi-lib/style.css'] };
+  const source = "import { core, extra, shared } from '../../vendor/multi/index.js';\nconst used = [core(), extra(), shared(), globalThis.registered];\nexport { used };\n";
+  const vendored = await vendor.vendor({ nodeModules, to, root: packageImporting({ 'studio/js/a.ts': source }), libraries });
+  assert.deepEqual(vendored.get('multi').names, ['core', 'extra', 'shared']);
+  assert.equal(fs.readFileSync(`${to}/multi/index.d.ts`, 'utf-8'), "export { core, shared } from 'multi-lib';\nexport { extra } from 'multi-lib/extra';\nexport type * from 'multi-lib';\nexport type * from 'multi-lib/extra';\nexport type * from 'multi-lib/register';\n");
+  const bundle = fs.readFileSync(`${to}/multi/index.js`, 'utf-8');
+  assert.ok(!bundle.includes('spare core') && !bundle.includes('shared from extra'), bundle);
+  assert.equal(vm.runInNewContext(`${classicScriptSource(source, to)}JSON.stringify(used);`), '["core","extra","shared from core","registered by a side effect"]');
+  assert.equal(fs.readFileSync(`${to}/multi/${vendor.STYLESHEET}`, 'utf-8'), '.x{color:red}\n');
+  assert.equal(vendoredStylesheets(to), '.x{color:red}\n', 'the Studio page inlines the stylesheet of every vendored library');
+  assert.equal(vendor.libraryPackage(libraries.multi), 'multi-lib');
+  assert.equal(fs.readFileSync(`${to}/multi/${vendor.LICENSE}`, 'utf-8'), 'MIT\nCopyright\n', 'the licence is copied with the line endings git checks it out with, so a fresh copy matches the committed one');
+  const missing = packageImporting({ 'studio/js/b.ts': "import { nowhere } from '../../vendor/multi/index.js';\n" });
+  await assert.rejects(vendor.vendor({ nodeModules, to, root: missing, libraries }), /export no nowhere/);
+});
+
 test.skipIf(!fs.existsSync(`${vendor.NODE_MODULES}/rolldown`) && 'make deps installs the vendored libraries')('vendor: the committed copies are the pinned libraries bundled for the current modules, and each stays small', async () => {
   const fresh = temporaryDirectory();
   await vendor.vendor({ to: fresh });
   assert.deepEqual(filesUnder(vendor.VENDOR_DIR), filesUnder(fresh), 'run make build');
   for (const rel of filesUnder(fresh)) assert.ok(fs.readFileSync(`${fresh}/${rel}`).equals(fs.readFileSync(`${vendor.VENDOR_DIR}/${rel}`)), `packages/cli/vendor/${rel} is stale: run make build`);
-  for (const name of Object.values(vendor.LIBRARIES).map(vendor.packageName)) {
+  for (const name of Object.values(vendor.LIBRARIES).map(vendor.libraryPackage)) {
     assert.equal(JSON.parse(fs.readFileSync(`${vendor.NODE_MODULES}/${name}/package.json`, 'utf-8')).version, vendor.pinnedVersion(name), `node_modules holds the pinned ${name}: run make deps`);
   }
   for (const library of Object.keys(vendor.LIBRARIES)) {
@@ -281,4 +317,5 @@ test('vendor: a Studio module that imports a vendored library declares it in the
   assert.throws(() => classicScriptSource(source, to), /Studio JS asset not found: .*fake\/classic\.js/);
   for (const library of Object.keys(vendor.LIBRARIES)) assert.ok(studioModulesImporting(library).length <= 1, `${library}: one Studio module imports it and exports what the others need, since the modules share one scope`);
   assert.deepEqual(studioModulesImporting('entities'), ['compiler-escape.ts'], 'the compiler decodes character references in Studio too');
+  assert.deepEqual(studioModulesImporting('prism-code-editor'), ['editor.ts'], 'the editor module creates the one editor and hands the others what they need');
 });

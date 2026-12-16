@@ -40,7 +40,15 @@
     "studio/js/manifest.json",
     "studio/scripts.min.json",
     "studio/styles/studio.css",
-    "vendor/*/index.js",
+    "vendor/*/index.css",
+    "vendor/css-parser-algorithms/index.js",
+    "vendor/css-tokenizer/index.js",
+    "vendor/culori/index.js",
+    "vendor/didyoumean2/index.js",
+    "vendor/entities/index.js",
+    "vendor/htmlparser2/index.js",
+    "vendor/noble-hashes/index.js",
+    "vendor/zod/index.js",
     "vendor/*/LICENSE"
   ],
   "engines": {

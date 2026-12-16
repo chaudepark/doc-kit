@@ -233,7 +233,13 @@ function fileHandle(name, text) {
 }
 
 const bindingsOf = (binding, names) => Object.fromEntries(names.map(name => [name, binding(name)]));
-const SAVING = ['openFile', 'loadIncomingText', 'saveFile', 'saveFileAs', 'openByPath', 'pushHistory', 'loadPreset', 'doUndo', 'markDirty', 'newDocument', 'applyOpenedFolder', 'setDocument', 'appState'];
+const SAVING = ['openFile', 'loadIncomingText', 'saveFile', 'saveFileAs', 'openByPath', 'loadPreset', 'doUndo', 'markDirty', 'newDocument', 'applyOpenedFolder', 'setDocument', 'appState'];
+
+const typeOver = (editor, text) => {
+  editor.focus();
+  editor.select();
+  editor.ownerDocument.execCommand('insertText', false, text);
+};
 
 function savingIn({ window, binding, byId }, fetch) {
   return {
@@ -274,12 +280,11 @@ async function assertPickedHandlesStayWithTheirDocument(saving) {
 }
 
 async function assertServerSavesNeverPostToAnOldPath(saving, fetch) {
-  const { window, editor, appState, openByPath, pushHistory, loadPreset, doUndo, saveFile, saveFileAs } = saving;
+  const { window, editor, appState, openByPath, loadPreset, doUndo, saveFile, saveFileAs } = saving;
   appState.isStudioServer = true;
   await openByPath('/work/doc.md', 'doc.md');
   assert.strictEqual(appState.currentPath, '/work/doc.md');
-  editor.value = '# Unsaved edit';
-  pushHistory(true);
+  typeOver(editor, '# Unsaved edit');
   await loadPreset('runbook', 'Runbook loaded');
   assert.strictEqual(appState.currentPath, null);
   assert.strictEqual(appState.fileHandle, null);
@@ -361,13 +366,12 @@ const browserSavesKeepToTheirDocument = fetch => async studio => {
 };
 
 const desktopSavesKeepToTheirDocument = desktop => async ({ window, binding, byId }) => {
-  const { openByPath, pushHistory, loadPreset, doUndo, saveFile, markDirty, appState } = bindingsOf(binding, SAVING);
+  const { openByPath, loadPreset, doUndo, saveFile, markDirty, appState } = bindingsOf(binding, SAVING);
   const editor = byId('ed');
   const asked = command => desktop.mock.calls.some(([called]) => called === command);
   await openByPath('/work/orig.md', 'orig.md');
   assert.strictEqual(appState.currentPath, '/work/orig.md');
-  editor.value = '# Important edit';
-  pushHistory(true);
+  typeOver(editor, '# Important edit');
   await loadPreset('guide', 'Welcome');
   assert.strictEqual(appState.currentPath, null);
   doUndo();
@@ -472,28 +476,65 @@ function assertTheImeComposesEverywhere(studio) {
 
 test('studio js ime composition guards', () => withStudio({ languages: ['ja-JP'] }, assertTheImeComposesEverywhere));
 
-function typingIn({ window, binding, byId }) {
+function commitTheCompositionWithEnter(window, field) {
+  field.dispatchEvent(new window.CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+  field.dispatchEvent(new window.CompositionEvent('compositionend', { bubbles: true, data: '日本' }));
+  const enter = keydown(window, { key: 'Enter', keyCode: 13, isComposing: false });
+  field.dispatchEvent(enter);
+  field.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'Enter', keyCode: 13, bubbles: true }));
+  return enter;
+}
+
+function assertAnEnterRightAfterCompositionEndCommitsOnly({ window, binding, byId }) {
   const editor = byId('ed');
-  const clock = { now: 1000 };
-  vi.spyOn(window.Date, 'now').mockImplementation(() => clock.now);
-  const typeCharacter = (at, ch) => {
-    editor.value = editor.value.slice(0, at) + ch + editor.value.slice(at);
-    editor.setSelectionRange(at + ch.length, at + ch.length);
-    clock.now += 100;
-    editor.dispatchEvent(new window.InputEvent('input', { bubbles: true, inputType: 'insertText', data: ch }));
-    return at + ch.length;
-  };
+  binding('setDocument')({ text: '- 日本と日本' });
+  editor.focus();
+  editor.setSelectionRange(editor.value.length, editor.value.length);
+  const commit = commitTheCompositionWithEnter(window, editor);
+  assert.strictEqual(commit.defaultPrevented, false, 'the Enter that commits the conversion is left to the IME');
+  assert.strictEqual(editor.value, '- 日本と日本', 'the Enter that commits the conversion does not continue the list');
+  const next = keydown(window, { key: 'Enter', keyCode: 13 });
+  editor.dispatchEvent(next);
+  assert.strictEqual(next.defaultPrevented, true);
+  assert.strictEqual(editor.value, '- 日本と日本\n- ', 'the next Enter, after the commit key came up, continues the list');
+  binding('openFind')(false);
+  byId('find-in').value = '日本';
+  byId('find-in').dispatchEvent(new window.InputEvent('input', { bubbles: true }));
+  const found = byId('find-cnt').textContent;
+  assert.strictEqual(commitTheCompositionWithEnter(window, byId('find-in')).defaultPrevented, false);
+  assert.strictEqual(byId('find-cnt').textContent, found, 'the commit Enter in the find field does not jump to the next match');
+  binding('closeFind')();
+  binding('openCmd')();
+  byId('cmd-in').value = '白紙';
+  binding('renderCmdList')();
+  commitTheCompositionWithEnter(window, byId('cmd-in'));
+  assert.strictEqual(byId('cmd-palette').classList.contains('open'), true, 'the commit Enter in the palette does not run a command');
+  assert.strictEqual(editor.value, '- 日本と日本\n- ');
+}
+
+test('studio js an enter that arrives just after compositionend commits the ime and runs nothing', () => withStudio({ languages: ['ja-JP'] }, assertAnEnterRightAfterCompositionEndCommitsOnly));
+
+function typingIn({ binding, byId, type }) {
+  const editor = byId('ed');
+  const history = binding('editorHistory');
   return {
     editor,
-    clock,
-    typeAt: (at, text) => [...text].reduce(typeCharacter, at),
+    typeAt(at, text) {
+      editor.focus();
+      editor.setSelectionRange(at, at);
+      type(text);
+    },
     steps(start) {
       binding('setDocument')({ text: start });
-      return () => binding('hist').length;
+      return () => {
+        let steps = 1;
+        while (history.has(-steps)) steps++;
+        return steps;
+      };
     },
     undoAll() {
       const seen = [];
-      while (binding('historyIndex') > 0) {
+      while (history.has(-1)) {
         binding('doUndo')();
         seen.push(editor.value);
       }
@@ -512,14 +553,66 @@ function assertUndoGroupsTypingByWhatWasTyped(studio) {
   for (const start of ['', 'end\n']) {
     typing.steps(start);
     typing.typeAt(0, 'a\nb\nc');
-    assert.deepStrictEqual(typing.undoAll(), [`a\nb${start}`, `a${start}`, start], `undo after typing lines into ${JSON.stringify(start)}`);
+    assert.deepStrictEqual(typing.undoAll(), [`a\nb\n${start}`, `a\nb${start}`, `a\n${start}`, `a${start}`, start], `undo after typing lines into ${JSON.stringify(start)}`);
   }
   const n = typing.steps('');
-  typing.typeAt(0, 'ab');
-  typing.clock.now += 2000;
-  typing.typeAt(2, 'cd');
-  assert.strictEqual(n(), 3);
+  typing.typeAt(0, 'ab cd');
+  assert.strictEqual(n(), 3, 'a space starts the next undo step, so each typed word undoes on its own');
 }
+
+function findAndReplaceIn({ window, document, binding, byId, click }) {
+  const editor = byId('ed');
+  const count = () => byId('find-cnt').textContent;
+  const selected = () => editor.value.slice(editor.selectionStart, editor.selectionEnd);
+  const hits = () => editor.closest('.st-editor').querySelectorAll('.st-find-hits span').length;
+  binding('setDocument')({ text: 'Foo foo\nfood FOO' });
+  editor.setSelectionRange(0, 0);
+  binding('openFind')(true);
+  byId('find-in').value = 'foo';
+  byId('find-in').dispatchEvent(new window.InputEvent('input', { bubbles: true }));
+  const out = { all: [count(), selected(), hits()] };
+  byId('find-in').dispatchEvent(keydown(window, { key: 'Enter' }));
+  byId('find-in').dispatchEvent(keydown(window, { key: 'Enter', shiftKey: true }));
+  byId('find-in').dispatchEvent(keydown(window, { key: 'Enter', shiftKey: true }));
+  out.wrapsBack = [count(), editor.selectionStart];
+  click(byId('find-case'));
+  out.matchCase = [count(), editor.selectionStart];
+  click(byId('find-case'));
+  byId('rep-in').value = 'bar';
+  byId('rep-in').focus();
+  click(byId('rep-one'));
+  out.replacedOne = [editor.value, count(), document.activeElement === byId('rep-in')];
+  click(byId('rep-all'));
+  out.replacedAll = [editor.value, count(), byId('toast').textContent];
+  binding('doUndo')();
+  out.undoneAtOnce = editor.value;
+  binding('closeFind')();
+  out.closed = hits();
+  out.replacedToast = binding('uiText')('toast.undoable', { action: binding('uiCount')('toast.replaced', 3) });
+  return out;
+}
+
+function assertFindAndReplaceRunOnTheEditorSearch(studio) {
+  const out = findAndReplaceIn(studio);
+  assert.deepStrictEqual(out.all, ['1/4', 'Foo', 4], 'every match counts and is highlighted, and the one nearest the caret is selected');
+  assert.deepStrictEqual(out.wrapsBack, ['4/4', 13], 'Enter goes to the next match, Shift+Enter back, wrapping around');
+  assert.deepStrictEqual(out.matchCase, ['1/2', 4], 'Aa keeps only the matches of the same case');
+  assert.deepStrictEqual(out.replacedOne, ['bar foo\nfood FOO', '1/3', true], 'Replace changes the current match and keeps the focus in the find bar');
+  assert.deepStrictEqual(out.replacedAll, ['bar bar\nbard bar', '0/0', out.replacedToast]);
+  assert.equal(out.undoneAtOnce, 'bar foo\nfood FOO', 'Replace All is one undo step');
+  assert.equal(out.closed, 0, 'closing the find bar clears the highlights');
+}
+
+test('studio renders a document it sets right away and leaves no render pending behind it', () => withStudio({}, async ({ binding }) => {
+  binding('setDocument')({ name: 'kept.md', text: '# Kept', keepHistory: true });
+  const appState = binding('appState');
+  assert.match(appState.lastHtml, /Kept/, 'the preview shows the new document at once');
+  appState.lastHtml = 'not rendered again';
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(appState.lastHtml, 'not rendered again', 'the edit that put the text in the editor asked for a render that the render already did');
+}));
+
+test('studio find and replace count select and replace the matches of the editor search', () => withStudio({}, assertFindAndReplaceRunOnTheEditorSearch));
 
 test('studio undo groups typing by what was typed not by how the document ends issue 82', () => withStudio({}, assertUndoGroupsTypingByWhatWasTyped));
 

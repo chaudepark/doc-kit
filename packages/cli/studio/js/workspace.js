@@ -263,23 +263,16 @@ function readmeOrFirstFile(files) {
 }
 
 function setDocument({ name, path, handle, text = '', dirty, toast, keepHistory, existingFile = false } = {}) {
-  if (keepHistory) pushHistory(true);
   appState.docSeq++;
   appState.fileHandle = handle || null;
-  editor.value = text;
-  editor.selectionStart = 0;
-  editor.selectionEnd = 0;
+  setViewMode(viewForDocument(text, existingFile));
+  if (keepHistory) editText(text, [0, editor.value.length], [0, 0]);
+  else setEditorText(text);
   setFileMeta(name || 'untitled.md', path || null, Boolean(dirty));
   revealOpenFileInSidebar();
-  setViewMode(viewForDocument(text, existingFile));
-  recordDocumentInHistory(text, keepHistory);
+  updateHistUI();
   render();
   announceDocument(toast, keepHistory);
-}
-
-function recordDocumentInHistory(text, keepHistory) {
-  if (keepHistory) { pushHistory(true); return; }
-  resetHistory(text);
 }
 
 function announceDocument(toast, keepHistory) {

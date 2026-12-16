@@ -2,6 +2,7 @@
   "comment": "Load order of the Studio scripts. make build minifies each into ../scripts.min.json; dockit joins them in this order into one IIFE; tests read the same list.",
   "modules": [
     "i18n.js",
+    "editor.js",
     "state.js",
     "schemas/page.js",
     "schemas/settings.js",

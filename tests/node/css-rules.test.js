@@ -49,8 +49,8 @@ test.skipIf(NEEDS_DEPS)('stylelint holds the css rules: each fires on its bad sa
 test.skipIf(NEEDS_DEPS)('the css of the product and the site passes stylelint', () => {
   const make = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
   const files = make.match(/^CSS_FILES \?= (.+)$/m)[1].split(' ');
-  const css = spawnSync('git', ['ls-files', '*.css', ':!:tests/fixtures/**'], { cwd: REPO, encoding: 'utf-8' }).stdout.split('\n').filter(rel => rel !== '' && rel !== 'packages/cli/assets/kit.css');
-  assert.deepEqual(css.filter(rel => !files.includes(rel)), [], 'every CSS source is linted (the built assets/kit.css is held by make check-drift, the samples under tests/fixtures/ by the test above)');
+  const css = spawnSync('git', ['ls-files', '*.css', ':!:tests/fixtures/**', ':!:packages/cli/vendor/**'], { cwd: REPO, encoding: 'utf-8' }).stdout.split('\n').filter(rel => rel !== '' && rel !== 'packages/cli/assets/kit.css');
+  assert.deepEqual(css.filter(rel => !files.includes(rel)), [], 'every CSS source is linted (the built assets/kit.css and the vendored libraries\' stylesheets are held by make check-drift, the samples under tests/fixtures/ by the test above)');
   assert.deepEqual(stylelintFindings(files), {});
 });
 

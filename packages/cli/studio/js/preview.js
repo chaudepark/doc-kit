@@ -47,8 +47,9 @@ function postToPreview(msg) {
 
 function syncPreviewScroll() {
   if (!appState.syncScroll) return;
-  const maxEd = Math.max(1, editor.scrollHeight - editor.clientHeight);
-  postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, editor.scrollTop / maxEd)) });
+  const view = editorView.container;
+  const maxEd = Math.max(1, view.scrollHeight - view.clientHeight);
+  postToPreview({ type: 'scroll', ratio: Math.max(0, Math.min(1, view.scrollTop / maxEd)) });
 }
 
 function onPreviewLink(href) {
@@ -154,7 +155,15 @@ function previewParts(c) {
   return { shell: shell + html.slice(at), parts };
 }
 
+let renderTimer = 0;
+
+function renderSoon() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, 55);
+}
+
 function render() {
+  clearTimeout(renderTimer);
   const t0 = performance.now();
   const c = compileMd(editor.value, appState.currentName, { kitCss: KIT_CSS, kitJs: KIT_JS, messageLang: studioLang });
   appState.lastHtml = c.fullHtml;
@@ -182,7 +191,7 @@ function keepBrowserDraftButNeverOnDesktop() {
   try { localStorage.setItem('dk-studio-draft', editor.value); } catch (_) {}
 }
 
-editor.addEventListener('scroll', () => {
+editorView.container.addEventListener('scroll', () => {
   if (!appState.syncScroll) return;
   if (appState.scrollRaf) cancelAnimationFrame(appState.scrollRaf);
   appState.scrollRaf = requestAnimationFrame(() => { appState.scrollRaf = 0; syncPreviewScroll(); });

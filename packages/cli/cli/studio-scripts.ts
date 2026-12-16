@@ -10,6 +10,7 @@ const RELATIVE_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{[^}]*\} from '\.{1,2}\/
 const VENDORED_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{([^}]*)\} from '(?:\.\.\/)+vendor\/([\w-]+)\/index\.js';\n?/g;
 export const VENDOR_DIR = `${PKG_DIR}/vendor`;
 export const VENDORED_CLASSIC_SCRIPT = 'classic.js';
+export const VENDORED_STYLESHEET = 'index.css';
 export const STUDIO_SCRIPTS_FILE = 'scripts.min.json';
 
 export class StudioAssetError extends Error {}
@@ -52,6 +53,11 @@ function vendoredDeclaration(vendorDir: string, imported: string, library: strin
 export function classicScriptSource(moduleSource: string, vendorDir: string = VENDOR_DIR): string {
   const declared = moduleSource.replace(VENDORED_IMPORT_STATEMENT, (_, imported: string, library: string) => vendoredDeclaration(vendorDir, imported, library));
   return declared.replace(MODULE_EXPORT_STATEMENT, '').replace(RELATIVE_IMPORT_STATEMENT, '');
+}
+
+export function vendoredStylesheets(vendorDir: string = VENDOR_DIR): string {
+  const sheets = fs.readdirSync(vendorDir).sort().map(library => joinPath(vendorDir, `${library}/${VENDORED_STYLESHEET}`)).filter(sheet => fs.existsSync(sheet));
+  return sheets.map(sheet => decodeUtf8(fs.readFileSync(sheet))).join('');
 }
 
 function prebuiltStudioScript(scripts: ReadonlyMap<string, string>, file: string, name: string): string {

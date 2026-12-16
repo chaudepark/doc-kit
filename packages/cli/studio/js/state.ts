@@ -1,3 +1,4 @@
+import { editor } from './editor.ts';
 import { hasDesktopBridge, invokeDesktop } from './schemas/desktop.ts';
 import { datasetOf, isEnabledAndShown, isShownFocusTarget, pageElement, taggedPageElement, titleOf } from './schemas/page.ts';
 import { savedEditorFontSize } from './schemas/settings.ts';
@@ -5,7 +6,6 @@ import { savedEditorFontSize } from './schemas/settings.ts';
 const KIT_CSS = taggedPageElement('script', 'kit-css').textContent;
 const KIT_JS = taggedPageElement('script', 'kit-js').textContent;
 
-const editor = taggedPageElement('textarea', 'ed');
 const previewFrame = taggedPageElement('iframe', 'pv');
 const stat = pageElement('stat');
 const statPos = pageElement('stat-pos');
@@ -103,7 +103,29 @@ type ImeKeyEvent = { readonly isComposing?: boolean; readonly keyCode?: number; 
 
 const visW = (text: string): number => [...text.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((width, char) => width + (char > '\u2e7f' ? 2 : 1), 0);
 const errorText = (error: unknown): string => (error && typeof error === 'object' && 'message' in error && error.message ? String(error.message) : String(error));
-const isImeComposing = (event: ImeKeyEvent | null | undefined): boolean => Boolean(event && (event.isComposing || event.keyCode === 229 || event.key === 'Process'));
+const isImeComposing = (event: ImeKeyEvent): boolean => Boolean(event.isComposing || event.keyCode === 229 || event.key === 'Process');
+
+const IME_COMMIT_KEY_MS = 500;
+let compositionEndedAt = Number.NEGATIVE_INFINITY;
+
+function noteCompositionEnd(): void {
+  compositionEndedAt = performance.now();
+}
+
+function forgetCompositionEnd(): void {
+  compositionEndedAt = Number.NEGATIVE_INFINITY;
+}
+
+function keepImeKeysFromCommands(event: KeyboardEvent): void {
+  const commitsTheComposition = performance.now() - compositionEndedAt < IME_COMMIT_KEY_MS;
+  forgetCompositionEnd();
+  if (commitsTheComposition || isImeComposing(event)) event.stopImmediatePropagation();
+}
+
+document.addEventListener('compositionend', noteCompositionEnd, true);
+document.addEventListener('keyup', forgetCompositionEnd, true);
+document.addEventListener('pointerdown', forgetCompositionEnd, true);
+document.addEventListener('keydown', keepImeKeysFromCommands, true);
 
 const focusablesIn = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll('button, input, textarea, select, [tabindex="0"]')].filter(isEnabledAndShown);
 
@@ -188,4 +210,4 @@ function showEditorIfReading(): void {
 
 const viewForDocument = (text: string, existingFile: unknown): string => (existingFile && text.trim() ? 'preview' : 'split');
 
-export { IS_TAURI, KIT_CSS, KIT_JS, STUDIO_TOKEN, appState, bodyEl, cmdBg, cmdIn, cmdList, docBody, docButton, docPop, docTitle, dropEl, editor, envBadge, errorText, exportButton, exportMenu, fileLabel, fileNameEl, focusablesIn, inReadingView, isImeComposing, linkCancelButton, linkMod, linkUrlEl, markDirty, moreButton, moreMenu, previewFrame, redoButton, restoreFocus, setFileMeta, setViewMode, showEditorIfReading, showToast, sideFilter, sideHandle, sideList, sideTitle, slashMenu, splitEl, splitHandle, stat, statCount, statHist, statPos, studioApiHeaders, syncButton, syncNativeDirty, tauriInvoke, toastEl, toggleReadingView, trapTab, undoButton, viewForDocument, visW };
+export { IS_TAURI, KIT_CSS, KIT_JS, STUDIO_TOKEN, appState, bodyEl, cmdBg, cmdIn, cmdList, docBody, docButton, docPop, docTitle, dropEl, envBadge, errorText, exportButton, exportMenu, fileLabel, fileNameEl, focusablesIn, inReadingView, linkCancelButton, linkMod, linkUrlEl, markDirty, moreButton, moreMenu, previewFrame, redoButton, restoreFocus, setFileMeta, setViewMode, showEditorIfReading, showToast, sideFilter, sideHandle, sideList, sideTitle, slashMenu, splitEl, splitHandle, stat, statCount, statHist, statPos, studioApiHeaders, syncButton, syncNativeDirty, tauriInvoke, toastEl, toggleReadingView, trapTab, undoButton, viewForDocument, visW };

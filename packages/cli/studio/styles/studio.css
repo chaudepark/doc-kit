@@ -205,15 +205,23 @@ button, input, select, textarea { font-family: inherit; }
 
 .st-editor-wrap { position: relative; flex: 1; display: flex; min-height: 0; background: var(--bg); }
 .st-editor {
-  flex: 1; width: 100%; height: 100%; padding: 1.25rem clamp(1rem, 3vw, 2.25rem) 4rem;
-  border: 0; outline: none; resize: none; background: transparent; color: #e0e4eb;
-  font: 400 var(--ed-size)/1.8 var(--mono); tab-size: 2; caret-color: var(--acc);
+  --padding-inline: clamp(1rem, 3vw, 2.25rem);
+  --pce-cursor: var(--acc);
+  --pce-selection: rgba(110, 180, 255, .28);
+  flex: 1; width: 100%; height: 100%; color: #e0e4eb;
+  font: 400 var(--ed-size)/1.8 var(--mono);
 }
-.st-editor::placeholder { color: var(--mut); }
-.st-editor { position: relative; z-index: 1; }
-.st-ed-marks { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; }
-.st-ed-marks-text { display: block; color: transparent; }
-.st-ed-warn { text-decoration: underline wavy var(--warn); text-decoration-skip-ink: none; text-underline-offset: .3em; }
+.st-editor .pce-wrapper { margin: 1.25rem 0 4rem; }
+.st-editor .pce-textarea { outline: none; }
+.st-editor .pce-textarea::placeholder { color: var(--mut); }
+.st-editor .token.title, .st-editor .token.important { color: var(--acc2); }
+.st-editor .token.punctuation, .st-editor .token.comment, .st-editor .token.hr { color: var(--mut); }
+.st-editor .token.code, .st-editor .token.code-snippet { color: var(--ok); }
+.st-editor .token.url, .st-editor .token.blockquote, .st-editor .token.list { color: var(--acc); }
+.st-editor .token.bold, .st-editor .token.italic, .st-editor .token.strike, .st-editor .token.tag, .st-editor .token.front-matter-block { color: var(--fg2); }
+.st-editor .st-ed-warn { text-decoration: underline wavy var(--warn); text-decoration-skip-ink: none; text-underline-offset: .3em; }
+.st-find-hits span { background: rgba(240, 195, 109, .22); border-radius: 2px; }
+.st-find-hits .pce-match { background: rgba(240, 195, 109, .5); }
 .st-ed-tip {
   position: fixed; z-index: 60; max-width: min(28rem, calc(100vw - 1rem)); padding: .4rem .6rem; border-radius: var(--r-sm);
   background: var(--s1); color: var(--fg); box-shadow: var(--shadow); font-size: .75rem; line-height: 1.5; white-space: pre-line; pointer-events: none;

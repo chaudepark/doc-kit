@@ -1,5 +1,6 @@
 import { uiText } from './language.ts';
-import { IS_TAURI, editor, errorText, linkCancelButton, linkMod, linkUrlEl, restoreFocus, showToast, tauriInvoke } from './state.ts';
+import { editor } from './editor.ts';
+import { IS_TAURI, errorText, linkCancelButton, linkMod, linkUrlEl, restoreFocus, showToast, tauriInvoke } from './state.ts';
 
 const EXTERNAL_URL_MAX = 2048;
 const EXTERNAL_URL_CONTROL_WHITESPACE_INVISIBLE_OR_BIDI_CHARACTER = /[\p{Cc}\p{White_Space}\\­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￻\u{E0000}-\u{E0FFF}]/u;

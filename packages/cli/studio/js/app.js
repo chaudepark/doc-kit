@@ -1,21 +1,17 @@
 renderEditedTextWith(render);
 jumpToLinesOfFindingsWith(jumpToLine);
 
-let renderTimer = 0;
 editor.addEventListener('input', () => {
-  pushHistory(false);
   markDirty(true);
   checkSlashTrigger();
   updateCursorStats();
-  clearTimeout(renderTimer);
-  renderTimer = setTimeout(render, 55);
+  renderSoon();
 });
 editor.addEventListener('keyup', updateCursorStats);
 editor.addEventListener('click', () => { updateCursorStats(); checkSlashTrigger(); });
 
 let edTabLeaves = false;
 editor.addEventListener('keydown', e => {
-  if (isImeComposing(e)) return;
   const tabLeavesEditorAfterEscape = edTabLeaves;
   edTabLeaves = false;
   if (slashMenu.classList.contains('open') && handledKeyInOpenSlashMenu(e)) return;
@@ -47,18 +43,16 @@ function rerenderSlashMenuForTypedQuery() {
 function indentOrOutdentWithTabUnlessLeavingEditor(e, tabLeavesEditorAfterEscape) {
   if (tabLeavesEditorAfterEscape) return;
   e.preventDefault();
-  pushHistory(true);
   replaceSelectedLinesForTab(e.shiftKey, editor.selectionStart, editor.selectionEnd);
-  pushHistory(true);
-  markDirty(true);
-  render();
 }
 
 function replaceSelectedLinesForTab(outdent, s, end) {
   const ls = editor.value.lastIndexOf('\n', s - 1) + 1;
-  if (outdent) { editor.setRangeText(editor.value.slice(ls, end).replace(/^  /gm, ''), ls, end, 'select'); return; }
-  if (s !== end && editor.value.slice(s, end).includes('\n')) { editor.setRangeText(editor.value.slice(ls, end).replace(/^/gm, '  '), ls, end, 'select'); return; }
-  editor.setRangeText('  ', s, end, 'end');
+  const indentEachLine = outdent || (s !== end && editor.value.slice(s, end).includes('\n'));
+  if (!indentEachLine) { editText('  ', [s, end], [s + 2, s + 2]); return; }
+  const lines = editor.value.slice(ls, end);
+  const changed = outdent ? lines.replace(/^  /gm, '') : lines.replace(/^/gm, '  ');
+  editText(changed, [ls, end], [ls, ls + changed.length]);
 }
 
 function isPlainEnterWithCollapsedSelection(e) {
@@ -70,11 +64,8 @@ function continueOrEndMarkdownListOnEnter(e) {
   const edit = markdownListEditOnEnter(line, ls, pos);
   if (!edit) return;
   e.preventDefault();
-  pushHistory(true);
-  editor.setRangeText(edit.text, edit.from, pos, 'end');
-  pushHistory(true);
-  markDirty(true);
-  render();
+  const end = edit.from + edit.text.length;
+  editText(edit.text, [edit.from, pos], [end, end]);
 }
 
 function markdownListEditOnEnter(line, lineStart, pos) {
@@ -161,14 +152,17 @@ function droppedAFolder(e) {
 }
 
 document.addEventListener('keydown', e => {
-  if (isImeComposing(e)) return;
-  if (e.key === 'Escape') { closeEverythingOpenOnEscape(); return; }
+  if (e.key === 'Escape') closeEverythingOpenOnEscape();
+});
+
+document.addEventListener('keydown', e => {
   const cmd = commandForKey(e);
-  if (!cmd || nativeMenuRunsThisShortcut(cmd, e)) return;
-  if (shortcutIsSwitchedOffHere(cmd)) return;
+  if (!cmd || shortcutIsSwitchedOffHere(cmd)) return;
+  e.stopPropagation();
+  if (nativeMenuRunsThisShortcut(cmd, e)) return;
   e.preventDefault();
   runCommand(cmd.id);
-});
+}, true);
 
 function closeEverythingOpenOnEscape() {
   closeMenus(); closeSlash();

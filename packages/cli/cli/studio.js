@@ -12,7 +12,7 @@ import { isRepoCheckout } from './maintainer.js';
 import { I18N_CATALOGS } from './catalogs.ts';
 import { ENHANCE_JS } from './page.ts';
 import { findBrowser } from './pdf.js';
-import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.ts';
+import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules, vendoredStylesheets } from './studio-scripts.ts';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.ts';
 import { startTimer } from './text.ts';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.ts';
@@ -63,7 +63,7 @@ const bundleStudioJsIntoOneSharedScope = studioDir => '(()=>{' + catalogsDeclara
 function studioCss(studioDir) {
   const cssPath = joinPath(studioDir, 'styles/studio.css');
   if (!isFile(cssPath)) throw new StudioAssetError(cliText('cli.studio.stylesheetMissing'));
-  return minifyCss(readText(cssPath)).replace(/<\/style/gi, '<\\/style');
+  return minifyCss(vendoredStylesheets() + readText(cssPath)).replace(/<\/style/gi, '<\\/style');
 }
 
 function kitCss() {

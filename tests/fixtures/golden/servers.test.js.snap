@@ -81,6 +81,6 @@ exports[`survives a bad save, shows the frozen error page and recovers on the ne
 `;
 
 exports[`the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script 1`] = `
-"<html><head><meta name=t content="tok&quot;en&lt;&amp;&gt;&#x27;"><style>body{color:red}.x::after{content:'<\\/style>'}</style></head><body><script type="text/plain"><KIT CSS></script><script type="text/plain"><ENHANCE JS></script><script>(()=>{<I18N CATALOGS>
+"<html><head><meta name=t content="tok&quot;en&lt;&amp;&gt;&#x27;"><style><VENDORED CSS>body{color:red}.x::after{content:'<\\/style>'}</style></head><body><script type="text/plain"><KIT CSS></script><script type="text/plain"><ENHANCE JS></script><script>(()=>{<I18N CATALOGS>
 const B=\`<\\/script>\`,C=\`<\\/script >\`;;const A=\`__KIT_CSS__ and __STUDIO_TOKEN__\`;const D=\`export { e };\`;})();</script></body></html>"
 `;

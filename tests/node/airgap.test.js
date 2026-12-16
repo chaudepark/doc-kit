@@ -87,12 +87,13 @@ test('cli imports nothing that reaches the network', () => {
   const checked = moduleClosure(sources);
   assert.ok(checked.includes('packages/cli/studio/js/compiler.ts'), checked.join(', '));
   const vendored = fs.readdirSync(`${REPO}/${VENDORED}`).map(library => `${VENDORED}${library}/index.js`);
-  assert.deepEqual(vendored.filter(rel => !checked.includes(rel)), [], 'every vendored library is held to the air gap too');
+  const vendoredReached = [...new Set([...checked, ...moduleClosure(scriptsUnder('packages/cli/studio/js'))])].filter(rel => rel.startsWith(VENDORED)).sort();
+  assert.deepEqual(vendored.filter(rel => !vendoredReached.includes(rel)), [], 'every vendored library is held to the air gap too, whether the CLI or Studio imports it');
   const linted = lintedDirectories();
   const ours = checked.filter(rel => !rel.startsWith(VENDORED));
   for (const rel of ours) assertLinted(rel, linted);
   for (const rel of ours.filter(rel => rel.startsWith('packages/cli/studio/js/'))) assertTheStudioModuleTheCliRunsMakesNoRequest(rel);
-  for (const rel of checked.filter(rel => rel.startsWith(VENDORED))) assertTheVendoredModuleReachesNoNetwork(rel);
+  for (const rel of vendoredReached) assertTheVendoredModuleReachesNoNetwork(rel);
 });
 
 function inlineScripts(html) {

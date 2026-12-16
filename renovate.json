@@ -120,7 +120,8 @@
         "culori",
         "@types/culori",
         "@csstools/css-tokenizer",
-        "@csstools/css-parser-algorithms"
+        "@csstools/css-parser-algorithms",
+        "prism-code-editor"
       ],
       "groupName": "bundled libraries",
       "automerge": true

@@ -37,20 +37,14 @@ function closeSlash() {
 function insertSnippet(key, replaceSlash = false) {
   if (!SNIPPET_NAMES.has(key)) return;
   const sn = snippetParts(key);
-  pushHistory(true);
   let s = editor.selectionStart, e = editor.selectionEnd;
   if (replaceSlash && slashStart >= 0) { s = slashStart; e = editor.selectionEnd; }
   const sel = (replaceSlash ? '' : editor.value.slice(s, e)) || sn[1];
-  const rep = sn[0] + sel + sn[2];
-  editor.setRangeText(rep, s, e, 'select');
-  editor.selectionStart = s + sn[0].length;
-  editor.selectionEnd = s + sn[0].length + sel.length;
   closeSlash();
   closeMenus();
-  pushHistory(true);
-  editor.focus();
-  markDirty(true);
-  render();
+  showEditorIfReading();
+  const selStart = s + sn[0].length;
+  editText(sn[0] + sel + sn[2], [s, e], [selStart, selStart + sel.length]);
 }
 document.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click', () => insertSnippet(b.dataset.ins)));
 
@@ -62,8 +56,9 @@ function renderSlash(q) {
   slashMenu.innerHTML = unwrapMarkup(html`${slashFiltered.map((it, i) => html`<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${it.name}</span><span class="st-menu-sub">${it.sub}</span></button>`)}`);
   editor.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
   slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
-  const below = editorLineTop(editor.selectionStart) + editorLineHeight() - editor.scrollTop;
-  slashMenu.style.top = Math.max(12, Math.min(editor.clientHeight - 220, below)) + 'px';
+  const caretLineBox = editorLineBox(editorLineOf(editor.selectionStart));
+  const below = caretLineBox ? caretLineBox.bottom - editorView.container.getBoundingClientRect().top : 0;
+  slashMenu.style.top = Math.max(12, Math.min(editorView.container.clientHeight - 220, below)) + 'px';
   slashMenu.classList.add('open');
 }
 
@@ -144,7 +139,6 @@ cmdBg.addEventListener('keydown', e => trapTab(e, cmdBg.querySelector('[role=dia
 cmdBg.addEventListener('click', e => { if (e.target === cmdBg) closeCmd(); });
 cmdIn.addEventListener('input', () => { cmdIdx = 0; renderCmdList(); });
 cmdIn.addEventListener('keydown', e => {
-  if (isImeComposing(e)) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = (cmdIdx + 1) % Math.max(1, cmdItems.length); renderCmdList(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cmdIdx = (cmdIdx - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length); renderCmdList(); }
   else if (e.key === 'Enter') { e.preventDefault(); const it = cmdItems[cmdIdx]; closeCmd(); it?.run(); }
