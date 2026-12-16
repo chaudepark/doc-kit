@@ -648,9 +648,9 @@ const EDITOR_TEXT_LINES = ['---', 'toc: maybe', '---', '  - item  <b>&amp;', '\t
 const WARNED_LINE_BOX = [40, 140, 260, 17];
 
 function assertTheEditorSourcesWireTheMarks() {
-  assert.match(read(`${STUDIO_JS_DIR}/preview.js`), /const c = compileMd\(editor\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.c\.warnings, \.\.\.updateDoctor\(editor\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
+  assert.match(read(`${STUDIO_JS_DIR}/preview.ts`), /const compiled = compileMd\(editor\.value[^\n]*\n(?:.*\n)*?  markWarningsInEditor\(\[\.\.\.compiled\.warnings, \.\.\.updateDoctor\(editor\.value\)\]\);/, 'Doctor findings are underlined like compile warnings');
   assert.match(read('packages/cli/studio/index.html'), /id="ed-tip" role="tooltip" aria-live="polite" hidden>/, 'a screen reader hears the reason when the caret reaches a marked line');
-  assert.ok(!read(`${STUDIO_JS_DIR}/app.js`).includes('markWarningsInEditor'), 'marks follow a compile, not a keystroke');
+  assert.ok(!read(`${STUDIO_JS_DIR}/editor-keys.ts`).includes('markWarningsInEditor'), 'marks follow a compile, not a keystroke');
   assert.match(read('packages/cli/studio/styles/studio.css'), /\.st-editor \.st-ed-warn \{[^}]*text-decoration: underline wavy var\(--warn\)/);
 }
 

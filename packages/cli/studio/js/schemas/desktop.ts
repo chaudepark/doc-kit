@@ -1,3 +1,13 @@
+import { type OpenOptions, type OpenedFile, type OpenedFolder, openOptionsFrom, openedFileFrom, openedFolderFrom } from './workspace.ts';
+
+type NativeBridge = {
+  readonly drag: (shown: boolean) => void;
+  readonly notice: (message: string) => void;
+  readonly openFolder: (payload: OpenedFolder | undefined, opts: OpenOptions) => Promise<void>;
+  readonly openFile: (payload: OpenedFile | undefined, opts: OpenOptions) => Promise<void>;
+  readonly action: (id: string) => void;
+};
+
 function desktopInternals(): object | undefined {
   const internals: unknown = Reflect.get(window, '__TAURI_INTERNALS__');
   if (typeof internals === 'function') return internals;
@@ -19,4 +29,14 @@ function invokeDesktop(command: string, args: object): unknown {
   return Reflect.apply(invoke, internals, [command, args]);
 }
 
-export { hasDesktopBridge, invokeDesktop };
+function exposeNativeBridge(bridge: NativeBridge): void {
+  Reflect.set(window, '__dkNative', {
+    drag: (shown: unknown): void => bridge.drag(Boolean(shown)),
+    notice: (message: unknown): void => bridge.notice(String(message)),
+    openFolder: (payload: unknown, opts: unknown): Promise<void> => bridge.openFolder(openedFolderFrom(payload), openOptionsFrom(opts)),
+    openFile: (payload: unknown, opts: unknown): Promise<void> => bridge.openFile(openedFileFrom(payload), openOptionsFrom(opts)),
+    action: (id: unknown): void => bridge.action(String(id)),
+  });
+}
+
+export { exposeNativeBridge, hasDesktopBridge, invokeDesktop };

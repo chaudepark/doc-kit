@@ -45,21 +45,19 @@ function assertOsOpensRunOffTheEventLoop(libSrc: string, cmdSrc: string): void {
 test('file work runs off the main thread and studio shows limits issue 98', () => {
   const libSrc = readRepoText(`${TAURI_SOURCES}/lib.rs`);
   const cmdSrc = readRepoText(`${TAURI_SOURCES}/commands.rs`);
-  const workspaceJs = readRepoText(`${STUDIO_JS}/workspace.js`);
-  const appJs = readRepoText(`${STUDIO_JS}/app.js`);
   assertFileWorkLeavesTheMainThread(cmdSrc);
   assertOsOpensRunOffTheEventLoop(libSrc, cmdSrc);
-  assertStudioShowsFailuresAndLimits(appJs, workspaceJs);
+  assertStudioShowsFailuresAndLimits(readRepoText(`${STUDIO_JS}/app.ts`), readRepoText(`${STUDIO_JS}/project-search.ts`), readRepoText(`${STUDIO_JS}/open-files.ts`));
 });
 
-function assertStudioShowsFailuresAndLimits(appJs: string, workspaceJs: string): void {
+function assertStudioShowsFailuresAndLimits(appTs: string, projectSearchTs: string, openFilesTs: string): void {
   const { module, bridge } = studioNativeBridge();
   const notice = propertyNamed(bridge, 'notice');
   assert.ok(notice?.type === 'FunctionExpression' && callsWithin(module, notice, 'showToast').length > 0, 'a notice from Rust shows a toast');
-  assert.match(appJs, /catch \(e\) \{ showToast\(uiText\('toast\.openFailed', \{ error: errorText\(e\) \}\)\); \}/, 'Studio\'s own failed calls show a toast');
-  assert.ok(workspaceJs.includes('const seq = ++projSeq;'));
-  assert.ok(workspaceJs.includes('if (seq !== projSeq'), 'an answer to an older project search never overwrites a newer one');
-  assert.ok(workspaceJs.includes('res.truncated'), 'a capped project search listing says so');
+  assert.match(appTs, /catch \(error\) \{\s*showToast\(uiText\('toast\.openFailed', \{ error: errorText\(error\) \}\)\);\s*\}/, 'Studio\'s own failed calls show a toast');
+  assert.ok(projectSearchTs.includes('const seq = ++projSeq;'));
+  assert.ok(projectSearchTs.includes('if (seq !== projSeq'), 'an answer to an older project search never overwrites a newer one');
+  assert.ok(openFilesTs.includes('folder.truncated'), 'a capped project search listing says so');
 }
 
 function searchInFolder(cmdSrc: string): RustFunction {
@@ -77,7 +75,7 @@ test('project search outside the grant is an error toast not an empty no matches
   assert.ok(grant !== -1 && emptyQuery !== -1);
   assert.ok(!body.slice(0, emptyQuery).includes('return Ok(Vec::new())'));
   assert.match(body.slice(grant), /^\.authorize_dir\(&p\)\)\s*\.ok_or_else\(\|\| ScopeError::AccessDenied\.message\(setting\.get\(\)\)\)\?;/);
-  assert.match(readRepoText(`${STUDIO_JS}/workspace.js`), /catch \(e\) \{\s*hits = \[\];\s*if \(seq === projSeq\) showToast\(/);
+  assert.match(readRepoText(`${STUDIO_JS}/project-search.ts`), /catch \(error\) \{\s*hits = \[\];\s*if \(seq === projSeq\) showToast\(/);
 });
 
 function assertOnlyOpenAfterConfirmDispatches(libSrc: string): void {
@@ -101,10 +99,10 @@ function assertRustAsksAndRefusesRoots(): void {
 test('os opens ask about unsaved edits in rust once before replacing the workspace grant issue 96', () => {
   assertOnlyOpenAfterConfirmDispatches(readRepoText(`${TAURI_SOURCES}/lib.rs`));
   assertRustAsksAndRefusesRoots();
-  const workspaceJs = readJs(repoPath(`${STUDIO_JS}/workspace.js`));
-  const applyOpened = functionNamed(workspaceJs, 'applyOpenedFolder');
+  const openFiles = readJs(repoPath(`${STUDIO_JS}/open-files.ts`));
+  const applyOpened = functionNamed(openFiles, 'applyOpenedFolder');
   assert.ok(applyOpened.async, 'applyOpenedFolder is async');
-  const folderBody = bodyOf(workspaceJs, applyOpened);
+  const folderBody = bodyOf(openFiles, applyOpened);
   assert.match(folderBody, /if \(pick && \(await openByPath\(/);
   assert.match(
     folderBody,

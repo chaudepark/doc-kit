@@ -90,7 +90,7 @@ test('tauri commands and camelcase arguments match studio js', () => {
 
 test('studio speaks one language in its page and native menus issue 90', () => {
   assert.match(readRepoText('packages/cli/studio/index.html'), /<html lang="en"/, 'the page starts in the base language; Studio sets <html lang> to the catalog it shows');
-  assert.ok(readRepoText(`${STUDIO_JS}/commands.js`).includes('const commandLabel = c => uiText(`command.${c.id}`);'), 'Studio labels each command from the catalog');
+  assert.ok(readRepoText(`${STUDIO_JS}/commands.ts`).includes('const commandLabel = (command: StudioCommand): string => uiText(`command.${command.id}`);'), 'Studio labels each command from the catalog');
   const menu = nativeMenu();
   assert.ok(menu.items.has('app-quit'));
   for (const cid of sorted(menu.items.keys()).filter(id => id !== 'app-quit')) {
@@ -112,7 +112,7 @@ function commandRow(row: ArrayElement): CommandRow {
   return { cid, menu: menu?.type === 'Literal' && menu.value === true, firstKey: keys?.type === 'ArrayExpression' ? stringValue(keys.elements[0]) : undefined };
 }
 
-const commandRows = (): CommandRow[] => declaredArray(readJs(repoPath(`${STUDIO_JS}/commands.js`)), 'COMMANDS').elements.map(commandRow);
+const commandRows = (): CommandRow[] => declaredArray(readJs(repoPath(`${STUDIO_JS}/commands.ts`)), 'COMMANDS').elements.map(commandRow);
 
 function assertMenuIdsMatchTheCommandsTable(menuIds: ReadonlySet<string>, rows: readonly CommandRow[]): Set<string> {
   const expectedJsMenuIds = sorted(menuIds).filter(id => id !== 'app-quit');
@@ -149,7 +149,8 @@ function assertActionDispatchesThroughRunCommand(native: NativeBridge): void {
 function assertTheBridgeMatchesRust(libSrc: string, native: NativeBridge): void {
   const rustBridgeCalls = new Set([...libSrc.matchAll(/window\.__dkNative\.([A-Za-z_$][\w$]*)\s*\(/g)].map(found => found[1] ?? ''));
   assert.ok(rustBridgeCalls.size > 0, 'expected at least one Rust->JS __dkNative call');
-  assert.deepEqual(sorted(rustBridgeCalls), sorted(objectKeys(native.bridge)), '__dkNative bridge mismatch: Rust calls and JS definitions differ');
+  assert.deepEqual(sorted(rustBridgeCalls), sorted(objectKeys(native.exposed)), '__dkNative bridge mismatch: Rust calls and JS definitions differ');
+  assert.deepEqual(sorted(objectKeys(native.bridge)), sorted(objectKeys(native.exposed)), 'Studio handles every __dkNative call the desktop schema checks');
 }
 
 test('native menu ids and dk native bridge match studio js', () => {
@@ -195,10 +196,10 @@ test('non unicode launch arguments and os open requests reach studio once and re
   assertRustQueuesEveryOpenRequest();
   const native = studioNativeBridge();
   const openFolder = bridgeMethod(native, 'openFolder');
-  assert.deepEqual(openFolder.params.map(param => textOf(native.module, param)), ['payload', 'opts = {}']);
+  assert.deepEqual(openFolder.params.map(param => textOf(native.module, param)), ['payload', 'opts']);
   assert.ok(ignoredPathsReportedIn(native.module, [openFolder]).includes('opts.ignored'));
-  const noteIgnoredPaths = functionNamed(native.module, 'noteIgnoredPaths');
+  const noteIgnoredPaths = functionNamed(native.openFiles, 'noteIgnoredPaths');
   assert.equal(noteIgnoredPaths.params.length, 1);
-  assert.ok(callsWithin(native.module, noteIgnoredPaths, 'showToast').length > 0, 'noteIgnoredPaths shows a toast');
+  assert.ok(callsWithin(native.openFiles, noteIgnoredPaths, 'showToast').length > 0, 'noteIgnoredPaths shows a toast');
   assert.ok(ignoredPathsReportedIn(native.module, initialTargetHandlers(native.module)).includes('init.ignored'), 'an initial target\'s extra paths are reported too');
 });

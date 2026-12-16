@@ -203,8 +203,8 @@ test('file rows carry a document icon and the open file keeps its highlight issu
     assert.ok(r.svgs.length > 0, r.name);
     for (const svg of r.svgs) assert.match(svg, /^<svg class="[^"]+" data-icon="[a-z-]+" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"/, `${r.name}: inline, hidden from screen readers, drawn in the text colour`);
   }
-  const workspace = fs.readFileSync(`${STUDIO_JS_DIR}/workspace.js`, 'utf-8');
-  assert.doesNotMatch(workspace, /<use\b|<img\b|href=|url\(/, 'the icons are drawn inline and load nothing');
+  const sidebarTree = fs.readFileSync(`${STUDIO_JS_DIR}/sidebar-tree.ts`, 'utf-8');
+  assert.doesNotMatch(sidebarTree, /<use\b|<img\b|href=|url\(/, 'the icons are drawn inline and load nothing');
 });
 
 test('a click or enter or space toggles a folder and its icon in place issue 136', () => {

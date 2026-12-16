@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { STUDIO_JS, TAURI_SOURCES, escapeRegExp, readRepoText, repoPath, withoutWhitespace } from './desktop-helpers.ts';
-import { assignedObject, callsTo, objectKeys, readJs, stringValue, textOf, type CallNode, type JsModule, type ObjectNode } from './js-ast.ts';
+import { callsTo, identifierName, objectPassedTo, objectKeys, readJs, stringValue, textOf, type CallNode, type JsModule, type ObjectNode } from './js-ast.ts';
 import { rustFunctions, type RustFunction, type RustParam } from './rust-syntax.ts';
 
 export type RustCommand = RustFunction;
@@ -13,6 +13,8 @@ export interface InvokeCall {
 export interface NativeBridge {
   readonly module: JsModule;
   readonly bridge: ObjectNode;
+  readonly exposed: ObjectNode;
+  readonly openFiles: JsModule;
 }
 
 export interface NativeMenu {
@@ -63,9 +65,18 @@ function invokeCall(module: JsModule, call: CallNode): InvokeCall {
 
 export const tauriInvokeCalls = (module: JsModule): InvokeCall[] => callsTo(module, 'tauriInvoke').map(call => invokeCall(module, call));
 
+function objectSetOnWindowAs(module: JsModule, name: string): ObjectNode {
+  const found = module.nodes.calls.filter(call => textOf(module, call.callee) === 'Reflect.set' && identifierName(call.arguments[0]) === 'window' && stringValue(call.arguments[1]) === name);
+  assert.equal(found.length, 1, `${module.file} sets window.${name} once`);
+  const value = found[0]?.arguments[2];
+  assert.ok(value?.type === 'ObjectExpression', `${module.file} sets window.${name} to an object literal`);
+  return value;
+}
+
 export function studioNativeBridge(): NativeBridge {
-  const module = readJs(repoPath(`${STUDIO_JS}/app.js`));
-  return { module, bridge: assignedObject(module, 'window', '__dkNative') };
+  const module = readJs(repoPath(`${STUDIO_JS}/app.ts`));
+  const exposed = objectSetOnWindowAs(readJs(repoPath(`${STUDIO_JS}/schemas/desktop.ts`)), '__dkNative');
+  return { module, bridge: objectPassedTo(module, 'exposeNativeBridge'), exposed, openFiles: readJs(repoPath(`${STUDIO_JS}/open-files.ts`)) };
 }
 
 export function nativeMenu(): NativeMenu {

@@ -2,6 +2,7 @@ import { editor } from './editor.ts';
 import { hasDesktopBridge, invokeDesktop } from './schemas/desktop.ts';
 import { datasetOf, isEnabledAndShown, isShownFocusTarget, pageElement, taggedPageElement, titleOf } from './schemas/page.ts';
 import { savedEditorFontSize } from './schemas/settings.ts';
+import type { WorkspaceFile } from './schemas/workspace.ts';
 
 const KIT_CSS = taggedPageElement('script', 'kit-css').textContent;
 const KIT_JS = taggedPageElement('script', 'kit-js').textContent;
@@ -58,7 +59,7 @@ type StudioState = {
   lastHtml: string;
   readingMinutes: { full: number; simple: number; initial: number };
   toastTimer: ReturnType<typeof setTimeout> | number;
-  workspaceFiles: unknown[];
+  workspaceFiles: readonly WorkspaceFile[];
   workspaceRoot: string | null;
   sideTab: string;
   pvLoaded: boolean;

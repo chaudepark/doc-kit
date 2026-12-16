@@ -57,4 +57,19 @@ function forgetSplitRatio(): void {
   storeQuietly(() => localStorage.removeItem('dk-split-ratio'));
 }
 
-export { forgetSideWidth, forgetSplitRatio, forgetStudioLanguage, saveEditorFontSize, saveSideWidth, saveSplitRatio, saveStudioLanguage, savedEditorFontSize, savedSideWidth, savedSplitRatio, savedStudioLanguage };
+function savedBrowserDraft(): string {
+  return storedText(() => localStorage.getItem('dk-studio-draft')) || '';
+}
+
+function saveBrowserDraft(text: string): void {
+  storeQuietly(() => localStorage.setItem('dk-studio-draft', text));
+}
+
+function forgetBrowserDraftAndLastFolder(): void {
+  storeQuietly(() => {
+    localStorage.removeItem('dk-studio-draft');
+    localStorage.removeItem('dk-last-folder');
+  });
+}
+
+export { forgetBrowserDraftAndLastFolder, forgetSideWidth, forgetSplitRatio, forgetStudioLanguage, saveBrowserDraft, saveEditorFontSize, saveSideWidth, saveSplitRatio, saveStudioLanguage, savedBrowserDraft, savedEditorFontSize, savedSideWidth, savedSplitRatio, savedStudioLanguage };

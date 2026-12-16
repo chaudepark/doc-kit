@@ -97,12 +97,12 @@ export function propertyNamed(object: ObjectNode, key: string): ESTree.Expressio
   return found?.type === 'Property' ? found.value : undefined;
 }
 
-export function assignedObject(module: JsModule, objectName: string, propertyName: string): ObjectNode {
-  const found = module.nodes.assignments.filter(({ left }) => left.type === 'MemberExpression' && identifierName(left.object) === objectName && identifierName(left.property) === propertyName);
-  assert.equal(found.length, 1, `${module.file} assigns ${objectName}.${propertyName} once`);
-  const right = found[0]?.right;
-  assert.ok(right?.type === 'ObjectExpression', `${module.file} assigns an object literal to ${objectName}.${propertyName}`);
-  return right;
+export function objectPassedTo(module: JsModule, functionName: string): ObjectNode {
+  const found = callsTo(module, functionName);
+  assert.equal(found.length, 1, `${module.file} calls ${functionName} once`);
+  const [argument, ...rest] = found[0]?.arguments ?? [];
+  assert.ok(argument?.type === 'ObjectExpression' && rest.length === 0, `${module.file} passes ${functionName} one object literal`);
+  return argument;
 }
 
 export function declaredArray(module: JsModule, name: string): ESTree.ArrayExpression {

@@ -201,7 +201,7 @@ test('studio scripts hold no user-facing text of their own', () => {
   const files = fs.readdirSync(STUDIO_JS_DIR).filter(name => isStudioModuleSource(name) && studioModuleName(name) !== MODULE_SHARED_WITH_THE_CLI_WHOSE_COMPILE_WARNINGS_THE_CLI_TRACK_MOVES_TO_THE_CATALOGS);
   assert.ok(files.length > 10);
   for (const name of files) assert.deepEqual(userFacingLiterals(`${STUDIO_JS_DIR}/${name}`, PAGE_MARKUP_THE_PREVIEW_CUTS_AT_READ_AS_WORDS_BECAUSE_THE_TAG_IS_LEFT_OPEN), [], name);
-  assert.ok(jsStringLiteralsOf('app.js', fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')).length > 0);
+  assert.ok(jsStringLiteralsOf('app.ts', fs.readFileSync(`${STUDIO_JS_DIR}/app.ts`, 'utf-8')).length > 0);
 });
 
 const HTML_TEXT_THAT_IS_MARKUP_KEYS_OR_THE_PRODUCT_NAME = new Set([

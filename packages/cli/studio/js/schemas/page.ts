@@ -39,4 +39,4 @@ function i18nParamsFrom(text: string): Readonly<Record<string, unknown>> | undef
   return isPageRecord(params) ? params : undefined;
 }
 
-export { datasetOf, i18nParamsFrom, isEnabledAndShown, isShownFocusTarget, pageElement, taggedPageElement, titleOf };
+export { datasetOf, i18nParamsFrom, isEnabledAndShown, isPageRecord, isShownFocusTarget, pageElement, taggedPageElement, titleOf };

@@ -2,6 +2,7 @@ import { uiText } from './language.ts';
 import { datasetOf, pageElement } from './schemas/page.ts';
 import { saveEditorFontSize } from './schemas/settings.ts';
 import { editor, editorLineBox, editorLineOf, editorView } from './editor.ts';
+import { jumpToLine } from './find.ts';
 import { appState, docBody, docButton, docPop, showToast } from './state.ts';
 
 type EditorWarning = { readonly line: number; readonly message: string };
@@ -12,11 +13,6 @@ const WARNED_LINE_CLASS = 'st-ed-warn';
 
 let editorWarningsByLine = new Map<number, string[]>();
 let warnedLines: Element[] = [];
-let jumpToLineOfFinding: (line: number) => void = () => {};
-
-function jumpToLinesOfFindingsWith(jump: (line: number) => void): void {
-  jumpToLineOfFinding = jump;
-}
 
 function warningsByLine(warnings: Iterable<EditorWarning>): Map<number, string[]> {
   const byLine = new Map<number, string[]>();
@@ -96,7 +92,7 @@ function jumpToFindingLine(event: Event): void {
   if (!line) return;
   docPop.classList.remove('open');
   docButton.setAttribute('aria-expanded', 'false');
-  jumpToLineOfFinding(line);
+  jumpToLine(line);
   showEditorTipAtCaretLine();
 }
 
@@ -112,4 +108,4 @@ editor.addEventListener('keydown', hideEditorTip);
 editor.addEventListener('keyup', showEditorTipAfterCaretKey);
 docBody.addEventListener('click', jumpToFindingLine);
 
-export { KEYS_THAT_MOVE_THE_CARET, WARNED_LINE_CLASS, caretLine, cssPixels, edTip, editorWarningsByLine, hideEditorTip, jumpToFindingLine, jumpToLinesOfFindingsWith, markWarningsInEditor, placeEditorTip, setEditorZoom, showEditorTipAfterCaretKey, showEditorTipAt, showEditorTipAtCaretLine, warnedLineUnder, warningsByLine };
+export { KEYS_THAT_MOVE_THE_CARET, WARNED_LINE_CLASS, caretLine, cssPixels, edTip, editorWarningsByLine, hideEditorTip, jumpToFindingLine, markWarningsInEditor, placeEditorTip, setEditorZoom, showEditorTipAfterCaretKey, showEditorTipAt, showEditorTipAtCaretLine, warnedLineUnder, warningsByLine };

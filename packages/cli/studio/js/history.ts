@@ -1,12 +1,7 @@
 import { showUiText, uiText } from './language.ts';
 import { editor, editorHistory } from './editor.ts';
+import { render } from './preview.ts';
 import { markDirty, redoButton, showToast, statHist, undoButton } from './state.ts';
-
-let renderEditedText = (): void => {};
-
-function renderEditedTextWith(renderer: () => void): void {
-  renderEditedText = renderer;
-}
 
 function historyStepsToward(direction: number): number {
   let steps = 0;
@@ -28,7 +23,7 @@ function showHistoryStep(offset: number, toastKey: string): void {
   editor.focus();
   markDirty(true);
   updateHistUI();
-  renderEditedText();
+  render();
   showToast(uiText(toastKey));
 }
 
@@ -39,4 +34,4 @@ editor.addEventListener('input', updateHistUI);
 undoButton.addEventListener('click', doUndo);
 redoButton.addEventListener('click', doRedo);
 
-export { doRedo, doUndo, renderEditedTextWith, updateHistUI };
+export { doRedo, doUndo, updateHistUI };
