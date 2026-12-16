@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'vitest';
-import vitestConfig from '../../vitest.config.ts';
+import vitestConfig, { goldenSnapshotPath } from '../../vitest.config.ts';
 import { strip } from '../../scripts/hooks/schemas/text.ts';
 import { REPO, readRepoText, readWorkflowFile, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { commentViolations, oxlintRules, ruleMaximum } from './schemas/repository-json.ts';
@@ -124,6 +124,19 @@ test('make ci pre commit and ci run the node cli tests and lint its sources issu
   assert.ok(fs.statSync(`${REPO}/tests/node/parity.test.js`).isFile(), 'the golden outcomes of the CLI');
   assert.ok(ciRuns().has('make test-node'));
   assertPreCommitRunsAndLintsTheNodeSources();
+});
+
+const GOLDEN = `${REPO}/tests/fixtures/golden`;
+const testFileOfTheSnapshot = (name: string): string => `${REPO}/tests/node/${name.replace(/\.snap$/, '')}`;
+const isASnapshotOfATestFile = (name: string): boolean => name.endsWith('.snap') && fs.existsSync(testFileOfTheSnapshot(name));
+
+test('the goldens are vitest snapshots in tests/fixtures/golden, one file per test file, and a missing, changed or obsolete one fails every run until make update-snapshots rewrites it', () => {
+  const config = vitestConfig.test ?? {};
+  assert.equal(config.update, 'none', 'no run writes a snapshot, and an obsolete one fails the run, as in CI');
+  assert.equal(config.resolveSnapshotPath, goldenSnapshotPath);
+  assert.equal(goldenSnapshotPath(`${REPO}/tests/node/x.test.js`, '.snap'), `${GOLDEN}/x.test.js.snap`);
+  assert.deepEqual(fs.readdirSync(GOLDEN).filter(name => !isASnapshotOfATestFile(name)), [], 'a snapshot file whose test file is gone');
+  assert.match(readRepoText('Makefile'), /^update-snapshots: \$\(VITEST\) ## .+\n\t\$\(VITEST\) run --update=all\b/m);
 });
 
 test('make test-node runs the javascript and typescript tests in forked workers, at most half the cores, each with a capped heap, and retries only the timing budgets', () => {

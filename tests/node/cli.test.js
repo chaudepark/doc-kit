@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { shortUsage } from '../../packages/cli/cli/main.js';
@@ -13,14 +13,13 @@ import { PY_SPACE } from '../../packages/cli/cli/text.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.js';
-import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
 const PACKAGE_DIR = `${REPO}/packages/cli`;
-const KNOWN_DIRECTIVES_GOLDEN = 'cli/known-directives.json';
+const FROZEN_DIRECTIVES = `${REPO}/tests/fixtures/frozen/known-directives.json`;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sorted = values => [...values].sort();
@@ -128,10 +127,10 @@ test('dockit --help names the features a document is expected to use, in one sho
 });
 
 test('the skill and the syntax guides name every directive the compiler knows', () => {
-  const frozen = JSON.parse(fs.readFileSync(`${GOLDEN_DIR}/${KNOWN_DIRECTIVES_GOLDEN}`, 'utf-8'));
+  const frozen = JSON.parse(fs.readFileSync(FROZEN_DIRECTIVES, 'utf-8'));
   const candidates = new Set([...frozen, ...DIRECTIVE_GUIDES.flatMap(doc => [...directivesNamedIn(doc)])]);
   const known = sorted([...candidates].filter(directiveIsKnownToTheCompiler));
-  assertGoldenJson(KNOWN_DIRECTIVES_GOLDEN, known);
+  expect(known).toMatchSnapshot();
   for (const doc of DIRECTIVE_GUIDES) {
     const named = directivesNamedIn(doc);
     assert.deepEqual(known.filter(name => !named.has(name)), [], `${doc} does not show these directives`);

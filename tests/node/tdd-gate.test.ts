@@ -17,7 +17,7 @@ const IMPLEMENTATIONS = [
   'scripts/hooks/tdd-gate.ts',
   'scripts/hooks/schemas/staged.ts',
 ];
-const TESTS_OF_THE_COMPILERS = ['tests/fixtures/golden/x.json', 'tests/spec/01-x.md', 'tests/node/cli.test.js', 'tests/node/schemas.test.ts'];
+const TESTS_OF_THE_COMPILERS = ['tests/fixtures/golden/x.test.js.snap', 'tests/spec/01-x.md', 'tests/node/cli.test.js', 'tests/node/schemas.test.ts'];
 const CONTRIBUTOR_TOOLS = ['CLAUDECODE', 'DOCKIT_PANE', 'ANTIGRAVITY_AGENT'];
 const APP = 'packages/cli/studio/js/app.js';
 const NODE_TEST = 'tests/node/schemas.test.ts';

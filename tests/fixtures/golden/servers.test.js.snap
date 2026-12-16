@@ -1,0 +1,86 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`playground -o writes the current Studio bundle and reports it in the frozen line format 1`] = `
+"built playground pg.html (@KB@ KB) in @MS@ms
+"
+`;
+
+exports[`studio and preview refuse a missing path or a symlinked file with the frozen one-line message and exit 1 1`] = `
+[
+  {
+    "argv": [
+      "studio",
+      "@DIR@/missing",
+    ],
+    "code": 1,
+    "stderr": "dockit studio: path not found: @DIR@/missing
+",
+    "stdout": "",
+  },
+  {
+    "argv": [
+      "studio",
+      "@DIR@/link.md",
+    ],
+    "code": 1,
+    "stderr": "dockit studio: symlink files are not allowed: @DIR@/link.md
+",
+    "stdout": "",
+  },
+  {
+    "argv": [
+      "preview",
+      "@DIR@/missing.md",
+    ],
+    "code": 1,
+    "stderr": "dockit preview: file not found: @DIR@/missing.md
+",
+    "stdout": "",
+  },
+]
+`;
+
+exports[`studio server > lists only visible, non-symlink Markdown, in the frozen JSON layout 1`] = `
+"{"root": "studio-root", "files": [{"name": "guide.markdown", "path": "@ROOT@/guide.markdown"}, {"name": "notes.md", "path": "@ROOT@/notes.md"}], "active": {"name": "guide.markdown", "path": "@ROOT@/guide.markdown"}}
+"
+`;
+
+exports[`survives a bad save, shows the frozen error page and recovers on the next good save 1`] = `
+[
+  {
+    "bytes": "232042726f6b656e20fffe2073746172740a",
+    "page": "<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode byte 0xff in position 9: invalid start byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>
+",
+  },
+  {
+    "bytes": "232042726f6b656e20616761696e20ff0a",
+    "page": "<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode byte 0xff in position 15: invalid start byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>
+",
+  },
+  {
+    "bytes": "23207820e38141200a",
+    "page": "<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode bytes in position 4-5: invalid continuation byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>
+",
+  },
+  {
+    "bytes": "23207820e381",
+    "page": "<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode bytes in position 4-5: unexpected end of data</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>
+",
+  },
+  {
+    "bytes": "23207820e341",
+    "page": "<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>dockit preview: build failed</title></head><body><main><h1>dockit preview: build failed</h1><p>probe.md did not build:</p><pre>UnicodeDecodeError: &#x27;utf-8&#x27; codec can&#x27;t decode byte 0xe3 in position 4: invalid continuation byte</pre><p>Fix the file and save it; this page reloads by itself.</p></main><script>new EventSource('/__events').onmessage=()=>location.reload();</script></body></html>
+",
+  },
+]
+`;
+
+exports[`the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script 1`] = `
+"<html><head><meta name=t content="tok&quot;en&lt;&amp;&gt;&#x27;"><style>body{color:red}.x::after{content:'<\\/style>'}</style></head><body><script type="text/plain"><KIT CSS></script><script type="text/plain"><ENHANCE JS></script><script>(()=>{<I18N CATALOGS>
+const B=\`<\\/script>\`,C=\`<\\/script >\`;;const A=\`__KIT_CSS__ and __STUDIO_TOKEN__\`;const D=\`export { e };\`;})();</script></body></html>"
+`;

@@ -1,0 +1,32 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the skill and the syntax guides name every directive the compiler knows 1`] = `
+[
+  "abstract",
+  "analogy",
+  "ba",
+  "cards",
+  "danger",
+  "deep",
+  "details",
+  "flow",
+  "glossary",
+  "home",
+  "how",
+  "info",
+  "lead",
+  "note",
+  "ok",
+  "picker",
+  "section",
+  "simple",
+  "steps",
+  "summary",
+  "tip",
+  "tldr",
+  "vals",
+  "view",
+  "warn",
+  "warning",
+]
+`;

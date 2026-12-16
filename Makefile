@@ -1,7 +1,7 @@
-.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js lint-css typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js lint-css typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts update-snapshots check-drift site smoke-installed release check-release-tag promote-stable ci-plan
 
 HELP_EVERYDAY := help setup deps build package test lint fmt ci studio app dockit bench
-HELP_CHECKS := check-hooks lint-comments lint-js lint-css typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed
+HELP_CHECKS := check-hooks lint-comments lint-js lint-css typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts update-snapshots check-drift site smoke-installed
 HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 NODE ?= node
@@ -123,8 +123,11 @@ test-rust: ## Run pure-Rust dockit-core unit tests (cargo-nextest, .config/nexte
 	@cargo nextest --version 2>/dev/null | grep -q '^cargo-nextest $(CARGO_NEXTEST_VERSION) ' || { echo "error: make test-rust needs cargo-nextest $(CARGO_NEXTEST_VERSION): cargo install --locked cargo-nextest@$(CARGO_NEXTEST_VERSION)" >&2; exit 1; }
 	cargo nextest run -p dockit-core
 
-test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.{js,ts} in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document
+test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.{js,ts} in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document: a snapshot in tests/fixtures/golden/ that is missing, differs or no test reads fails the run
 	$(VITEST) run
+
+update-snapshots: $(VITEST) ## Rewrite the golden snapshots (tests/fixtures/golden/) from what the code gives now and drop the ones no test reads (vitest --update=all); only with the compiler change that explains every difference
+	$(VITEST) run --update=all
 
 NODE_LTS ?= 22 24
 

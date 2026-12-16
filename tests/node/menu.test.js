@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'vitest';
 import { runMenu } from '../../packages/cli/cli/interactive.js';
-import { REPO, goldenOutcomes, inPool, write } from './harness.js';
+import { REPO, inPool, recordedOutcome, write } from './harness.js';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
 import fs from 'node:fs';
@@ -44,19 +44,11 @@ const SESSIONS = [
   ['3\n', 'ja'],
 ];
 
-const session = golden => ([typed, lang]) => golden.same(`menu ${JSON.stringify(typed)} (${lang})`, { argv: [typed, lang], setup: placeDocuments, cli: NODE_MENU });
+const session = ([typed, lang]) => recordedOutcome(`menu ${JSON.stringify(typed)} (${lang})`, { argv: [typed, lang], setup: placeDocuments, cli: NODE_MENU });
 
-test(`the no-argument menu asks, runs and opens as recorded (${SESSIONS.length} typed sessions)`, async () => {
-  const golden = goldenOutcomes('menu-sessions');
-  await inPool(SESSIONS, session(golden));
-  golden.finish();
-});
+test(`the no-argument menu asks, runs and opens as recorded (${SESSIONS.length} typed sessions)`, () => inPool(SESSIONS, session));
 
-test('a folder without documents offers to type a path', async () => {
-  const golden = goldenOutcomes('menu-empty-folder');
-  await golden.same('menu in an empty folder', { argv: ['2\n\n0\n', 'en'], cli: NODE_MENU });
-  golden.finish();
-});
+test('a folder without documents offers to type a path', () => recordedOutcome('menu in an empty folder', { argv: ['2\n\n0\n', 'en'], cli: NODE_MENU }));
 
 async function menuSession(typed, lang) {
   const lines = typed.split(/(?<=\n)/);

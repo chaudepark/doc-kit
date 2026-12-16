@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { afterAll, describe, test } from 'vitest';
+import { afterAll, describe, expect, test } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.ts';
 import { PythonHtmlParser, checkPageHtml } from '../../packages/cli/cli/check.js';
@@ -10,7 +10,6 @@ import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF } from '../../packages/cli/cli/findings.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { pyStrip } from '../../packages/cli/cli/text.ts';
-import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { DOCKIT_JS, REPO, dockit, temporaryDirectory } from './run.js';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
@@ -157,7 +156,7 @@ test('built pages carry an offline content security policy and dev pages may rea
   const dev = pageAroundFragment('<p>x</p>', { title: 'T', lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS, reloadScript: PREVIEW_RELOAD_SCRIPT }).fullHtml;
   assert.ok(dev.includes("connect-src 'self'"));
   assert.deepEqual(checkPageHtml(page, kit), []);
-  assertGoldenJson('gates/assemble-document.json', { page: withoutAssets(page), dev: withoutAssets(dev) });
+  expect({ page: withoutAssets(page), dev: withoutAssets(dev) }).toMatchSnapshot();
 });
 
 const scriptHashSource = script => `'sha256-${createHash('sha256').update(script, 'utf-8').digest('base64')}'`;
@@ -447,8 +446,8 @@ test('minify cli valid wcag failure and missing input', () => {
   const rOk = dockit(['minify', goodCss, '-o', outOk]);
   assert.equal(rOk.code, 0, rOk.stderr);
   assert.equal(readUtf8(outOk), minifyCss(readUtf8(goodCss)) + '\n');
-  const frozen = JSON.parse(readUtf8(`${GOLDEN_DIR}/gates/minify-css.json`)).input;
-  assertGoldenJson('gates/minify-css.json', { input: frozen, output: minifyCss(frozen) });
+  const frozen = readUtf8(`${REPO}/tests/fixtures/frozen/minify-input.css`);
+  expect({ input: frozen, output: minifyCss(frozen) }).toMatchSnapshot();
 
   const badCss = `${dir}/bad.css`;
   fs.writeFileSync(badCss, readUtf8(SRC_CSS).replace(/--ink-primary: #[0-9a-f]{6}/, '--ink-primary: #444444'));

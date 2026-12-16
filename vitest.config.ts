@@ -1,4 +1,7 @@
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+
+export const goldenSnapshotPath = (testPath: string, extension: string): string => path.join(path.dirname(testPath), '../fixtures/golden', path.basename(testPath) + extension);
 
 export default defineConfig({
   test: {
@@ -10,6 +13,9 @@ export default defineConfig({
     hookTimeout: 60_000,
     restoreMocks: true,
     unstubEnvs: true,
+    update: 'none',
+    resolveSnapshotPath: goldenSnapshotPath,
+    snapshotSerializers: ['tests/node/snapshot-serializer.ts'],
     strictTags: true,
     tags: [
       {

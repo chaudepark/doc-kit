@@ -24,7 +24,7 @@ const FILES: Readonly<Record<string, string>> = {
   'scripts/hooks/schemas/staged.ts': '// staged\n',
   'tests/node/fixture.json': '{}\n',
   'scripts/ci-plan.js': '// ci plan\n',
-  'tests/fixtures/golden/x.json': '{}\n',
+  'tests/fixtures/golden/x.test.js.snap': '// Vitest Snapshot v1\n',
   'tests/spec/01-x.md': '# x\n',
   'docs/syntax.md': '# syntax\n',
   [RUST]: RUST_SOURCE,

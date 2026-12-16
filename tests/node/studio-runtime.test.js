@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { afterAll, beforeAll, describe, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, temporaryDirectory } from './run.js';
 import {
@@ -23,7 +22,6 @@ import {
 
 const KITCHEN_SINK = `${REPO}/tests/fixtures/kitchen_sink.md`;
 const DANGEROUS_URI_SCHEMES = ['javascript:', 'vbscript:', 'data:', 'file:'];
-const GOLDEN = 'studio-runtime';
 
 const startsWithADangerousScheme = text => DANGEROUS_URI_SCHEMES.some(scheme => text.startsWith(scheme));
 const allMatches = (text, re) => [...text.matchAll(re)].map(match => match[1]);
@@ -266,8 +264,8 @@ function assertCliAndStudioRenderPureMixedAndOrderedTaskListsAlikeIssue62() {
     'for (const [k, v] of Object.entries(_lcases)) { _lres[k] = compileMd(v).bodyHtml; }\n' +
     'const _lout = JSON.stringify(_lres);\n';
   const jsLists = compilerOutputJson(listEpilogue, '_lout');
-  assertGoldenJson(`${GOLDEN}/task-lists-cli-body.json`, mapValues(jsLists, html => html.trim()));
-  assertGoldenJson(`${GOLDEN}/task-lists-cli-body.json`, mapValues(listCases, md => compileMd(md).bodyHtml.trim()));
+  expect(mapValues(jsLists, html => html.trim())).toMatchSnapshot();
+  expect(mapValues(listCases, md => compileMd(md).bodyHtml.trim())).toEqual(mapValues(jsLists, html => html.trim()));
 }
 
 test('studio js runtime html parity', () => {
@@ -926,8 +924,8 @@ test('studio doctor reads quoted frontmatter like the cli', () => {
     `\nconst docs = ${JSON.stringify(docs)};\n` +
     'process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).findings.map(f => f.code)]))));\n';
   const jsCodes = JSON.parse(compilerScriptOutput(epilogue, 'doctor.cjs'));
-  assertGoldenJson(`${GOLDEN}/doctor-quoted-frontmatter-findings.json`, jsCodes);
-  assertGoldenJson(`${GOLDEN}/doctor-quoted-frontmatter-findings.json`, mapValues(docs, findingCodes));
+  expect(jsCodes).toMatchSnapshot();
+  expect(mapValues(docs, findingCodes)).toEqual(jsCodes);
   assert.ok(jsCodes.empty_quoted_lead.includes('summary') && !jsCodes.quoted_lead.includes('summary'), 'lead: "" is no lead');
 });
 
@@ -1036,8 +1034,8 @@ describe('studio doctor gives the same findings as dockit check, each on its lin
   beforeAll(() => {
     Object.assign(js, studioDoctorFindings(docs));
     Object.assign(cli, dockitCheckFindingLines(docs));
-    assertGoldenJson(`${GOLDEN}/doctor-findings.json`, mapValues(docs, findingsOf));
   });
+  test('the findings are the recorded ones', () => expect(mapValues(docs, findingsOf)).toMatchSnapshot());
   for (const name of Object.keys(docs)) {
     test(name, () => {
       assert.deepEqual(js[name], diagnoseMd(docs[name]).findings, `the Studio bundle and the CLI module differ for ${name}`);
@@ -1257,6 +1255,6 @@ test('studio js and the cli share one sanitization', () => {
   const jsHtml = compilerScriptOutput(`\nprocess.stdout.write(compileMd(${JSON.stringify(SHARED_SANITIZATION_MD)}).fullHtml);\n`, 'parity.cjs');
   const cli = sanitizedPageParts('cli', cliHtml);
   const studio = sanitizedPageParts('studio_js', jsHtml);
-  assertGoldenJson(`${GOLDEN}/sanitization-cli-page.json`, cli);
+  expect(cli).toMatchSnapshot();
   assert.deepEqual(cli.imageSrcs, studio.imageSrcs, 'both compilers neutralize the same image sources');
 });

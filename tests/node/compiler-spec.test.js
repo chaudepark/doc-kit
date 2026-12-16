@@ -3,11 +3,10 @@ import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, temporaryDirectory } from './run.js';
 import { STUDIO_JS_PREAMBLE, studioScript as studioScriptOf, studioLanguageScriptAfterTheCompilerFollowing, studioModuleJs } from './studio-dom.js';
@@ -508,8 +507,8 @@ const SPEC_EXPECTATION_SUFFIXES_LONGEST_FIRST = ['.studio.html', '.meta.json', '
 
 const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
 const studioScript = rel => studioScriptOf(`${REPO}/${rel}`);
-const goldenInput = name => JSON.parse(fs.readFileSync(`${GOLDEN_DIR}/${name}`, 'utf-8'));
-const NESTING_LIMITS_OF_THE_PYTHON_COMPILER = goldenInput('compiler-spec/nesting-limits.json');
+const frozenInput = name => JSON.parse(read(`tests/fixtures/frozen/${name}`));
+const NESTING_LIMITS_OF_THE_PYTHON_COMPILER = frozenInput('nesting-limits.json');
 const MAX_NESTING_DEPTH = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.MAX_NESTING_DEPTH;
 const NESTING_TOO_DEEP_WARNING = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.NESTING_TOO_DEEP_WARNING;
 const WHITESPACE_BETWEEN_TAGS = new RegExp(`>[${PY_SPACE}]+<`, 'g');
@@ -638,7 +637,7 @@ test('studio js compiler terminates and matches cli on stray colons', () => {
   const r = runNodeScript(script, 'test_termination.js');
   assert.equal(r.code, 0, r.stderr);
   const studioBodiesOfStrayColonParagraphs = JSON.parse(r.stdout);
-  assertGoldenJson('compiler-spec/stray-colons.json', { p1: pyStrip(studioBodiesOfStrayColonParagraphs.p1), p2: pyStrip(studioBodiesOfStrayColonParagraphs.p2) });
+  expect({ p1: pyStrip(studioBodiesOfStrayColonParagraphs.p1), p2: pyStrip(studioBodiesOfStrayColonParagraphs.p2) }).toMatchSnapshot();
 });
 
 const BOM_BASE_MD = '---\ntitle: BOM Title\nlead: Summary line.\n---\n\n# Heading\n\nBody paragraph.\n\n:::warn Heads up\nCheck details.\n:::\n';
@@ -712,7 +711,7 @@ function codePointsAroundEveryEdge() {
 }
 
 function characterReferenceSamples() {
-  const names = goldenInput('compiler-spec/html5-entity-names.json');
+  const names = frozenInput('html5-entity-names.json');
   const legacy = names.filter(name => !name.endsWith(';'));
   const codePoints = codePointsAroundEveryEdge();
   return {
@@ -731,10 +730,10 @@ const OTHER_CHARACTER_REFERENCES = ['&#;', '&#x;', '&;', '& amp;', '&amp;amp;', 
 
 test('studio js decodes every character reference as html unescape does issue 52', () => {
   const groups = Object.entries(characterReferenceSamples()).map(([group, samples]) => [group, { samples: samples.length, ...digest(JSON.stringify(samples.map(unescapeHtml))) }]);
-  assertGoldenJson('compiler-spec/character-references.json', {
+  expect({
     groups: Object.fromEntries(groups),
     others: OTHER_CHARACTER_REFERENCES.map(sample => [sample, unescapeHtml(sample)]),
-  });
+  }).toMatchSnapshot();
 });
 
 test('a search snippet decodes only the references the page text keeps in both compilers issue 52', () => {
@@ -744,7 +743,7 @@ test('a search snippet decodes only the references the page text keeps in both c
   const search = JSON.parse(island).search;
   assert.equal(search[0].sub, shownAs);
   assert.equal(search[0].q, 'query ' + shownAs.toLowerCase());
-  assertGoldenJson('compiler-spec/search-snippet.json', search);
+  expect(search).toMatchSnapshot();
 });
 
 const JA_PROSE = 'この文書は日本語で書かれています。読みやすさを確かめるための段落です。';
@@ -767,7 +766,7 @@ const DOCUMENTS_AROUND_THE_BODY = {
 
 test('studio writes the page the cli writes around the body issue 52', () => {
   const pages = Object.entries(DOCUMENTS_AROUND_THE_BODY).map(([name, md]) => [name, digest(withoutAssets(compileMd(md, name, { kitCss: '/* kit */', kitJs: ENHANCE_JS }).fullHtml))]);
-  assertGoldenJson('compiler-spec/studio-pages.json', Object.fromEntries(pages));
+  expect(Object.fromEntries(pages)).toMatchSnapshot();
 });
 
 const repositoryDocumentsInTheCorpus = () => [...corpusMarkdownIn('docs'), ...corpusMarkdownIn('showcase'), 'src/sample.md', 'README.md', KITCHEN_SINK, ...corpusMarkdownIn(SPEC_DIR)].sort();
@@ -779,7 +778,7 @@ function bodyAndPageTheCliWrites(rel) {
 
 test('studio js gives the frozen reference output on the repository documents', () => {
   const outputs = repositoryDocumentsInTheCorpus().map(rel => [rel, bodyAndPageTheCliWrites(rel)]);
-  assertGoldenJson('compiler-spec/repository-documents.json', Object.fromEntries(outputs));
+  expect(Object.fromEntries(outputs)).toMatchSnapshot();
 });
 
 const LINEAR_N = 20000;
@@ -919,7 +918,7 @@ const compiledEach = inputs => Object.fromEntries(Object.entries(inputs).map(([n
 
 function assertTheDeepNestingGoldenAndCaps(studio) {
   const outputs = Object.entries(studio).map(([name, c]) => [name, { body: digest(c.bodyHtml), warnings: c.warnings }]);
-  assertGoldenJson('compiler-spec/deep-nesting.json', Object.fromEntries(outputs));
+  expect(Object.fromEntries(outputs)).toMatchSnapshot();
   assertTheCappedBodies(Object.fromEntries(Object.entries(studio).map(([name, c]) => [name, c.bodyHtml])));
 }
 
@@ -930,7 +929,7 @@ describe('deep nesting is capped with a warning and both compilers give the same
   for (const [name, [, expectedWarnings]] of Object.entries(inputs)) {
     test(name, () => assert.deepEqual(studio[name].warnings.map(messageOf), expectedWarnings));
   }
-  afterAll(() => assertTheDeepNestingGoldenAndCaps(studio));
+  test('the bodies and warnings are the recorded ones, and each kind is capped', () => assertTheDeepNestingGoldenAndCaps(studio));
 });
 
 const MONOSPACE_ADVANCE_PER_FONT_SIZE = 0.6;
@@ -1047,7 +1046,7 @@ const TOP_LEVEL_BLOCK_OPENERS = [
 
 test('the block parser reads the document into one tree issue 52', () => {
   const page = compileMd(BLOCK_TREE_DOCUMENT);
-  assertGoldenJson('compiler-spec/block-tree.json', { body: page.bodyHtml, warnings: page.warnings });
+  expect({ body: page.bodyHtml, warnings: page.warnings }).toMatchSnapshot();
   const blocks = page.bodyHtml.split(STARTS_A_TOP_LEVEL_BLOCK);
   assert.equal(blocks.length, TOP_LEVEL_BLOCK_OPENERS.length, page.bodyHtml);
   assert.deepEqual(blocks.map((block, k) => block.startsWith(TOP_LEVEL_BLOCK_OPENERS[k])), TOP_LEVEL_BLOCK_OPENERS.map(() => true), page.bodyHtml);
@@ -1132,7 +1131,7 @@ function assertTheCliPrintsEveryWarningWithItsLine() {
 test('every warning names its source line alike in both compilers and the cli prints it issue 128', () => {
   const inputs = warningLineInputs();
   const studio = Object.fromEntries(Object.entries(inputs).map(([name, md]) => [name, { html: compileMd(md).warnings }]));
-  assertGoldenJson('compiler-spec/warning-lines.json', studio);
+  expect(studio).toMatchSnapshot();
   assert.deepEqual(studio['every-kind'].html, EVERY_KIND_OF_WARNING.map(([line, message]) => ({ line, message })));
   assert.deepEqual(studio['crlf-and-bom'].html.map(warningLineOf), [2, 5]);
   assert.deepEqual(studio['nesting-in-a-directive'].html, [{ line: 4, message: NESTING_TOO_DEEP_WARNING }]);
@@ -1209,7 +1208,7 @@ test('the syntax guides show every flow feature and their example draws alike in
   const guides = ['docs/syntax.en.md', 'docs/syntax.md'];
   for (const doc of guides) assertTheFlowExampleDrawsEveryFeature(doc, compileMd(flowExampleOf(doc, read(doc))).bodyHtml);
   const collapsed = guides.map(doc => [doc, collapseWhitespaceBetweenTagsOnly(compileMd(flowExampleOf(doc, readCorpus(doc))).bodyHtml)]);
-  assertGoldenJson('compiler-spec/flow-examples.json', Object.fromEntries(collapsed));
+  expect(Object.fromEntries(collapsed)).toMatchSnapshot();
 });
 
 const HEADING_ANCHOR_EXAMPLE = /^\| `(#{2,6} [^`|]+)` \| `#([^`|]+)` \|$/gm;
@@ -1289,7 +1288,7 @@ test('a flow whose labels never repeat keeps one row of boxes per line issue 141
 
 test('shared flow nodes draw as their golden records issue 141', () => {
   const drawn = Object.fromEntries(Object.entries(FLOW_SHARED_NODE_EXAMPLES).map(([name, lines]) => [name, flowOf(lines)]));
-  assertGoldenJson('compiler-spec/flow-shared-nodes.json', drawn);
+  expect(drawn).toMatchSnapshot();
 });
 
 const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from(range(0, 40))]);
@@ -1326,7 +1325,7 @@ test('node imports the compiler module and writes the cli page for every page op
   assert.ok(pages.book.page.includes('data:image/png;base64,'), 'the fixture embeds a local image');
   assert.ok(pages.book.warnings.includes('fake.png'), 'the fixture refuses a file that is not an image');
   const digests = Object.entries(pages).map(([variant, { page, warnings }]) => [variant, { page: digest(withoutAssets(page)), warnings }]);
-  assertGoldenJson('compiler-spec/page-options.json', Object.fromEntries(digests));
+  expect(Object.fromEntries(digests)).toMatchSnapshot();
 });
 
 const specCaseStemOfExpectationFile = fileName => {

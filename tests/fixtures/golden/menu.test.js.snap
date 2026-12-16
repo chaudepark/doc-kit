@@ -1,0 +1,591 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a folder without documents offers to type a path > menu in an empty folder 1`] = `
+{
+  "code": 0,
+  "files": {
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: There are no .md / .markdown files in this folder.\\nPath to the file (Enter to go back): \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: ",
+ "opened": []
+}",
+  },
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: \\n",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "2\\n1\\n\\n0\\n" (ja) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: どのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: できあがった new.html を開きますか？ [Y/n]: \\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: ",
+ "opened": [
+  "<CWD>/new.html"
+ ]
+}",
+    "new.html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<title>New</title>
+<style data-doc-kit><KIT CSS></style>
+</head>
+<body>
+<div class="dk-progress" aria-hidden="true"></div>
+<div class="dk-shell">
+
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
+
+<main class="dk-main" id="all">
+<p>Text.</p>
+</main>
+
+</div>
+
+
+<script><ENHANCE JS></script>
+</body>
+</html>
+",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "built <CWD>/new.html (<SIZE OF THE FILE> KB) in <T>ms
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "2\\n1\\nmaybe\\nN\\n" (ja) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: どのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: できあがった new.html を開きますか？ [Y/n]: y か n で答えてください。\\nできあがった new.html を開きますか？ [Y/n]: \\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: \\n",
+ "opened": []
+}",
+    "new.html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<title>New</title>
+<style data-doc-kit><KIT CSS></style>
+</head>
+<body>
+<div class="dk-progress" aria-hidden="true"></div>
+<div class="dk-shell">
+
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
+
+<main class="dk-main" id="all">
+<p>Text.</p>
+</main>
+
+</div>
+
+
+<script><ENHANCE JS></script>
+</body>
+</html>
+",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "built <CWD>/new.html (<SIZE OF THE FILE> KB) in <T>ms
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "2\\n2\\nn\\nq\\n" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: Which file? (.md / .markdown, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: There is no such choice. Please try again.\\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: ",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "dockit html: input is not UTF-8 text (invalid continuation byte at byte 2); save it as UTF-8
+",
+  "stdout": "",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "2\\n3\\n0\\n" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: Which file? (.md / .markdown, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: Open old.html now? [Y/n]: Please answer y or n.\\nOpen old.html now? [Y/n]: \\n",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<title>Old</title>
+<style data-doc-kit><KIT CSS></style>
+</head>
+<body>
+<div class="dk-progress" aria-hidden="true"></div>
+<div class="dk-shell">
+
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>Old</h1></header>
+
+<main class="dk-main" id="all">
+<p>Text.</p>
+</main>
+
+</div>
+
+
+<script><ENHANCE JS></script>
+</body>
+</html>
+",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "built <CWD>/old.html (<SIZE OF THE FILE> KB) in <T>ms
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "3\\n" (ja) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: どのファイルにしますか？（.md / .markdown / .html / .htm、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: \\n",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "3\\n1\\ny\\n0\\n" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "browser-args.json": "[
+ "--headless=new",
+ "--disable-gpu",
+ "--user-data-dir=<TMP>/browser-profile",
+ "--no-first-run",
+ "--no-default-browser-check",
+ "--no-pdf-header-footer",
+ "--print-to-pdf=<TMP>/print.pdf",
+ "file://<TMP>/print.html"
+]",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: Which file? (.md / .markdown / .html / .htm, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: Open new.pdf now? [Y/n]: \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: ",
+ "opened": [
+  "<CWD>/new.pdf"
+ ]
+}",
+    "new.md": "# New
+
+Text.
+",
+    "new.pdf": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<title>New</title>
+<style data-doc-kit><KIT CSS></style>
+</head>
+<body>
+<div class="dk-progress" aria-hidden="true"></div>
+<div class="dk-shell">
+
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
+
+<main class="dk-main" id="all">
+<p>Text.</p>
+</main>
+
+</div>
+
+
+<script><ENHANCE JS></script>
+</body>
+</html>
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "exported <CWD>/new.pdf (<SIZE OF THE FILE> KB) in <T>ms
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "3\\np\\n/etc/hosts\\n\\n\\n0\\n" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: Which file? (.md / .markdown / .html / .htm, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: Path to the file (Enter to go back): That file cannot be used here. Pick a .md / .markdown / .html / .htm file.\\nPath to the file (Enter to go back): Which file? (.md / .markdown / .html / .htm, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: ",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "4\\nmy notes\\n4\\n\\n0\\n" (ja) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "doc.md": "---
+badge: v1.0
+lead: State the main takeaway in one or two crisp sentences right under the title.
+toc: auto
+---
+
+# Document Title
+
+:::tldr Key takeaways
+- **Lead with the answer** --- readers decide in seconds whether this page helps them.
+- **Zero-memory jargon** --- define terms once in \`:::glossary\` to auto-attach \`?\` speech balloons.
+- **Layered depth** --- wrap specs in \`:::deep\` to enable the \`Simple | Full\` toggle.
+:::
+
+## Getting Started
+
+:::analogy Think of it like a map before a hike
+Showing the route first makes every detail along the trail effortless to follow.
+:::
+
+:::steps
+1. **Write clean Markdown** --- use plain headings, lists, tables, and \`:::directives\`.
+2. **Preview live** --- run \`dockit preview\` and press [[⌘]] [[S]] to see instant updates.
+:::
+
+:::deep Technical details
+In \`Simple\` mode this block folds into a clean one-line bar; readers can still peek anytime.
+:::
+
+## Glossary
+
+:::glossary
+- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.
+:::
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: ファイル名（Enter で doc.md）: \\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: ファイル名（Enter で doc.md）: \\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: ",
+ "opened": []
+}",
+    "my notes.md": "---
+badge: v1.0
+lead: State the main takeaway in one or two crisp sentences right under the title.
+toc: auto
+---
+
+# Document Title
+
+:::tldr Key takeaways
+- **Lead with the answer** --- readers decide in seconds whether this page helps them.
+- **Zero-memory jargon** --- define terms once in \`:::glossary\` to auto-attach \`?\` speech balloons.
+- **Layered depth** --- wrap specs in \`:::deep\` to enable the \`Simple | Full\` toggle.
+:::
+
+## Getting Started
+
+:::analogy Think of it like a map before a hike
+Showing the route first makes every detail along the trail effortless to follow.
+:::
+
+:::steps
+1. **Write clean Markdown** --- use plain headings, lists, tables, and \`:::directives\`.
+2. **Preview live** --- run \`dockit preview\` and press [[⌘]] [[S]] to see instant updates.
+:::
+
+:::deep Technical details
+In \`Simple\` mode this block folds into a clean one-line bar; readers can still peek anytime.
+:::
+
+## Glossary
+
+:::glossary
+- Progressive Disclosure: Revealing complex details only when the reader asks for them, keeping the main flow calm and scannable.
+:::
+",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "created <CWD>/my notes.md — preview it while you edit: dockit preview <CWD>/my notes.md
+created <CWD>/doc.md — preview it while you edit: dockit preview <CWD>/doc.md
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "5\\n'new.md'\\nexit\\n" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: Which file? (.md / .markdown / .html / .htm, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: ",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "dockit check: new.md — no findings in <T>ms
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "5\\np\\nmissing.md\\nold.md\\n0\\n" (en) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: Which file? (.md / .markdown / .html / .htm, newest first)\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) Type a path (or drag a file here)\\n  Enter) Back\\nType a number and press Enter: Path to the file (Enter to go back): Not found: missing.md\\nPath to the file (Enter to go back): \\ndoc-kit — what would you like to do? (folder: <CWD>)\\n  1) Open Studio (write in the editor)\\n  2) Make HTML\\n  3) Make PDF\\n  4) Start a new document\\n  5) Check a document\\n  g) Syntax guide (every directive)\\n  h) Help\\n  0) Quit\\nType a number and press Enter: ",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "dockit check: old.md — no findings in <T>ms
+",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "9\\nabc\\n2\\n7\\nzzz.md\\nnotes.txt\\n\\n\\n" (ja) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: その番号はありません。もう一度どうぞ。\\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: その番号はありません。もう一度どうぞ。\\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: どのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: その番号はありません。もう一度どうぞ。\\nどのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: 見つかりません: zzz.md\\nどのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: このファイルは使えません。.md / .markdown のファイルを選んでください。\\nどのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: \\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: ",
+ "opened": []
+}",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`the no-argument menu asks, runs and opens as recorded (13 typed sessions) > menu "２\\n１\\nいいえ\\n０\\n" (ja) 1`] = `
+{
+  "code": 0,
+  "files": {
+    ".hidden.md": "# Hidden
+",
+    "latin1.md": "base64:IyDpCg==",
+    "menu.json": "{
+ "rc": 0,
+ "menu": "doc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: どのファイルにしますか？（.md / .markdown、新しい順）\\n  1) new.md\\n  2) latin1.md\\n  3) old.md\\n  p) パスを入力する（ファイルをここにドラッグしても OK）\\n  Enter) もどる\\n番号を入れて Enter: できあがった new.html を開きますか？ [Y/n]: \\ndoc-kit — 何をしますか？（フォルダ: <CWD>）\\n  1) Studio を開く（エディタで書く）\\n  2) HTML にする\\n  3) PDF にする\\n  4) 新しい文書を作る\\n  5) 文章をチェックする\\n  g) 書き方ガイド（すべてのディレクティブ）\\n  h) 使い方\\n  0) 終わる\\n番号を入れて Enter: ",
+ "opened": []
+}",
+    "new.html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<title>New</title>
+<style data-doc-kit><KIT CSS></style>
+</head>
+<body>
+<div class="dk-progress" aria-hidden="true"></div>
+<div class="dk-shell">
+
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
+
+<main class="dk-main" id="all">
+<p>Text.</p>
+</main>
+
+</div>
+
+
+<script><ENHANCE JS></script>
+</body>
+</html>
+",
+    "new.md": "# New
+
+Text.
+",
+    "notes.txt": "not Markdown",
+    "old.md": "# Old
+
+Text.
+",
+  },
+  "stderr": "",
+  "stdout": "built <CWD>/new.html (<SIZE OF THE FILE> KB) in <T>ms
+",
+}
+`;

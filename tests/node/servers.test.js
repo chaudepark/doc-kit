@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { afterAll, describe, onTestFinished, test } from 'vitest';
+import { afterAll, describe, expect, onTestFinished, test } from 'vitest';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { readText } from '../../packages/cli/cli/io.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.ts';
@@ -23,7 +23,6 @@ import {
 } from '../../packages/cli/cli/studio.js';
 import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
-import { assertGolden, assertGoldenJson } from './golden.js';
 import { identifierName, parseJs } from './js-ast.ts';
 import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.js';
@@ -147,7 +146,7 @@ async function listsOnlyVisibleNonSymlinkMarkdownInTheFrozenJsonLayout(ws, root)
   assert.equal(listed.status, 200);
   assert.equal(listed.headers['content-type'], 'application/json; charset=utf-8');
   const body = textOf(listed);
-  assertGolden('servers/studio-file-list.json', body.replaceAll(root, '@ROOT@') + '\n');
+  expect(body.replaceAll(root, '@ROOT@') + '\n').toMatchSnapshot();
   assert.deepEqual(new Set(itemNames(JSON.parse(body).files)), new Set(['notes.md', 'guide.markdown']));
 }
 
@@ -276,7 +275,7 @@ test('the playground fills a fixed Studio template exactly as frozen, around the
   assert.equal(out.split(kitCss).length, 2, 'the kit CSS is inlined exactly once');
   assert.equal(out.split(kitJs).length, 2, 'the enhance script is inlined exactly once');
   assert.equal(out.split(catalogsDeclaration()).length, 2, 'the catalogs are declared exactly once');
-  assertGolden('servers/playground-fake-studio.html', out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n'));
+  expect(out.replace(kitCss, () => '<KIT CSS>').replace(kitJs, () => '<ENHANCE JS>').replace(catalogsDeclaration(), () => '<I18N CATALOGS>\n')).toMatchSnapshot();
   const real = buildPlaygroundHtml(token);
   assert.ok(real.includes('<meta name="dk-studio-token" content="tok&quot;en&lt;&amp;&gt;&#x27;">'));
   const shipped = studioJsModules(`${REPO}/packages/cli/studio`).map(name => closeScriptSafely(SHIPPED_STUDIO_SCRIPTS[name]));
@@ -605,7 +604,7 @@ test('survives a bad save, shows the frozen error page and recovers on the next 
   assert.ok(first.includes('/__events'));
   const pages = [];
   for (const bytes of ERROR_PAGE_BYTES) pages.push(await servedErrorPage(dir, bytes));
-  assertGoldenJson('servers/preview-error-pages.json', pages);
+  expect(pages).toMatchSnapshot();
   fs.writeFileSync(md, '# Fixed v2\n');
   await waitForPage(port, 'Fixed v2');
   fs.writeFileSync(md, ERROR_PAGE_BYTES[1]);
@@ -632,7 +631,7 @@ test('studio and preview refuse a missing path or a symlinked file with the froz
   const dir = scratchDir();
   fs.writeFileSync(path.join(dir, 'real.md'), '# Real\n');
   fs.symlinkSync(path.join(dir, 'real.md'), path.join(dir, 'link.md'));
-  assertGoldenJson('servers/cli-refusals.json', CLI_REFUSALS.map(argv => refusalOf(dir, argv)));
+  expect(CLI_REFUSALS.map(argv => refusalOf(dir, argv))).toMatchSnapshot();
 });
 
 test('without a terminal the servers print their URL, open nothing, and stop with 0 on Ctrl+C', async () => {
@@ -666,5 +665,5 @@ test('playground -o writes the current Studio bundle and reports it in the froze
   assert.ok(written.equals(Buffer.from(buildPlaygroundHtml(), 'utf-8')), 'pg.html is the playground built from the current Studio sources');
   const kb = run.stdout.match(/ \((\d+\.\d) KB\) /)?.[1];
   assert.ok(Math.abs(Number(kb) - written.length / 1024) <= 0.05, run.stdout);
-  assertGolden('servers/playground-line.txt', run.stdout.replace(` (${kb} KB) `, ' (@KB@ KB) ').replace(/ in \d+\.\d{2}ms\n$/, ' in @MS@ms\n'));
+  expect(run.stdout.replace(` (${kb} KB) `, ' (@KB@ KB) ').replace(/ in \d+\.\d{2}ms\n$/, ' in @MS@ms\n')).toMatchSnapshot();
 });

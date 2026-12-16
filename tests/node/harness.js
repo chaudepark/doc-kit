@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll } from 'vitest';
+import { afterAll, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.ts';
@@ -13,10 +13,8 @@ import { formatFixed } from '../../packages/cli/cli/text.ts';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 export const NODE_CLI = [process.execPath, `${REPO}/packages/cli/bin/dockit.ts`];
-const GOLDEN_DIR = `${REPO}/tests/fixtures/golden/cli-outcomes`;
 const CORPUS_FIXTURE = `${REPO}/tests/fixtures/corpus`;
 const VERSION = JSON.parse(fs.readFileSync(`${REPO}/packages/cli/package.json`, 'utf-8')).version;
-const UPDATING = process.env.DOCKIT_UPDATE_GOLDEN === '1';
 const LONGEST_INLINE_TEXT = 2048;
 const SCRATCH = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-cli-')));
 const FAKE_BROWSER = `${SCRATCH}/fake-browser.mjs`;
@@ -132,7 +130,7 @@ export async function inPool(cases, work) {
     while (queue.length) await settle(work, queue.shift(), results, failures);
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
-  if (failures.length) assert.fail(`${failures.length} of ${cases.length} cases differ:\n\n${failures.join('\n\n')}`);
+  if (failures.length) assert.fail(`${failures.length} of ${cases.length} cases failed:\n\n${failures.join('\n\n')}`);
   return results;
 }
 
@@ -140,44 +138,11 @@ const digest = text => `sha256:${createHash('sha256').update(text).digest('hex')
 const compactText = text => (text.length > LONGEST_INLINE_TEXT ? digest(text) : text);
 const compactFiles = files => Object.fromEntries(Object.keys(files).sort().map(name => [name, compactText(files[name])]));
 const compact = found => ({ code: found.code, stdout: compactText(found.stdout), stderr: compactText(found.stderr), files: compactFiles(found.files) });
-const clip = value => JSON.stringify(value)?.slice(0, 600);
 
-function differences(golden, found) {
-  const fields = ['code', 'stdout', 'stderr'].filter(key => golden[key] !== found[key]).map(key => `  ${key}: golden ${clip(golden[key])}\n  ${key}: node   ${clip(found[key])}`);
-  const names = [...new Set([...Object.keys(golden.files), ...Object.keys(found.files)])].sort();
-  const files = names.filter(name => golden.files[name] !== found.files[name]).map(name => `  file ${name}: golden ${clip(golden.files[name])}\n  file ${name}: node   ${clip(found.files[name])}`);
-  return [...fields, ...files];
-}
-
-function compareWithGolden(golden, name, found) {
-  assert.ok(Object.hasOwn(golden, name), `${name}: no golden outcome (DOCKIT_UPDATE_GOLDEN=1 records it)`);
-  const differ = differences(golden[name], found);
-  if (differ.length) assert.fail(`${name}: the Node CLI differs from its golden outcome\n${differ.join('\n')}`);
-}
-
-function finishGroup(file, golden, seen) {
-  const sorted = Object.fromEntries(Object.keys(seen).sort().map(name => [name, seen[name]]));
-  if (UPDATING) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(sorted, null, 1) + '\n');
-    return;
-  }
-  assert.deepEqual(Object.keys(sorted), Object.keys(golden).sort(), `${path.relative(REPO, file)}: the cases run are the cases recorded`);
-}
-
-export function goldenOutcomes(group) {
-  const file = `${GOLDEN_DIR}/${group}.json`;
-  const golden = UPDATING ? {} : JSON.parse(fs.readFileSync(file, 'utf-8'));
-  const seen = {};
-  return {
-    async same(name, spec) {
-      const found = await outcome(spec);
-      seen[name] = compact(found);
-      if (!UPDATING) compareWithGolden(golden, name, seen[name]);
-      return found;
-    },
-    finish: () => finishGroup(file, golden, seen),
-  };
+export async function recordedOutcome(name, spec) {
+  const found = await outcome(spec);
+  expect.soft(compact(found)).toMatchSnapshot(name);
+  return found;
 }
 
 export const copy = (from, to) => fs.copyFileSync(`${REPO}/${from}`, to);
