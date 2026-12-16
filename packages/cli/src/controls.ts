@@ -1,5 +1,5 @@
-import { rootElement, setHidden } from './dom.ts';
-import { READER_TEXT } from './reader-text.ts';
+import { markPressed, rootElement, setHidden } from './dom.ts';
+import { readerText } from './reader-text.ts';
 import { saveSetting, savedSetting } from './schemas/saved-settings.ts';
 
 const showPickedPanel=(pickButton:Element):void=>{
@@ -11,14 +11,14 @@ picker.querySelectorAll('[data-panel]').forEach(panel=>setHidden(panel,panel.get
 const filterCards=(filterButton:Element):void=>{
 const scope=filterButton.closest('[data-filter-scope]');if(!scope)return;
 const group=filterButton.getAttribute('data-filter');
-scope.querySelectorAll('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute('data-filter')===group)));
+markPressed(scope,'data-filter',group);
 scope.querySelectorAll('.dk-card').forEach(card=>setHidden(card,group!=='all'&&card.getAttribute('data-group')!==group));
 };
 const applyScale=(scale:string):void=>{
 if(scale==='md'){rootElement.removeAttribute('data-scale');return;}
 rootElement.setAttribute('data-scale',scale);
 };
-const markScaleButtons=(scale:string):void=>document.querySelectorAll('[data-set-scale]').forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute('data-set-scale')===scale)));
+const markScaleButtons=(scale:string):void=>markPressed(document,'data-set-scale',scale);
 const setScaleFromButton=(scaleButton:Element):void=>{
 const scale=scaleButton.getAttribute('data-set-scale')??'';
 applyScale(scale);
@@ -35,7 +35,7 @@ const copyButton=target.closest('[data-copy]');if(!copyButton)return;
 const pre=copyButton.closest('.dk-code')?.querySelector('pre');if(!pre)return;
 try{
 await navigator.clipboard.writeText(pre.textContent||'');
-const labelBeforeCopy=copyButton.textContent;copyButton.textContent=READER_TEXT.copied;
+const labelBeforeCopy=copyButton.textContent;copyButton.textContent=readerText('copied');
 setTimeout(()=>copyButton.textContent=labelBeforeCopy,1200);
 }catch{}
 };

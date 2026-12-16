@@ -530,7 +530,7 @@ test('a view named after an id the reader script looks up gets a suffix, as a he
 });
 
 test('the reader script puts page data into the page as text, never as markup', () => {
-  const markupBuiltFromData = [...pageScriptSources().matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!READER_TEXT\.)/.test(value));
+  const markupBuiltFromData = [...pageScriptSources().matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!readerText\(')/.test(value));
   assert.deepEqual(markupBuiltFromData, []);
   assert.equal([...ENHANCE_JS.matchAll(/innerHTML=/g)].length, [...pageScriptSources().matchAll(/innerHTML=/g)].length, 'the shipped script sets markup where its source does, and nowhere else');
 });

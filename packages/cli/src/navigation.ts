@@ -1,12 +1,12 @@
 import { followOrHideOpenBalloonOnScroll } from './balloon.ts';
-import { rootElement } from './dom.ts';
+import { allMatching, elementById, rootElement } from './dom.ts';
 import { locationHash } from './schemas/address.ts';
 
 const markCurrentTocLink=(tocLinks:readonly Element[],tocLinkByHeadingId:ReadonlyMap<string,Element>,heading:Element):void=>{
 tocLinks.forEach(link=>link.removeAttribute('aria-current'));
 tocLinkByHeadingId.get(heading.id)?.setAttribute('aria-current','location');
 };
-const observeIfPresent=(observer:IntersectionObserver,id:string):void=>{const heading=document.getElementById(id);if(heading)observer.observe(heading);};
+const observeIfPresent=(observer:IntersectionObserver,id:string):void=>{const heading=elementById(id);if(heading)observer.observe(heading);};
 const observeTocHeadings=(tocLinks:readonly Element[]):void=>{
 const tocLinkByHeadingId=new Map(tocLinks.map((link):[string,Element]=>[(link.getAttribute('href')??'').slice(1),link]));
 const observer=new IntersectionObserver(entries=>{
@@ -18,7 +18,7 @@ markCurrentTocLink(tocLinks,tocLinkByHeadingId,entry.target);
 for(const id of tocLinkByHeadingId.keys())observeIfPresent(observer,id);
 };
 const highlightCurrentTocSection=():void=>{
-const tocLinks=[...document.querySelectorAll('.dk-toc a[href^="#"]')];
+const tocLinks=[...allMatching('.dk-toc a[href^="#"]')];
 if(!tocLinks.length||!('IntersectionObserver'in window))return;
 observeTocHeadings(tocLinks);
 };
@@ -28,7 +28,7 @@ tabs.forEach(tab=>tab.toggleAttribute('aria-current',tab.getAttribute('href')===
 tabs.forEach(tab=>{if(tab.getAttribute('href')===currentHash)tab.setAttribute('aria-current','page');});
 };
 const followHashWithTabs=():void=>{
-const tabs=[...document.querySelectorAll('.dk-tabs .dk-tab[href^="#"]')];if(!tabs.length)return;
+const tabs=[...allMatching('.dk-tabs .dk-tab[href^="#"]')];if(!tabs.length)return;
 const syncTabs=():void=>markCurrentTab(tabs);
 addEventListener('hashchange',syncTabs);syncTabs();
 };
@@ -36,7 +36,7 @@ let progressUpdateScheduled=false;
 const roundingOfWholePixelSizesPlusOneDevicePixel=():number=>2+1/(window.devicePixelRatio||1);
 const updateReadingProgress=():void=>{
 progressUpdateScheduled=false;
-const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+const max=Math.max(1,rootElement.scrollHeight-innerHeight);
 const atBottom=scrollY>0&&max-scrollY<=roundingOfWholePixelSizesPlusOneDevicePixel();
 rootElement.style.setProperty('--dk-progress',(atBottom?1:Math.min(1,Math.max(0,scrollY/max))).toFixed(4));
 };

@@ -1,7 +1,8 @@
+import { elementById } from './dom.ts';
 import { pageDataOf } from './schemas/page-data.ts';
 import type { PageData } from './schemas/page-data.ts';
 
-const pageDataElement=document.getElementById('dk-data');
+const pageDataElement=elementById('dk-data');
 let lastParsedPageDataText:string|null=null,lastParsedPageData:PageData=pageDataOf('{}');
 const pageDataText=():string=>pageDataElement?pageDataElement.textContent||'{}':'{}';
 const pageDataReparsedWhenItsTextChanged=():PageData=>{

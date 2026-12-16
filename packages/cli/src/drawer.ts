@@ -1,17 +1,17 @@
-import { focusIfFocusable, restartFlash, setHidden } from './dom.ts';
+import { allMatching, elementById, focusIfFocusable, isOpen, markClosed, markExpanded, markOpen, newElement, restartFlash, setHidden } from './dom.ts';
 import { pageDataReparsedWhenItsTextChanged } from './page-data.ts';
 import type { GlossaryEntry, PageData } from './schemas/page-data.ts';
 
-const drawer=document.getElementById('dk-drawer');
-const drawerBackdrop=document.getElementById('dk-drawer-bg');
-const drawerList=document.getElementById('dk-drawer-list');
-const drawerSearch=document.getElementById('dk-drawer-in');
+const drawer=elementById('dk-drawer');
+const drawerBackdrop=elementById('dk-drawer-bg');
+const drawerList=elementById('dk-drawer-list');
+const drawerSearch=elementById('dk-drawer-in');
 let drawerOpener:Element|null=null,drawerListBuiltFrom:PageData|null=null;
 const glossaryEntrySearchText=(entry:GlossaryEntry):string=>[entry.term,...entry.aliases,entry.desc].join(' ').toLowerCase();
 const glossaryEntryHeading=(entry:GlossaryEntry):string=>entry.aliases.length?`${entry.term} (${entry.aliases.join(' / ')})`:entry.term;
 const glossaryItem=(entry:GlossaryEntry):HTMLDivElement=>{
-const item=document.createElement('div');item.className='dk-drawer-item';item.dataset['gid']=entry.id;
-const heading=document.createElement('dt'),description=document.createElement('dd');
+const item=newElement('div');item.className='dk-drawer-item';item.dataset['gid']=entry.id;
+const heading=newElement('dt'),description=newElement('dd');
 item.append(heading,description);
 item.dataset['q']=glossaryEntrySearchText(entry);
 heading.textContent=glossaryEntryHeading(entry);
@@ -28,15 +28,15 @@ if(!(drawerSearch instanceof HTMLInputElement))return;
 drawerSearch.value='';
 showAllGlossaryItems();
 };
-const setGlossaryButtonsExpanded=(expanded:string):void=>document.querySelectorAll('[data-open-glossary]').forEach(button=>button.setAttribute('aria-expanded',expanded));
+const setGlossaryButtonsExpanded=(expanded:boolean):void=>allMatching('[data-open-glossary]').forEach(button=>markExpanded(button,expanded));
 const scrollToAndFlashGlossaryItem=(list:HTMLElement,glossaryId:string):void=>{
 const item=list.querySelector(`[data-gid="${CSS.escape(glossaryId)}"]`);if(!(item instanceof HTMLElement))return;
 item.scrollIntoView({behavior:'smooth',block:'center'});
 restartFlash(item);
 };
 const showDrawer=(shownDrawer:HTMLElement,backdrop:HTMLElement):void=>{
-shownDrawer.classList.add('is-open');backdrop.classList.add('is-open');
-setGlossaryButtonsExpanded('true');
+markOpen(shownDrawer);markOpen(backdrop);
+setGlossaryButtonsExpanded(true);
 };
 const openDrawer=(focusId:string,opener:Element|null):void=>{
 if(!drawer||!drawerBackdrop)return;
@@ -48,13 +48,13 @@ if(focusId&&drawerList){scrollToAndFlashGlossaryItem(drawerList,focusId);return;
 drawerSearch?.focus();
 };
 const closeDrawer=():void=>{
-if(!drawer?.classList.contains('is-open'))return;
-drawer.classList.remove('is-open');drawerBackdrop?.classList.remove('is-open');
-setGlossaryButtonsExpanded('false');
+if(!isOpen(drawer))return;
+markClosed(drawer);markClosed(drawerBackdrop);
+setGlossaryButtonsExpanded(false);
 focusIfFocusable(drawerOpener);
 };
 const toggleDrawer=(opener:Element|null):void=>{
-if(drawer?.classList.contains('is-open')){closeDrawer();return;}
+if(isOpen(drawer)){closeDrawer();return;}
 openDrawer('',opener);
 };
 const filterGlossaryBySearch=():void=>{

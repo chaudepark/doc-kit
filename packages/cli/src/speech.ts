@@ -1,10 +1,11 @@
-import { READER_TEXT } from './reader-text.ts';
+import { allMatching, firstMatching } from './dom.ts';
+import { readerText } from './reader-text.ts';
 import { isSimpleView } from './views.ts';
 
 const speech='speechSynthesis'in window?window.speechSynthesis:null;
 const removeSpeakButtonsWithoutSpeech=():void=>{
 if(speech)return;
-document.querySelectorAll('[data-speak-page],[data-speak-section]').forEach(element=>element.remove());
+allMatching('[data-speak-page],[data-speak-section]').forEach(element=>element.remove());
 };
 let speakButton:Element|null=null,blockBeingRead:Element|null=null,blocksToRead:Element[]=[];
 const unmarkBlockBeingRead=():void=>{
@@ -14,7 +15,7 @@ blockBeingRead.classList.remove('is-reading');blockBeingRead=null;
 const resetSpeakButton=():void=>{
 if(!speakButton)return;
 speakButton.setAttribute('aria-pressed','false');
-speakButton.textContent=READER_TEXT.listen;speakButton=null;
+speakButton.textContent=readerText('listen');speakButton=null;
 };
 const stopSpeak=():void=>{
 if(speech)speech.cancel();
@@ -40,7 +41,7 @@ const nextSection=section.findIndex((block,index)=>index>0&&block.tagName==='H2'
 return nextSection<0?section:section.slice(0,nextSection);
 };
 const collectBlocks=(sectionHeading:Element|null):Element[]=>{
-const shell=document.querySelector('.dk-shell');if(!shell)return[];
+const shell=firstMatching('.dk-shell');if(!shell)return[];
 const blocks=[...shell.querySelectorAll('h1,h2,h3,p,li,blockquote,dt,dd')].filter(isReadAloudBlock);
 if(!sectionHeading)return blocks;
 return blocksOfSectionStartingAt(blocks,sectionHeading);
@@ -53,7 +54,7 @@ block.scrollIntoView({behavior:'smooth',block:'nearest'});
 };
 const utteranceReading=(block:Element):SpeechSynthesisUtterance=>{
 const utterance=new SpeechSynthesisUtterance(textToRead(block));
-utterance.lang=READER_TEXT.speechLang;utterance.rate=1.0;
+utterance.lang=readerText('speechLang');utterance.rate=1.0;
 utterance.onend=()=>speakNext();utterance.onerror=()=>stopSpeak();
 return utterance;
 };
@@ -67,7 +68,7 @@ const startSpeak=(button:Element,sectionHeading:Element|null):void=>{
 if(!speech)return;
 const sameButtonStopsReading=speakButton===button;stopSpeak();if(sameButtonStopsReading)return;
 blocksToRead=collectBlocks(sectionHeading);if(!blocksToRead.length)return;
-speakButton=button;button.setAttribute('aria-pressed','true');button.textContent=READER_TEXT.stopListening;
+speakButton=button;button.setAttribute('aria-pressed','true');button.textContent=readerText('stopListening');
 speakNext();
 };
 const speakPage=(speakPageButton:Element):void=>startSpeak(speakPageButton,null);

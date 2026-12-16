@@ -1,5 +1,5 @@
-import { rootElement } from './dom.ts';
-import { READER_TEXT } from './reader-text.ts';
+import { firstMatching, rootElement } from './dom.ts';
+import { readerText } from './reader-text.ts';
 import { saveSetting, savedSetting } from './schemas/saved-settings.ts';
 
 const OS_PREFERS_LIGHT=typeof window.matchMedia==='function'?matchMedia('(prefers-color-scheme: light)'):undefined;
@@ -8,10 +8,10 @@ const readerChosenTheme=rootElement.getAttribute('data-theme');
 return readerChosenTheme?readerChosenTheme==='light':OS_PREFERS_LIGHT?.matches===true;
 };
 const showTheme=():void=>{
-const themeToggle=document.querySelector('[data-toggle-theme]');if(!themeToggle)return;
+const themeToggle=firstMatching('[data-toggle-theme]');if(!themeToggle)return;
 const light=isShownThemeLight();
 themeToggle.setAttribute('aria-pressed',String(light));
-themeToggle.textContent=light?READER_TEXT.switchToDark:READER_TEXT.switchToLight;
+themeToggle.textContent=light?readerText('switchToDark'):readerText('switchToLight');
 };
 const toggleTheme=():void=>{
 const next=isShownThemeLight()?'dark':'light';
