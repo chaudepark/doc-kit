@@ -57,7 +57,7 @@ Both listen on `127.0.0.1` only, with a per-launch token and `Host` and `Origin`
 - The maintainer's npm settings, set by hand on npmjs.com, outside what the tests can see: two-factor authentication with a passkey; the package's publishing access set to *Require two-factor authentication and disallow bypass 2fa tokens (recommended)*; one trusted publisher (user `chaudepark`, repository `doc-kit`, workflow `release.yml`, environment `npm`) allowed to `npm stage publish` only, not `npm publish`. [CONTRIBUTING.md](CONTRIBUTING.md#npm-first-publish-once-by-hand) records how they were set.
 - Every installer and the npm package tarball are listed in `SHA256SUMS.txt` and has a SLSA build provenance attestation; [apps/desktop/README.md](apps/desktop/README.md#verifying-official-downloads) shows how to verify a download.
 - macOS bundles carry an ad-hoc signature; Windows installers are unsigned.
-- Renovate (`renovate.json`) proposes dependency and action-pin updates.
+- Renovate (`renovate.json`) proposes dependency and action-pin updates 7 days after their release (a security fix after 1 day). It merges a minor or patch update itself only once every CI check passes; a major update and a library bundled into the npm package wait for the maintainer.
 
 ## Checking it yourself
 

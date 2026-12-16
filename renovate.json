@@ -1,21 +1,138 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "timezone": "Asia/Tokyo",
+  "schedule": [
+    "before 6am on monday"
+  ],
   "minimumReleaseAge": "7 days",
-  "schedule": ["before 6am on monday"],
   "prConcurrentLimit": 3,
+  "platformAutomerge": false,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on monday"
+    ],
+    "automerge": true
+  },
+  "vulnerabilityAlerts": {
+    "schedule": [
+      "at any time"
+    ],
+    "minimumReleaseAge": "1 day",
+    "labels": [
+      "security"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "cargo tools pinned in the Makefile, next to the taiki-e/install-action pins in the workflows",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "CARGO_(?<depName>NEXTEST|DENY)_VERSION := (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "cargo-{{{lowercase depName}}}",
+      "datasourceTemplate": "crate",
+      "versioningTemplate": "semver"
+    }
+  ],
   "packageRules": [
     {
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
       "groupName": "GitHub Actions",
       "automerge": true
     },
     {
-      "matchManagers": ["npm"],
-      "matchUpdateTypes": ["minor", "patch"],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "GitHub Actions majors"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
       "groupName": "dev tools",
       "automerge": true
+    },
+    {
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Rust crates",
+      "automerge": true
+    },
+    {
+      "matchDepNames": [
+        "cargo-nextest",
+        "cargo-deny",
+        "rust"
+      ],
+      "groupName": "Rust tools",
+      "automerge": true
+    },
+    {
+      "matchPackageNames": [
+        "tauri",
+        "tauri-build",
+        "tauri-plugin-*",
+        "@tauri-apps/*"
+      ],
+      "groupName": "Tauri",
+      "automerge": false
+    },
+    {
+      "description": "Libraries bundled into the npm package by scripts/vendor.js: an update must rerun it, so a person merges these",
+      "matchPackageNames": [
+        "zod",
+        "entities",
+        "@noble/hashes"
+      ],
+      "groupName": "bundled libraries",
+      "labels": [
+        "vendored"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "A 0.x minor is a breaking release under semver: its own pull request, merged by a person",
+      "matchCurrentVersion": "<1.0.0",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "groupName": "0.x minor updates",
+      "automerge": false
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
     }
   ]
 }

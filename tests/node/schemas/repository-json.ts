@@ -1,9 +1,3 @@
-export interface RenovateSettings {
-  readonly hasSchedule: boolean;
-  readonly prConcurrentLimit: number;
-  readonly groupNames: readonly unknown[];
-}
-
 export interface PackageManifest {
   readonly packageManager: string;
   readonly devDependencies: Readonly<Record<string, string>>;
@@ -13,8 +7,6 @@ export interface CommentViolation {
   readonly path: string;
   readonly excerpt: string;
 }
-
-const DEFAULT_CONCURRENT_LIMIT = 99;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -36,24 +28,6 @@ function listOf(value: unknown, what: string): readonly unknown[] {
 function textOf(value: unknown, what: string): string {
   if (typeof value === 'string') return value;
   throw new TypeError(`${what} is not a string`);
-}
-
-function isFilled(value: unknown): boolean {
-  if (Array.isArray(value) || typeof value === 'string') return value.length > 0;
-  return isRecord(value) ? Object.keys(value).length > 0 : Boolean(value);
-}
-
-function concurrentLimit(value: unknown): number {
-  if (value === undefined) return DEFAULT_CONCURRENT_LIMIT;
-  if (typeof value === 'number') return value;
-  throw new TypeError('renovate.json prConcurrentLimit is not a number');
-}
-
-export function renovateSettings(text: string): RenovateSettings {
-  const renovate = recordOf(parsedJson(text), 'renovate.json');
-  const rules = listOf(renovate['packageRules'], 'renovate.json packageRules');
-  const groupNames = rules.map(rule => recordOf(rule, 'a renovate.json package rule')['groupName']);
-  return { hasSchedule: isFilled(renovate['schedule']), prConcurrentLimit: concurrentLimit(renovate['prConcurrentLimit']), groupNames };
 }
 
 export function packageManifest(text: string): PackageManifest {
