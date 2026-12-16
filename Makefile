@@ -87,8 +87,8 @@ $(OXLINT) $(ESLINT) $(STYLELINT) $(ROLLDOWN) $(UNCOMMENT) $(TSC) $(VITEST): pack
 	pnpm install --frozen-lockfile
 	@touch $@
 
-lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone), then the syntax rules oxlint lacks (eslint, eslint.config.js alone); JS_FILES= narrows both
-	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
+lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone), then the syntax rules oxlint lacks (eslint, eslint.config.js alone); JS_FILES= narrows both
+	@for f in packages/cli/src/*.js packages/cli/assets/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
 	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
 	$(ESLINT) --config eslint.config.js --max-warnings 0 --no-warn-ignored $(JS_FILES)
 
