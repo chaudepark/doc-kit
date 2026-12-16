@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'vitest';
+import { afterEach, test, vi } from 'vitest';
 import vm from 'node:vm';
 import { REPO } from './run.js';
+import { newWindow } from './studio-dom.js';
 
-const SEA_JS = fs.readFileSync(`${REPO}/apps/web/tides-sea.js`, 'utf-8');
+const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
+const SEA_JS = read('apps/web/tides-sea.js');
+const TIDES_CSS = read('apps/web/tides.css');
 const ROOT_BLOCK = /(?<![\w\]-]):root\s*\{([^}]*)\}/;
 const DECLARATION = /(--[\w-]+)\s*:\s*([^;]+);/g;
-const TOKENS = new Map([...ROOT_BLOCK.exec(fs.readFileSync(`${REPO}/apps/web/tides.css`, 'utf-8'))[1].matchAll(DECLARATION)]
+const TOKENS = new Map([...ROOT_BLOCK.exec(TIDES_CSS)[1].matchAll(DECLARATION)]
   .map(([, name, value]) => [name, value.trim()]));
+const HOME_PAGE_WITH_ITS_TOKENS_INLINE = read('apps/web/index.html')
+  .replace('<link rel="stylesheet" href="tides.css">', () => `<style>${TIDES_CSS}</style>`)
+  .replace(/<link rel="stylesheet" href="[^"]+">|<script src="[^"]+"><\/script>/g, '');
 const RAMP = { uAbyss: '--tide-abyss', uDeep: '--tide-deep', uTide: '--tide-blue', uShallow: '--tide-shallow', uCream: '--tide-cream' };
 const DESKTOP = { width: 1512, height: 800, stageTop: 64, stageHeight: 736, ctaBottom: 387 };
 const PHONE = { width: 390, height: 844, stageTop: 64, stageHeight: 980, ctaBottom: 712 };
@@ -36,51 +42,55 @@ function fakeGl(compiles) {
   return { gl, seen };
 }
 
-const listenerBag = () => {
-  const bag = new Map();
-  const add = (type, listener) => bag.set(type, [...(bag.get(type) ?? []), listener]);
-  const fire = (type, event = {}) => (bag.get(type) ?? []).forEach(listener => listener(event));
-  return { bag, add, fire };
-};
+const openWindows = [];
 
-function seaDocument({ gl, page, layout, webgl, missingHero, onCanvas, onDocument }) {
-  const rect = (offset, height) => {
-    const top = layout.stageTop + offset - page.scrollY;
-    return { top, bottom: top + height, left: 0, right: layout.width, width: layout.width, height };
-  };
-  const canvas = {
-    clientWidth: layout.width, clientHeight: layout.stageHeight, width: 300, height: 150, dataset: {},
-    getContext: (kind, options) => { page.contextOptions = options; return webgl && kind === 'webgl' ? gl : null; },
-    getBoundingClientRect: () => rect(0, layout.stageHeight),
-    addEventListener: onCanvas.add,
-  };
-  const stage = { getBoundingClientRect: () => rect(0, layout.stageHeight) };
-  const cta = { getBoundingClientRect: () => rect(layout.ctaBottom - CTA_HEIGHT, CTA_HEIGHT) };
-  const parts = missingHero ? {} : { '.hero-sea': canvas, '.hero-stage': stage, '.hero-inner': {}, '.hero-cta': cta };
-  const document = {
-    hidden: false, documentElement: {},
-    querySelector: selector => parts[selector] ?? null,
-    addEventListener: onDocument.add,
-  };
-  return { canvas, document };
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all(openWindows.splice(0).map(window => window.happyDOM.close()));
+});
+
+function layOutTheHero(window, layout) {
+  const { document } = window;
+  const rect = (offset, height) => () => new window.DOMRect(0, layout.stageTop + offset - window.scrollY, layout.width, height);
+  const canvas = document.querySelector('.hero-sea');
+  Object.defineProperties(canvas, { clientWidth: { value: layout.width }, clientHeight: { value: layout.stageHeight } });
+  vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(rect(0, layout.stageHeight));
+  vi.spyOn(document.querySelector('.hero-stage'), 'getBoundingClientRect').mockImplementation(rect(0, layout.stageHeight));
+  vi.spyOn(document.querySelector('.hero-cta'), 'getBoundingClientRect').mockImplementation(rect(layout.ctaBottom - CTA_HEIGHT, CTA_HEIGHT));
+  Object.defineProperty(window, 'devicePixelRatio', { value: 2 });
+  return canvas;
 }
 
-function seaWindow({ document, layout, reducedMotion, page, frames, observed, complaints, onWindow }) {
-  const quiet = (...args) => complaints.push(args);
-  const sandbox = {
-    document, innerWidth: layout.width, innerHeight: layout.height, devicePixelRatio: 2,
-    console: { error: quiet, warn: quiet, log: quiet, info: quiet },
-    getComputedStyle: () => ({ getPropertyValue: name => ` ${TOKENS.get(name) ?? ''}` }),
-    matchMedia: query => ({ media: query, matches: reducedMotion && query.includes('prefers-reduced-motion: reduce') }),
-    requestAnimationFrame: callback => { const id = page.nextFrame++; frames.set(id, callback); return id; },
-    cancelAnimationFrame: id => { frames.delete(id); },
-    IntersectionObserver: class { constructor(callback) { observed.intersections.push(callback); } observe() {} },
-    ResizeObserver: class { constructor(callback) { observed.resizes.push(callback); } observe() {} },
-    addEventListener: onWindow.add,
-  };
-  Object.defineProperty(sandbox, 'scrollY', { get: () => page.scrollY });
-  sandbox.window = sandbox;
-  return sandbox;
+function animationFramesOf(window) {
+  const frames = new Map();
+  const clock = { next: 1 };
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.set(clock.next, callback); return clock.next++; });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => frames.delete(id));
+  return frames;
+}
+
+const heardWhenItComesOnScreen = window => {
+  const heard = [];
+  vi.spyOn(window, 'IntersectionObserver').mockImplementation(class { constructor(callback) { heard.push(callback); } observe() {} });
+  return heard;
+};
+
+function complaintsIn(window) {
+  const spies = ['error', 'warn', 'log', 'info'].map(level => vi.spyOn(window.console, level).mockImplementation(() => {}));
+  return () => spies.flatMap(spy => spy.mock.calls);
+}
+
+function seaWindow({ webgl, compiles, reducedMotion, layout, missingHero }) {
+  const window = newWindow({ width: layout.width, height: layout.height });
+  openWindows.push(window);
+  window.happyDOM.settings.device.prefersReducedMotion = reducedMotion ? 'reduce' : 'no-preference';
+  window.document.write(HOME_PAGE_WITH_ITS_TOKENS_INLINE);
+  const canvas = layOutTheHero(window, layout);
+  if (missingHero) window.document.querySelector('.hero-cta').remove();
+  const { gl, seen } = fakeGl(compiles);
+  const page = { contextOptions: null };
+  vi.spyOn(window.HTMLCanvasElement.prototype, 'getContext').mockImplementation((kind, options) => { page.contextOptions = options; return webgl && kind === 'webgl' ? gl : null; });
+  return { window, canvas, gl, seen, page };
 }
 
 function runSeaFrames(frames, count = 1) {
@@ -92,25 +102,23 @@ function runSeaFrames(frames, count = 1) {
 }
 
 function seaPage({ webgl = true, compiles = true, reducedMotion = false, layout = DESKTOP, missingHero = false } = {}) {
-  const { gl, seen } = fakeGl(compiles);
-  const onWindow = listenerBag();
-  const onDocument = listenerBag();
-  const onCanvas = listenerBag();
-  const frames = new Map();
-  const observed = { intersections: [], resizes: [] };
-  const complaints = [];
-  const page = { scrollY: 0, nextFrame: 1, contextOptions: null };
-  const { canvas, document } = seaDocument({ gl, page, layout, webgl, missingHero, onCanvas, onDocument });
-  const sandbox = seaWindow({ document, layout, reducedMotion, page, frames, observed, complaints, onWindow });
-  vm.createContext(sandbox);
-  vm.runInContext(SEA_JS, sandbox);
+  const { window, canvas, gl, seen, page } = seaWindow({ webgl, compiles, reducedMotion, layout, missingHero });
+  const frames = animationFramesOf(window);
+  const intersections = heardWhenItComesOnScreen(window);
+  const complaints = complaintsIn(window);
+  const listening = vi.spyOn(window, 'addEventListener');
+  vm.runInContext(SEA_JS, window);
+  const { document } = window;
   return {
-    gl, seen, canvas, document, page, complaints, onWindow, onDocument,
+    gl, seen, canvas, page,
+    complaints,
+    listensTo: type => listening.mock.calls.some(([heard]) => heard === type),
     pendingFrames: () => frames.size,
     runFrames: count => runSeaFrames(frames, count),
-    setOnScreen: isIntersecting => observed.intersections.forEach(callback => callback([{ isIntersecting }])),
-    scrollTo: y => { page.scrollY = y; onWindow.fire('scroll'); },
-    pointer: (clientX, clientY) => onWindow.fire('pointermove', { clientX, clientY }),
+    setOnScreen: isIntersecting => intersections.forEach(callback => callback([{ isIntersecting }])),
+    showTab: shown => { Object.defineProperty(document, 'hidden', { value: !shown, configurable: true }); document.dispatchEvent(new window.Event('visibilitychange')); },
+    scrollTo: y => window.scrollTo(0, y),
+    pointer: (clientX, clientY) => window.dispatchEvent(new window.PointerEvent('pointermove', { clientX, clientY })),
     uniform: name => seen.uniforms.get(name),
     horizonFromTop: () => (1 - seen.uniforms.get('uHorizon')[0]) * layout.stageHeight,
   };
@@ -121,7 +129,7 @@ test('the hero sea leaves the css fallback alone and stays silent when webgl is 
   assert.equal(sea.seen.draws, 0);
   assert.equal(sea.pendingFrames(), 0);
   assert.equal(sea.canvas.dataset.sea, undefined);
-  assert.deepEqual(sea.complaints, []);
+  assert.deepEqual(sea.complaints(), []);
 });
 
 test('the hero sea keeps the css fallback when the shader does not compile', () => {
@@ -129,13 +137,13 @@ test('the hero sea keeps the css fallback when the shader does not compile', () 
   assert.equal(sea.seen.draws, 0);
   assert.equal(sea.pendingFrames(), 0);
   assert.equal(sea.canvas.dataset.sea, undefined);
-  assert.deepEqual(sea.complaints, []);
+  assert.deepEqual(sea.complaints(), []);
 });
 
 test('the hero sea does nothing on a page without the hero', () => {
   const sea = seaPage({ missingHero: true });
   assert.equal(sea.pendingFrames(), 0);
-  assert.deepEqual(sea.complaints, []);
+  assert.deepEqual(sea.complaints(), []);
 });
 
 test('the shader ramp takes its five colours from the tides tokens', () => {
@@ -168,12 +176,10 @@ test('the hero sea animates only while the hero is on screen and the page is vis
   sea.setOnScreen(true);
   sea.runFrames(2);
   assert.equal(sea.seen.draws, drawsOffScreen + 2, 'the loop resumes on screen');
-  sea.document.hidden = true;
-  sea.onDocument.fire('visibilitychange');
+  sea.showTab(false);
   sea.runFrames(3);
   assert.equal(sea.pendingFrames(), 0, 'the loop stops in a hidden tab');
-  sea.document.hidden = false;
-  sea.onDocument.fire('visibilitychange');
+  sea.showTab(true);
   assert.equal(sea.pendingFrames(), 1, 'the loop resumes when the tab shows again');
 });
 
@@ -182,7 +188,7 @@ test('reduced motion draws one still frame and never animates', () => {
   assert.equal(sea.seen.draws, 1);
   assert.equal(sea.pendingFrames(), 0);
   assert.equal(sea.canvas.dataset.sea, 'live');
-  assert.equal(sea.onWindow.bag.has('pointermove'), false);
+  assert.equal(sea.listensTo('pointermove'), false);
   sea.scrollTo(400);
   sea.setOnScreen(true);
   assert.equal(sea.pendingFrames(), 0);

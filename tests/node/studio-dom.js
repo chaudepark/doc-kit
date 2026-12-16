@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
-import { STUDIO_SCRIPTS_FILE, classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
-import { catalogsDeclaration } from '../../packages/cli/cli/studio.js';
-import { REPO, temporaryDirectory } from './run.js';
+import vm from 'node:vm';
+import { Window } from 'happy-dom';
+import { afterAll, beforeAll, vi } from 'vitest';
+import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
+import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
+import { REPO } from './run.js';
 
 export const STUDIO_JS_DIR = `${REPO}/packages/cli/studio/js`;
-export const STUDIO_COMPILER_JS = `${STUDIO_JS_DIR}/compiler.js`;
 
 export const studioModuleName = file => path.relative(STUDIO_JS_DIR, path.resolve(STUDIO_JS_DIR, file)).replace(/\.ts$/, '.js');
 export const isStudioModuleSource = name => /\.[jt]s$/.test(name);
 
-export function studioSourceFile(name) {
+function studioSourceFile(name) {
   const typescript = `${STUDIO_JS_DIR}/${name.replace(/\.js$/, '.ts')}`;
   return fs.existsSync(typescript) ? typescript : `${STUDIO_JS_DIR}/${name}`;
 }
@@ -24,151 +25,93 @@ export function studioModuleJs(name) {
   return classicScriptSource(file.endsWith('.ts') ? stripTypeScriptTypes(source) : source);
 }
 
-export const STUDIO_SCRIPTS_SHIPPED = `${REPO}/packages/cli/studio/${STUDIO_SCRIPTS_FILE}`;
-const SHIPPED_STUDIO_SCRIPTS = JSON.parse(fs.readFileSync(STUDIO_SCRIPTS_SHIPPED, 'utf-8'));
+const BUNDLE_OPEN = '(()=>{';
+const BUNDLE_CLOSE = '})();';
+const SHIPPED_CATALOGS = /^const I18N_CATALOGS = .*;\n/;
+const STUDIO_URL = 'file:///Users/me/studio.html';
+const BROWSER_SETTINGS = {
+  errorCapture: 'disabled',
+  enableIframePageLoading: true,
+  navigation: { disableMainFrameNavigation: true, disableChildPageNavigation: true, disableFallbackToSetURL: true },
+};
 
-export function shippedStudioScript(name) {
-  assert.equal(typeof SHIPPED_STUDIO_SCRIPTS[name], 'string', `${name} is not in packages/cli/studio/${STUDIO_SCRIPTS_FILE}: run make build`);
-  return SHIPPED_STUDIO_SCRIPTS[name] + ';\n';
+export function studioPage(token = '') {
+  const html = buildPlaygroundHtml(token);
+  const bundles = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].filter(([, script]) => script.startsWith(`${BUNDLE_OPEN}const I18N_CATALOGS = `));
+  assert.equal(bundles.length, 1, 'the Studio page inlines one Studio bundle');
+  const [[element, bundle]] = bundles;
+  assert.ok(bundle.endsWith(BUNDLE_CLOSE), 'the Studio bundle is one IIFE');
+  return { html, markup: html.replace(element, () => ''), bundle };
 }
 
-export const STUDIO_JS_PREAMBLE = String.raw`const KIT_CSS = ''; const KIT_JS = '';
-const visW = s => [...s.replace(/<[^>]+>|[\x60*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-` + shippedStudioScript('markup.js');
+const bundleBodyInTheGlobalScope = bundle => bundle.slice(BUNDLE_OPEN.length, -BUNDLE_CLOSE.length);
 
-const IMPORTS_THE_SHARED_CATALOG_LOOKUP = /^import \{[^}]*\} from '\.\/i18n\.[jt]s';$/m;
-const IMPORTED_SCHEMA_MODULE = /^import \{[^}]*\} from '\.\/(schemas\/[\w-]+)\.[jt]s';$/gm;
-export const STUDIO_I18N_PRELUDE = catalogsDeclaration() + shippedStudioScript('i18n.js');
+const WINDOW_DEFAULTS = { url: STUDIO_URL, width: 1280, height: 800, languages: ['en-US'], storage: {} };
 
-const studioModuleParts = name => studioJsModulesInTheLoadOrderDockitBundlesWith().filter(part => part.startsWith(`${name.replace(/\.js$/, '')}-`));
-const studioModuleWithItsParts = file => [...studioModuleParts(studioModuleName(file)), studioModuleName(file)];
-const studioModuleSources = modules => modules.map(module => fs.readFileSync(studioSourceFile(module), 'utf-8'));
-const importsTheSharedCatalogLookup = sources => sources.some(source => IMPORTS_THE_SHARED_CATALOG_LOOKUP.test(source));
-
-export function studioScript(file, filesLoadedBefore = []) {
-  const modules = studioModuleWithItsParts(file);
-  const sources = studioModuleSources(modules);
-  const i18nLoadedBefore = importsTheSharedCatalogLookup(studioModuleSources(filesLoadedBefore.flatMap(studioModuleWithItsParts)));
-  const schemas = [...new Set(sources.flatMap(source => [...source.matchAll(IMPORTED_SCHEMA_MODULE)].map(([, schema]) => `${schema}.js`)))].map(shippedStudioScript).join('');
-  return (importsTheSharedCatalogLookup(sources) && !i18nLoadedBefore ? STUDIO_I18N_PRELUDE : '') + schemas + modules.map(shippedStudioScript).join('');
+export function newWindow(options = {}) {
+  const { url, width, height, languages, storage } = { ...WINDOW_DEFAULTS, ...options };
+  const window = new Window({ url, width, height, console, settings: BROWSER_SETTINGS });
+  Object.defineProperties(window.navigator, {
+    languages: { value: Object.freeze([...languages]), configurable: true },
+    language: { value: languages.at(0) ?? '', configurable: true },
+  });
+  for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
+  return window;
 }
 
-export const studioScripts = files => files.map((file, index) => studioScript(file, files.slice(0, index))).join('\n');
-
-export const studioLanguageScriptAfterTheCompilerFollowing = languages =>
-  `Object.defineProperty(globalThis, 'navigator', { value: { languages: ${JSON.stringify(languages)}, language: ${JSON.stringify(languages[0])}, platform: '', userAgent: '' }, configurable: true, writable: true });\n`
-  + studioScript(`${STUDIO_JS_DIR}/language.js`, [STUDIO_COMPILER_JS]);
-
-export const studioJsModulesInTheLoadOrderDockitBundlesWith = () => JSON.parse(fs.readFileSync(`${STUDIO_JS_DIR}/manifest.json`, 'utf-8')).modules;
-
-export function shippedStudioJsInManifestOrder(leavingOutModulesTheHarnessStubs = []) {
-  const loadOrder = studioJsModulesInTheLoadOrderDockitBundlesWith();
-  const unknown = leavingOutModulesTheHarnessStubs.filter(name => !loadOrder.includes(name)).sort();
-  assert.deepEqual(unknown, [], `not in studio/js/manifest.json: ${JSON.stringify(unknown)}`);
-  return catalogsDeclaration() + loadOrder
-    .filter(name => !leavingOutModulesTheHarnessStubs.includes(name))
-    .map(shippedStudioScript)
-    .join('');
+async function untilStudioIsReady(document) {
+  await vi.waitFor(() => assert.ok(document.documentElement.dataset.studioReady, 'Studio has not finished booting'), { timeout: 10_000, interval: 1 });
+  assert.equal(document.documentElement.dataset.studioReady, '1', 'Studio failed to boot');
 }
 
-export const STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES = ['preview.js', 'resizer.js'];
-export const STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE = String.raw`const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
-const assert = require('assert');
-function makeEl(id = '') {
-  const classes = new Set();
-  const attrs = {};
-  const listeners = new Map();
+const STUDIO_DEFAULTS = { desktop: null, catalogs: null, host: {}, token: '', beforeBoot: () => {} };
+const withCatalogs = (body, catalogs) => (catalogs ? body.replace(SHIPPED_CATALOGS, () => `const I18N_CATALOGS = ${JSON.stringify(catalogs)};\n`) : body);
+
+async function openStudio(options = {}) {
+  const { desktop, catalogs, host, token, beforeBoot } = { ...STUDIO_DEFAULTS, ...options };
+  const window = newWindow(options);
+  if (desktop) window.__TAURI_INTERNALS__ = { invoke: desktop };
+  window.confirm = () => true;
+  Object.assign(window, host);
+  beforeBoot(window);
+  const { markup, bundle } = studioPage(token);
+  window.document.write(markup);
+  vm.runInContext(withCatalogs(bundleBodyInTheGlobalScope(bundle), catalogs), window, { filename: 'studio.js' });
+  await untilStudioIsReady(window.document);
+  return studioInWindow(window);
+}
+
+function studioInWindow(window) {
+  const { document } = window;
   return {
-    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
-    selectionStart: 0, selectionEnd: 0, dataset: {},
-    style: { setProperty() {} },
-    classList: {
-      add(c) { classes.add(c); },
-      remove(c) { classes.delete(c); },
-      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
-      contains(c) { return classes.has(c); },
+    window,
+    document,
+    binding: name => vm.runInContext(name, window),
+    byId: id => document.getElementById(id),
+    key(key, init = {}) {
+      const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      (document.activeElement ?? document.body).dispatchEvent(event);
+      return event.defaultPrevented;
     },
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) { return attrs[k] ?? null; },
-    removeAttribute(k) { delete attrs[k]; },
-    hasAttribute(k) { return k in attrs; },
-    addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
-    dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
-    setRangeText(rep, s, e) {
-      this.value = this.value.slice(0, s) + rep + this.value.slice(e);
-      this.selectionStart = this.selectionEnd = s + rep.length;
-    },
-    querySelectorAll() { return []; },
-    querySelector() { return null; },
-    appendChild() {},
-    focus() {},
-    select() {},
-    click() {},
+    click: element => element.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true })),
+    settle: async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise(resolve => setTimeout(resolve, 0)); },
+    close: () => window.happyDOM.close(),
   };
 }
-const els = new Map();
-const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
-const docListeners = new Map();
-global.window = {
-  __TAURI_INTERNALS__: __TAURI_INTERNALS__,
-  addEventListener() {},
-  confirm: () => true,
-};
-global.location = { protocol: 'file:' };
-global.document = {
-  title: '',
-  activeElement: null,
-  documentElement: makeEl('html'),
-  getElementById: getEl,
-  getElementsByTagName: () => ({ namedItem: getEl }),
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  createElement: tag => makeEl(tag),
-  addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
-  dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
-};
-const storedForTheStub = new Map(Object.entries(typeof STUB_STORAGE !== 'undefined' ? STUB_STORAGE : {}));
-global.localStorage = {
-  getItem: k => (storedForTheStub.has(k) ? storedForTheStub.get(k) : null),
-  setItem(k, v) { storedForTheStub.set(k, String(v)); },
-  removeItem(k) { storedForTheStub.delete(k); },
-};
-const browserLanguagesForTheStub = typeof STUB_LANGUAGES !== 'undefined' ? STUB_LANGUAGES : ['en-US'];
-Object.defineProperty(globalThis, 'navigator', { value: { languages: browserLanguagesForTheStub, language: browserLanguagesForTheStub[0], platform: '', userAgent: '' }, configurable: true, writable: true });
-function render() {}
-function updateCursorStats() {}
-function toggleSyncScroll() {}
-`;
 
-const STUDIO_BOOT_MARKERS = ['startStudio', 'get_initial_target', 'studioReady', 'dk-studio-draft', 'dk-last-folder'];
-const CONTINUATION_OR_COMMENT_PREFIXES = ['}', ')', ']', '//'];
-
-const startsATopLevelStatement = line =>
-  line.trim() !== '' && !/^\s/.test(line) && !CONTINUATION_OR_COMMENT_PREFIXES.some(prefix => line.startsWith(prefix));
-
-const linesKeepingEnds = text => text.match(/[^\n]*\n|[^\n]+$/g) || [];
-
-export function studioBootSource(appSrc) {
-  const bootStatementOffsets = [];
-  let currentStatementOffset = 0;
-  let lineOffset = 0;
-  for (const line of linesKeepingEnds(appSrc)) {
-    if (startsATopLevelStatement(line)) currentStatementOffset = lineOffset;
-    if (STUDIO_BOOT_MARKERS.some(marker => line.includes(marker))) bootStatementOffsets.push(currentStatementOffset);
-    lineOffset += line.length;
+export async function withStudio(options, use) {
+  const studio = await openStudio(options);
+  try {
+    return await use(studio);
+  } finally {
+    await studio.close();
   }
-  assert.ok(bootStatementOffsets.length, `none of ${JSON.stringify(STUDIO_BOOT_MARKERS)} found in studio/js/app.js`);
-  return appSrc.slice(Math.min(...bootStatementOffsets));
 }
 
-export function runNodeScript(script, fileName) {
-  const file = `${temporaryDirectory('dockit-studio-runtime-')}/${fileName}`;
-  fs.writeFileSync(file, script);
-  const result = spawnSync(process.execPath, [file], { encoding: 'utf-8', timeout: 30000 });
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-export function runStudioCompilerThenOutput(epilogueJs, resultVariable) {
-  const script = STUDIO_JS_PREAMBLE + studioScript(STUDIO_COMPILER_JS) + epilogueJs + `process.stdout.write(${resultVariable});\n`;
-  return runNodeScript(script, 'run_compiler.cjs');
+export function shippedStudioCompiler() {
+  let studio = null;
+  beforeAll(async () => { studio = await openStudio(); });
+  afterAll(() => studio.close());
+  const call = name => (...args) => structuredClone(studio.binding(name)(...args));
+  return { compileMd: call('compileMd'), diagnoseMd: call('diagnoseMd'), splitFrontmatter: call('_splitFrontmatter'), studio: () => studio };
 }

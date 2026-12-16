@@ -1,512 +1,23 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import vm from 'node:vm';
+import { BrowserWindow } from 'happy-dom';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, temporaryDirectory } from './run.js';
-import { STUDIO_JS_PREAMBLE, studioScript as studioScriptOf, studioLanguageScriptAfterTheCompilerFollowing, studioModuleJs } from './studio-dom.js';
+import { newWindow, withStudio } from './studio-dom.js';
 
-
-const STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE = `const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
-const assert = require('assert');
-function makeEl(id = '') {
-  const classes = new Set();
-  const attrs = {};
-  const listeners = new Map();
-  return {
-    id, value: '', textContent: '', innerHTML: '', title: '', disabled: false, hidden: false,
-    selectionStart: 0, selectionEnd: 0, dataset: {},
-    style: { setProperty() {} },
-    classList: {
-      add(c) { classes.add(c); },
-      remove(c) { classes.delete(c); },
-      toggle(c, v) { if (v === undefined) { if (classes.has(c)) { classes.delete(c); return false; } classes.add(c); return true; } if (v) classes.add(c); else classes.delete(c); return Boolean(v); },
-      contains(c) { return classes.has(c); },
-    },
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) { return attrs[k] ?? null; },
-    removeAttribute(k) { delete attrs[k]; },
-    hasAttribute(k) { return k in attrs; },
-    addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
-    dispatch(ev, evt) { for (const fn of (listeners.get(ev) || [])) fn(evt); },
-    setRangeText(rep, s, e) {
-      this.value = this.value.slice(0, s) + rep + this.value.slice(e);
-      this.selectionStart = this.selectionEnd = s + rep.length;
-    },
-    querySelectorAll() { return []; },
-    appendChild() {},
-    focus() {},
-    select() {},
-    click() {},
-  };
-}
-const els = new Map();
-const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
-const docListeners = new Map();
-global.window = {
-  __TAURI_INTERNALS__: __TAURI_INTERNALS__,
-  addEventListener() {},
-  confirm: () => true,
-};
-global.location = { protocol: 'file:' };
-global.document = {
-  title: '',
-  activeElement: null,
-  documentElement: makeEl('html'),
-  getElementById: getEl,
-  getElementsByTagName: () => ({ namedItem: getEl }),
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  createElement: tag => makeEl(tag),
-  addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); },
-  dispatch(ev, evt) { for (const fn of (docListeners.get(ev) || [])) fn(evt); },
-};
-global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-function render() {}
-function updateCursorStats() {}
-function toggleSyncScroll() {}
-`;
-
-const PAGE_SCRIPTS_IN_A_FAKE_WINDOW_WITH_ZOOM_AND_DEVICE_PIXEL_SNAPPING_JS = `
-const vm = require('vm');
-function fakeWindow({ contentCssPx, windowHeight, zoom, screenDpr, scale, fontFactors }) {
-  const attrs = {}, props = new Map(), listeners = {}, frames = [];
-  const on = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
-  const fire = (type, ev) => (listeners[type] || []).slice().forEach(fn => fn(ev));
-  const dpr = zoom * screenDpr;
-  const contentHeight = () => contentCssPx * fontFactors[attrs['data-scale'] || 'md'];
-  const viewportHeight = () => windowHeight / zoom;
-  const bottom = () => Math.max(0, contentHeight() - viewportHeight());
-  const snapDownToADevicePixel = v => Math.floor(Math.max(0, Math.min(bottom(), v)) * dpr) / dpr;
-  let y = 0;
-  const inert = () => ({ dataset: {}, style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, getAttribute: () => null, removeAttribute() {}, appendChild() {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} });
-  const root = Object.defineProperties(inert(), Object.getOwnPropertyDescriptors({
-    lang: 'en',
-    get scrollHeight() { return Math.ceil(contentHeight()); },
-    get clientHeight() { return Math.floor(viewportHeight()); },
-    get scrollTop() { return y; },
-    set scrollTop(v) { y = snapDownToADevicePixel(v); fire('scroll', {}); },
-    style: { setProperty(k, v) { props.set(k, v); }, getPropertyValue: k => props.get(k) || '' },
-    getAttribute: k => (k in attrs ? attrs[k] : null),
-    setAttribute(k, v) { attrs[k] = String(v); },
-    removeAttribute(k) { delete attrs[k]; },
-    hasAttribute: k => k in attrs,
-  }));
-  const stored = { 'dk-scale': scale };
-  const win = {
-    document: { documentElement: root, body: inert(), title: 'Page', currentScript: null, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: inert, addEventListener() {} },
-    get scrollY() { return y; },
-    get innerHeight() { return Math.floor(viewportHeight()); },
-    devicePixelRatio: dpr,
-    addEventListener: on,
-    requestAnimationFrame: fn => { frames.push(fn); return frames.length; },
-    matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
-    localStorage: { getItem: k => (k in stored ? stored[k] : null), setItem(k, v) { stored[k] = String(v); }, removeItem(k) { delete stored[k]; } },
-    location: { hash: '', pathname: '/page.html' },
-    history: { replaceState() {} },
-    parent: { postMessage() {} },
-    performance, setTimeout, clearTimeout, console,
-  };
-  win.window = win;
-  win.self = win;
-  vm.createContext(win);
-  return {
-    run(js, currentScript) { win.document.currentScript = currentScript || null; vm.runInContext(js, win); win.document.currentScript = null; },
-    scrollTo(v) { root.scrollTop = v; },
-    message(data) { fire('message', { source: win.parent, origin: 'null', data }); },
-    paint() { while (frames.length) frames.shift()(performance.now()); },
-    progress: () => props.get('--dk-progress'),
-    gapToBottom: () => bottom() - y,
-    get scrollY() { return y; },
-    get max() { return root.scrollHeight - win.innerHeight; },
-  };
-}
-`;
-
-const HARNESS_STUDIO_HEARS_ONLY_ITS_OPAQUE_PREVIEW_FRAMES_MESSAGES_OF_A_KNOWN_SHAPE = `
-const toasts = [];
-function showToast(msg) { toasts.push(msg); }
-function refreshFindMatches() {}
-function markWarningsInEditor() {}
-const IS_TAURI = true;
-const invoked = [];
-let bridgeAnswer = () => true;
-const tauriInvoke = async (cmd, args) => { invoked.push([cmd, args]); return bridgeAnswer(); };
-const errorText = e => (e && typeof e === 'object' && e.message ? e.message : String(e));
-global.performance = { now: () => 0 };
-global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
-global.requestAnimationFrame = () => 1;
-global.cancelAnimationFrame = () => {};
-const stored = [];
-global.localStorage = { getItem: () => null, setItem: (k, v) => stored.push([k, v]), removeItem() {} };
-let onMessage = null;
-global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; } };
-global.document = { getElementById: id => (id === 'pv-bridge' ? { textContent: '/*bridge*/' } : null) };
-const editor = { value: '# Title\\n\\n## Features\\n\\nBody', selectionStart: 0, scrollHeight: 300, clientHeight: 100, scrollTop: 100, addEventListener() {} };
-const stat = { textContent: '' };
-const statPos = { textContent: '', dataset: {} };
-const statCount = { textContent: '', dataset: {} };
-const docButton = { textContent: '', dataset: {}, classList: { toggle() {} } };
-const docTitle = { textContent: '', dataset: {} };
-const docBody = { innerHTML: '' };
-const findBar = { classList: { contains: () => false } };
-const syncButton = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
-const appState = { lastHtml: '', syncScroll: true, scrollRaf: 0, pvLoaded: false, pvSig: '', pvSession: '', pvScrollY: 0, currentName: 'README.md' };
-const posted = [];
-const frameWin = { postMessage: (m, o) => posted.push([m, o]) };
-const previewFrame = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
-
-__COMPILER_SRC__
-__LANGUAGE_SRC__
-__PREVIEW_SRC__
-__LINKS_SRC__
-const PV_BRIDGE_SOURCE = __PV_BRIDGE_SOURCE__;
-
-(async () => {
-
-assert.strictEqual(typeof onMessage, 'function', 'preview.js must listen for messages');
-render();
-const doc1 = previewFrame.srcdoc;
-const session1 = appState.pvSession;
-assert.ok(/^[0-9a-f]{32}$/.test(session1), 'per-load session id');
-const csp = doc1.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
-assert.ok(csp, 'the preview carries its own CSP');
-assert.strictEqual(doc1.split('http-equiv="Content-Security-Policy"').length - 1, 1, "the page's own hash policy gives way to the preview's nonce policy");
-const scriptSrc = csp[1].split(';').map(x => x.trim()).find(x => x.startsWith('script-src'));
-assert.ok(/^script-src 'nonce-[0-9a-f]{32}'$/.test(scriptSrc), 'scripts run by nonce only: ' + scriptSrc);
-const nonce = scriptSrc.match(/nonce-([0-9a-f]+)/)[1];
-const scripts = [...doc1.matchAll(/<script([^>]*)>/g)].map(m => m[1]).filter(a => !/type="application\\/json"/.test(a));
-assert.strictEqual(scripts.length, 2, 'bridge + page script: ' + scripts);
-for (const a of scripts) assert.ok(a.includes(\`nonce="\${nonce}"\`), 'every script has the nonce: ' + a);
-assert.ok(doc1.includes(\`data-session="\${session1}"\`) && doc1.includes('/*bridge*/'), 'bridge is injected with the session id');
-assert.ok(doc1.indexOf('Content-Security-Policy') < doc1.indexOf('<style'), 'CSP comes before any content');
-
-const from = (data, o = {}) => onMessage(Object.assign({ data, source: frameWin, origin: 'null' }, o));
-const msg = (type, extra = {}) => Object.assign({ dk: 'pv', s: appState.pvSession, type }, extra);
-
-from(msg('ready'), { source: {} });
-from(msg('ready'), { origin: 'http://127.0.0.1:8000' });
-from(Object.assign(msg('ready'), { s: 'stale' }));
-from({ type: 'ready' });
-from('ready');
-from(null);
-from(msg('link', { href: 'https://example.com' }), { source: {} });
-assert.strictEqual(appState.pvLoaded, false);
-assert.deepStrictEqual(toasts, []);
-assert.deepStrictEqual(posted, []);
-
-from(msg('ready'));
-assert.strictEqual(appState.pvLoaded, true);
-assert.deepStrictEqual(posted.map(([m, o]) => [m.type, m.s, o]), [['scroll', session1, '*']]);
-assert.strictEqual(posted[0][0].ratio, 0.5);
-
-editor.value = '# Title\\n\\n## Features\\n\\nBody changed';
-render();
-assert.strictEqual(previewFrame.srcdoc, doc1, 'no reload for a body edit');
-assert.strictEqual(posted[1][0].type, 'patch');
-assert.ok(posted[1][0].main.includes('Body changed'));
-assert.ok(doc1.includes('<title>Title</title>') && doc1.includes('data-mins-full="1"'), 'the preview is the page the CLI writes');
-
-editor.value = '# Title\\n\\n## Features\\n\\n' + 'word '.repeat(700);
-render();
-assert.strictEqual(previewFrame.srcdoc, doc1, 'no reload when only the reading time changes');
-assert.strictEqual(posted[2][0].type, 'patch');
-assert.strictEqual(posted[2][0].readtime, 'data-mins-full="4" data-mins-simple="4">~4 min read');
-
-const tick = () => new Promise(r => setTimeout(r, 0));
-from(msg('link', { href: 'https://example.com/a?b=1#c' }));
-from(msg('link', { href: 'HTTP://Example.com' }));
-from(msg('link', { href: 'other.md' }));
-from(msg('link', { href: 'javascript:alert(1)' }));
-from(msg('link', { href: 'file:///etc/passwd' }));
-from(msg('link', { href: 'smb://server/share' }));
-from(msg('link', { href: 42 }));
-await tick();
-assert.deepStrictEqual(invoked, [
-  ['open_external_url', { url: 'https://example.com/a?b=1#c' }],
-  ['open_external_url', { url: 'HTTP://Example.com' }],
-]);
-assert.strictEqual(toasts.length, 4, toasts.join(' | '));
-for (const t of toasts) assert.ok(t.includes('画面遷移'), t);
-toasts.length = 0;
-bridgeAnswer = () => { throw 'ユーザー名やパスワードを含む URL は開けません'; };
-from(msg('link', { href: 'https://user:pw@example.com/' }));
-await tick();
-assert.strictEqual(toasts.length, 1);
-assert.ok(toasts[0].includes('外部リンクを開けませんでした') && toasts[0].includes('ユーザー名'), toasts[0]);
-assert.ok(/href\\.slice\\(0, 2049\\)/.test(PV_BRIDGE_SOURCE), 'the preview bridge keeps the overflow visible');
-invoked.length = 0; toasts.length = 0;
-from(msg('link', { href: 'https://example.com/' + 'a'.repeat(2029) }));
-await tick();
-assert.deepStrictEqual(invoked, []);
-assert.ok(toasts[0].includes('長すぎます'), toasts[0]);
-
-from(msg('store', { key: 'dk-theme', value: 'light' }));
-from(msg('store', { key: 'dk-chk:srcdoc:Title', value: '{"cl-1-0":true}' }));
-from(msg('store', { key: 'dk-studio-draft', value: 'pwned' }));
-from(msg('store', { key: 'dk-ed-size', value: '99' }));
-from(msg('store', { key: 'dk-theme2', value: 'x' }));
-from(msg('store', { key: 'dk-scale', value: 'x'.repeat(70000) }));
-from(msg('store', { key: 'dk-depth', value: 7 }));
-assert.deepStrictEqual(stored, [], 'nothing reaches localStorage');
-
-editor.value = '# Title\\n\\n## Features\\n\\nBody\\n\\n## More\\n\\nText';
-render();
-assert.notStrictEqual(previewFrame.srcdoc, doc1);
-assert.notStrictEqual(appState.pvSession, session1);
-assert.strictEqual(appState.pvLoaded, false);
-const store = JSON.parse(previewFrame.srcdoc.match(/data-store="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
-assert.deepStrictEqual(store, { 'dk-theme': 'light', 'dk-chk:srcdoc:Title': '{"cl-1-0":true}' });
-const nToasts = toasts.length;
-from(Object.assign(msg('link', { href: 'other.md' }), { s: session1 }));
-assert.strictEqual(toasts.length, nToasts, 'messages of the previous page are ignored');
-
-assert.strictEqual(postToPreview({ type: 'print' }), false);
-from(msg('ready'));
-assert.strictEqual(postToPreview({ type: 'print' }), true);
-assert.strictEqual(posted[posted.length - 1][0].type, 'print');
-process.stdout.write('PREVIEW_MESSAGES_OK');
-})().catch(e => { console.error(e); process.exit(1); });
-`;
-
-const HARNESS_THE_BRIDGE_PATCHES_THE_READING_TIME_FOR_THE_DEPTH_SHOWN = `
-const shown = depth => {
-  const listeners = {};
-  const parent = {};
-  const readTime = { dataset: { minsFull: '9', minsSimple: '3' }, textContent: '約 9 分で読めます' };
-  const main = { innerHTML: '', querySelectorAll: () => [] };
-  const found = { 'main.dk-main': main, '.dk-readtime': readTime };
-  const sandbox = {
-    parent,
-    location: { pathname: 'srcdoc' },
-    addEventListener: (type, fn) => { listeners[type] = fn; },
-    document: {
-      currentScript: { dataset: { session: 'S', store: '{}' } },
-      documentElement: { lang: 'ja', getAttribute: name => (name === 'data-depth' ? depth : null) },
-      querySelector: selector => found[selector] || null,
-      querySelectorAll: () => [],
-      getElementById: () => null,
-      addEventListener() {},
-    },
-  };
-  sandbox.window = sandbox;
-  vm.runInNewContext(BRIDGE, sandbox);
-  listeners.message({ source: parent, data: { dk: 'studio', s: 'S', type: 'patch', main: '<p>x</p>', readtime: 'data-mins-full="4" data-mins-simple="2">約 4 分で読めます' } });
-  return readTime;
-};
-assert.deepStrictEqual(JSON.parse(JSON.stringify(shown(null))), { dataset: { minsFull: '4', minsSimple: '2' }, textContent: '約 4 分で読めます' });
-assert.deepStrictEqual(JSON.parse(JSON.stringify(shown('simple'))), { dataset: { minsFull: '4', minsSimple: '2' }, textContent: '約 2 分で読めます' });
-process.stdout.write('READTIME_PATCH_OK');
-`;
-
-const HARNESS_THE_STATUS_BAR_READING_TIME_OF_EACH_DOCUMENT_AND_DEPTH = `
-function showToast() {}
-function refreshFindMatches() {}
-function markWarningsInEditor() {}
-const IS_TAURI = true;
-global.performance = { now: () => 0 };
-global.Blob = class { constructor(parts) { this.size = String(parts[0] || '').length; } };
-global.requestAnimationFrame = () => 1;
-global.cancelAnimationFrame = () => {};
-global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-let onMessage = null;
-global.window = { addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; } };
-global.document = { getElementById: () => null };
-const editor = { value: '', selectionStart: 0, scrollHeight: 100, clientHeight: 100, scrollTop: 0, addEventListener() {} };
-const stat = { textContent: '' };
-const statPos = { textContent: '', dataset: {} };
-const statCount = { textContent: '', dataset: {} };
-const docButton = { textContent: '', dataset: {}, classList: { toggle() {} } };
-const docTitle = { textContent: '', dataset: {} };
-const docBody = { innerHTML: '' };
-const findBar = { classList: { contains: () => false } };
-const syncButton = { setAttribute() {}, textContent: '', dataset: {}, addEventListener() {} };
-const appState = { lastHtml: '', syncScroll: false, scrollRaf: 0, pvLoaded: false, pvShell: '', pvSession: '', pvScrollY: 0, currentName: 'doc.md' };
-const frameWin = { postMessage() {} };
-const previewFrame = { contentWindow: frameWin, srcdoc: '', clientHeight: 100 };
-__COMPILER_SRC__
-__LANGUAGE_SRC__
-__PREVIEW_SRC__
-const DOCS = __DOCS__;
-const header = () => appState.lastHtml.match(/<span class="dk-readtime" data-mins-full="(\\d+)" data-mins-simple="(\\d+)">([^<]*)<\\/span>/);
-const shown = () => ({ status: statCount.textContent, header: header()[3], full: header()[1], simple: header()[2] });
-const pickDepth = value => onMessage({ source: frameWin, origin: 'null', data: { dk: 'pv', s: appState.pvSession, type: 'store', key: 'dk-depth', value } });
-const out = {};
-for (const [name, md] of Object.entries(DOCS)) {
-  editor.value = md;
-  render();
-  out[name] = shown();
-}
-pickDepth('full');
-out.deepAfterPickingFull = shown();
-pickDepth('simple');
-out.deepAfterPickingSimple = shown();
-process.stdout.write(JSON.stringify(out));
-`;
-
-const HARNESS_BOTH_STUDIO_FUNCTIONS_FINISH_WITHIN_250MS_ON_STRAY_COLONS_AND_EVERY_PRESET_WITH_EVERY_SNIPPET_AT_EOF = `
-const ctx = vm.createContext({ KIT_CSS, KIT_JS, esc, visW });
-vm.runInContext(__COMPILER_SRC_JSON__, ctx, { timeout: 1000 });
-
-const cases = [
-  ['stray_colons', ':::'],
-  ['colons_space', '::: '],
-  ['four_colons', '::::'],
-  ['colons_num', ':::123'],
-  ['colons_jp', ':::日本語'],
-  ['colons_code', ':::\`code\`'],
-  ['colons_dash', ':::-'],
-  ['colons_bang', ':::!'],
-  ['colons_brace', ':::{'],
-  ['colons_colon_name', ':::tldr:'],
-  ['para_stray_para', 'para\\n:::\\npara'],
-  ['jp_stray_block', ':::日本語\\nx\\n:::'],
-  ['extra_close', ':::info\\nhello\\n:::\\n:::'],
-  ['fence_swallows_open', '\`\`\`\\n:::info\\n\`\`\`\\n:::\\n'],
-];
-
-for (const [pk, md] of Object.entries(PRESETS)) {
-  assert.ok(md.endsWith('\\n'), \`preset \${pk} must end with a trailing newline\`);
-  for (const [sk, sn] of Object.entries(SNIPPETS)) {
-    const rep = sn[0] + sn[1] + sn[2];
-    cases.push([\`preset_\${pk}_eof_\${sk}\`, md + rep]);
-    cases.push([\`preset_\${pk}_on_close_\${sk}\`, md.trimEnd() + rep]);
-  }
-}
-
-for (const [name, input] of cases) {
-  ctx.__IN__ = input;
-  for (const fn of ['diagnoseMd', 'compileMd']) {
-    try {
-      vm.runInContext(\`\${fn}(__IN__)\`, ctx, { timeout: 250 });
-    } catch (err) {
-      throw new Error(\`Studio JS \${fn} failed/hung on case "\${name}": \${err.message}\`);
-    }
-  }
-}
-
-ctx.__P1__ = 'para\\n:::\\npara';
-ctx.__P2__ = ':::日本語\\nx\\n:::';
-const parityOut = {
-  p1: vm.runInContext('compileMd(__P1__).bodyHtml', ctx, { timeout: 250 }),
-  p2: vm.runInContext('compileMd(__P2__).bodyHtml', ctx, { timeout: 250 }),
-};
-process.stdout.write(JSON.stringify(parityOut));
-`;
-
-const HARNESS_THE_EDITOR_MARKS_EACH_WARNED_LINE = `
-const out = {};
-const text = ['---', 'toc: maybe', '---', '  - item  <b>&amp;', '\\tTab\\t![x](/x.png)', '## 長い行です ![y](../y.png)', '', ':::nope', 'x', ':::', 'after'].join('\\n');
-editor.value = text;
-const warnings = compileMd(text).warnings;
-out.warnings = warnings;
-out.byLine = [...warningsByLine([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])];
-out.html = unwrapMarkup(editorMarksHtml(text, warningsByLine(warnings)));
-out.htmlWithAStaleLine = unwrapMarkup(editorMarksHtml('one\\n  two  ', warningsByLine([{ line: 2, message: 'm' }, { line: 9, message: 'gone' }])));
-out.htmlUpToTheLastWarnedLine = unwrapMarkup(editorMarksHtml('a\\nb\\nc\\nd', warningsByLine([{ line: 2, message: 'm' }])));
-
-const fontSizes = [11, 12.9, 14.4, 15.9, 18, 20.25, 24];
-const style = size => ({
-  fontFamily: 'ui-monospace, Menlo', fontSize: \`\${size}px\`, fontStyle: 'normal', fontWeight: '400', fontStretch: '100%', fontVariant: 'normal',
-  fontKerning: 'auto', fontFeatureSettings: 'normal', fontVariationSettings: 'normal', lineHeight: \`\${size * 1.8}px\`, letterSpacing: 'normal',
-  wordSpacing: '0px', tabSize: '2', textIndent: '0px', textTransform: 'none', textRendering: 'auto', direction: 'ltr', whiteSpace: 'pre-wrap',
-  overflowWrap: 'break-word', wordBreak: 'normal', lineBreak: 'auto', hyphens: 'manual',
-  paddingTop: '20px', paddingRight: '36px', paddingBottom: '64px', paddingLeft: '36px',
-});
-const box = (scrollTop, scrollbar) => ({ offsetLeft: 3, offsetTop: 5, clientLeft: 1, clientTop: 2, offsetWidth: 602, clientWidth: 600 - scrollbar, clientHeight: 400, scrollTop, scrollLeft: 0 });
-out.layouts = [];
-for (const size of fontSizes) {
-  for (const [scrollTop, scrollbar] of [[0, 0], [987.5, 15]]) {
-    const s = style(size), b = box(scrollTop, scrollbar);
-    out.layouts.push({ size, scrollTop, scrollbar, style: s, box: b, layout: editorMirrorLayout(s, b) });
-  }
-}
-out.properties = EDITOR_TEXT_LAYOUT_PROPERTIES;
-
-const rect = (left, top, right, bottom) => ({ left, top, right, bottom, height: bottom - top });
-const marks = [{ line: 4, rects: [rect(40, 100, 300, 117)] }, { line: 9, rects: [rect(40, 200, 560, 217), rect(40, 226, 120, 243)] }];
-out.hits = [[50, 108], [50, 97], [50, 92], [301, 108], [100, 235], [130, 235], [10, 108]].map(([x, y]) => lineUnderPointer(marks, { x, y }, 26));
-
-global.getComputedStyle = () => style(14.4);
-global.window.innerWidth = 1200;
-const marksLayer = document.getElementById('ed-marks'), marksText = document.getElementById('ed-marks-text'), tip = document.getElementById('ed-tip');
-Object.assign(editor, box(0, 0));
-markWarningsInEditor(warnings);
-out.shown = { hidden: marksLayer.hidden, html: marksText.innerHTML, width: marksText.style.width, frameWidth: marksLayer.style.width, transform: marksText.style.transform };
-marksText.querySelectorAll = sel => (sel === '.st-ed-warn' ? [{ dataset: { line: '6' }, getClientRects: () => [rect(40, 140, 300, 157)] }] : []);
-editor.dispatch('mousemove', { clientX: 60, clientY: 150 });
-out.tipOverAMark = { hidden: tip.hidden, text: tip.textContent };
-editor.dispatch('mousemove', { clientX: 60, clientY: 400 });
-out.tipAwayFromMarks = tip.hidden;
-editor.dispatch('mousemove', { clientX: 60, clientY: 150 });
-editor.scrollTop = 321;
-editor.dispatch('scroll', {});
-out.afterScroll = { tipHidden: tip.hidden, transform: marksText.style.transform };
-tip.offsetWidth = 100;
-editor.selectionStart = text.split('\\n').slice(0, 5).join('\\n').length + 3;
-editor.dispatch('keyup', { key: 'ArrowDown' });
-out.tipAtTheCaretLine = { hidden: tip.hidden, text: tip.textContent, left: tip.style.left, top: tip.style.top };
-editor.dispatch('keydown', { key: 'x' });
-editor.dispatch('keyup', { key: 'x' });
-out.tipWhileTyping = tip.hidden;
-editor.selectionStart = 0;
-editor.dispatch('keyup', { key: 'ArrowUp' });
-out.tipOffTheMarkedLines = tip.hidden;
-markWarningsInEditor([]);
-out.cleared = { hidden: marksLayer.hidden, html: marksText.innerHTML, tipHidden: tip.hidden };
-process.stdout.write(JSON.stringify(out));
-`;
-
-const HARNESS_THE_READING_PROGRESS_REACHES_FULL_AT_THE_BOTTOM = `
-const short = [];
-for (const zoom of [1, 0.9, 1.1, 1.25, 1.5, 1.75])
-for (const screenDpr of [1, 2])
-for (const scale of ['md', 'lg', 'xl'])
-for (const contentCssPx of [2400.3, 2999.7, 4321.55]) {
-  const geometry = { contentCssPx, windowHeight: 777, zoom, screenDpr, scale, fontFactors: FONT_FACTORS };
-  const label = \`zoom \${zoom}, dpr \${screenDpr}, scale \${scale}, content \${contentCssPx}px\`;
-  const page = fakeWindow(geometry);
-  page.run(PAGE_JS);
-  page.paint();
-  assert.strictEqual(page.progress(), '0.0000', \`top of the page: \${label}\`);
-  page.scrollTo(page.max / 2);
-  page.paint();
-  assert.strictEqual(page.progress(), (page.scrollY / page.max).toFixed(4), \`middle of the page: \${label}\`);
-  page.scrollTo(1e9);
-  page.paint();
-  if (page.progress() !== '1.0000') short.push(\`page, \${label}: \${page.progress()} with \${page.gapToBottom().toFixed(3)}px left\`);
-  page.scrollTo(page.scrollY - 6);
-  page.paint();
-  assert.ok(Number(page.progress()) < 1, \`6px above the bottom is not the bottom: \${label}\`);
-
-  const preview = fakeWindow(geometry);
-  preview.run(BRIDGE_JS, { dataset: { session: 'S1', store: '{}' } });
-  preview.run(PAGE_JS);
-  preview.message({ dk: 'studio', s: 'S1', type: 'scroll', ratio: 1 });
-  preview.paint();
-  if (preview.progress() !== '1.0000') short.push(\`Studio preview synced to the editor's end, \${label}: \${preview.progress()}\`);
-}
-assert.deepStrictEqual(short, [], \`the reading-progress bar stops short of full at the bottom:\\n\${short.join('\\n')}\`);
-const pageThatFitsTheWindow = fakeWindow({ contentCssPx: 500.5, windowHeight: 777, zoom: 1.1, screenDpr: 2, scale: 'md', fontFactors: FONT_FACTORS });
-pageThatFitsTheWindow.run(PAGE_JS);
-pageThatFitsTheWindow.paint();
-assert.strictEqual(pageThatFitsTheWindow.progress(), '0.0000', 'a page with nothing to scroll keeps an empty bar');
-process.stdout.write('PROGRESS_OK');
-`;
-
-const COMPILER_JS = 'packages/cli/studio/js/compiler.js';
 const STUDIO_JS_DIR = 'packages/cli/studio/js';
 const KITCHEN_SINK = 'tests/fixtures/kitchen_sink.md';
 const SPEC_DIR = 'tests/spec';
 const SPEC_EXPECTATION_SUFFIXES_LONGEST_FIRST = ['.studio.html', '.meta.json', '.html'];
 
 const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
-const studioScript = rel => studioScriptOf(`${REPO}/${rel}`);
 const frozenInput = name => JSON.parse(read(`tests/fixtures/frozen/${name}`));
 const NESTING_LIMITS_OF_THE_PYTHON_COMPILER = frozenInput('nesting-limits.json');
 const MAX_NESTING_DEPTH = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.MAX_NESTING_DEPTH;
@@ -514,7 +25,6 @@ const NESTING_TOO_DEEP_WARNING = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.NESTING_T
 const WHITESPACE_BETWEEN_TAGS = new RegExp(`>[${PY_SPACE}]+<`, 'g');
 const collapseWhitespaceBetweenTagsOnly = html => pyStrip(html).replace(WHITESPACE_BETWEEN_TAGS, '><');
 const digest = text => ({ sha256: crypto.createHash('sha256').update(text, 'utf-8').digest('hex'), bytes: Buffer.byteLength(text, 'utf-8') });
-const fill = (template, values) => Object.entries(values).reduce((text, [key, value]) => text.replaceAll(key, () => value), template);
 const countOf = (text, part) => text.split(part).length - 1;
 const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
 const markdownFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.md')).map(name => `${dir}/${name}`);
@@ -526,13 +36,6 @@ const corpusMarkdownIn = dir => corpusMarkdown().filter(isMarkdownDirectlyIn(dir
 const warningLineOf = warning => warning.line;
 const messageOf = warning => warning.message;
 
-function runNodeScript(script, fileName) {
-  const file = `${scratchDir()}/${fileName}`;
-  fs.writeFileSync(file, script);
-  const result = spawnSync(process.execPath, [file], { encoding: 'utf-8', timeout: 30000 });
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
 function previewBridgeScriptTag() {
   const page = read('packages/cli/studio/index.html');
   const start = page.indexOf('<script id="pv-bridge"');
@@ -542,25 +45,185 @@ function previewBridgeScriptTag() {
   return page.slice(start, end);
 }
 
-test('studio preview messages are checked and narrow', () => {
-  const script = "const assert = require('assert');\n" + STUDIO_JS_PREAMBLE + fill(HARNESS_STUDIO_HEARS_ONLY_ITS_OPAQUE_PREVIEW_FRAMES_MESSAGES_OF_A_KNOWN_SHAPE, {
-    __COMPILER_SRC__: studioScript(COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja']),
-    __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
-    __LINKS_SRC__: studioModuleJs('links.js'),
-    __PV_BRIDGE_SOURCE__: JSON.stringify(previewBridgeScriptTag()),
-  });
-  const r = runNodeScript(script, 'test_preview_messages.js');
-  assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout, 'PREVIEW_MESSAGES_OK');
+const textOfNode = node => node.textContent;
+const addedTexts = record => [...record.addedNodes].map(textOfNode);
+
+function toastsShownIn({ window, byId }) {
+  const shown = [];
+  new window.MutationObserver(records => shown.push(...records.flatMap(addedTexts))).observe(byId('toast'), { childList: true });
+  return shown;
+}
+
+const previewBridgeSource = () => read('packages/cli/studio/index.html').match(/<script id="pv-bridge" type="text\/plain">([\s\S]*?)<\/script>/)[1];
+
+function previewTalk(studio) {
+  const { window, binding, byId } = studio;
+  const editor = byId('ed');
+  Object.defineProperties(editor, { scrollHeight: { value: 300 }, clientHeight: { value: 100 } });
+  editor.scrollTop = 100;
+  const postMessage = vi.spyOn(BrowserWindow.prototype, 'postMessage');
+  const setItem = vi.spyOn(window.localStorage, 'setItem');
+  const shown = toastsShownIn(studio);
+  const appState = binding('appState');
+  return {
+    appState,
+    frame: byId('pv'),
+    shown,
+    stored: () => setItem.mock.calls,
+    toasts: async () => { await new Promise(resolve => setTimeout(resolve, 0)); return shown; },
+    posted: () => postMessage.mock.calls.filter((_, call) => postMessage.mock.contexts[call] !== window).map(([message, origin]) => [structuredClone(message), origin]),
+    render(markdown) {
+      editor.value = markdown;
+      binding('render')();
+      return byId('pv').srcdoc;
+    },
+    msg: (type, extra = {}) => ({ dk: 'pv', s: appState.pvSession, type, ...extra }),
+    from: (data, init = {}) => window.dispatchEvent(new window.MessageEvent('message', { data, source: byId('pv').contentWindow, origin: 'null', ...init })),
+  };
+}
+
+const scriptAttributesOf = page => [...page.matchAll(/<script([^>]*)>/g)].map(m => m[1]).filter(attributes => !/type="application\/json"/.test(attributes));
+
+function assertThePreviewPageIsSealed(talk, doc1) {
+  const session1 = talk.appState.pvSession;
+  assert.match(session1, /^[0-9a-f]{32}$/, 'per-load session id');
+  const csp = doc1.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+  assert.ok(csp, 'the preview carries its own CSP');
+  assert.equal(countOf(doc1, 'http-equiv="Content-Security-Policy"'), 1, "the page's own hash policy gives way to the preview's nonce policy");
+  const scriptSrc = csp[1].split(';').map(x => x.trim()).find(x => x.startsWith('script-src'));
+  assert.match(scriptSrc, /^script-src 'nonce-[0-9a-f]{32}'$/, 'scripts run by nonce only');
+  const nonce = scriptSrc.match(/nonce-([0-9a-f]+)/)[1];
+  const scripts = scriptAttributesOf(doc1);
+  assert.equal(scripts.length, 2, `bridge + page script: ${scripts}`);
+  for (const attributes of scripts) assert.ok(attributes.includes(`nonce="${nonce}"`), `every script has the nonce: ${attributes}`);
+  assert.ok(doc1.includes(`data-session="${session1}"`) && doc1.includes(previewBridgeSource()), 'bridge is injected with the session id');
+  assert.ok(doc1.indexOf('Content-Security-Policy') < doc1.indexOf('<style'), 'CSP comes before any content');
+}
+
+async function assertOnlyItsOwnFramesMessagesCount(talk) {
+  const { from, msg } = talk;
+  from(msg('ready'), { source: {} });
+  from(msg('ready'), { origin: 'http://127.0.0.1:8000' });
+  from({ ...msg('ready'), s: 'stale' });
+  from({ type: 'ready' });
+  from('ready');
+  from(null);
+  from(msg('link', { href: 'https://example.com' }), { source: {} });
+  assert.equal(talk.appState.pvLoaded, false);
+  assert.deepEqual(await talk.toasts(), []);
+  assert.deepEqual(talk.posted(), []);
+}
+
+function assertTheReadyPreviewIsPatchedNotReloaded(talk, doc1) {
+  const session1 = talk.appState.pvSession;
+  talk.from(talk.msg('ready'));
+  assert.equal(talk.appState.pvLoaded, true);
+  assert.deepEqual(talk.posted().map(([m, o]) => [m.type, m.s, o]), [['scroll', session1, '*']]);
+  assert.equal(talk.posted()[0][0].ratio, 0.5);
+  assert.equal(talk.render('# Title\n\n## Features\n\nBody changed'), doc1, 'no reload for a body edit');
+  assert.equal(talk.posted()[1][0].type, 'patch');
+  assert.ok(talk.posted()[1][0].main.includes('Body changed'));
+  assert.ok(doc1.includes('<title>Title</title>') && doc1.includes('data-mins-full="1"'), 'the preview is the page the CLI writes');
+  assert.equal(talk.render(`# Title\n\n## Features\n\n${'word '.repeat(700)}`), doc1, 'no reload when only the reading time changes');
+  assert.equal(talk.posted()[2][0].type, 'patch');
+  assert.equal(talk.posted()[2][0].readtime, 'data-mins-full="4" data-mins-simple="4">~4 min read');
+}
+
+const PREVIEW_LINKS = ['https://example.com/a?b=1#c', 'HTTP://Example.com', 'other.md', 'javascript:alert(1)', 'file:///etc/passwd', 'smb://server/share', 42];
+
+async function assertPreviewLinksOpenOnlyTheWeb(talk, desktop, links) {
+  const opened = () => desktop.mock.calls.filter(([command]) => command === 'open_external_url');
+  for (const href of PREVIEW_LINKS) talk.from(talk.msg('link', { href }));
+  assert.deepEqual(structuredClone(opened()), [
+    ['open_external_url', { url: 'https://example.com/a?b=1#c' }],
+    ['open_external_url', { url: 'HTTP://Example.com' }],
+  ]);
+  const toasts = await talk.toasts();
+  assert.equal(toasts.length, 4, toasts.join(' | '));
+  for (const toast of toasts) assert.ok(toast.includes('画面遷移'), toast);
+  toasts.length = 0;
+  links.answer = () => { throw 'ユーザー名やパスワードを含む URL は開けません'; };
+  talk.from(talk.msg('link', { href: 'https://user:pw@example.com/' }));
+  assert.equal((await talk.toasts()).length, 1);
+  assert.ok(toasts[0].includes('外部リンクを開けませんでした') && toasts[0].includes('ユーザー名'), toasts[0]);
+  assert.match(previewBridgeSource(), /href\.slice\(0, 2049\)/, 'the preview bridge keeps the overflow visible');
+  desktop.mockClear();
+  toasts.length = 0;
+  talk.from(talk.msg('link', { href: `https://example.com/${'a'.repeat(2029)}` }));
+  await talk.toasts();
+  assert.deepEqual(opened(), []);
+  assert.ok(toasts[0].includes('長すぎます'), toasts[0]);
+}
+
+const PREVIEW_STORE_MESSAGES = [
+  ['dk-theme', 'light'], ['dk-chk:srcdoc:Title', '{"cl-1-0":true}'], ['dk-studio-draft', 'pwned'], ['dk-ed-size', '99'],
+  ['dk-theme2', 'x'], ['dk-scale', 'x'.repeat(70000)], ['dk-depth', 7],
+];
+
+async function assertPreviewSettingsStayInTheSession(talk, doc1) {
+  const session1 = talk.appState.pvSession;
+  for (const [key, value] of PREVIEW_STORE_MESSAGES) talk.from(talk.msg('store', { key, value }));
+  assert.deepEqual(talk.stored(), [], 'nothing reaches localStorage');
+  assert.notEqual(talk.render('# Title\n\n## Features\n\nBody\n\n## More\n\nText'), doc1);
+  assert.notEqual(talk.appState.pvSession, session1);
+  assert.equal(talk.appState.pvLoaded, false);
+  const store = JSON.parse(talk.frame.srcdoc.match(/data-store="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  assert.deepEqual(store, { 'dk-theme': 'light', 'dk-chk:srcdoc:Title': '{"cl-1-0":true}' });
+  const toastsBefore = (await talk.toasts()).length;
+  talk.from({ ...talk.msg('link', { href: 'other.md' }), s: session1 });
+  assert.equal((await talk.toasts()).length, toastsBefore, 'messages of the previous page are ignored');
+}
+
+function assertOnlyAReadyPreviewIsPosted(talk, postToPreview) {
+  assert.equal(postToPreview({ type: 'print' }), false);
+  talk.from(talk.msg('ready'));
+  assert.equal(postToPreview({ type: 'print' }), true);
+  assert.equal(talk.posted().at(-1)[0].type, 'print');
+}
+
+const previewMessagesAreCheckedAndNarrow = (desktop, links) => async studio => {
+  const talk = previewTalk(studio);
+  const doc1 = talk.render('# Title\n\n## Features\n\nBody');
+  assertThePreviewPageIsSealed(talk, doc1);
+  await assertOnlyItsOwnFramesMessagesCount(talk);
+  assertTheReadyPreviewIsPatchedNotReloaded(talk, doc1);
+  await assertPreviewLinksOpenOnlyTheWeb(talk, desktop, links);
+  await assertPreviewSettingsStayInTheSession(talk, doc1);
+  assertOnlyAReadyPreviewIsPosted(talk, studio.binding('postToPreview'));
+};
+
+test('studio preview messages are checked and narrow', async () => {
+  const links = { answer: () => true };
+  const desktop = vi.fn(async command => (command === 'open_external_url' ? links.answer() : null));
+  await withStudio({ languages: ['ja'], desktop }, previewMessagesAreCheckedAndNarrow(desktop, links));
 });
 
+const parentAsThePageSeesIt = window => vm.runInContext('window.parent', window);
+
+function runScriptElement(window, source, dataset = {}) {
+  window.happyDOM.settings.enableJavaScriptEvaluation = true;
+  const script = window.document.createElement('script');
+  Object.assign(script.dataset, dataset);
+  script.textContent = source;
+  window.document.body.appendChild(script);
+}
+
+function bridgePatchingTheReadingTime(depth) {
+  const window = newWindow();
+  const depthAttribute = depth ? ` data-depth="${depth}"` : '';
+  window.document.write(`<!DOCTYPE html><html lang="ja"${depthAttribute}><head><title>T</title></head><body><header class="dk-header"><span class="dk-readtime" data-mins-full="9" data-mins-simple="3">約 9 分で読めます</span></header><main class="dk-main"></main></body></html>`);
+  runScriptElement(window, previewBridgeSource(), { session: 'S', store: '{}' });
+  const data = { dk: 'studio', s: 'S', type: 'patch', main: '<p>x</p>', readtime: 'data-mins-full="4" data-mins-simple="2">約 4 分で読めます' };
+  window.dispatchEvent(new window.MessageEvent('message', { source: parentAsThePageSeesIt(window), data }));
+  const readTime = window.document.querySelector('.dk-readtime');
+  const shown = { dataset: { ...readTime.dataset }, textContent: readTime.textContent, main: window.document.querySelector('main').innerHTML };
+  window.happyDOM.close();
+  return shown;
+}
+
 test('the preview bridge patches the reading time for the depth shown issue 52', () => {
-  const bridge = read('packages/cli/studio/index.html').match(/<script id="pv-bridge" type="text\/plain">([\s\S]*?)<\/script>/)[1];
-  const script = "const assert = require('assert');\nconst vm = require('vm');\n" + `const BRIDGE = ${JSON.stringify(bridge)};\n` + HARNESS_THE_BRIDGE_PATCHES_THE_READING_TIME_FOR_THE_DEPTH_SHOWN;
-  const r = runNodeScript(script, 'bridge_readtime.js');
-  assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout, 'READTIME_PATCH_OK');
+  assert.deepEqual(bridgePatchingTheReadingTime(null), { dataset: { minsFull: '4', minsSimple: '2' }, textContent: '約 4 分で読めます', main: '<p>x</p>' });
+  assert.deepEqual(bridgePatchingTheReadingTime('simple'), { dataset: { minsFull: '4', minsSimple: '2' }, textContent: '約 2 分で読めます', main: '<p>x</p>' });
 });
 
 const STATUS_BAR_DOCS = {
@@ -579,21 +242,35 @@ function readingTimeDockitHtmlPutsInThePageHeader(md) {
   return fs.readFileSync(`${dir}/doc.html`, 'utf-8').match(/<span class="dk-readtime"[^>]*>([^<]*)<\/span>/)[1];
 }
 
-function studioStatusBars() {
-  const script = STUDIO_JS_PREAMBLE + fill(HARNESS_THE_STATUS_BAR_READING_TIME_OF_EACH_DOCUMENT_AND_DEPTH, {
-    __COMPILER_SRC__: studioScript(COMPILER_JS),
-    __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja']),
-    __PREVIEW_SRC__: read(`${STUDIO_JS_DIR}/preview.js`),
-    __DOCS__: JSON.stringify(STATUS_BAR_DOCS),
-  });
-  const r = runNodeScript(script, 'status_bar_reading_time.js');
-  assert.equal(r.code, 0, r.stderr);
-  return JSON.parse(r.stdout);
+const READING_TIME_IN_THE_HEADER = /<span class="dk-readtime" data-mins-full="(\d+)" data-mins-simple="(\d+)">([^<]*)<\/span>/;
+
+function statusBarsOf({ window, binding, byId }) {
+  const appState = binding('appState');
+  const shown = () => {
+    const [, full, simple, header] = appState.lastHtml.match(READING_TIME_IN_THE_HEADER);
+    return { status: byId('stat-count').textContent, header, full, simple };
+  };
+  const pickDepth = value => window.dispatchEvent(new window.MessageEvent('message', {
+    source: byId('pv').contentWindow, origin: 'null', data: { dk: 'pv', s: appState.pvSession, type: 'store', key: 'dk-depth', value },
+  }));
+  const out = {};
+  for (const [name, md] of Object.entries(STATUS_BAR_DOCS)) {
+    byId('ed').value = md;
+    binding('render')();
+    out[name] = shown();
+  }
+  pickDepth('full');
+  out.deepAfterPickingFull = shown();
+  pickDepth('simple');
+  out.deepAfterPickingSimple = shown();
+  return out;
 }
+
+const studioStatusBars = () => withStudio({ languages: ['ja'], desktop: async () => null }, statusBarsOf);
 
 describe('the status bar shows the reading time the page header shows issue 128', () => {
   const studio = {};
-  beforeAll(() => Object.assign(studio, studioStatusBars()));
+  beforeAll(async () => Object.assign(studio, await studioStatusBars()));
   for (const [name, md] of Object.entries(STATUS_BAR_DOCS)) {
     test(name, () => {
       assert.equal(studio[name].header, readingTimeDockitHtmlPutsInThePageHeader(md));
@@ -628,15 +305,51 @@ function studioTemplatesInEveryCatalog() {
   return { presets: Object.fromEntries(each.flatMap(of => of.presets)), snippets: Object.fromEntries(each.flatMap(of => of.snippets)) };
 }
 
-test('studio js compiler terminates and matches cli on stray colons', () => {
+const STRAY_COLONS = [
+  ['stray_colons', ':::'],
+  ['colons_space', '::: '],
+  ['four_colons', '::::'],
+  ['colons_num', ':::123'],
+  ['colons_jp', ':::日本語'],
+  ['colons_code', ':::`code`'],
+  ['colons_dash', ':::-'],
+  ['colons_bang', ':::!'],
+  ['colons_brace', ':::{'],
+  ['colons_colon_name', ':::tldr:'],
+  ['para_stray_para', 'para\n:::\npara'],
+  ['jp_stray_block', ':::日本語\nx\n:::'],
+  ['extra_close', ':::info\nhello\n:::\n:::'],
+  ['fence_swallows_open', '```\n:::info\n```\n:::\n'],
+];
+const STUDIO_FUNCTIONS_THAT_MUST_FINISH_WITHIN_250MS = ['diagnoseMd', 'compileMd'];
+
+function everyPresetWithEverySnippetAtItsEnd(presets, snippets) {
+  const snippetText = ([before, text, after]) => before + text + after;
+  return Object.entries(presets).flatMap(([pk, md]) => {
+    assert.ok(md.endsWith('\n'), `preset ${pk} must end with a trailing newline`);
+    return Object.entries(snippets).flatMap(([sk, snippet]) => [[`preset_${pk}_eof_${sk}`, md + snippetText(snippet)], [`preset_${pk}_on_close_${sk}`, md.trimEnd() + snippetText(snippet)]]);
+  });
+}
+
+function runsWithin250ms(window, call, input, name) {
+  window.__IN__ = input;
+  try {
+    return vm.runInContext(`${call}(__IN__)`, window, { timeout: 250 });
+  } catch (error) {
+    throw new Error(`Studio JS ${call} failed/hung on case "${name}": ${error.message}`, { cause: error });
+  }
+}
+
+const studioFinishesOnEveryCase = cases => ({ window }) => {
+  for (const [name, input] of cases) STUDIO_FUNCTIONS_THAT_MUST_FINISH_WITHIN_250MS.forEach(call => runsWithin250ms(window, call, input, name));
+  return { p1: runsWithin250ms(window, 'compileMd', 'para\n:::\npara', 'p1').bodyHtml, p2: runsWithin250ms(window, 'compileMd', ':::日本語\nx\n:::', 'p2').bodyHtml };
+};
+
+test('studio js compiler terminates and matches cli on stray colons', { tags: ['timing-budget'] }, async () => {
   const { presets, snippets } = studioTemplatesInEveryCatalog();
   assert.ok(Object.keys(presets).length >= 6 && Object.keys(snippets).length >= 32, 'every catalog holds the Studio templates and snippets');
-  const harness = HARNESS_BOTH_STUDIO_FUNCTIONS_FINISH_WITHIN_250MS_ON_STRAY_COLONS_AND_EVERY_PRESET_WITH_EVERY_SNIPPET_AT_EOF;
-  const script = "const assert = require('assert');\nconst vm = require('vm');\n" + STUDIO_JS_PREAMBLE + `const PRESETS = ${JSON.stringify(presets)};\nconst SNIPPETS = ${JSON.stringify(snippets)};\n`
-    + fill(harness, { __COMPILER_SRC_JSON__: JSON.stringify(studioScript(COMPILER_JS)) });
-  const r = runNodeScript(script, 'test_termination.js');
-  assert.equal(r.code, 0, r.stderr);
-  const studioBodiesOfStrayColonParagraphs = JSON.parse(r.stdout);
+  const cases = [...STRAY_COLONS, ...everyPresetWithEverySnippetAtItsEnd(presets, snippets)];
+  const studioBodiesOfStrayColonParagraphs = await withStudio({}, studioFinishesOnEveryCase(cases));
   expect({ p1: pyStrip(studioBodiesOfStrayColonParagraphs.p1), p2: pyStrip(studioBodiesOfStrayColonParagraphs.p2) }).toMatchSnapshot();
 });
 
@@ -1011,23 +724,94 @@ function assertTheLayerShowsHidesAndScrolls(out) {
   assert.deepEqual(out.cleared, { hidden: true, html: '', tipHidden: true });
 }
 
-function editorMarks() {
-  const modules = ['state.js', 'markup.js', 'compiler.js', 'marks.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('');
-  const r = runNodeScript(STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE + modules + HARNESS_THE_EDITOR_MARKS_EACH_WARNED_LINE, 'editor_marks.js');
-  assert.equal(r.code, 0, r.stderr.slice(-3000));
-  return JSON.parse(r.stdout);
+const EDITOR_FONT_SIZES = [11, 12.9, 14.4, 15.9, 18, 20.25, 24];
+const EDITOR_SCROLLS_AND_SCROLLBARS = [[0, 0], [987.5, 15]];
+const EDITOR_LAYOUTS = EDITOR_FONT_SIZES.flatMap(size => EDITOR_SCROLLS_AND_SCROLLBARS.map(([scrollTop, scrollbar]) => ({ size, scrollTop, scrollbar })));
+
+const editorTextStyle = size => ({
+  fontFamily: 'ui-monospace, Menlo', fontSize: `${size}px`, fontStyle: 'normal', fontWeight: '400', fontStretch: '100%', fontVariant: 'normal',
+  fontKerning: 'auto', fontFeatureSettings: 'normal', fontVariationSettings: 'normal', lineHeight: `${size * 1.8}px`, letterSpacing: 'normal',
+  wordSpacing: '0px', tabSize: '2', textIndent: '0px', textTransform: 'none', textRendering: 'auto', direction: 'ltr', whiteSpace: 'pre-wrap',
+  overflowWrap: 'break-word', wordBreak: 'normal', lineBreak: 'auto', hyphens: 'manual',
+  paddingTop: '20px', paddingRight: '36px', paddingBottom: '64px', paddingLeft: '36px',
+});
+const editorBox = (scrollTop, scrollbar) => ({ offsetLeft: 3, offsetTop: 5, clientLeft: 1, clientTop: 2, offsetWidth: 602, clientWidth: 600 - scrollbar, clientHeight: 400, scrollTop, scrollLeft: 0 });
+const pointerRect = (left, top, right, bottom) => ({ left, top, right, bottom, height: bottom - top });
+
+function editorMarksOfText({ binding, byId }) {
+  const text = EDITOR_TEXT_LINES.join('\n');
+  const { warningsByLine, editorMarksHtml, unwrapMarkup, editorMirrorLayout, lineUnderPointer } = Object.fromEntries(['warningsByLine', 'editorMarksHtml', 'unwrapMarkup', 'editorMirrorLayout', 'lineUnderPointer'].map(name => [name, binding(name)]));
+  const marksHtml = (source, warnings) => unwrapMarkup(editorMarksHtml(source, warningsByLine(warnings)));
+  byId('ed').value = text;
+  const warnings = binding('compileMd')(text).warnings;
+  const marks = [{ line: 4, rects: [pointerRect(40, 100, 300, 117)] }, { line: 9, rects: [pointerRect(40, 200, 560, 217), pointerRect(40, 226, 120, 243)] }];
+  return structuredClone({
+    warnings,
+    byLine: [...warningsByLine([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])],
+    html: marksHtml(text, warnings),
+    htmlWithAStaleLine: marksHtml('one\n  two  ', [{ line: 2, message: 'm' }, { line: 9, message: 'gone' }]),
+    htmlUpToTheLastWarnedLine: marksHtml('a\nb\nc\nd', [{ line: 2, message: 'm' }]),
+    layouts: EDITOR_LAYOUTS.map(c => ({ ...c, style: editorTextStyle(c.size), box: editorBox(c.scrollTop, c.scrollbar), layout: editorMirrorLayout(editorTextStyle(c.size), editorBox(c.scrollTop, c.scrollbar)) })),
+    properties: binding('EDITOR_TEXT_LAYOUT_PROPERTIES'),
+    hits: [[50, 108], [50, 97], [50, 92], [301, 108], [100, 235], [130, 235], [10, 108]].map(([x, y]) => lineUnderPointer(marks, { x, y }, 26)),
+  });
+}
+
+function layEditorOut({ window, byId }) {
+  vi.spyOn(window, 'getComputedStyle').mockReturnValue(editorTextStyle(14.4));
+  const box = editorBox(0, 0);
+  Object.defineProperties(byId('ed'), Object.fromEntries(Object.entries(box).filter(([name]) => name !== 'scrollTop').map(([name, value]) => [name, { value }])));
+  Object.defineProperty(byId('ed-tip'), 'offsetWidth', { value: 100 });
+  const markedLineRects = function () { return this.dataset.line === '6' ? [new window.DOMRect(40, 140, 260, 17)] : []; };
+  vi.spyOn(window.HTMLSpanElement.prototype, 'getClientRects').mockImplementation(markedLineRects);
+}
+
+function editorTipFollowing({ window, binding, byId }) {
+  const [editor, marksLayer, marksText, tip] = ['ed', 'ed-marks', 'ed-marks-text', 'ed-tip'].map(byId);
+  const hover = (clientX, clientY) => editor.dispatchEvent(new window.MouseEvent('mousemove', { clientX, clientY }));
+  const press = (type, key) => editor.dispatchEvent(new window.KeyboardEvent(type, { key }));
+  const out = {};
+  binding('markWarningsInEditor')(binding('compileMd')(editor.value).warnings);
+  out.shown = { hidden: marksLayer.hidden, html: marksText.innerHTML, width: marksText.style.width, frameWidth: marksLayer.style.width, transform: marksText.style.transform };
+  hover(60, 150);
+  out.tipOverAMark = { hidden: tip.hidden, text: tip.textContent };
+  hover(60, 400);
+  out.tipAwayFromMarks = tip.hidden;
+  hover(60, 150);
+  editor.scrollTop = 321;
+  editor.dispatchEvent(new window.Event('scroll'));
+  out.afterScroll = { tipHidden: tip.hidden, transform: marksText.style.transform };
+  editor.setSelectionRange(EDITOR_TEXT_LINES.slice(0, 5).join('\n').length + 3, EDITOR_TEXT_LINES.slice(0, 5).join('\n').length + 3);
+  press('keyup', 'ArrowDown');
+  out.tipAtTheCaretLine = { hidden: tip.hidden, text: tip.textContent, left: tip.style.left, top: tip.style.top };
+  press('keydown', 'x');
+  press('keyup', 'x');
+  out.tipWhileTyping = tip.hidden;
+  editor.setSelectionRange(0, 0);
+  press('keyup', 'ArrowUp');
+  out.tipOffTheMarkedLines = tip.hidden;
+  binding('markWarningsInEditor')([]);
+  out.cleared = { hidden: marksLayer.hidden, html: marksText.innerHTML, tipHidden: tip.hidden };
+  return out;
+}
+
+function editorMarksIn(studio) {
+  const out = editorMarksOfText(studio);
+  layEditorOut(studio);
+  return { ...out, ...editorTipFollowing(studio) };
 }
 
 const assertTheMirrorCopiesEveryLayoutProperty = copied => assert.deepEqual(LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY.filter(property => !copied.includes(property)), []);
 
 describe('the editor underlines the line of each warning in a layer that wraps and scrolls with it issue 128', () => {
-  const out = editorMarks();
-  beforeAll(() => {
+  const out = {};
+  beforeAll(async () => {
+    Object.assign(out, await withStudio({ width: 1200 }, editorMarksIn));
     assertTheEditorSourcesWireTheMarks();
     assertTheMarksLayerHtml(out);
   });
-  for (const c of out.layouts) {
-    test(`size=${c.size} scroll=${c.scrollTop} scrollbar=${c.scrollbar}`, () => assertTheMirrorLaysOutLikeTheTextarea(c, out.properties));
+  for (const [k, { size, scrollTop, scrollbar }] of EDITOR_LAYOUTS.entries()) {
+    test(`size=${size} scroll=${scrollTop} scrollbar=${scrollbar}`, () => assertTheMirrorLaysOutLikeTheTextarea(out.layouts[k], out.properties));
   }
   afterAll(() => {
     assertTheMirrorCopiesEveryLayoutProperty(out.properties);
@@ -1161,23 +945,100 @@ function pageScriptAndStudioBundle() {
   fs.writeFileSync(`${dir}/long.md`, '# Long\n\n' + paragraphs + '\n');
   const page = dockit(['html', `${dir}/long.md`, '-o', `${dir}/long.html`]);
   assert.equal(page.code, 0, page.stderr);
-  const pageScript = [...fs.readFileSync(`${dir}/long.html`, 'utf-8').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const html = fs.readFileSync(`${dir}/long.html`, 'utf-8');
+  const pageScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
   const studio = dockit(['playground', '-o', `${dir}/studio.html`]);
   assert.equal(studio.code, 0, studio.stderr);
-  return { pageScript, bundle: fs.readFileSync(`${dir}/studio.html`, 'utf-8') };
+  return { html, pageScript, bundle: fs.readFileSync(`${dir}/studio.html`, 'utf-8') };
 }
 
-test('reading progress reaches full at the bottom at any zoom and reader scale on a page and in the studio preview issue 121', () => {
-  const { pageScript, bundle } = pageScriptAndStudioBundle();
+function zoomedPageGeometry(window, { contentCssPx, windowHeight, zoom, screenDpr, fontFactors }) {
+  const root = window.document.documentElement;
+  const dpr = zoom * screenDpr;
+  const contentHeight = () => contentCssPx * fontFactors[root.getAttribute('data-scale') || 'md'];
+  const viewportHeight = () => windowHeight / zoom;
+  const bottom = () => Math.max(0, contentHeight() - viewportHeight());
+  const snapDownToADevicePixel = v => Math.floor(Math.max(0, Math.min(bottom(), v)) * dpr) / dpr;
+  const scroll = { y: 0 };
+  Object.defineProperties(root, {
+    scrollHeight: { get: () => Math.ceil(contentHeight()) },
+    clientHeight: { get: () => Math.floor(viewportHeight()) },
+    scrollTop: { get: () => scroll.y, set: v => { scroll.y = snapDownToADevicePixel(v); window.dispatchEvent(new window.Event('scroll')); } },
+  });
+  Object.defineProperties(window, { scrollY: { get: () => scroll.y }, innerHeight: { get: () => Math.floor(viewportHeight()) }, devicePixelRatio: { value: dpr } });
+  return { root, scroll, bottom };
+}
+
+function pageAt(geometry, html) {
+  const window = newWindow({ storage: { 'dk-scale': geometry.scale } });
+  window.document.write(html);
+  const { root, scroll, bottom } = zoomedPageGeometry(window, geometry);
+  return {
+    run: (source, dataset) => runScriptElement(window, source, dataset),
+    scrollTo: y => { root.scrollTop = y; },
+    message: data => window.dispatchEvent(new window.MessageEvent('message', { source: parentAsThePageSeesIt(window), origin: 'null', data })),
+    paint: () => new Promise(resolve => window.requestAnimationFrame(() => resolve())),
+    progress: () => root.style.getPropertyValue('--dk-progress'),
+    gapToBottom: () => bottom() - scroll.y,
+    scrollY: () => scroll.y,
+    max: () => root.scrollHeight - window.innerHeight,
+    close: () => window.happyDOM.close(),
+  };
+}
+
+const READING_ZOOMS = [1, 0.9, 1.1, 1.25, 1.5, 1.75];
+const READING_SCREENS = [1, 2].flatMap(screenDpr => ['md', 'lg', 'xl'].map(scale => ({ screenDpr, scale })));
+const READING_CONTENT_HEIGHTS = [2400.3, 2999.7, 4321.55];
+const readingScreensAt = zoom => READING_SCREENS.map(screen => ({ zoom, ...screen }));
+const contentsOn = screen => READING_CONTENT_HEIGHTS.map(contentCssPx => ({ contentCssPx, windowHeight: 777, ...screen }));
+const READING_GEOMETRIES = READING_ZOOMS.flatMap(readingScreensAt).flatMap(contentsOn);
+const geometryLabel = ({ zoom, screenDpr, scale, contentCssPx }) => `zoom ${zoom}, dpr ${screenDpr}, scale ${scale}, content ${contentCssPx}px`;
+
+async function progressAtTheBottomOfThePage(geometry, { html, pageScript }) {
+  const page = pageAt(geometry, html);
+  const label = geometryLabel(geometry);
+  page.run(pageScript);
+  await page.paint();
+  assert.equal(page.progress(), '0.0000', `top of the page: ${label}`);
+  page.scrollTo(page.max() / 2);
+  await page.paint();
+  assert.equal(page.progress(), (page.scrollY() / page.max()).toFixed(4), `middle of the page: ${label}`);
+  page.scrollTo(1e9);
+  await page.paint();
+  const short = page.progress() === '1.0000' ? [] : [`page, ${label}: ${page.progress()} with ${page.gapToBottom().toFixed(3)}px left`];
+  page.scrollTo(page.scrollY() - 6);
+  await page.paint();
+  assert.ok(Number(page.progress()) < 1, `6px above the bottom is not the bottom: ${label}`);
+  await page.close();
+  return short;
+}
+
+async function progressAtTheEndOfTheStudioPreview(geometry, { html, pageScript, bridge }) {
+  const preview = pageAt(geometry, html);
+  preview.run(bridge, { session: 'S1', store: '{}' });
+  preview.run(pageScript);
+  preview.message({ dk: 'studio', s: 'S1', type: 'scroll', ratio: 1 });
+  await preview.paint();
+  const short = preview.progress() === '1.0000' ? [] : [`Studio preview synced to the editor's end, ${geometryLabel(geometry)}: ${preview.progress()}`];
+  await preview.close();
+  return short;
+}
+
+test('reading progress reaches full at the bottom at any zoom and reader scale on a page and in the studio preview issue 121', async () => {
+  const { html, pageScript, bundle } = pageScriptAndStudioBundle();
   assert.equal(studioTextScript(bundle, 'kit-js'), pageScript, "the Studio preview runs the page's own script");
-  const script = "const assert = require('assert');\n" + PAGE_SCRIPTS_IN_A_FAKE_WINDOW_WITH_ZOOM_AND_DEVICE_PIXEL_SNAPPING_JS
-    + 'const PAGE_JS = ' + JSON.stringify(pageScript)
-    + ';\nconst BRIDGE_JS = ' + JSON.stringify(studioTextScript(bundle, 'pv-bridge'))
-    + ';\nconst FONT_FACTORS = ' + JSON.stringify(readerScaleFontFactorsOfKitCss())
-    + ';\n' + HARNESS_THE_READING_PROGRESS_REACHES_FULL_AT_THE_BOTTOM;
-  const r = runNodeScript(script, 'reading_progress.js');
-  assert.equal(r.code, 0, r.stderr.slice(-4000));
-  assert.equal(r.stdout, 'PROGRESS_OK');
+  const scripts = { html, pageScript, bridge: studioTextScript(bundle, 'pv-bridge') };
+  const fontFactors = readerScaleFontFactorsOfKitCss();
+  const short = [];
+  for (const geometry of READING_GEOMETRIES.map(each => ({ ...each, fontFactors }))) {
+    short.push(...await progressAtTheBottomOfThePage(geometry, scripts), ...await progressAtTheEndOfTheStudioPreview(geometry, scripts));
+  }
+  assert.deepEqual(short, [], `the reading-progress bar stops short of full at the bottom:\n${short.join('\n')}`);
+  const pageThatFitsTheWindow = pageAt({ contentCssPx: 500.5, windowHeight: 777, zoom: 1.1, screenDpr: 2, scale: 'md', fontFactors }, html);
+  pageThatFitsTheWindow.run(pageScript);
+  await pageThatFitsTheWindow.paint();
+  assert.equal(pageThatFitsTheWindow.progress(), '0.0000', 'a page with nothing to scroll keeps an empty bar');
+  await pageThatFitsTheWindow.close();
 });
 
 const FLOW_FEATURES = {

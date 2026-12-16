@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nFill } from '../../packages/cli/studio/js/i18n.ts';
 import { jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
 import { callsTo, readJs, stringValue } from './js-ast.ts';
 import { REPO } from './run.js';
-import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, isStudioModuleSource, runNodeScript, shippedStudioJsInManifestOrder, studioModuleName } from './studio-dom.js';
+import { STUDIO_JS_DIR, isStudioModuleSource, studioModuleName, withStudio } from './studio-dom.js';
 
 const STUDIO_PAGE = `${REPO}/packages/cli/studio/index.html`;
-const MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT = ['resizer.js'];
 const catalog = lang => JSON.parse(fs.readFileSync(`${REPO}/packages/cli/i18n/${lang}.json`, 'utf-8'));
 const CATALOGS = { en: catalog('en'), ja: catalog('ja') };
 const studioText = (lang, key, params = {}) => i18nFill(CATALOGS[lang][`studio.${key}`] ?? CATALOGS.en[`studio.${key}`], params);
-const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const DOCTOR_DOCUMENT = '# Title\n\n#### Skipped\n\n![](a.png)\n';
 
 const ATTRIBUTE = /([\w:-]+)(?:\s*=\s*"([^"]*)")?/g;
@@ -34,104 +32,82 @@ function translatedPageElements() {
     }));
 }
 
-const LANGUAGE_HARNESS = String.raw`
-const STUB_LANGUAGES = __LANGUAGES__;
-const STUB_STORAGE = __STORAGE__;
-const STUB_TAURI = __TAURI__;
-__DOM_STUB__
-const invoked = [];
-if (STUB_TAURI) window.__TAURI_INTERNALS__.invoke = async (cmd, args) => { invoked.push([cmd, args]); return null; };
-const removed = [];
-const removeItem = localStorage.removeItem;
-localStorage.removeItem = k => { removed.push(k); removeItem(k); };
-const pageElements = __PAGE_ELEMENTS__.map(({ tag, id, dataset }) => {
-  const el = id ? getEl(id) : makeEl(tag);
-  Object.assign(el.dataset, dataset);
-  return el;
-});
-const carriesCatalogText = el => Object.keys(el.dataset).some(name => name.startsWith('i18n'));
-document.querySelectorAll = selector => (selector.includes('data-i18n') ? [...new Set([...pageElements, ...els.values()])].filter(carriesCatalogText) : []);
-__MODULES__
-const pick = document.getElementById('lang-pick');
-const lastMark = () => [...editorWarningsByLine.values()].flat();
-const snapshot = () => ({
-  lang: document.documentElement.lang,
-  page: pageElements.map(el => ({ key: el.dataset.i18n, params: el.dataset.i18nParams, text: el.textContent, title: el.getAttribute('title'), label: el.getAttribute('aria-label'), placeholder: el.getAttribute('placeholder') })),
-  toast: toastEl.textContent,
-  doctorButton: docButton.textContent,
-  doctorTitle: docTitle.textContent,
-  doctorPanel: docBody.innerHTML,
-  marks: lastMark(),
-  history: document.getElementById('stat-hist').textContent,
-  sync: syncButton.textContent,
-  env: envBadge.textContent,
-  palette: buildCmdItems().map(c => c.label),
-  picker: pick.innerHTML,
-  pickerValue: pick.value,
-  stored: localStorage.getItem('dk-studio-lang'),
-  invoked: invoked.filter(([cmd]) => cmd === 'set_language'),
-  removed: [...removed],
-});
-const choose = value => { pick.value = value; pick.dispatch('change', { target: pick }); };
-(async () => {
-  while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1));
-  const seeAfterANewDocument = async () => {
-    toastEl.textContent = '';
-    await runCommand('file-new');
-    setDocument({ name: 'doctor.md', text: __DOCTOR_DOCUMENT__ });
-    return snapshot();
-  };
-  const steps = { boot: await seeAfterANewDocument(), picked: [] };
-  for (const value of __CHOICES__) {
-    choose(value);
-    const rightAway = snapshot();
-    steps.picked.push({ ...(await seeAfterANewDocument()), rightAway });
-  }
-  process.stdout.write(JSON.stringify(steps));
-})().catch(e => { console.error(e); process.exit(1); });
-`;
+const I18N_TARGETS = [['i18n', 'text'], ['i18nTitle', 'title'], ['i18nLabel', 'label'], ['i18nPlaceholder', 'placeholder']];
+const catalogDataset = element => Object.fromEntries(Object.entries(element.dataset).filter(([name]) => name.startsWith('i18n')));
+const takesCatalogText = element => Object.keys(catalogDataset(element)).length > 0;
 
-function runStudio({ languages, storage = {}, tauri = false, choices = [], catalogs = null }) {
-  const modules = shippedStudioJsInManifestOrder(MODULES_THAT_MEASURE_THE_LAYOUT_A_NODE_STUB_HAS_NOT);
-  const withCatalogs = catalogs ? modules.replace(/^const I18N_CATALOGS = .*;\n/, () => `const I18N_CATALOGS = ${JSON.stringify(catalogs)};\n`) : modules;
-  const script = Object.entries({
-    __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-    __MODULES__: withCatalogs,
-    __LANGUAGES__: JSON.stringify(languages),
-    __STORAGE__: JSON.stringify(storage),
-    __TAURI__: JSON.stringify(tauri),
-    __CHOICES__: JSON.stringify(choices),
-    __PAGE_ELEMENTS__: JSON.stringify(translatedPageElements()),
-    __DOCTOR_DOCUMENT__: JSON.stringify(DOCTOR_DOCUMENT),
-  }).reduce((text, [placeholder, value]) => text.replaceAll(placeholder, () => value), LANGUAGE_HARNESS);
-  const result = runNodeScript(script, 'test_studio_language.cjs');
-  assert.equal(result.code, 0, result.stderr.slice(-3000));
-  return JSON.parse(result.stdout);
+function seenElement(element) {
+  return { dataset: catalogDataset(element), text: element.textContent, title: element.getAttribute('title'), label: element.getAttribute('aria-label'), placeholder: element.getAttribute('placeholder') };
 }
 
-const pickerOptions = html => [...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(([, value, name]) => [value, name]);
-const I18N_TARGETS = [['i18n', 'text'], ['i18nTitle', 'title'], ['i18nLabel', 'label'], ['i18nPlaceholder', 'placeholder']];
+function studioSnapshot({ window, document, binding, byId }, invoke, removeItem) {
+  const picker = byId('lang-pick');
+  return structuredClone({
+    lang: document.documentElement.lang,
+    page: [...document.querySelectorAll('*')].filter(takesCatalogText).map(seenElement),
+    toast: byId('toast').textContent,
+    doctorButton: byId('btn-doctor').textContent,
+    doctorTitle: byId('doc-pop-title').textContent,
+    doctorPanel: byId('doc-pop-body').innerHTML,
+    doctorPanelText: byId('doc-pop-body').textContent,
+    marks: [...binding('editorWarningsByLine').values()].flat(),
+    history: byId('stat-hist').textContent,
+    sync: byId('btn-sync').textContent,
+    env: byId('env-badge').textContent,
+    palette: binding('buildCmdItems')().map(item => item.label),
+    picker: [...picker.options].map(option => [option.value, option.textContent]),
+    pickerValue: picker.value,
+    stored: window.localStorage.getItem('dk-studio-lang'),
+    invoked: invoke.mock.calls.filter(([command]) => command === 'set_language'),
+    removed: removeItem.mock.calls.map(([key]) => key),
+  });
+}
+
+async function runStudio({ languages, storage = {}, tauri = false, choices = [], catalogs = null }) {
+  const invoke = vi.fn(async () => null);
+  return withStudio({ languages, storage, desktop: tauri ? invoke : null, catalogs }, async studio => {
+    const { window, byId, binding } = studio;
+    const removeItem = vi.spyOn(window.localStorage, 'removeItem');
+    const snapshot = () => studioSnapshot(studio, invoke, removeItem);
+    const seeAfterANewDocument = async () => {
+      byId('toast').textContent = '';
+      await binding('runCommand')('file-new');
+      binding('setDocument')({ name: 'doctor.md', text: DOCTOR_DOCUMENT });
+      return snapshot();
+    };
+    const steps = { boot: await seeAfterANewDocument(), picked: [] };
+    for (const value of choices) {
+      byId('lang-pick').value = value;
+      byId('lang-pick').dispatchEvent(new window.Event('change', { bubbles: true }));
+      const rightAway = snapshot();
+      steps.picked.push({ ...(await seeAfterANewDocument()), rightAway });
+    }
+    return steps;
+  });
+}
 
 function assertStudioSpeaksRightAway(lang, seen, label) {
   assertStudioSpeaks(lang, { ...seen.rightAway, toast: studioText(lang, 'toast.undoable', { action: studioText(lang, 'toast.newDocument') }) }, `${label} before anything else happens`);
   assertStudioSpeaks(lang, seen, label);
 }
 
+function assertTheElementSpeaks(say, { dataset, ...shown }, label) {
+  for (const [name, field] of I18N_TARGETS.filter(([target]) => dataset[target])) {
+    assert.equal(shown[field], say(dataset[name], JSON.parse(dataset.i18nParams || '{}')), `${label}: data-${name} ${dataset[name]}`);
+  }
+}
+
 function assertStudioSpeaks(lang, seen, label) {
   const say = (key, params) => studioText(lang, key, params);
   const findings = diagnoseMd(DOCTOR_DOCUMENT).findings;
   assert.equal(seen.lang, lang, `${label}: <html lang>`);
-  translatedPageElements().forEach(({ dataset }, i) => {
-    const keys = { ...dataset, i18n: seen.page[i].key };
-    for (const [name, field] of I18N_TARGETS) {
-      if (keys[name]) assert.equal(seen.page[i][field], say(keys[name], JSON.parse(seen.page[i].params || '{}')), `${label}: data-${name} ${keys[name]}`);
-    }
-  });
+  assert.ok(seen.page.length >= translatedPageElements().length, `${label}: ${seen.page.length} elements take their text from the catalog`);
+  for (const element of seen.page) assertTheElementSpeaks(say, element, label);
   assert.equal(seen.toast, say('toast.undoable', { action: say('toast.newDocument') }), `${label}: toast`);
   assert.equal(seen.doctorButton, say('doctor.button.other', { count: findings.length }), `${label}: Doctor button`);
   assert.equal(seen.doctorTitle, say('doctor.title.other', { count: findings.length }), `${label}: Doctor title`);
   assert.ok(seen.doctorPanel.includes(`>${say('doctor.line', { line: 3 })}</button>`), `${label}: ${seen.doctorPanel}`);
-  assert.ok(seen.doctorPanel.includes(escapeHtml(findingMessage(lang, findings[0]))), `${label}: ${seen.doctorPanel}`);
+  assert.ok(seen.doctorPanelText.includes(findingMessage(lang, findings[0])), `${label}: ${seen.doctorPanelText}`);
   assert.deepEqual(seen.marks, findings.map(f => say('doctor.mark', findingText(lang, f))), `${label}: editor marks`);
   assert.equal(seen.history, say('status.history', { step: 1, steps: 1 }), `${label}: history`);
   assert.equal(seen.sync, say('sync.on'), `${label}: sync scroll button`);
@@ -139,32 +115,32 @@ function assertStudioSpeaks(lang, seen, label) {
   assert.ok(seen.palette.includes(say('palette.insertBlock', { name: say('block.tldr') })), `${label}: palette blocks`);
 }
 
-test('studio speaks the language of navigator.languages, japanese or english', () => {
-  assertStudioSpeaks('ja', runStudio({ languages: ['ja-JP', 'en'] }).boot, 'ja-JP');
-  assertStudioSpeaks('en', runStudio({ languages: ['en-US', 'ja'] }).boot, 'en-US');
-  assertStudioSpeaks('ja', runStudio({ languages: ['fr-FR', 'ja'] }).boot, 'the first language with a catalog');
+test('studio speaks the language of navigator.languages, japanese or english', async () => {
+  assertStudioSpeaks('ja', (await runStudio({ languages: ['ja-JP', 'en'] })).boot, 'ja-JP');
+  assertStudioSpeaks('en', (await runStudio({ languages: ['en-US', 'ja'] })).boot, 'en-US');
+  assertStudioSpeaks('ja', (await runStudio({ languages: ['fr-FR', 'ja'] })).boot, 'the first language with a catalog');
   assert.notEqual(CATALOGS.en['studio.toast.newDocument'], CATALOGS.ja['studio.toast.newDocument'], 'the two languages read differently');
 });
 
-test('studio falls back to english for a language without a catalog', () => {
-  assertStudioSpeaks('en', runStudio({ languages: ['fr-FR', 'de'] }).boot, 'fr-FR');
-  assertStudioSpeaks('en', runStudio({ languages: [] }).boot, 'no browser language');
+test('studio falls back to english for a language without a catalog', async () => {
+  assertStudioSpeaks('en', (await runStudio({ languages: ['fr-FR', 'de'] })).boot, 'fr-FR');
+  assertStudioSpeaks('en', (await runStudio({ languages: [] })).boot, 'no browser language');
 });
 
-test('the saved language override wins over navigator.languages and an unknown saved value is ignored', () => {
-  assertStudioSpeaks('en', runStudio({ languages: ['ja-JP'], storage: { 'dk-studio-lang': 'en' } }).boot, 'saved en');
-  assertStudioSpeaks('ja', runStudio({ languages: ['en-US'], storage: { 'dk-studio-lang': 'ja' } }).boot, 'saved ja');
-  assertStudioSpeaks('ja', runStudio({ languages: ['ja-JP'], storage: { 'dk-studio-lang': 'xx' } }).boot, 'saved xx');
+test('the saved language override wins over navigator.languages and an unknown saved value is ignored', async () => {
+  assertStudioSpeaks('en', (await runStudio({ languages: ['ja-JP'], storage: { 'dk-studio-lang': 'en' } })).boot, 'saved en');
+  assertStudioSpeaks('ja', (await runStudio({ languages: ['en-US'], storage: { 'dk-studio-lang': 'ja' } })).boot, 'saved ja');
+  assertStudioSpeaks('ja', (await runStudio({ languages: ['ja-JP'], storage: { 'dk-studio-lang': 'xx' } })).boot, 'saved xx');
 });
 
-test('the language picker lists every catalog by its own name, saves the choice and re-renders without a reload', () => {
-  const { boot, picked } = runStudio({ languages: ['ja-JP'], choices: ['en', 'ja', ''] });
+test('the language picker lists every catalog by its own name, saves the choice and re-renders without a reload', async () => {
+  const { boot, picked } = await runStudio({ languages: ['ja-JP'], choices: ['en', 'ja', ''] });
   assert.equal(boot.pickerValue, '');
-  assert.deepEqual(pickerOptions(boot.picker), [['', studioText('ja', 'language.auto', { name: '日本語' })], ['en', 'English'], ['ja', '日本語']]);
+  assert.deepEqual(boot.picker, [['', studioText('ja', 'language.auto', { name: '日本語' })], ['en', 'English'], ['ja', '日本語']]);
   assertStudioSpeaksRightAway('en', picked[0], 'picked en');
   assert.equal(picked[0].stored, 'en');
   assert.equal(picked[0].pickerValue, 'en');
-  assert.deepEqual(pickerOptions(picked[0].picker)[0], ['', studioText('en', 'language.auto', { name: '日本語' })], 'automatic names the browser language');
+  assert.deepEqual(picked[0].picker[0], ['', studioText('en', 'language.auto', { name: '日本語' })], 'automatic names the browser language');
   assertStudioSpeaksRightAway('ja', picked[1], 'picked ja');
   assert.equal(picked[1].stored, 'ja');
   assertStudioSpeaksRightAway('ja', picked[2], 'picked automatic');
@@ -173,8 +149,8 @@ test('the language picker lists every catalog by its own name, saves the choice 
   assert.deepEqual(picked[2].invoked, [], 'the browser host asks no desktop command');
 });
 
-test('the desktop host hears the studio language at boot and whenever it changes', () => {
-  const { boot, picked } = runStudio({ languages: ['en-US'], tauri: true, choices: ['ja', ''] });
+test('the desktop host hears the studio language at boot and whenever it changes', async () => {
+  const { boot, picked } = await runStudio({ languages: ['en-US'], tauri: true, choices: ['ja', ''] });
   assertStudioSpeaks('en', boot, 'desktop');
   assert.equal(boot.env, studioText('en', 'env.desktop'));
   assert.deepEqual(boot.invoked, [['set_language', { lang: 'en' }]]);
@@ -183,15 +159,14 @@ test('the desktop host hears the studio language at boot and whenever it changes
   assert.deepEqual(picked[1].invoked.at(-1), ['set_language', { lang: 'en' }]);
 });
 
-test('a new studio language is a new catalog and nothing else', () => {
+test('a new studio language is a new catalog and nothing else', async () => {
   const german = { ...CATALOGS.en, 'language.name': 'Deutsch', 'studio.toast.newDocument': 'Neues Dokument erstellt', 'studio.save.button': 'Speichern' };
-  const { boot } = runStudio({ languages: ['de-DE'], catalogs: { de: german, ...CATALOGS } });
+  const { boot } = await runStudio({ languages: ['de-DE'], catalogs: { de: german, ...CATALOGS } });
   assert.equal(boot.lang, 'de');
   assert.equal(boot.toast, i18nFill(german['studio.toast.undoable'], { action: 'Neues Dokument erstellt' }));
-  const saveButton = translatedPageElements().findIndex(({ dataset }) => dataset.i18n === 'save.button');
-  assert.equal(boot.page[saveButton].text, 'Speichern');
-  assert.deepEqual(pickerOptions(boot.picker).map(([value]) => value), ['', 'de', 'en', 'ja']);
-  assert.ok(pickerOptions(boot.picker).some(([value, name]) => value === 'de' && name === 'Deutsch'), boot.picker);
+  assert.equal(boot.page.find(({ dataset }) => dataset.i18n === 'save.button').text, 'Speichern');
+  assert.deepEqual(boot.picker.map(([value]) => value), ['', 'de', 'en', 'ja']);
+  assert.ok(boot.picker.some(([value, name]) => value === 'de' && name === 'Deutsch'), boot.picker);
 });
 
 test('every document template studio inserts comes from the catalogs with one place for the selection', () => {
