@@ -10,7 +10,7 @@ import { fail, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { ENHANCE_JS, localImageReader } from './page.ts';
 import { baseName, isFile, parentOf, pyPath, resolvePath } from './paths.ts';
-import { formatFixed, startTimer } from './text.ts';
+import { startTimer } from './text.ts';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, getVersion } from './version.ts';
 
 const say = line => process.stdout.write(line + '\n');
@@ -41,7 +41,7 @@ export function cmdMinify(args) {
   const minified = minifyCss(raw);
   fs.mkdirSync(parentOf(out), { recursive: true });
   writeText(out, minified + '\n');
-  say(cliText('cli.minify.done', { file: baseName(src), path: out, kb: formatFixed([...minified].length / 1024, 1), ms: formatFixed(timer(), 2) }));
+  say(cliText('cli.minify.done', { file: baseName(src), path: out, kb: ([...minified].length / 1024).toFixed(1), ms: timer().toFixed(2) }));
   return 0;
 }
 
@@ -110,14 +110,14 @@ export function cmdBench(args) {
     version: getVersion(),
     runs: BENCH_RUNS,
     file: baseName(src),
-    mean: formatFixed(mean, 2),
-    median: formatFixed(median(times), 2),
-    p95: formatFixed(p95, 2),
-    throughput: formatFixed(1000 / mean, 0),
-    processMedian: formatFixed(median(runs), 0),
+    mean: mean.toFixed(2),
+    median: median(times).toFixed(2),
+    p95: p95.toFixed(2),
+    throughput: (1000 / mean).toFixed(0),
+    processMedian: median(runs).toFixed(0),
     processRuns: runs.length,
-    cssKb: formatFixed(Buffer.byteLength(kitCss, 'utf-8') / 1024, 2),
-    htmlKb: formatFixed(Buffer.byteLength(lastPage, 'utf-8') / 1024, 2),
+    cssKb: (Buffer.byteLength(kitCss, 'utf-8') / 1024).toFixed(2),
+    htmlKb: (Buffer.byteLength(lastPage, 'utf-8') / 1024).toFixed(2),
   }));
   return 0;
 }

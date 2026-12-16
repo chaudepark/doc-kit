@@ -1,7 +1,8 @@
 import path from 'node:path';
+import { styleText } from 'node:util';
 import { type Finding, diagnoseMd, findingMessage, findingTerms } from '../studio/js/compiler.ts';
 import { readText } from './io.ts';
-import { cliCount, cliLang, cliText, countIn, textIn, usesColour, writesToAPerson } from './lang.ts';
+import { cliCount, cliLang, cliText, countIn, textIn, writesToAPerson } from './lang.ts';
 
 export const GUIDE_POINTER = 'Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.';
 
@@ -22,7 +23,7 @@ export interface FindingsReport {
 
 export interface HumanStyle {
   readonly lang: string;
-  readonly color: boolean;
+  readonly stream?: NodeJS.WritableStream | undefined;
 }
 
 interface Fix {
@@ -75,9 +76,7 @@ export function diagnoseFiles(files: readonly string[]): FindingsReport[] {
 
 export const HUMAN_FINDING_ORDER: readonly string[] = ['summary', 'glossary', 'two-meanings', 'depth', 'section', 'paragraph', 'long-item', 'heading', 'alt', 'template'];
 const HUMAN_SNIPPET_INDENT = '    ';
-const styled = (code: number, text: string, color: boolean): string => (color ? `\u001b[${code}m${text}\u001b[0m` : text);
-const bold = (text: string, color: boolean): string => styled(1, text, color);
-const dim = (text: string, color: boolean): string => styled(2, text, color);
+const styled = (format: 'bold' | 'dim', text: string, stream: NodeJS.WritableStream | undefined): string => (stream ? styleText(format, text, { stream }) : text);
 
 const humanSnippet = (lang: string, first: Finding): readonly string[] => fixFor(lang, first)?.snippet ?? [];
 
@@ -86,30 +85,30 @@ function labelTerms(lang: string, first: Finding, group: readonly Finding[]): st
   return group.map(finding => finding.term).filter(Boolean).join(textIn(lang, 'finding.termSeparator'));
 }
 
-function humanGroupLines(group: readonly Finding[], { lang, color }: HumanStyle): string[] {
+function humanGroupLines(group: readonly Finding[], { lang, stream }: HumanStyle): string[] {
   const [first] = group;
   if (first === undefined) return [];
   const numbers = group.map(finding => finding.line).join(textIn(lang, 'cli.human.lineSeparator'));
   const label = textIn(lang, `finding.${first.code}.label`, { terms: labelTerms(lang, first, group) });
   const line = textIn(lang, 'cli.human.line', {
-    label: bold(label, color),
-    lines: dim(countIn(lang, 'cli.human.lines', { count: group.length, lines: numbers }), color),
+    label: styled('bold', label, stream),
+    lines: styled('dim', countIn(lang, 'cli.human.lines', { count: group.length, lines: numbers }), stream),
     hint: textIn(lang, `finding.${first.code}.hint`),
   });
-  return [`  ${line}`, ...humanSnippet(lang, first).map(snippetLine => dim(HUMAN_SNIPPET_INDENT + snippetLine, color))];
+  return [`  ${line}`, ...humanSnippet(lang, first).map(snippetLine => styled('dim', HUMAN_SNIPPET_INDENT + snippetLine, stream))];
 }
 
 const groupsInHumanOrder = (findings: readonly Finding[]): Finding[][] => HUMAN_FINDING_ORDER.map(code => findings.filter(finding => finding.code === code)).filter(group => group.length);
 
 export function humanFindingLines(file: string, findings: readonly Finding[], style: HumanStyle): string[] {
-  const { lang, color } = style;
+  const { lang, stream } = style;
   const count = findings.length ? countIn(lang, 'cli.human.count', { count: findings.length }) : textIn(lang, 'cli.human.none');
-  const header = bold(textIn(lang, 'cli.human.header', { file, count }), color);
+  const header = styled('bold', textIn(lang, 'cli.human.header', { file, count }), stream);
   return [header, ...groupsInHumanOrder(findings).flatMap(group => humanGroupLines(group, style))];
 }
 
 export function printForAPerson(file: string, findings: readonly Finding[]): void {
-  humanFindingLines(path.basename(file), findings, { lang: cliLang(), color: usesColour(process.stdout) }).forEach(say);
+  humanFindingLines(path.basename(file), findings, { lang: cliLang(), stream: process.stdout }).forEach(say);
   if (findings.length) say(cliText('cli.human.studio', { file: shownPath(file) }));
 }
 

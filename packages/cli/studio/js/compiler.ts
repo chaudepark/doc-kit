@@ -2,7 +2,7 @@ import { _renderBlocks, _renderLineSequence } from './compiler-blocks.ts';
 import { _CATALOG_BASE_LANGUAGE, _languageOf, newDocumentTemplate } from './compiler-catalog.ts';
 import { _inlineScriptBodies } from './compiler-csp.ts';
 import { diagnoseMd } from './compiler-doctor.ts';
-import { _PAGE_IDS, _escAttr, _makeSlugger, _pythonRepr, _unescapeHtml, type BookFiles } from './compiler-escape.ts';
+import { _PAGE_IDS, _escAttr, _makeSlugger, _quoted, _unescapeHtml, type BookFiles } from './compiler-escape.ts';
 import { type Finding, findingMessage, findingTerms, findingText } from './compiler-findings.ts';
 import type { LocalImageReader } from './compiler-image.ts';
 import { _glossaryEntries, _glossaryNames, _glossaryTermPattern, _numbered, _warn, _warningText } from './compiler-lines.ts';
@@ -18,7 +18,7 @@ const _FRONTMATTER_ALLOWED_VALUES: readonly AllowedValues[] = [['toc', ['auto', 
 function _warnAboutUnknownFrontmatterValue(page: Page, keyLines: Readonly<Record<string, number>>, [key, allowed]: AllowedValues): void {
   const value = page.meta[key];
   if (value === undefined || !Object.hasOwn(page.meta, key) || allowed.includes(value.toLowerCase())) return;
-  _warn(page, keyLines[key] ?? NaN, _warningText(page, 'frontmatterValue', { key, value: _pythonRepr(value), choices: allowed.slice(0, -1).join(', '), last: allowed[allowed.length - 1] ?? '' }));
+  _warn(page, keyLines[key] ?? NaN, _warningText(page, 'frontmatterValue', { key, value: _quoted(value), choices: allowed.slice(0, -1).join(', '), last: allowed[allowed.length - 1] ?? '' }));
 }
 function _addGlossaryItem(page: Page, names: readonly string[], item: GlossaryItem): void {
   page.gloss.push(item);
@@ -62,4 +62,4 @@ function pageAroundFragment(bodyHtml: string, { title, lang }: FragmentPage, opt
   return _assemblePage(page, { bodyHtml, fileName: '' }, { ...options, enableToc: false, trustedScripts: _inlineScriptBodies(bodyHtml) });
 }
 
-export { compileMd, diagnoseMd, type Finding, findingMessage, findingTerms, findingText, newDocumentTemplate, pageAroundFragment, _pythonRepr as pythonRepr, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };
+export { compileMd, diagnoseMd, type Finding, findingMessage, findingTerms, findingText, newDocumentTemplate, pageAroundFragment, _quoted as quoted, _isJa as isJapanese, _splitFrontmatter as splitFrontmatter, _unescapeHtml as unescapeHtml, _escAttr as escapeHtml };

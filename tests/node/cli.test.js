@@ -74,7 +74,7 @@ function commandsListedInTheHelp(help) {
   return after.slice(0, after.indexOf('\n\n')).split('\n').map(line => line.trim().split(' ')[0]);
 }
 
-const choicesOfTheInvalidChoiceError = stderr => [...stderr.match(/\(choose from ([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+const choicesOfTheInvalidChoiceError = stderr => [...stderr.match(/\(choose from ([^)]*)\)/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
 
 test('user cli has only these commands and no flag but out', () => {
   const probe = probeTheParser(temporaryDirectory());

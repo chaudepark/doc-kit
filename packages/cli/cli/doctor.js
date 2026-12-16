@@ -7,7 +7,7 @@ import { needFile } from './interactive.js';
 import { fail, readText } from './io.ts';
 import { cliCount, cliText, writesToAPerson } from './lang.ts';
 import { baseName, exists, pyPath, resolvePath, suffixOf } from './paths.ts';
-import { formatFixed, startTimer } from './text.ts';
+import { startTimer } from './text.ts';
 
 const say = line => process.stdout.write(line + '\n');
 
@@ -23,7 +23,7 @@ export function reportMarkdown(file) {
     return findings.length;
   }
   for (const finding of findings) findingBlock(src, finding).forEach(say);
-  say(cliText('cli.check.done', { file: baseName(src), count: countOf(findings.length), ms: formatFixed(timer(), 2) }));
+  say(cliText('cli.check.done', { file: baseName(src), count: countOf(findings.length), ms: timer().toFixed(2) }));
   return findings.length;
 }
 
@@ -57,6 +57,6 @@ export async function cmdCheck(args) {
   const timer = startTimer();
   for (const f of files) checkOne(f, tally);
   const elapsed = timer();
-  if (tally.pages && !tally.bad) say(cliText('cli.check.pagesOk', { count: tally.pages, ms: formatFixed(elapsed, 2) }));
+  if (tally.pages && !tally.bad) say(cliText('cli.check.pagesOk', { count: tally.pages, ms: elapsed.toFixed(2) }));
   return tally.bad || tally.findings ? 1 : 0;
 }

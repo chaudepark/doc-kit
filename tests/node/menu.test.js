@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { Writable } from 'node:stream';
 import { test } from 'vitest';
 import { runMenu } from '../../packages/cli/cli/interactive.js';
 import { REPO, inPool, recordedOutcome, write } from './harness.js';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
 import fs from 'node:fs';
+import { Writable } from 'node:stream';
 import { runMenu } from '${REPO}/packages/cli/cli/interactive.js';
 import { dispatch } from '${REPO}/packages/cli/cli/main.js';
 import { htmlOutputFor } from '${REPO}/packages/cli/cli/html.js';
@@ -13,7 +15,7 @@ const [typed, lang] = process.argv.slice(1);
 const lines = typed.split(/(?<=\\n)/);
 const chunks = [], opened = [];
 const input = { readLine: async () => lines.shift() ?? '' };
-const output = { isTTY: false, write: text => chunks.push(text) };
+const output = new Writable({ decodeStrings: false, write: (text, _encoding, done) => { chunks.push(text); done(); } });
 const rc = await runMenu({ input, output, run: dispatch, cwd: process.cwd(), lang, openFile: p => opened.push(p), htmlOutputFor });
 fs.writeFileSync('menu.json', JSON.stringify({ rc, menu: chunks.join(''), opened }, null, 1));
 `];
@@ -53,7 +55,7 @@ test('a folder without documents offers to type a path', () => recordedOutcome('
 async function menuSession(typed, lang) {
   const lines = typed.split(/(?<=\n)/);
   const chunks = [];
-  const output = { isTTY: false, write: text => chunks.push(text) };
+  const output = new Writable({ decodeStrings: false, write: (text, _encoding, done) => { chunks.push(text); done(); } });
   const rc = await runMenu({ input: { readLine: async () => lines.shift() ?? '' }, output, run: async () => 0, cwd: REPO, lang, openFile: () => {}, htmlOutputFor: p => p });
   return { rc, menu: chunks.join('') };
 }

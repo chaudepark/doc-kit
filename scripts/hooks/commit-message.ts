@@ -1,6 +1,5 @@
 import { commitMessageProblems, reportedExitCode } from './conventional-commit.ts';
 import { GitFailure, git } from './git.ts';
-import { quoted } from './quote.ts';
 import { type CommitMessageCommand, commitMessageCommand } from './schemas/command-line.ts';
 import { parseCommitMessage, readCommitMessageFile } from './schemas/commit-message.ts';
 import { objectNames } from './schemas/push.ts';
@@ -21,7 +20,7 @@ function lintRange(revision: string): number {
     return reportedExitCode(rangeProblems(revision));
   } catch (failure) {
     if (!(failure instanceof GitFailure)) throw failure;
-    process.stderr.write(`commit-lint: cannot read ${quoted(revision)}: ${strip(failure.stderr)}\n`);
+    process.stderr.write(`commit-lint: cannot read ${JSON.stringify(revision)}: ${strip(failure.stderr)}\n`);
     return 2;
   }
 }

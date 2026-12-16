@@ -107,9 +107,9 @@ test('bundle-macos-app reads and writes info plist xml as plistlib did', () => {
   assert.deepEqual(base.CFBundleDocumentTypes[1].CFBundleTypeExtensions, ['md', 'markdown']);
 });
 
-test('bundle-macos-app and collect-release-assets print sizes in mb rounded half to even as python did', () => {
+test('bundle-macos-app and collect-release-assets print sizes in mb with two decimals', () => {
   assert.equal(formatMb(0), '0.00');
-  assert.equal(formatMb(131072), '0.12');
+  assert.equal(formatMb(131072), '0.13');
   assert.equal(formatMb(393216), '0.38');
   assert.equal(formatMb(5 * 1048576 + 1), '5.00');
   assert.equal(formatMb(1048576 * 2.5 + 6000), '2.51');
@@ -123,7 +123,7 @@ test('collect-release-assets sanitizes names and refuses a binary with the works
   assert.equal(sanitizeAssetName('doc-kit Studio_0.9.0_aarch64.dmg'), 'doc-kit-studio_0.9.0_aarch64.dmg');
   assert.equal(sanitizeAssetName('doc-kit Studio_0.9.0_x64-setup.exe'), 'doc-kit-studio_0.9.0_x64-setup.exe');
   assert.equal(sanitizeAssetName('  A  (b)--c.deb '), 'a-b-c.deb');
-  assert.throws(() => sanitizeAssetName(' () '), /invalid asset filename: ' \(\) '/);
+  assert.throws(() => sanitizeAssetName(' () '), /invalid asset filename: " \(\) "/);
 
   const root = temporaryDirectory();
   const bundleRoot = `${root}/target/release/bundle`;
@@ -135,7 +135,7 @@ test('collect-release-assets sanitizes names and refuses a binary with the works
 
   fs.writeFileSync(`${bundleRoot}/dmg/doc-kit  Studio_0.9.0_aarch64.dmg`, 'twin');
   assert.throws(() => collectBundles(bundleRoot, ['dmg'], `${root}/out2`), /duplicate sanitized asset filename: doc-kit-studio_0.9.0_aarch64.dmg/);
-  assert.throws(() => collectBundles(bundleRoot, ['appimage'], `${root}/out3`), /unsupported bundle type: 'appimage'/);
+  assert.throws(() => collectBundles(bundleRoot, ['appimage'], `${root}/out3`), /unsupported bundle type: "appimage"/);
   assert.throws(() => collectBundles(bundleRoot, ['deb'], `${root}/out4`), /expected at least one \*\.deb under /);
   assert.throws(() => collectBundles(`${root}/nowhere`, ['dmg'], `${root}/out5`), /missing bundle directory: /);
 
@@ -161,7 +161,7 @@ test('collect-release-assets collects the bundles and reads the macos version as
   assert.equal(run.status, 0, run.stderr);
   assert.equal(
     run.stdout,
-    'collected doc-kit-studio_0.9.0_aarch64.dmg (from doc-kit Studio_0.9.0_aarch64.dmg, 0.12 MB)\n'
+    'collected doc-kit-studio_0.9.0_aarch64.dmg (from doc-kit Studio_0.9.0_aarch64.dmg, 0.13 MB)\n'
       + 'macOS Info.plist: CFBundleShortVersionString=0.9.0 CFBundleVersion=0.9.0\n',
   );
   assert.deepEqual(fs.readdirSync(`${workspace}/assets`), ['doc-kit-studio_0.9.0_aarch64.dmg']);

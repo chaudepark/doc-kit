@@ -1,14 +1,16 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import readline from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { styleText } from 'node:util';
 import { i18nText } from '../studio/js/i18n.ts';
 import { guideText } from './guide.ts';
 import { parserUsage } from './help.ts';
 import { CliExit } from './io.ts';
-import { cliText, isInteractive, uiLang, usesColour } from './lang.ts';
+import { cliText, isInteractive, uiLang } from './lang.ts';
 import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.ts';
-import { formatFixed, pyStrip } from './text.ts';
+import { pyStrip } from './text.ts';
 
 const MD = ['.md', '.markdown'];
 const HTML = ['.html', '.htm'];
@@ -22,58 +24,14 @@ export { isInteractive, uiLang };
 
 class EndOfInput extends Error {}
 
-class LineReader {
-  constructor(stream) {
-    this.stream = stream;
-    this.buffered = Buffer.alloc(0);
-    this.ended = false;
-    this.waiting = null;
-    stream.on('data', chunk => this.receive(chunk));
-    stream.on('end', () => this.finish());
-    stream.pause();
-  }
-
-  receive(chunk) {
-    this.buffered = Buffer.concat([this.buffered, chunk]);
-    this.wake();
-  }
-
-  finish() {
-    this.ended = true;
-    this.wake();
-  }
-
-  wake() {
-    const waiting = this.waiting;
-    this.waiting = null;
-    if (waiting) waiting();
-  }
-
-  takeLine() {
-    const newline = this.buffered.indexOf(0x0a);
-    const end = newline >= 0 ? newline + 1 : this.buffered.length;
-    const line = this.buffered.subarray(0, end).toString('utf-8');
-    this.buffered = this.buffered.subarray(end);
-    return line;
-  }
-
-  async readLine() {
-    while (this.buffered.indexOf(0x0a) < 0 && !this.ended) {
-      this.stream.resume();
-      await new Promise(resolve => {
-        this.waiting = resolve;
-      });
-      this.stream.pause();
-    }
-    return this.takeLine();
-  }
-}
-
-let stdinReader = null;
+let stdinLineIterator = null;
 export const stdinLines = {
-  readLine: () => {
-    stdinReader = stdinReader ?? new LineReader(process.stdin);
-    return stdinReader.readLine();
+  readLine: async () => {
+    stdinLineIterator ??= readline.createInterface({ input: process.stdin, terminal: false, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    process.stdin.resume();
+    const { value, done } = await stdinLineIterator.next();
+    process.stdin.pause();
+    return done ? '' : `${value}\n`;
   },
 };
 
@@ -82,7 +40,6 @@ class Terminal {
     this.input = input;
     this.output = output;
     this.lang = lang;
-    this.color = usesColour(output);
   }
 
   text(key, params) {
@@ -90,7 +47,7 @@ class Terminal {
   }
 
   say(text = '', bold = false) {
-    this.output.write((bold && this.color ? `\x1b[1m${text}\x1b[0m` : text) + '\n');
+    this.output.write((bold ? styleText('bold', text, { stream: this.output }) : text) + '\n');
   }
 
   async ask(prompt) {
@@ -201,7 +158,7 @@ async function askYes(term, question) {
 }
 
 export function tellWritten(plain, p, size) {
-  const line = isInteractive() ? i18nText(uiLang(), 'cli.menu.done', { name: baseName(p), kb: formatFixed(size / 1024, 1) }) : plain;
+  const line = isInteractive() ? i18nText(uiLang(), 'cli.menu.done', { name: baseName(p), kb: (size / 1024).toFixed(1) }) : plain;
   process.stdout.write(line + '\n');
 }
 

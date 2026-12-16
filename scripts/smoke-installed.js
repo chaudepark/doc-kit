@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import zlib from 'node:zlib';
-import { parse, repr } from './argparse.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const PACKAGE_DIR = path.join(REPO, 'packages', 'cli');
@@ -33,20 +33,15 @@ const STUDIO_URL = /http:\/\/127\.0\.0\.1:(\d+)/;
 
 const PROG = 'smoke-installed.js';
 const USAGE = `usage: ${PROG} [-h] [--dist-dir DIST_DIR]\n`;
-const ARGS = {
-  prog: PROG,
-  usage: USAGE,
-  help: `${USAGE}
+const HELP = `${USAGE}
 Pack the npm package, install the tarball into a fresh prefix and run its
 \`dockit\` outside the checkout.
 
 options:
   -h, --help           show this help message and exit
   --dist-dir DIST_DIR  also keep the packed tarball here
-`,
-  positionals: [],
-  options: { '--dist-dir': { key: 'distDir', metavar: 'DIST_DIR' } },
-};
+`;
+const OPTIONS = { help: { type: 'boolean', short: 'h' }, 'dist-dir': { type: 'string' } };
 
 export class SmokeFailure extends Error {}
 
@@ -166,7 +161,7 @@ const tarballsIn = dist => fs.readdirSync(dist).filter(name => name.endsWith('.t
 
 export function tarballProblems(dist) {
   const tarballs = tarballsIn(dist);
-  if (tarballs.length !== 1) return [`expected one npm tarball in ${dist}, found ${repr(tarballs)}`];
+  if (tarballs.length !== 1) return [`expected one npm tarball in ${dist}, found ${JSON.stringify(tarballs)}`];
   const entries = tarEntries(path.join(dist, tarballs[0]));
   const names = [...entries.keys()];
   const manifest = entries.has('package/package.json') ? JSON.parse(entries.get('package/package.json').toString('utf-8')) : {};
@@ -175,7 +170,7 @@ export function tarballProblems(dist) {
     ...TARBALL_LACKS.filter(part => names.some(name => name.includes(part))).map(part => `tarball ships ${part}`),
     ...names.filter(name => name.endsWith('.ts')).map(name => `tarball ships TypeScript ${name}`),
     ...['scripts', 'dependencies'].filter(key => Object.hasOwn(manifest, key)).map(key => `package.json declares ${key}`),
-    ...(manifest.name === PACKAGE_NAME ? [] : [`package.json names ${repr(manifest.name)}, not ${PACKAGE_NAME}`]),
+    ...(manifest.name === PACKAGE_NAME ? [] : [`package.json names ${JSON.stringify(manifest.name)}, not ${PACKAGE_NAME}`]),
   ];
 }
 
@@ -253,7 +248,7 @@ function maintainerCommandsFailCleanly(dockit, work, env) {
 
 function versionAndUsage(dockit, work, env, version) {
   const shown = must([dockit, '--version'], { cwd: work, env }).stdout.trim();
-  if (shown !== `dockit ${version}`) fail(`dockit --version says ${repr(shown)}, packages/cli/package.json says ${version}`);
+  if (shown !== `dockit ${version}`) fail(`dockit --version says ${JSON.stringify(shown)}, packages/cli/package.json says ${version}`);
   const usage = run([dockit], { cwd: work, env });
   if (usage.returncode !== 2 || !usage.stderr.includes('dockit html')) {
     fail(`dockit with no arguments should print usage and exit 2, exited ${usage.returncode}\n${usage.stderr}`);
@@ -273,7 +268,7 @@ export async function smoke(dockit, work, version) {
   dockitOk('playground', '-o', 'smoke-pg.html');
   const playground = fs.readFileSync(path.join(work, 'smoke-pg.html'), 'utf-8');
   const left = PLACEHOLDERS.filter(placeholder => playground.includes(placeholder));
-  if (left.length) fail(`dockit playground left placeholders ${repr(left)}`);
+  if (left.length) fail(`dockit playground left placeholders ${JSON.stringify(left)}`);
   guidePrintsTheEnglishSyntaxGuide(dockit, work, env);
   dockitOk('bench', 'smoke.md');
   await studioServesItsTokenPage(dockit, work, env);
@@ -282,10 +277,10 @@ export async function smoke(dockit, work, version) {
 
 function installedDockit(manager, plan, work, version) {
   const dockit = which('dockit', plan.binDirs);
-  if (!dockit) fail(`${manager} installed no dockit into ${repr(plan.binDirs)}`);
+  if (!dockit) fail(`${manager} installed no dockit into ${JSON.stringify(plan.binDirs)}`);
   const env = withoutNodeOptions();
   const shown = must([dockit, '--version'], { cwd: work, env }).stdout.trim();
-  if (shown !== `dockit ${version}`) fail(`dockit --version from the ${manager} install says ${repr(shown)}, not dockit ${version}`);
+  if (shown !== `dockit ${version}`) fail(`dockit --version from the ${manager} install says ${JSON.stringify(shown)}, not dockit ${version}`);
   return { dockit, env };
 }
 
@@ -331,10 +326,22 @@ async function smokeIn(tmp, npm, version, distDir) {
   return others;
 }
 
+function parsedCommandLine(argv) {
+  try {
+    const { values } = parseArgs({ args: argv, options: OPTIONS });
+    if (values.help) process.stdout.write(HELP);
+    return values.help ? { code: 0 } : values;
+  } catch (error) {
+    if (!error.code?.startsWith('ERR_PARSE_ARGS_')) throw error;
+    process.stderr.write(`${USAGE}${PROG}: error: ${error.message}\n`);
+    return { code: 2 };
+  }
+}
+
 export async function main(argv = process.argv.slice(2)) {
-  const args = parse(argv, ARGS);
+  const args = parsedCommandLine(argv);
   if ('code' in args) return args.code;
-  const distDir = args.values.distDir === null ? null : path.resolve(args.values.distDir);
+  const distDir = args['dist-dir'] === undefined ? null : path.resolve(args['dist-dir']);
   const started = performance.now();
   const version = JSON.parse(fs.readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf-8')).version;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-smoke-'));

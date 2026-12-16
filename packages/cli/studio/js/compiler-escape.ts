@@ -84,23 +84,12 @@ function _rewriteLink(url: string, bookFiles: BookFiles = {}): string {
   return /^(?:javascript|vbscript|data|file):/i.test(url.replace(/[\u0000-\u001f\s]+/g, '')) ? '#' : _bookPageLink(url, bookFiles);
 }
 
-const _PYTHON_REPR_ESCAPED = /[\\'\t\n\r]|[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
-const _PYTHON_REPR_NAMED_ESCAPES: ReadonlyMap<string, string> = new Map([['\\', '\\\\'], ['\t', '\\t'], ['\n', '\\n'], ['\r', '\\r']]);
-function _pythonReprCodePoint(codePoint: number): string {
-  if (codePoint < 0x100) return '\\x' + codePoint.toString(16).padStart(2, '0');
-  if (codePoint < 0x10000) return '\\u' + codePoint.toString(16).padStart(4, '0');
-  return '\\U' + codePoint.toString(16).padStart(8, '0');
+const _INVISIBLE_CHARACTER = /(?! )[\p{C}\p{Z}]/gu;
+function _codePointEscape(char: string): string {
+  const codePoint = char.codePointAt(0) ?? 0;
+  return codePoint > 0xffff ? `\\u{${codePoint.toString(16)}}` : `\\u${codePoint.toString(16).padStart(4, '0')}`;
 }
-function _pythonReprEscape(char: string, quote: string): string {
-  if (char === "'") return quote === "'" ? "\\'" : char;
-  const named = _PYTHON_REPR_NAMED_ESCAPES.get(char);
-  if (named !== undefined) return named;
-  return _pythonReprCodePoint(char.codePointAt(0) ?? 0);
-}
-function _pythonRepr(text: string): string {
-  const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
-  return quote + text.replace(_PYTHON_REPR_ESCAPED, char => _pythonReprEscape(char, quote)) + quote;
-}
+const _quoted = (text: string): string => JSON.stringify(text).replace(_INVISIBLE_CHARACTER, _codePointEscape);
 
 function _rawW(text: string): number {
   let width = 0;
@@ -122,4 +111,4 @@ function _rawHtmlSafe(html: string): boolean {
   );
 }
 
-export { _PAGE_IDS, _escAttr, _escDocText, _escText, _makeSlugger, _pythonRepr, _rawHtmlSafe, _rawW, _rewriteLink, _unescapeHtml, _unescapeReferencesTheTextKeeps, _visW, type BookFiles, type Escape, type Slugger };
+export { _PAGE_IDS, _escAttr, _escDocText, _escText, _makeSlugger, _quoted, _rawHtmlSafe, _rawW, _rewriteLink, _unescapeHtml, _unescapeReferencesTheTextKeeps, _visW, type BookFiles, type Escape, type Slugger };

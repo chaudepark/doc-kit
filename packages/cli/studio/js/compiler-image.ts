@@ -1,5 +1,5 @@
 import type { CatalogParams } from './compiler-catalog.ts';
-import { _escAttr, _escText, _pythonRepr, _rawHtmlSafe } from './compiler-escape.ts';
+import { _escAttr, _escText, _quoted, _rawHtmlSafe } from './compiler-escape.ts';
 import { _warn, _warningText, type WarningContext } from './compiler-lines.ts';
 
 type ImageRefusal = { readonly key: string; readonly params?: CatalogParams | undefined };
@@ -32,7 +32,7 @@ function _imageRefusal(target: string, source: string): ImageRefusal | null {
   return source !== '#' && !_hasUrlScheme(target) ? _localImageRefusal(target) : null;
 }
 function _refusedImage(context: ImageContext, image: ImageRef, refusal: ImageRefusal): string {
-  _warn(context, context.line, _warningText(context, 'imageNotEmbedded', { target: _pythonRepr(image.target), reason: _warningText(context, `image.${refusal.key}`, refusal.params) }));
+  _warn(context, context.line, _warningText(context, 'imageNotEmbedded', { target: _quoted(image.target), reason: _warningText(context, `image.${refusal.key}`, refusal.params) }));
   return _altTextInPlaceOfImage(image);
 }
 

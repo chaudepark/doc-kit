@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parse, repr } from './argparse.js';
+import { parseArgs } from 'node:util';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -77,31 +76,24 @@ options:
   --promote-stable  Fast-forward origin's stable branch, which the plugin
                     marketplace installs, to vVERSION
 `;
-const ARGS = {
-  prog: PROG,
-  usage: USAGE,
-  help: HELP,
-  positionals: ['version'],
-  options: {
-    '--dry-run': { key: 'dryRun' },
-    '--since': { key: 'since', metavar: 'SINCE' },
-    '--allow-branch': { key: 'allowBranch' },
-    '--skip-fetch': { key: 'skipFetch' },
-    '--skip-ci': { key: 'skipCi' },
-    '--notes': { key: 'notes' },
-    '--check-tag': { key: 'checkTag' },
-    '--promote-stable': { key: 'promoteStable' },
-  },
+const OPTIONS = {
+  help: { type: 'boolean', short: 'h' },
+  'dry-run': { type: 'boolean' },
+  since: { type: 'string' },
+  'allow-branch': { type: 'boolean' },
+  'skip-fetch': { type: 'boolean' },
+  'skip-ci': { type: 'boolean' },
+  notes: { type: 'boolean' },
+  'check-tag': { type: 'boolean' },
+  'promote-stable': { type: 'boolean' },
 };
 
 export class ReleaseError extends Error {}
 
 export class CalledProcessError extends Error {
   constructor(cmd, result) {
-    const how = result.status === null
-      ? `died with <Signals.${result.signal}: ${os.constants.signals[result.signal]}>`
-      : `returned non-zero exit status ${result.status}`;
-    super(`Command ${repr(cmd)} ${how}.`);
+    const how = result.status === null ? `was killed by ${result.signal}` : `exited with status ${result.status}`;
+    super(`\`${cmd.join(' ')}\` ${how}`);
     this.returncode = result.status;
     this.stderr = result.stderr ?? null;
   }
@@ -126,7 +118,7 @@ const git = (repo, args, check = true) => run(['git', ...args], { cwd: repo, che
 
 export function validateVersion(version) {
   const m = SEMVER_RE.exec(version);
-  if (!m) throw new ReleaseError(`invalid version ${repr(version)}: expected strict X.Y.Z (e.g. 1.0.0)`);
+  if (!m) throw new ReleaseError(`invalid version ${JSON.stringify(version)}: expected strict X.Y.Z (e.g. 1.0.0)`);
   return m.slice(1).map(Number);
 }
 
@@ -185,7 +177,7 @@ export function getPreviousTag(repo) {
 export function collectCommitsSince(repo, sinceRev) {
   if (sinceRev) {
     const verify = git(repo, ['rev-parse', '--verify', `${sinceRev}^{commit}`], false);
-    if (verify.status !== 0) throw new ReleaseError(`invalid --since revision ${repr(sinceRev)}: ${verify.stderr.trim() || 'not found'}`);
+    if (verify.status !== 0) throw new ReleaseError(`invalid --since revision ${JSON.stringify(sinceRev)}: ${verify.stderr.trim() || 'not found'}`);
   }
   const log = git(repo, ['log', sinceRev ? `${sinceRev}..HEAD` : 'HEAD', '--no-merges', '--pretty=format:%h%x09%s']);
   return log.stdout
@@ -261,7 +253,7 @@ export function checkGitPreconditions(repo, version, { allowBranch, skipFetch } 
   const status = git(repo, ['status', '--porcelain']).stdout.trim();
   if (status) throw new ReleaseError(`working tree is not clean:\n${status}`);
   const branch = git(repo, ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
-  if (!allowBranch && branch !== 'main') throw new ReleaseError(`must release from branch 'main' (currently on ${repr(branch)})`);
+  if (!allowBranch && branch !== 'main') throw new ReleaseError(`must release from branch 'main' (currently on ${JSON.stringify(branch)})`);
   const tag = `v${version}`;
   if (hasTag(repo, tag)) throw new ReleaseError(`tag ${tag} already exists locally`);
   if (!skipFetch) checkOrigin(repo, tag);
@@ -269,7 +261,7 @@ export function checkGitPreconditions(repo, version, { allowBranch, skipFetch } 
 
 function manifestVersion(text, rel) {
   const data = parseJson(text);
-  if (data?.version === undefined) throw new Error(`KeyError: 'version' (${rel})`);
+  if (data?.version === undefined) throw new ReleaseError(`${rel} has no version`);
   return data.version;
 }
 
@@ -402,13 +394,8 @@ export function runRelease(repo, version, options = {}) {
 }
 
 const isOsError = error => typeof error?.code === 'string' && typeof error?.syscall === 'string';
-const describe = error => {
-  if (!isOsError(error) || !error.path) return error.message;
-  const reason = error.message.slice(error.code.length + 2).split(', ')[0];
-  return `[Errno ${os.constants.errno[error.code]}] ${reason.charAt(0).toUpperCase()}${reason.slice(1)}: ${repr(error.path)}`;
-};
 const failed = (prefix, error) => {
-  console.error(`${prefix}: ${describe(error)}`);
+  console.error(`${prefix}: ${error.message}`);
   return 1;
 };
 
@@ -418,7 +405,7 @@ function checkTagCommand(version, skipFetch) {
     problems = checkTag(REPO, version, { skipFetch });
   } catch (error) {
     if (!(error instanceof ReleaseError || error instanceof CalledProcessError || isOsError(error))) throw error;
-    problems = [describe(error)];
+    problems = [error.message];
   }
   for (const problem of problems) console.error(`release check failed: ${problem}`);
   if (!problems.length) console.log(`ok: the manifests say ${version} and HEAD is on origin/main`);
@@ -462,14 +449,39 @@ function releaseCommand(version, values) {
   return 0;
 }
 
+class UsageError extends Error {}
+
+const camelCase = name => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase());
+
+function versionAndOptions(argv) {
+  const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
+  if (values.help) {
+    process.stdout.write(HELP);
+    return { code: 0 };
+  }
+  if (!positionals.length) throw new UsageError('the following arguments are required: version');
+  if (positionals.length > 1) throw new UsageError(`unrecognized arguments: ${positionals.slice(1).join(' ')}`);
+  return { version: positionals[0], values: Object.fromEntries(Object.entries(values).map(([name, value]) => [camelCase(name), value])) };
+}
+
+function parsedCommandLine(argv) {
+  try {
+    return versionAndOptions(argv);
+  } catch (error) {
+    if (!(error instanceof UsageError || error.code?.startsWith('ERR_PARSE_ARGS_'))) throw error;
+    process.stderr.write(`${USAGE}${PROG}: error: ${error.message}\n`);
+    return { code: 2 };
+  }
+}
+
 export function main(argv = process.argv.slice(2)) {
-  const args = parse(argv, ARGS);
+  const args = parsedCommandLine(argv);
   if ('code' in args) return args.code;
-  const [version] = args.positionals;
-  if (args.values.promoteStable) return promoteStableCommand(version);
-  if (args.values.checkTag) return checkTagCommand(version, args.values.skipFetch);
-  if (args.values.notes) return notesCommand(version);
-  return releaseCommand(version, args.values);
+  const { version, values } = args;
+  if (values.promoteStable) return promoteStableCommand(version);
+  if (values.checkTag) return checkTagCommand(version, values.skipFetch);
+  if (values.notes) return notesCommand(version);
+  return releaseCommand(version, values);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();

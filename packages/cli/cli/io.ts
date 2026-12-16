@@ -107,7 +107,6 @@ export const isOsError = (error: unknown): boolean => typeof error === 'object' 
 
 export interface OsErrorFields {
   readonly code?: string | undefined;
-  readonly errno?: number | undefined;
   readonly path?: string | undefined;
   readonly message?: string | undefined;
 }
@@ -116,5 +115,5 @@ const strerrorOf = (error: OsErrorFields): string | undefined => (error.code !==
 
 export function osErrorMessage(command: string, error: OsErrorFields): string {
   const strerror = strerrorOf(error);
-  return error.path ? `dockit ${command}: ${strerror}: ${error.path}` : `dockit ${command}: [Errno ${-(error.errno ?? Number.NaN)}] ${strerror}`;
+  return error.path ? `dockit ${command}: ${strerror}: ${error.path}` : `dockit ${command}: ${strerror}`;
 }

@@ -2118,8 +2118,13 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: unrecognized arguments: --
+  "stderr": "usage: dockit <file.md>                     make guide.html next to guide.md
+       dockit new [name.md]                 start a new document
+       dockit html <file>  |  dockit pdf <file>  [-o OUT]
+       dockit check <file>                  findings by line (.md) or page check (.html)
+       dockit studio [folder]  |  dockit preview <file.md>
+       dockit guide                         print the syntax guide (every directive)
+In a terminal, plain \`dockit\` opens a menu. More: dockit --help
 ",
   "stdout": "",
 }
@@ -2207,7 +2212,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "a.md" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2221,7 +2226,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "a.md" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2235,7 +2240,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "a.md" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2249,7 +2254,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'a.md' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "a.md" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2263,7 +2268,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: unrecognized arguments: --ou
+dockit: error: unrecognized arguments: --ou --ou
 ",
   "stdout": "",
 }
@@ -2347,7 +2352,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "x" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2361,7 +2366,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "x" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2375,7 +2380,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "x" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -2389,7 +2394,7 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'x' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "x" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -3223,15 +3228,24 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 
 exports[`generated argument lists parse, fail and run the same (111 distinct of 160 generated) > ["a.md","--ou","-h","--ou"] 1`] = `
 {
-  "code": 2,
+  "code": 0,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+  "stderr": "",
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
+
+make a checked, self-contained HTML page
+
+positional arguments:
+  file.md|folder|fragment.html
+
+options:
+  -h, --help            show this help message and exit
+  -o, --out OUT         output file, or a folder for several pages (default:
+                        next to the input)
 ",
-  "stdout": "",
 }
 `;
 
@@ -3242,8 +3256,8 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --ou
 ",
   "stdout": "",
 }
@@ -3479,12 +3493,13 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
 
 exports[`generated argument lists parse, fail and run the same (111 distinct of 160 generated) > ["html","--ou","html","html"] 1`] = `
 {
-  "code": 1,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "dockit html: file not found: <CWD>/html
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --ou
 ",
   "stdout": "",
 }
@@ -3497,7 +3512,8 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
     "a.md": "# A
 ",
   },
-  "stderr": "dockit html: which file? e.g. dockit html guide.md
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --ou
 ",
   "stdout": "",
 }
@@ -3610,8 +3626,8 @@ exports[`generated argument lists parse, fail and run the same (111 distinct of 
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --ou
 ",
   "stdout": "",
 }
@@ -8243,13 +8259,13 @@ exports[`html, then check on the page, for each of the 64 Markdown files of the 
 </html>
 ",
   },
-  "stderr": "dockit: warning: 27-image-local-confinement.md:3: image '/etc/passwd' not embedded: absolute paths are not read; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:5: image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:7: image 'C:\\\\Users\\\\me\\\\secret.png' not embedded: absolute paths are not read; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:9: image '~/.ssh/id_rsa.png' not embedded: absolute paths are not read; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:11: image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:13: image 'img/../../x.png' not embedded: '..' leaves the document's folder; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:13: image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead
+  "stderr": "dockit: warning: 27-image-local-confinement.md:3: image "/etc/passwd" not embedded: absolute paths are not read; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:5: image "../secret.png" not embedded: '..' leaves the document's folder; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:7: image "C:\\\\Users\\\\me\\\\secret.png" not embedded: absolute paths are not read; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:9: image "~/.ssh/id_rsa.png" not embedded: absolute paths are not read; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:11: image "notes.txt" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:13: image "img/../../x.png" not embedded: '..' leaves the document's folder; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:13: image "/etc/hosts" not embedded: absolute paths are not read; its alt text is shown instead
 page.html: external fetch forbidden (page must be self-contained): <img src> (line 23)
 ",
   "stdout": "Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.
@@ -8675,12 +8691,12 @@ exports[`images: embedded when inside the folder, refused with a warning otherwi
     "page.html": "sha256:d45a70151a639cf7f4f788dcd776da3dc0ed93fe7ca734d0203a3fbad0e36a85 (2070 bytes)",
     "secret.png": "base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   },
-  "stderr": "dockit: warning: page.md:5: image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead
-dockit: warning: page.md:7: image 'link.png' not embedded: it resolves outside the document's folder; its alt text is shown instead
-dockit: warning: page.md:11: image 'note.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
-dockit: warning: page.md:13: image 'big.png' not embedded: it is larger than 5 MB; its alt text is shown instead
-dockit: warning: page.md:15: image 'img' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
-dockit: warning: page.md:19: image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead
+  "stderr": "dockit: warning: page.md:5: image "../secret.png" not embedded: '..' leaves the document's folder; its alt text is shown instead
+dockit: warning: page.md:7: image "link.png" not embedded: it resolves outside the document's folder; its alt text is shown instead
+dockit: warning: page.md:11: image "note.txt" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
+dockit: warning: page.md:13: image "big.png" not embedded: it is larger than 5 MB; its alt text is shown instead
+dockit: warning: page.md:15: image "img" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
+dockit: warning: page.md:19: image "/etc/hosts" not embedded: absolute paths are not read; its alt text is shown instead
 page.html: external fetch forbidden (page must be self-contained): <img src> (line 24), <img src> (line 26)
 ",
   "stdout": "built page.html (<SIZE OF THE FILE> KB) in <T>ms
@@ -10385,13 +10401,13 @@ exports[`pdf prints the same page with the same browser arguments for each of th
 </html>
 ",
   },
-  "stderr": "dockit: warning: 27-image-local-confinement.md:3: image '/etc/passwd' not embedded: absolute paths are not read; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:5: image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:7: image 'C:\\\\Users\\\\me\\\\secret.png' not embedded: absolute paths are not read; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:9: image '~/.ssh/id_rsa.png' not embedded: absolute paths are not read; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:11: image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:13: image 'img/../../x.png' not embedded: '..' leaves the document's folder; its alt text is shown instead
-dockit: warning: 27-image-local-confinement.md:13: image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead
+  "stderr": "dockit: warning: 27-image-local-confinement.md:3: image "/etc/passwd" not embedded: absolute paths are not read; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:5: image "../secret.png" not embedded: '..' leaves the document's folder; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:7: image "C:\\\\Users\\\\me\\\\secret.png" not embedded: absolute paths are not read; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:9: image "~/.ssh/id_rsa.png" not embedded: absolute paths are not read; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:11: image "notes.txt" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:13: image "img/../../x.png" not embedded: '..' leaves the document's folder; its alt text is shown instead
+dockit: warning: 27-image-local-confinement.md:13: image "/etc/hosts" not embedded: absolute paths are not read; its alt text is shown instead
 ",
   "stdout": "Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.
 <CORPUS>/tests/spec/27-image-local-confinement.md:13: image without alt text: write what it shows, as ![what the image shows](file)
@@ -10965,7 +10981,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: '-' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "-" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -10979,7 +10995,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'a b' (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "a b" (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -10993,7 +11009,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument <command>: invalid choice: 'htm', maybe you meant 'html'? (choose from 'new', 'html', 'pdf', 'check', 'studio', 'preview', 'guide', 'playground', 'minify', 'bench')
+dockit: error: unknown command: "htm", maybe you meant "html"? (choose from "new", "html", "pdf", "check", "studio", "preview", "guide", "playground", "minify", "bench")
 ",
   "stdout": "",
 }
@@ -11019,8 +11035,13 @@ exports[`usage errors, help and version, the removed confluence command and unkn
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: unrecognized arguments: --
+  "stderr": "usage: dockit <file.md>                     make guide.html next to guide.md
+       dockit new [name.md]                 start a new document
+       dockit html <file>  |  dockit pdf <file>  [-o OUT]
+       dockit check <file>                  findings by line (.md) or page check (.html)
+       dockit studio [folder]  |  dockit preview <file.md>
+       dockit guide                         print the syntax guide (every directive)
+In a terminal, plain \`dockit\` opens a menu. More: dockit --help
 ",
   "stdout": "",
 }
@@ -11034,7 +11055,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: ambiguous option: --=x could match --help, --version
+dockit: error: unrecognized arguments: --=x
 ",
   "stdout": "",
 }
@@ -11070,95 +11091,29 @@ dockit: error: unrecognized arguments: --bogus
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["--h"] 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "",
-  "stdout": "usage: dockit [-h] [-V] <command> ...
-
-doc-kit — Markdown to a self-contained, accessible HTML page or a PDF.
-
-Write so anyone can read it: put the answer first (\`lead:\` in the frontmatter
-or a :::tldr block), explain terms in :::glossary (each use gets a ? balloon),
-and wrap detail in :::deep, which gives readers a Simple | Full switch
-(:::simple holds the plain version). :::steps, :::note, :::warn, :::analogy,
-:::cards and :::flow help too. dockit check lists what a document still
-lacks, by line, and exits 1 until it is fixed.
-
-The full syntax: dockit guide (no install: npx -y doc-kit-studio guide).
-
-positional arguments:
-  <command>
-    new          start a new document (never overwrites)
-    html         make a checked, self-contained HTML page
-    pdf          make a PDF (uses a local Chrome or Edge)
-    check        findings by line (.md) or page check (.html)
-    studio       write in the Studio editor (in the browser)
-    preview      live preview while you edit a .md file
-    guide        print the syntax guide: every directive and frontmatter key
-
-options:
-  -h, --help     show this help message and exit
-  -V, --version  show program's version number and exit
-
-dockit <file.md> is the same as dockit html <file.md>.
--o/--out is the only option: without it, output goes next to the input.
-In a terminal, plain \`dockit\` opens a menu, and a command run without its
-file asks for one. Without a terminal (or with CI set) dockit never asks and
-never opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or
-preview), 1 a failed check (a .md with findings or a .html with problems) or
-an error, 2 usage error, 130 interrupted.
-Most people write in doc-kit Studio, the desktop app.
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --h
 ",
+  "stdout": "",
 }
 `;
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["--he"] 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "",
-  "stdout": "usage: dockit [-h] [-V] <command> ...
-
-doc-kit — Markdown to a self-contained, accessible HTML page or a PDF.
-
-Write so anyone can read it: put the answer first (\`lead:\` in the frontmatter
-or a :::tldr block), explain terms in :::glossary (each use gets a ? balloon),
-and wrap detail in :::deep, which gives readers a Simple | Full switch
-(:::simple holds the plain version). :::steps, :::note, :::warn, :::analogy,
-:::cards and :::flow help too. dockit check lists what a document still
-lacks, by line, and exits 1 until it is fixed.
-
-The full syntax: dockit guide (no install: npx -y doc-kit-studio guide).
-
-positional arguments:
-  <command>
-    new          start a new document (never overwrites)
-    html         make a checked, self-contained HTML page
-    pdf          make a PDF (uses a local Chrome or Edge)
-    check        findings by line (.md) or page check (.html)
-    studio       write in the Studio editor (in the browser)
-    preview      live preview while you edit a .md file
-    guide        print the syntax guide: every directive and frontmatter key
-
-options:
-  -h, --help     show this help message and exit
-  -V, --version  show program's version number and exit
-
-dockit <file.md> is the same as dockit html <file.md>.
--o/--out is the only option: without it, output goes next to the input.
-In a terminal, plain \`dockit\` opens a menu, and a command run without its
-file asks for one. Without a terminal (or with CI set) dockit never asks and
-never opens a browser. Exit codes: 0 ok (also when Ctrl+C stops studio or
-preview), 1 a failed check (a .md with findings or a .html with problems) or
-an error, 2 usage error, 130 interrupted.
-Most people write in doc-kit Studio, the desktop app.
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --he
 ",
+  "stdout": "",
 }
 `;
 
@@ -11217,7 +11172,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: argument -h/--help: ignored explicit argument '1'
+dockit: error: option -h/--help: takes no value, but got "1"
 ",
   "stdout": "",
 }
@@ -11225,14 +11180,15 @@ dockit: error: argument -h/--help: ignored explicit argument '1'
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["--ver"] 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "",
-  "stdout": "dockit <VERSION>
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --ver
 ",
+  "stdout": "",
 }
 `;
 
@@ -11748,79 +11704,29 @@ options:
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["html","--o","x","a.md"] 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
-    "x": "<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
-<title>A</title>
-<style data-doc-kit><KIT CSS></style>
-</head>
-<body>
-<div class="dk-progress" aria-hidden="true"></div>
-<div class="dk-shell">
-
-<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>A</h1></header>
-
-<main class="dk-main" id="all">
-
-</main>
-
-</div>
-
-
-<script><ENHANCE JS></script>
-</body>
-</html>
-",
   },
-  "stderr": "",
-  "stdout": "built x (<SIZE OF THE FILE> KB) in <T>ms
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --o
 ",
+  "stdout": "",
 }
 `;
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["html","--ou=x","a.md"] 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
-    "x": "<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
-<title>A</title>
-<style data-doc-kit><KIT CSS></style>
-</head>
-<body>
-<div class="dk-progress" aria-hidden="true"></div>
-<div class="dk-shell">
-
-<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>A</h1></header>
-
-<main class="dk-main" id="all">
-
-</main>
-
-</div>
-
-
-<script><ENHANCE JS></script>
-</body>
-</html>
-",
   },
-  "stderr": "",
-  "stdout": "built x (<SIZE OF THE FILE> KB) in <T>ms
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: --ou=x
 ",
+  "stdout": "",
 }
 `;
 
@@ -11832,7 +11738,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+dockit html: error: option -o/--out: needs a value
 ",
   "stdout": "",
 }
@@ -11846,7 +11752,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+dockit html: error: option -o/--out: needs a value
 ",
   "stdout": "",
 }
@@ -11854,12 +11760,13 @@ dockit html: error: argument -o/--out: expected one argument
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["html","-1"] 1`] = `
 {
-  "code": 1,
+  "code": 2,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "dockit html: file not found: <CWD>/-1
+  "stderr": "usage: dockit [-h] [-V] <command> ...
+dockit: error: unrecognized arguments: -1
 ",
   "stdout": "",
 }
@@ -11890,15 +11797,24 @@ options:
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["html","-ho"] 1`] = `
 {
-  "code": 2,
+  "code": 0,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+  "stderr": "",
+  "stdout": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
+
+make a checked, self-contained HTML page
+
+positional arguments:
+  file.md|folder|fragment.html
+
+options:
+  -h, --help            show this help message and exit
+  -o, --out OUT         output file, or a folder for several pages (default:
+                        next to the input)
 ",
-  "stdout": "",
 }
 `;
 
@@ -11910,7 +11826,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+dockit html: error: option -o/--out: needs a value
 ",
   "stdout": "",
 }
@@ -11918,40 +11834,15 @@ dockit html: error: argument -o/--out: expected one argument
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["html","-o","-1","a.md"] 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "files": {
-    "-1": "<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
-<title>A</title>
-<style data-doc-kit><KIT CSS></style>
-</head>
-<body>
-<div class="dk-progress" aria-hidden="true"></div>
-<div class="dk-shell">
-
-<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>A</h1></header>
-
-<main class="dk-main" id="all">
-
-</main>
-
-</div>
-
-
-<script><ENHANCE JS></script>
-</body>
-</html>
-",
     "a.md": "# A
 ",
   },
-  "stderr": "",
-  "stdout": "built -1 (<SIZE OF THE FILE> KB) in <T>ms
+  "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
+dockit html: error: option -o/--out: needs a value
 ",
+  "stdout": "",
 }
 `;
 
@@ -11963,7 +11854,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+dockit html: error: option -o/--out: needs a value
 ",
   "stdout": "",
 }
@@ -11977,7 +11868,7 @@ exports[`usage errors, help and version, the removed confluence command and unkn
 ",
   },
   "stderr": "usage: dockit html [-h] [-o OUT] [file.md|folder|fragment.html ...]
-dockit html: error: argument -o/--out: expected one argument
+dockit html: error: option -o/--out: needs a value
 ",
   "stdout": "",
 }
@@ -12064,13 +11955,12 @@ dockit: error: unrecognized arguments: -x
 
 exports[`usage errors, help and version, the removed confluence command and unknown commands (73 cases) > ["html","a.md","-o","x","b.md"] 1`] = `
 {
-  "code": 2,
+  "code": 1,
   "files": {
     "a.md": "# A
 ",
   },
-  "stderr": "usage: dockit [-h] [-V] <command> ...
-dockit: error: unrecognized arguments: b.md
+  "stderr": "dockit html: file not found: <CWD>/b.md
 ",
   "stdout": "",
 }

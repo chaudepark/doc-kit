@@ -77,7 +77,7 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
   assert.deepEqual(smoke.tarballProblems(dist), [
     `tarball lacks ${smoke.TARBALL_HAS.at(-1)}`,
     'package.json declares scripts',
-    "package.json names 'dockit', not doc-kit-studio",
+    'package.json names "dockit", not doc-kit-studio',
   ]);
   fs.unlinkSync(tarball);
   assert.match(smoke.tarballProblems(dist)[0], /one npm tarball/);
@@ -314,17 +314,18 @@ test('every agent manifest names the npm package version and release bumps it is
   for (const rel of release.VERSIONED_MANIFESTS) assert.equal(JSON.parse(read(`${REPO}/${rel}`)).version, npmVersion, rel);
 });
 
-test('the release scripts parse their command line as before', () => {
+test('the release scripts parse their command line with node parseArgs', () => {
   const help = runScript('release.js', ['--help']);
   assert.equal(help.status, 0, help.stderr);
   assert.ok(help.stdout.startsWith('usage: release.js [-h] [--dry-run] [--since SINCE] [--allow-branch]\n'), help.stdout);
   assert.ok(help.stdout.includes('  --promote-stable  Fast-forward origin\'s stable branch'), help.stdout);
   for (const [args, error] of [
     [[], 'the following arguments are required: version'],
-    [['1.0.0', 'extra', '--bogus'], 'unrecognized arguments: extra --bogus'],
-    [['1.0.0', '--since'], 'argument --since: expected one argument'],
-    [['1.0.0', '--s', 'x'], 'ambiguous option: --s could match --since, --skip-fetch, --skip-ci'],
-    [['1.0.0', '--notes=x'], "argument --notes: ignored explicit argument 'x'"],
+    [['1.0.0', 'extra', 'more'], 'unrecognized arguments: extra more'],
+    [['1.0.0', '--bogus'], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\""],
+    [['1.0.0', '--since'], "Option '--since <value>' argument missing"],
+    [['1.0.0', '--s', 'x'], "Unknown option '--s'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--s\""],
+    [['1.0.0', '--notes=x'], "Option '--notes' does not take an argument"],
   ]) {
     const run = runScript('release.js', args);
     assert.equal(run.status, 2, args.join(' '));
@@ -332,11 +333,11 @@ test('the release scripts parse their command line as before', () => {
     assert.ok(run.stderr.endsWith(`\nrelease.js: error: ${error}\n`), run.stderr);
   }
   const bad = runScript('release.js', ['1.0', '--notes']);
-  assert.deepEqual([bad.status, bad.stderr], [1, "release failed: invalid version '1.0': expected strict X.Y.Z (e.g. 1.0.0)\n"]);
+  assert.deepEqual([bad.status, bad.stderr], [1, 'release failed: invalid version "1.0": expected strict X.Y.Z (e.g. 1.0.0)\n']);
   const smokeHelp = runScript('smoke-installed.js', ['--help']);
   assert.equal(smokeHelp.stdout, 'usage: smoke-installed.js [-h] [--dist-dir DIST_DIR]\n\n'
     + 'Pack the npm package, install the tarball into a fresh prefix and run its\n`dockit` outside the checkout.\n\n'
     + 'options:\n  -h, --help           show this help message and exit\n  --dist-dir DIST_DIR  also keep the packed tarball here\n');
   const smokeExtra = runScript('smoke-installed.js', ['x']);
-  assert.deepEqual([smokeExtra.status, smokeExtra.stderr], [2, 'usage: smoke-installed.js [-h] [--dist-dir DIST_DIR]\nsmoke-installed.js: error: unrecognized arguments: x\n']);
+  assert.deepEqual([smokeExtra.status, smokeExtra.stderr], [2, 'usage: smoke-installed.js [-h] [--dist-dir DIST_DIR]\nsmoke-installed.js: error: Unexpected argument \'x\'. This command does not take positional arguments\n']);
 });

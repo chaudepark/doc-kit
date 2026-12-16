@@ -1,4 +1,3 @@
-import { quoted } from './quote.ts';
 import type { CommitMessage } from './schemas/commit-message.ts';
 import { WHITESPACE } from './schemas/text.ts';
 
@@ -15,7 +14,7 @@ export function commitMessageProblems(message: CommitMessage): string[] {
   const length = [...header].length;
   return [
     length > MAX_HEADER_LENGTH ? `Header is too long (${length} > ${MAX_HEADER_LENGTH} chars): ${header}` : '',
-    HEADER.test(header) ? '' : `Invalid Conventional Commit header: ${quoted(header)}`,
+    HEADER.test(header) ? '' : `Invalid Conventional Commit header: ${JSON.stringify(header)}`,
     header.endsWith('.') ? 'Header should not end with a period.' : '',
     message.separatedFromBody ? '' : 'Add a blank line between the header and the commit body.',
   ].filter(problem => problem !== '');

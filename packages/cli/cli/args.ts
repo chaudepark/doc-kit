@@ -1,5 +1,5 @@
-import { pythonRepr } from '../studio/js/compiler.ts';
-import { ArgumentError, type OptionTuple, type ParserOption, type Positional, argPattern, matchArgument, matchPositionalsPartial, remainingExplicit } from './arg-pattern.ts';
+import { type ParseArgsOptionsConfig, parseArgs } from 'node:util';
+import { quoted } from '../studio/js/compiler.ts';
 import { cliText } from './lang.ts';
 import { closeMatch } from './similar.ts';
 
@@ -16,226 +16,149 @@ export class UsageExit extends Error {
   }
 }
 
-export type ArgValue = string | readonly string[] | null | undefined;
+export type ArgValue = string | readonly string[] | null;
 export type ArgValues = Record<string, ArgValue>;
 
-export interface Parser {
+interface Usage {
   readonly prog: string;
   readonly usage: string;
   readonly help: string;
-  readonly version?: string;
-  readonly options: readonly ParserOption[];
-  readonly positionals: readonly Positional[];
-  readonly defaults: ArgValues;
-  readonly commands?: ReadonlyMap<string, Parser>;
-  readonly onCommand?: (run: ParseRun, args: readonly string[]) => void;
 }
 
-type ResolvedTuple = readonly [option: ParserOption, name: string, sep: string | null, explicit: string | null];
-type Take = readonly [option: ParserOption, args: readonly string[]];
-
-interface Step {
-  readonly take: Take;
-  readonly stop?: number | undefined;
-  readonly next?: ResolvedTuple | undefined;
+export interface Positional {
+  readonly dest: string;
+  readonly nargs: '?' | '*';
 }
 
-const reprOf = (text: string): string => String(pythonRepr(text));
-
-function optionStringActions(parser: Parser): Map<string, ParserOption> {
-  const actions = new Map<string, ParserOption>();
-  for (const option of parser.options) option.names.forEach(name => actions.set(name, option));
-  return actions;
+export interface Subcommand extends Usage {
+  readonly out: boolean;
+  readonly positional: Positional | null;
 }
 
-
-class ParseRun {
-  readonly parser: Parser;
-  readonly argv: readonly string[];
-  readonly actions: ReadonlyMap<string, ParserOption>;
-  readonly pattern: string;
-  readonly optionAt: ReadonlyMap<number, readonly OptionTuple[]>;
-  readonly positionals: Positional[];
-  readonly extras: string[] = [];
-  readonly values: ArgValues;
-
-  constructor(parser: Parser, argv: readonly string[]) {
-    this.parser = parser;
-    this.argv = argv;
-    this.actions = optionStringActions(parser);
-    ({ pattern: this.pattern, optionAt: this.optionAt } = argPattern(this.actions, argv));
-    this.positionals = [...parser.positionals];
-    this.values = { ...parser.defaults };
-  }
-
-  takePositional(positional: Positional, args: readonly string[]): void {
-    if (positional.nargs === 'parser') {
-      this.parser.onCommand?.(this, args);
-      return;
-    }
-    this.values[positional.dest] = positional.nargs === '*' ? args : (args[0] ?? null);
-  }
-
-  positionalArgs(positional: Positional, start: number, count: number): string[] {
-    const args = this.argv.slice(start, start + count);
-    const doubleDash = this.pattern.slice(start, start + count).indexOf('-');
-    if (positional.nargs === 'parser' && this.pattern[start] === '-') return args.slice(1);
-    if (doubleDash >= 0 && positional.nargs !== 'parser') args.splice(args.indexOf('--'), 1);
-    return args;
-  }
-
-  consumePositionals(start: number): number {
-    const counts = matchPositionalsPartial(this.positionals, this.pattern.slice(start));
-    let next = start;
-    counts.forEach((count, index) => {
-      const positional = this.positionals[index];
-      if (positional === undefined) return;
-      const args = this.positionalArgs(positional, next, count);
-      next += count;
-      this.takePositional(positional, args);
-    });
-    this.positionals.splice(0, counts.length);
-    return next;
-  }
-
-  explicitArgumentStep(start: number, [option, name, sep, explicit]: ResolvedTuple): Step {
-    const value = explicit ?? '';
-    if (matchArgument(option, 'A') === 1) return { take: [option, [value]], stop: start + 1 };
-    if (name[1] === '-' || value === '' || sep || value[0] === '-') throw new ArgumentError(option, cliText('cli.args.ignoredExplicit', { value: reprOf(value) }));
-    const nextName = '-' + value[0];
-    const next = this.actions.get(nextName);
-    if (!next) {
-      this.extras.push('-' + value);
-      return { take: [option, []], stop: start + 1 };
-    }
-    return { take: [option, []], next: [next, nextName, ...remainingExplicit(value.slice(1))] };
-  }
-
-  optionStep(start: number, tuple: ResolvedTuple): Step {
-    if (tuple[3] !== null) return this.explicitArgumentStep(start, tuple);
-    const count = matchArgument(tuple[0], this.pattern.slice(start + 1));
-    return { take: [tuple[0], this.argv.slice(start + 1, start + 1 + count)], stop: start + 1 + count };
-  }
-
-  takeSteps(start: number, first: ResolvedTuple): number {
-    const taken: Take[] = [];
-    let next: ResolvedTuple | undefined = first;
-    let stop = start + 1;
-    while (next) {
-      const step = this.optionStep(start, next);
-      taken.push(step.take);
-      next = step.next;
-      stop = step.stop ?? stop;
-    }
-    taken.forEach(([option, args]) => this.takeOption(option, args));
-    return stop;
-  }
-
-  consumeOptional(start: number): number {
-    const tuples = this.optionAt.get(start) ?? [];
-    if (tuples.length > 1) throw new ArgumentError(null, cliText('cli.args.ambiguous', { option: this.argv[start] ?? '', matches: tuples.map(tuple => tuple[1]).join(', ') }));
-    const [option, name, sep, explicit] = tuples[0] ?? [null, '', null, null];
-    if (option) return this.takeSteps(start, [option, name, sep, explicit]);
-    this.extras.push(this.argv[start] ?? '');
-    return start + 1;
-  }
-
-  takeOption(option: ParserOption, args: readonly string[]): void {
-    if (option.action !== 'store') throw new UsageExit(option.action === 'help' ? this.parser.help : `${this.parser.version}\n`, '', 0);
-    this.values[option.dest] = args[0];
-  }
-
-  nextOptionIndex(start: number, last: number): number {
-    let next = start;
-    while (next <= last && !this.optionAt.has(next)) next++;
-    return next;
-  }
-
-  advance(start: number, last: number): number {
-    const next = this.nextOptionIndex(start, last);
-    const consumed = start === next ? start : this.consumePositionals(start);
-    if (consumed > start) return consumed;
-    this.extras.push(...this.argv.slice(start, next));
-    return this.consumeOptional(next);
-  }
-
-  run(): ParseResult {
-    const last = this.optionAt.size ? Math.max(...this.optionAt.keys()) : -1;
-    let start = 0;
-    while (start <= last) start = this.advance(start, last);
-    const stop = this.consumePositionals(start);
-    this.extras.push(...this.argv.slice(stop));
-    return { values: this.values, extras: this.extras };
-  }
-}
-
-interface ParseResult {
-  readonly values: ArgValues;
-  readonly extras: readonly string[];
-}
-
-function usageError(parser: Parser, error: Error): UsageExit {
-  return new UsageExit('', `${parser.usage}\n${cliText('cli.args.error', { prog: parser.prog, message: error.message })}\n`, 2);
-}
-
-function parseKnown(parser: Parser, argv: readonly string[]): ParseResult {
-  try {
-    return new ParseRun(parser, argv).run();
-  } catch (error) {
-    if (error instanceof ArgumentError) throw usageError(parser, error);
-    throw error;
-  }
-}
-
-function invalidChoice(choices: readonly string[], name: string): ArgumentError {
-  const closest = closeMatch(name, choices);
-  const maybe = closest === null ? '' : cliText('cli.args.maybe', { name: reprOf(closest) });
-  return new ArgumentError({ names: ['<command>'] }, cliText('cli.args.invalidChoice', { name: reprOf(name), maybe, choices: choices.map(reprOf).join(', ') }));
-}
-
-export interface CommandParserSpec {
-  readonly prog: string;
-  readonly usage: string;
-  readonly help: string;
+export interface CommandLine extends Usage {
   readonly version: string;
-  readonly commands: ReadonlyMap<string, Parser>;
+  readonly commands: ReadonlyMap<string, Subcommand>;
 }
 
-export function commandParser({ prog, usage, help, version, commands }: CommandParserSpec): Parser {
-  const onCommand = (run: ParseRun, args: readonly string[]): void => {
-    const [name = ''] = args;
-    const command = commands.get(name);
-    if (!command) throw invalidChoice([...commands.keys()], name);
-    const known = parseKnown(command, args.slice(1));
-    Object.assign(run.values, known.values, { cmd: name });
-    run.extras.push(...known.extras);
-  };
-  return {
-    prog, usage, help, version, commands, onCommand,
-    options: [{ names: ['-h', '--help'], nargs: 0, action: 'help' }, { names: ['-V', '--version'], nargs: 0, action: 'version' }],
-    positionals: [{ dest: 'cmd', nargs: 'parser' }],
-    defaults: { cmd: null },
-  };
+type Token = NonNullable<ReturnType<typeof parseArgs>['tokens']>[number];
+type OptionToken = Extract<Token, { kind: 'option' }>;
+
+interface Scanned {
+  readonly positionals: string[];
+  readonly unknown: string[];
+  out: string | null;
 }
 
-export interface SubcommandSpec {
-  readonly prog: string;
-  readonly usage: string;
-  readonly help: string;
-  readonly out?: boolean;
-  readonly positional?: Positional | null;
+interface CommandAt {
+  readonly name: string | null;
+  readonly rest: readonly string[];
+  readonly unknown: readonly string[];
 }
 
-export function subcommand({ prog, usage, help, out = false, positional = null }: SubcommandSpec): Parser {
-  const options: ParserOption[] = [{ names: ['-h', '--help'], nargs: 0, action: 'help' }];
-  if (out) options.push({ names: ['-o', '--out'], nargs: 1, action: 'store', dest: 'out' });
-  const positionals = positional ? [positional] : [];
-  const defaults = { out: null, ...(positional ? { [positional.dest]: positional.nargs === '*' ? [] : null } : {}) };
-  return { prog, usage, help, options, positionals, defaults };
+const HELP: ParseArgsOptionsConfig = { help: { type: 'boolean', short: 'h' } };
+const TOP_OPTIONS: ParseArgsOptionsConfig = { ...HELP, version: { type: 'boolean', short: 'V' } };
+const OUT_OPTIONS: ParseArgsOptionsConfig = { ...HELP, out: { type: 'string', short: 'o' } };
+const MAX_POSITIONALS: Readonly<Record<Positional['nargs'], number>> = { '?': 1, '*': Infinity };
+
+class ArgumentError extends Error {
+  readonly where: Usage;
+
+  constructor(where: Usage, message: string) {
+    super(message);
+    this.where = where;
+  }
 }
 
-export function parseCommandLine(parser: Parser, argv: readonly string[]): ArgValues {
-  const { values, extras } = parseKnown(parser, argv);
-  if (extras.length) throw usageError(parser, new ArgumentError(null, cliText('cli.args.unrecognized', { args: extras.join(' ') })));
-  return values;
+const tokensOf = (args: readonly string[], options: ParseArgsOptionsConfig): Token[] => parseArgs({ args: [...args], options, allowPositionals: true, strict: false, tokens: true }).tokens;
+
+const shownOption = (token: OptionToken): string => (token.inlineValue && token.rawName.startsWith('--') ? `${token.rawName}=${token.value ?? ''}` : token.rawName);
+
+function optionError(where: Usage, token: OptionToken, message: string): ArgumentError {
+  const short = OUT_OPTIONS[token.name]?.short ?? TOP_OPTIONS[token.name]?.short ?? '';
+  return new ArgumentError(where, cliText('cli.args.argument', { names: `-${short}/--${token.name}`, message }));
+}
+
+function flagOf(where: Usage, token: OptionToken): string {
+  if (token.inlineValue) throw optionError(where, token, cliText('cli.args.ignoredExplicit', { value: quoted(token.value ?? '') }));
+  return token.name;
+}
+
+const givenValue = (token: OptionToken): string | undefined => (token.inlineValue && !token.rawName.startsWith('--') ? token.value?.replace(/^=/, '') : token.value);
+
+const isOptionLike = (token: OptionToken): boolean => !token.inlineValue && token.value !== undefined && token.value.length > 1 && token.value.startsWith('-');
+
+function valueOf(where: Usage, token: OptionToken): string {
+  const value = givenValue(token);
+  if (value === undefined || isOptionLike(token)) throw optionError(where, token, cliText('cli.args.expectedOne'));
+  return value;
+}
+
+function takeTopOption(line: CommandLine, token: OptionToken, unknown: string[]): void {
+  if (!Object.hasOwn(TOP_OPTIONS, token.name)) {
+    unknown.push(shownOption(token));
+    return;
+  }
+  const name = flagOf(line, token);
+  throw new UsageExit(name === 'help' ? line.help : `${line.version}\n`, '', 0);
+}
+
+function commandAt(line: CommandLine, argv: readonly string[]): CommandAt {
+  const unknown: string[] = [];
+  for (const token of tokensOf(argv, TOP_OPTIONS)) {
+    if (token.kind === 'positional') return { name: token.value, rest: argv.slice(token.index + 1), unknown };
+    if (token.kind === 'option') takeTopOption(line, token, unknown);
+  }
+  return { name: null, rest: [], unknown };
+}
+
+function takeSubcommandOption(command: Subcommand, token: OptionToken, scanned: Scanned): void {
+  const options = command.out ? OUT_OPTIONS : HELP;
+  if (!Object.hasOwn(options, token.name)) scanned.unknown.push(shownOption(token));
+  else if (token.name === 'out') scanned.out = valueOf(command, token);
+  else if (flagOf(command, token) === 'help') throw new UsageExit(command.help, '', 0);
+}
+
+function scanSubcommand(command: Subcommand, args: readonly string[]): Scanned {
+  const scanned: Scanned = { positionals: [], unknown: [], out: null };
+  const room = command.positional === null ? 0 : MAX_POSITIONALS[command.positional.nargs];
+  for (const token of tokensOf(args, command.out ? OUT_OPTIONS : HELP)) {
+    if (token.kind === 'positional') (scanned.positionals.length < room ? scanned.positionals : scanned.unknown).push(token.value);
+    if (token.kind === 'option') takeSubcommandOption(command, token, scanned);
+  }
+  return scanned;
+}
+
+function invalidChoice(line: CommandLine, name: string): ArgumentError {
+  const choices = [...line.commands.keys()];
+  const closest = closeMatch(name, choices);
+  const maybe = closest === null ? '' : cliText('cli.args.maybe', { name: quoted(closest) });
+  return new ArgumentError(line, cliText('cli.args.invalidChoice', { name: quoted(name), maybe, choices: choices.map(quoted).join(', ') }));
+}
+
+const unrecognized = (line: CommandLine, extras: readonly string[]): ArgumentError => new ArgumentError(line, cliText('cli.args.unrecognized', { args: extras.join(' ') }));
+
+function positionalValues(positional: Positional | null, given: readonly string[]): ArgValues {
+  if (positional === null) return {};
+  return { [positional.dest]: positional.nargs === '*' ? given : (given[0] ?? null) };
+}
+
+function parsedCommandLine(line: CommandLine, argv: readonly string[]): ArgValues {
+  const top = commandAt(line, argv);
+  if (top.name === null && top.unknown.length) throw unrecognized(line, top.unknown);
+  if (top.name === null) return { cmd: null };
+  const command = line.commands.get(top.name);
+  if (!command) throw invalidChoice(line, top.name);
+  const scanned = scanSubcommand(command, top.rest);
+  const unrecognizedArgs = [...top.unknown, ...scanned.unknown];
+  if (unrecognizedArgs.length) throw unrecognized(line, unrecognizedArgs);
+  return { cmd: top.name, out: scanned.out, ...positionalValues(command.positional, scanned.positionals) };
+}
+
+export function parseCommandLine(line: CommandLine, argv: readonly string[]): ArgValues {
+  try {
+    return parsedCommandLine(line, argv);
+  } catch (error) {
+    if (!(error instanceof ArgumentError)) throw error;
+    throw new UsageExit('', `${error.where.usage}\n${cliText('cli.args.error', { prog: error.where.prog, message: error.message })}\n`, 2);
+  }
 }

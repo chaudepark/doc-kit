@@ -1002,7 +1002,7 @@ function assertTheLayerShowsHidesAndScrolls(out) {
   assert.equal(out.shown.hidden, false);
   assert.deepEqual([...out.shown.html.matchAll(/data-line="(\d+)"/g)].map(m => m[1]), ['2', '5', '6', '8']);
   assert.deepEqual([out.shown.width, out.shown.frameWidth, out.shown.transform], ['600px', '600px', 'translate(0px, 0px)']);
-  assert.deepEqual(out.tipOverAMark, { hidden: false, text: "image '../y.png' not embedded: '..' leaves the document's folder; its alt text is shown instead" });
+  assert.deepEqual(out.tipOverAMark, { hidden: false, text: `image "../y.png" not embedded: '..' leaves the document's folder; its alt text is shown instead` });
   assert.equal(out.tipAwayFromMarks, true);
   assert.deepEqual(out.afterScroll, { tipHidden: true, transform: 'translate(0px, -321px)' });
   assert.deepEqual(out.tipAtTheCaretLine, { hidden: false, text: out.tipOverAMark.text, left: '52px', top: '175px' }, 'moving the caret onto a marked line shows its reason under the line, without a mouse');
@@ -1063,10 +1063,10 @@ test('warnings come in the order of the document though the tree is built first 
   const source = `![a](/etc/hosts)\n\n:::never-heard-of\n${tooDeep}\n:::\n\n![b](notes.txt)\n\n:::\nstray\n\n:::info\nopen`;
   const warnings = compileMd(source).warnings;
   const inDocumentOrder = [
-    "image '/etc/hosts' not embedded",
+    'image "/etc/hosts" not embedded',
     'unknown directive :::never-heard-of:',
     NESTING_TOO_DEEP_WARNING,
-    "image 'notes.txt' not embedded",
+    'image "notes.txt" not embedded',
     "a ':::' line closes no directive",
     ':::info is never closed',
   ];
@@ -1082,17 +1082,17 @@ const EVERY_KIND_OF_WARNING_SOURCE = '---\ntitle: T\ntoc: maybe\n---\n# Head ![h
 const REFUSED = '; its alt text is shown instead';
 const ABSOLUTE = 'absolute paths are not read' + REFUSED;
 const EVERY_KIND_OF_WARNING = [
-  [3, "frontmatter toc: 'maybe' is not auto, true or false"],
-  [5, "image '/abs.png' not embedded: " + ABSOLUTE],
-  [7, "image '../up.png' not embedded: '..' leaves the document's folder" + REFUSED],
+  [3, 'frontmatter toc: "maybe" is not auto, true or false'],
+  [5, 'image "/abs.png" not embedded: ' + ABSOLUTE],
+  [7, `image "../up.png" not embedded: '..' leaves the document's folder` + REFUSED],
   [9, "a ':::' line closes no directive: it is shown as text"],
-  [11, "image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded" + REFUSED],
-  [15, "image '/t.png' not embedded: " + ABSOLUTE],
-  [18, "image 'C:/x.png' not embedded: " + ABSOLUTE],
+  [11, 'image "notes.txt" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded' + REFUSED],
+  [15, 'image "/t.png" not embedded: ' + ABSOLUTE],
+  [18, 'image "C:/x.png" not embedded: ' + ABSOLUTE],
   [20, 'unknown directive :::nope: its title is dropped and its body is shown as plain blocks'],
-  [21, "image '~/q.png' not embedded: " + ABSOLUTE],
+  [21, 'image "~/q.png" not embedded: ' + ABSOLUTE],
   [24, ':::info is never closed: it runs to the end of the document'],
-  [24, "image '/c.png' not embedded: " + ABSOLUTE],
+  [24, 'image "/c.png" not embedded: ' + ABSOLUTE],
 ];
 const IMAGE = '![x](/x.png)';
 const LAYOUTS_WITH_IMAGES = `:::cards\nintro ${IMAGE}\n### One ${IMAGE}\nbody ${IMAGE}\n### Two\n\n- ${IMAGE}\n:::\n\n`
@@ -1108,7 +1108,7 @@ function warningLineInputs() {
   const specCases = corpusMarkdownIn(SPEC_DIR).sort();
   return {
     'every-kind': EVERY_KIND_OF_WARNING_SOURCE,
-    'python-repr-of-the-value': '---\ntoc: "it\'s"\n---\n![x](/it\'s.png) ![x](/a"b\'.png) ![x](/n\u00a0b.png) ![x](/z\u200b.png)\n'
+    'quoted-value-with-invisible-characters': '---\ntoc: "it\'s"\n---\n![x](/it\'s.png) ![x](/a"b\'.png) ![x](/n\u00a0b.png) ![x](/z\u200b.png)\n'
       + '![x](/t&#9;ab.png) ![x](/back\\slash.png) ![x](/\u{1f600}.png) ![x](/x\u{e0001}.png) ![x](/bell&#x7;.png)\n',
     'crlf-and-bom': '\ufeff---\r\ndepth: deep\r\n---\r\n\r\n' + IMAGE + '\r\n',
     'nesting-in-a-directive': 'intro\n\n:::info\n' + '> '.repeat(cap + 3) + 'deep\n:::\n\n' + '> '.repeat(cap + 1) + 'deeper\n',

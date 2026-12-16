@@ -123,7 +123,7 @@ async function startsAndServesAHardenedPageThatRefusesDnsRebindingAndCors(ws, ro
   assert.equal(options.headers['access-control-allow-origin'], undefined);
   const put = await request(ws.port, 'PUT', '/', { Host: ws.goodHost });
   assert.equal(put.status, 501);
-  assert.ok(put.body.toString('utf-8').includes("<p>Message: Unsupported method ('PUT').</p>"));
+  assert.equal(put.body.toString('utf-8'), 'Not Implemented');
 }
 
 async function apiRefusesMissingWrongOrNonAsciiTokensAndForeignHostsOrOrigins(ws) {
@@ -181,12 +181,12 @@ async function postRefusesAMissingNonNumericNegativeOrOversizedContentLength(ws)
     ['Content-Length: abc\r\n', 400],
     ['Content-Length: -1\r\n', 400],
     [`Content-Length: ${STUDIO_MAX_POST_BYTES + 1}\r\n`, 413],
-    [`Content-Length: ${'9'.repeat(5000)}\r\n`, 413],
+    [`Content-Length: ${'9'.repeat(5000)}\r\n`, 400],
   ]) {
     const raw = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nOrigin: ${ws.goodOrigin}\r\nX-Dockit-Token: ${ws.token}\r\nContent-Type: application/json\r\n${line}Connection: close\r\n\r\n`;
     assert.equal((await rawRequest(ws.port, raw)).status, expected, line.slice(0, 30));
   }
-  const noToken = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nContent-Type: application/json\r\nContent-Length: abc\r\nConnection: close\r\n\r\n`;
+  const noToken = `POST /__api/file HTTP/1.1\r\nHost: ${ws.goodHost}\r\nContent-Type: application/json\r\nContent-Length: ${STUDIO_MAX_POST_BYTES + 1}\r\nConnection: close\r\n\r\n`;
   assert.equal((await rawRequest(ws.port, noToken)).status, 403, 'the token is checked before the length');
 }
 
@@ -596,7 +596,7 @@ test('survives a bad save, shows the frozen error page and recovers on the next 
   onTestFinished(stop);
   const port = server.address().port;
   const first = await waitForPage(port, 'dockit preview: build failed');
-  assert.ok(first.includes('UnicodeDecodeError'));
+  assert.ok(first.includes('not UTF-8'));
   assert.ok(first.includes('/__events'));
   const pages = [];
   for (const bytes of ERROR_PAGE_BYTES) pages.push(await servedErrorPage(dir, bytes));

@@ -14,6 +14,7 @@ const isFile = file => fs.existsSync(file) && fs.statSync(file).isFile();
 
 const MENU_CHILD = `
 import fs from 'node:fs';
+import { Writable } from 'node:stream';
 import { runMenu } from ${JSON.stringify(`${REPO}/packages/cli/cli/interactive.js`)};
 import { dispatch } from ${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)};
 import { htmlOutputFor } from ${JSON.stringify(`${REPO}/packages/cli/cli/html.js`)};
@@ -21,7 +22,7 @@ const [typed, lang, cwd, resultFile] = process.argv.slice(1);
 const lines = typed.split(/(?<=\\n)/);
 const shown = [], opened = [];
 const input = { readLine: async () => lines.shift() ?? '' };
-const output = { isTTY: false, write: text => shown.push(text) };
+const output = new Writable({ decodeStrings: false, write: (text, _encoding, done) => { shown.push(text); done(); } });
 const rc = await runMenu({ input, output, run: dispatch, cwd, lang, openFile: p => opened.push(p), htmlOutputFor });
 fs.writeFileSync(resultFile, JSON.stringify({ rc, shown: shown.join(''), opened }));
 `;
