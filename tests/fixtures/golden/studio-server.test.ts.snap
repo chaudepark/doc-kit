@@ -1,0 +1,6 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`studio server > lists only visible, non-symlink Markdown, in the frozen JSON layout 1`] = `
+"{"root":"studio-root","files":[{"name":"guide.markdown","path":"@ROOT@/guide.markdown"},{"name":"notes.md","path":"@ROOT@/notes.md"}],"active":{"name":"guide.markdown","path":"@ROOT@/guide.markdown"}}
+"
+`;

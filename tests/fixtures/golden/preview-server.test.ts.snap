@@ -1,10 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`playground -o writes the current Studio bundle and reports it in the frozen line format 1`] = `
-"built playground pg.html (@KB@ KB) in @MS@ms
-"
-`;
-
 exports[`studio and preview refuse a missing path or a symlinked file with the frozen one-line message and exit 1 1`] = `
 [
   {
@@ -40,11 +35,6 @@ exports[`studio and preview refuse a missing path or a symlinked file with the f
 ]
 `;
 
-exports[`studio server > lists only visible, non-symlink Markdown, in the frozen JSON layout 1`] = `
-"{"root":"studio-root","files":[{"name":"guide.markdown","path":"@ROOT@/guide.markdown"},{"name":"notes.md","path":"@ROOT@/notes.md"}],"active":{"name":"guide.markdown","path":"@ROOT@/guide.markdown"}}
-"
-`;
-
 exports[`survives a bad save, shows the frozen error page and recovers on the next good save 1`] = `
 [
   {
@@ -78,9 +68,4 @@ exports[`survives a bad save, shows the frozen error page and recovers on the ne
 ",
   },
 ]
-`;
-
-exports[`the playground fills a fixed Studio template exactly as frozen, around the current kit CSS and enhance script 1`] = `
-"<html><head><meta name=t content="tok&quot;en&lt;&amp;&gt;&#x27;"><style><VENDORED CSS>body{color:red}.x::after{content:'<\\/style>'}</style></head><body><script type="text/plain"><KIT CSS></script><script type="text/plain"><ENHANCE JS></script><script>(()=>{<I18N CATALOGS>
-const B=\`<\\/script>\`,C=\`<\\/script >\`;;const A=\`__KIT_CSS__ and __STUDIO_TOKEN__\`;const D=\`export { e };\`;})();</script></body></html>"
 `;

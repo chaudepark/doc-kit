@@ -144,7 +144,7 @@ test('each release job installs the packages its scripts import before running t
   assert.ok(install < stepIndex(desktop, runsScript('collect-release-assets.ts'), 'collects the bundles'), 'collect-release-assets reads Info.plist with plist');
   const draft = scriptOf(releaseJob('publish-draft'));
   assert.ok(draft.includes('scripts/release.ts "${TAG_NAME#v}" --notes'));
-  assert.doesNotMatch(draft, INSTALLS_OR_RUNS_A_SCRIPT, 'release.ts --notes imports no package (tests/node/release-scripts.test.js), so the job that can write the release installs none');
+  assert.doesNotMatch(draft, INSTALLS_OR_RUNS_A_SCRIPT, 'release.ts --notes imports no package (tests/node/release-scripts.test.ts), so the job that can write the release installs none');
 });
 
 test('the package name is written once', () => {
