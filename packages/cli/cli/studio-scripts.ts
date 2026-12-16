@@ -3,9 +3,13 @@ import { decodeUtf8 } from './io.ts';
 import { cliText } from './lang.ts';
 import { joinPath } from './paths.ts';
 import { prebuiltScripts, studioManifestModules } from './schemas/studio-assets.ts';
+import { PKG_DIR } from './version.ts';
 
 const MODULE_EXPORT_STATEMENT = /(?:^|(?<=\n))export \{[^}]*\};\n?/g;
 const RELATIVE_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{[^}]*\} from '\.{1,2}\/[^']+';\n?/g;
+const VENDORED_IMPORT_STATEMENT = /(?:^|(?<=\n))import \{([^}]*)\} from '(?:\.\.\/)+vendor\/([\w-]+)\/index\.js';\n?/g;
+export const VENDOR_DIR = `${PKG_DIR}/vendor`;
+export const VENDORED_CLASSIC_SCRIPT = 'classic.js';
 export const STUDIO_SCRIPTS_FILE = 'scripts.min.json';
 
 export class StudioAssetError extends Error {}
@@ -38,7 +42,17 @@ export function studioJsModules(studioDir: string): readonly string[] {
   return modules;
 }
 
-export const classicScriptSource = (moduleSource: string): string => moduleSource.replace(MODULE_EXPORT_STATEMENT, '').replace(RELATIVE_IMPORT_STATEMENT, '');
+const importedBindings = (list: string): string => list.split(',').map(name => name.trim()).filter(name => name !== '' && !name.startsWith('type ')).map(name => name.replace(/\s+as\s+/, ':')).join(',');
+
+function vendoredDeclaration(vendorDir: string, imported: string, library: string): string {
+  const classic = readAsset(joinPath(vendorDir, `${library}/${VENDORED_CLASSIC_SCRIPT}`), SCRIPTS_KEYS, text => text.trim());
+  return `const{${importedBindings(imported)}}=${classic}\n`;
+}
+
+export function classicScriptSource(moduleSource: string, vendorDir: string = VENDOR_DIR): string {
+  const declared = moduleSource.replace(VENDORED_IMPORT_STATEMENT, (_, imported: string, library: string) => vendoredDeclaration(vendorDir, imported, library));
+  return declared.replace(MODULE_EXPORT_STATEMENT, '').replace(RELATIVE_IMPORT_STATEMENT, '');
+}
 
 function prebuiltStudioScript(scripts: ReadonlyMap<string, string>, file: string, name: string): string {
   const script = scripts.get(name);

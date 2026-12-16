@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { test } from 'vitest';
 import { REPO, temporaryDirectory } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
 import * as buildPackage from '../../scripts/build-package.js';
 import * as minifyJs from '../../scripts/minify-js.js';
-import * as vendorZod from '../../scripts/vendor-zod.js';
+import * as vendor from '../../scripts/vendor.js';
+import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 
 const MAKEFILE = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
 const EVERYWHERE = ['ubuntu-22.04', 'macos-latest', 'windows-latest'];
@@ -163,15 +165,17 @@ test('minify-js: the page script is enhance.ts and every module it imports, each
   assert.ok(reached.some(name => name.startsWith('schemas/')), 'the schema modules ship inside the one page script');
 });
 
-test('minify-js: make build minifies the page script and the Studio scripts with oxc-minify, a dev tool the npm package never needs', () => {
-  assert.match(MAKEFILE, /^build: \$\(OXC_MINIFY\) ## .+\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n(?:\t.+\n)*\t\$\(NODE\) scripts\/build-package\.js\n/m, 'make build ends by building the npm package from what it minified and copied');
-  assert.match(fs.readFileSync(`${REPO}/scripts/minify-js.js`, 'utf-8'), /withCompiledSources\(/, 'the page script and Studio modules are compiled by tsc (TypeScript or JavaScript alike) before they are minified');
+test('minify-js: make build minifies the page script and the Studio scripts with rolldown, a dev tool the npm package never needs', () => {
+  assert.match(MAKEFILE, /^build: \$\(ROLLDOWN\) ## .+\n\t\$\(NODE\) scripts\/vendor\.js\n\t\$\(DOCKIT\) minify\n\t\$\(NODE\) scripts\/minify-js\.js\n(?:\t.+\n)*\t\$\(NODE\) scripts\/build-package\.js\n/m, 'make build ends by building the npm package from what it minified and copied');
+  const minifier = fs.readFileSync(`${REPO}/scripts/minify-js.js`, 'utf-8');
+  assert.match(minifier, /withCompiledSources\(/, 'the page script and Studio modules are compiled by tsc (TypeScript or JavaScript alike) before they are minified');
+  assert.match(minifier, /import\('rolldown\/utils'\)/, 'rolldown minifies with the oxc minifier it bundles');
   assert.match(MAKEFILE, /^apps\/desktop\/dist\/index\.html: \$\(STUDIO_SRCS\)\n\t\$\(DOCKIT\) playground -o \$@$/m, 'the desktop bundle (make lint-rust in CI) builds from the committed minified scripts, without the minifier');
   assert.deepEqual(minifyJs.MINIFY_OPTIONS, { module: false, compress: { target: 'es2022' }, mangle: { toplevel: false } }, 'classic scripts whose top-level names the other modules and the runtime tests share');
   assert.equal(path.relative(REPO, minifyJs.ENHANCE_SOURCE), 'packages/cli/src/enhance.ts');
   assert.equal(path.relative(REPO, minifyJs.ENHANCE_OUTPUT), 'packages/cli/assets/enhance.js');
   const root = JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8'));
-  assert.match(root.devDependencies['oxc-minify'], /^\d+\.\d+\.\d+$/, 'oxc-minify is pinned exactly, like oxlint');
+  assert.match(root.devDependencies.rolldown, /^\d+\.\d+\.\d+$/, 'rolldown is pinned exactly, like oxlint');
 });
 
 test('build-package: each files entry takes the JavaScript tsc emitted, else the file itself, never a .ts source, and an entry that matches nothing stops the build', () => {
@@ -193,34 +197,73 @@ test('build-package: each files entry takes the JavaScript tsc emitted, else the
 
 const filesUnder = dir => fs.readdirSync(dir, { recursive: true }).map(String).filter(rel => fs.statSync(`${dir}/${rel}`).isFile()).sort();
 
-const VENDORED_ZOD_GZIP_BUDGET = 32 * 1024;
+const VENDORED_GZIP_BUDGET = 32 * 1024;
 
-test('vendor-zod: make build bundles and minifies only the zod exports the schema modules import, into one file', async () => {
-  const [zod, schemas, to] = [temporaryDirectory(), temporaryDirectory(), temporaryDirectory()];
-  fs.writeFileSync(`${zod}/index.js`, 'export const used = () => "kept by the bundle";\nexport const unused = () => "dropped by the bundle";\n');
-  fs.writeFileSync(`${zod}/LICENSE`, 'MIT\n');
-  fs.mkdirSync(`${schemas}/cli/schemas`, { recursive: true });
-  fs.writeFileSync(`${schemas}/cli/schemas/a.ts`, "import { used, type Unused } from '../../vendor/zod/index.js';\n");
+function fakeLibrary() {
+  const nodeModules = `${temporaryDirectory()}/node_modules`;
+  fs.mkdirSync(`${nodeModules}/fake-lib`, { recursive: true });
+  fs.writeFileSync(`${nodeModules}/fake-lib/package.json`, JSON.stringify({ name: 'fake-lib', type: 'module', exports: './index.js' }));
+  fs.writeFileSync(`${nodeModules}/fake-lib/index.js`, 'export const used = () => "kept by the bundle";\nexport const unused = () => "dropped by the bundle";\nexport const strict = function () { return this === undefined; };\n');
+  fs.writeFileSync(`${nodeModules}/fake-lib/LICENSE`, 'MIT\n');
+  return nodeModules;
+}
+
+function packageImporting(lines) {
+  const root = temporaryDirectory();
+  for (const [rel, source] of Object.entries(lines)) {
+    fs.mkdirSync(path.dirname(`${root}/${rel}`), { recursive: true });
+    fs.writeFileSync(`${root}/${rel}`, source);
+  }
+  return root;
+}
+
+test('vendor: make build bundles and minifies only the exports the package modules import, one file per library', async () => {
+  const [nodeModules, to] = [fakeLibrary(), temporaryDirectory()];
   fs.writeFileSync(`${to}/stale.js`, '');
-  const { names } = await vendorZod.vendorZod(zod, to, schemas);
-  assert.deepEqual(names, ['used'], 'a type-only import adds nothing to the bundle');
-  assert.deepEqual(filesUnder(to), ['LICENSE', 'index.d.ts', 'index.js'], 'the bundle replaces the whole folder');
-  const bundle = fs.readFileSync(`${to}/index.js`, 'utf-8');
+  const libraries = { fake: 'fake-lib', 'cli-only': 'fake-lib' };
+  const root = packageImporting({
+    'studio/js/a.ts': "import { used, type Unused } from '../../vendor/fake/index.js';\n",
+    'cli/b.js': "import { used } from '../vendor/fake/index.js';\nimport { used as alsoUsed } from '../vendor/cli-only/index.js';\n",
+  });
+  const vendored = await vendor.vendor({ nodeModules, to, root, libraries });
+  assert.deepEqual([...vendored].map(([library, { names }]) => [library, names]), [['fake', ['used']], ['cli-only', ['used']]], 'a type-only import adds nothing, and a name two modules import is bundled once');
+  assert.deepEqual(filesUnder(to), ['cli-only/LICENSE', 'cli-only/index.d.ts', 'cli-only/index.js', 'fake/LICENSE', 'fake/classic.js', 'fake/index.d.ts', 'fake/index.js'], 'the bundles replace the whole folder, and only a library a Studio module imports gets the classic script the Studio bundle inlines');
+  const bundle = fs.readFileSync(`${to}/fake/index.js`, 'utf-8');
   assert.ok(bundle.includes('kept by the bundle') && !bundle.includes('dropped by the bundle'), bundle);
   assert.ok(!bundle.includes('\n  '), 'the bundle is minified');
-  assert.equal(fs.readFileSync(`${to}/index.d.ts`, 'utf-8'), "export { used } from 'zod';\nexport type * from 'zod';\n", 'a value nobody imports is a type error until make build bundles it');
-  fs.writeFileSync(`${schemas}/cli/schemas/a.ts`, '');
-  await assert.rejects(vendorZod.vendorZod(zod, to, schemas), vendorZod.VendorFailure);
-  assert.match(MAKEFILE, /^\t\$\(NODE\) scripts\/vendor-zod\.js\n\t\$\(NODE\) scripts\/build-package\.js$/m, 'make build vendors zod before it builds the package, so make check-drift catches a stale copy');
-  assert.equal(path.relative(REPO, vendorZod.ZOD_VENDOR), 'packages/cli/vendor/zod');
+  assert.equal(fs.readFileSync(`${to}/fake/index.d.ts`, 'utf-8'), "export { used } from 'fake-lib';\nexport type * from 'fake-lib';\n", 'a value nobody imports is a type error until make build bundles it');
+  const unnamed = packageImporting({ 'cli/c.js': "import { other } from '../vendor/unknown/index.js';\nimport { used } from '../vendor/fake/index.js';\n" });
+  await assert.rejects(vendor.vendor({ nodeModules, to, root: unnamed, libraries: { fake: 'fake-lib' } }), /vendor\/unknown\/, which scripts\/vendor\.js LIBRARIES does not name/);
+  await assert.rejects(vendor.vendor({ nodeModules, to, root: packageImporting({ 'cli/d.js': '' }), libraries }), /drop it from LIBRARIES/);
+  assert.match(MAKEFILE, /^build: .+\n\t\$\(NODE\) scripts\/vendor\.js\n/m, 'make build vendors the libraries first, since the Studio scripts it minifies inline them, so make check-drift catches a stale copy');
+  assert.equal(path.relative(REPO, vendor.VENDOR_DIR), 'packages/cli/vendor');
 });
 
-test.skipIf(!fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod')('vendor-zod: the committed copy is the pinned zod bundled for the current schema modules, and stays small', async () => {
+test.skipIf(!fs.existsSync(`${vendor.NODE_MODULES}/rolldown`) && 'make deps installs the vendored libraries')('vendor: the committed copies are the pinned libraries bundled for the current modules, and each stays small', async () => {
   const fresh = temporaryDirectory();
-  await vendorZod.vendorZod(vendorZod.ZOD_SOURCE, fresh);
-  assert.deepEqual(filesUnder(vendorZod.ZOD_VENDOR), filesUnder(fresh), 'run make build');
-  for (const rel of filesUnder(fresh)) assert.ok(fs.readFileSync(`${fresh}/${rel}`).equals(fs.readFileSync(`${vendorZod.ZOD_VENDOR}/${rel}`)), `packages/cli/vendor/zod/${rel} is stale: run make build`);
-  assert.equal(JSON.parse(fs.readFileSync(`${vendorZod.ZOD_SOURCE}/package.json`, 'utf-8')).version, vendorZod.pinnedVersion(), 'node_modules holds the pinned zod: run make deps');
-  const gzipped = zlib.gzipSync(fs.readFileSync(`${vendorZod.ZOD_VENDOR}/index.js`), { level: 9 }).length;
-  assert.ok(gzipped <= VENDORED_ZOD_GZIP_BUDGET, `the vendored zod is ${gzipped} bytes gzipped, over ${VENDORED_ZOD_GZIP_BUDGET}: import the functions a schema needs by name, never the z namespace, which pulls in all of zod and its locales`);
+  await vendor.vendor({ to: fresh });
+  assert.deepEqual(filesUnder(vendor.VENDOR_DIR), filesUnder(fresh), 'run make build');
+  for (const rel of filesUnder(fresh)) assert.ok(fs.readFileSync(`${fresh}/${rel}`).equals(fs.readFileSync(`${vendor.VENDOR_DIR}/${rel}`)), `packages/cli/vendor/${rel} is stale: run make build`);
+  for (const name of Object.values(vendor.LIBRARIES).map(vendor.packageName)) {
+    assert.equal(JSON.parse(fs.readFileSync(`${vendor.NODE_MODULES}/${name}/package.json`, 'utf-8')).version, vendor.pinnedVersion(name), `node_modules holds the pinned ${name}: run make deps`);
+  }
+  for (const library of Object.keys(vendor.LIBRARIES)) {
+    const gzipped = zlib.gzipSync(fs.readFileSync(`${vendor.VENDOR_DIR}/${library}/index.js`), { level: 9 }).length;
+    assert.ok(gzipped <= VENDORED_GZIP_BUDGET, `the vendored ${library} is ${gzipped} bytes gzipped, over ${VENDORED_GZIP_BUDGET}: import the functions a module needs by name, never a namespace such as zod's z, which pulls in all of zod and its locales`);
+  }
+});
+
+const studioModulesImporting = library => fs.globSync('**/*.{js,ts}', { cwd: `${vendor.PACKAGE_DIR}/studio/js` }).filter(rel => fs.readFileSync(`${vendor.PACKAGE_DIR}/studio/js/${rel}`, 'utf-8').includes(`/vendor/${library}/index.js'`));
+
+test('vendor: a Studio module that imports a vendored library declares it in the shared scope, and only one Studio module imports each library', async () => {
+  const to = temporaryDirectory();
+  const source = "import { used as kept, strict, type Unused } from '../../vendor/fake/index.js';\nimport { b } from './b.ts';\nconst a = kept() + b;\nexport { a };\n";
+  await vendor.vendor({ nodeModules: fakeLibrary(), to, root: packageImporting({ 'studio/js/a.ts': source }), libraries: { fake: 'fake-lib' } });
+  const classic = classicScriptSource(source, to);
+  assert.match(classic, /^const\{used:kept,strict\}=\(function\(\w+\)\{"use strict";[^\n]+\}\)\(\{\}\);\nconst a = kept\(\) \+ b;\n$/, 'one declaration of the imported names, from the library rolldown wrapped in a function');
+  assert.equal(vm.runInNewContext(`const b = '!';\n${classic}JSON.stringify([a, strict()]);`), '["kept by the bundle!",true]', 'the module calls the bundled functions by the names it imported, and the library runs in strict mode, as its ES module would');
+  fs.rmSync(`${to}/fake/classic.js`);
+  assert.throws(() => classicScriptSource(source, to), /Studio JS asset not found: .*fake\/classic\.js/);
+  for (const library of Object.keys(vendor.LIBRARIES)) assert.ok(studioModulesImporting(library).length <= 1, `${library}: one Studio module imports it and exports what the others need, since the modules share one scope`);
+  assert.deepEqual(studioModulesImporting('entities'), ['compiler-escape.ts'], 'the compiler decodes character references in Studio too');
 });

@@ -40,8 +40,8 @@
     "studio/js/manifest.json",
     "studio/scripts.min.json",
     "studio/styles/studio.css",
-    "vendor/zod/index.js",
-    "vendor/zod/LICENSE"
+    "vendor/*/index.js",
+    "vendor/*/LICENSE"
   ],
   "engines": {
     "node": ">=22.24.0"

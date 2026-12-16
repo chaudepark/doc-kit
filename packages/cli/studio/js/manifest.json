@@ -10,7 +10,6 @@
     "markup.js",
     "presets.js",
     "compiler-catalog.js",
-    "compiler-entities.js",
     "compiler-escape.js",
     "compiler-source.js",
     "compiler-lines.js",

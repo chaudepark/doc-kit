@@ -1,4 +1,4 @@
-import { _HTML5_NAMED_REFERENCES, _NAMED_REFERENCES_VALID_WITHOUT_SEMICOLON, _NUMERIC_REFERENCES_REMAPPED } from './compiler-entities.ts';
+import { decodeHTML } from '../../vendor/entities/index.js';
 
 type Escape = (value: unknown) => string;
 type Slugger = (text: unknown) => string;
@@ -18,36 +18,14 @@ const _escText: Escape = _whenAny(_TEXT_SPECIALS, _escapedText);
 const _escDocText: Escape = _whenAny(_TEXT_SPECIALS, _escapedDocText);
 
 const _DROPPED_CODE_POINT_RANGES: readonly (readonly [number, number])[] = [[0x1, 0x8], [0xb, 0xb], [0xe, 0x1f], [0x7f, 0x9f], [0xfdd0, 0xfdef]];
-const _isDroppedCodePoint = (codePoint: number): boolean => (codePoint & 0xfffe) === 0xfffe || _DROPPED_CODE_POINT_RANGES.some(([low, high]) => codePoint >= low && codePoint <= high);
-const _isOutsideUnicode = (codePoint: number): boolean => (codePoint >= 0xd800 && codePoint <= 0xdfff) || codePoint > 0x10ffff;
-const _isHexReference = (digits: string): boolean => digits[1] === 'x' || digits[1] === 'X';
-function _decodeNumericReference(reference: string): string {
-  const digits = reference.replace(/;$/, '');
-  const codePoint = _isHexReference(digits) ? parseInt(digits.slice(2), 16) : parseInt(digits.slice(1), 10);
-  const remapped = _NUMERIC_REFERENCES_REMAPPED.get(codePoint);
-  if (remapped !== undefined) return remapped;
-  if (_isOutsideUnicode(codePoint)) return '�';
-  return _isDroppedCodePoint(codePoint) ? '' : String.fromCodePoint(codePoint);
-}
-function _namedReferenceWithSemicolon(name: string): string | null {
-  return Object.hasOwn(_HTML5_NAMED_REFERENCES, name) ? (_HTML5_NAMED_REFERENCES[name] ?? null) : null;
-}
-function _namedReferenceValue(name: string): string | null {
-  if (name.endsWith(';')) return _namedReferenceWithSemicolon(name.slice(0, -1));
-  return _NAMED_REFERENCES_VALID_WITHOUT_SEMICOLON.has(name) ? (_HTML5_NAMED_REFERENCES[name] ?? null) : null;
-}
-function _decodeNamedReference(name: string): string {
-  const whole = _namedReferenceValue(name);
-  if (whole !== null) return whole;
-  const chars = [...name];
-  for (let i = chars.length - 1; i > 1; i--) {
-    const prefix = _namedReferenceValue(chars.slice(0, i).join(''));
-    if (prefix !== null) return prefix + chars.slice(i).join('');
-  }
-  return '&' + name;
-}
+const _C1_CONTROLS_A_REFERENCE_KEEPS: ReadonlySet<number> = new Set([0x81, 0x8d, 0x8f, 0x90, 0x9d]);
+const _isDroppedCodePoint = (codePoint: number): boolean =>
+  (codePoint & 0xfffe) === 0xfffe || (!_C1_CONTROLS_A_REFERENCE_KEEPS.has(codePoint) && _DROPPED_CODE_POINT_RANGES.some(([low, high]) => codePoint >= low && codePoint <= high));
 const _CHARACTER_REFERENCE = /&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)/gu;
-const _decodeReference = (_: string, reference: string): string => (reference.startsWith('#') ? _decodeNumericReference(reference) : _decodeNamedReference(reference));
+function _decodeReference(reference: string): string {
+  const decoded = decodeHTML(reference);
+  return reference.startsWith('&#') && _isDroppedCodePoint(decoded.codePointAt(0) ?? 0) ? '' : decoded;
+}
 function _unescapeHtml(value: unknown): string {
   const text = String(value);
   if (!text.includes('&')) return text;

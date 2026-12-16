@@ -86,7 +86,8 @@ test('cli imports nothing that reaches the network', () => {
   assert.ok(sources.length >= 14, sources.join(', '));
   const checked = moduleClosure(sources);
   assert.ok(checked.includes('packages/cli/studio/js/compiler.ts'), checked.join(', '));
-  assert.ok(checked.includes('packages/cli/vendor/zod/index.js'), 'the vendored Zod is held to the air gap too');
+  const vendored = fs.readdirSync(`${REPO}/${VENDORED}`).map(library => `${VENDORED}${library}/index.js`);
+  assert.deepEqual(vendored.filter(rel => !checked.includes(rel)), [], 'every vendored library is held to the air gap too');
   const linted = lintedDirectories();
   const ours = checked.filter(rel => !rel.startsWith(VENDORED));
   for (const rel of ours) assertLinted(rel, linted);

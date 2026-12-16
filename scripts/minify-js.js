@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { STUDIO_SCRIPTS_FILE, classicScriptSource, studioJsModules } from '../packages/cli/cli/studio-scripts.ts';
 import { withCompiledSources } from './build-package.js';
 
@@ -63,10 +63,10 @@ function minifyCompiled(compiledDir, minify) {
 }
 
 export async function main() {
-  const { minifySync } = await import('oxc-minify');
+  const { minifySync } = await import('rolldown/utils');
   const minify = (name, source) => minifySync(name, source, MINIFY_OPTIONS);
   withCompiledSources(compiledDir => minifyCompiled(compiledDir, minify));
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main();

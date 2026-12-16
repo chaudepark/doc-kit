@@ -16,7 +16,7 @@ const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish',
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
 const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/scripts.min.json', 'studio/styles/studio.css'];
 const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
-const VENDORED_LICENSES = ['vendor/zod/LICENSE'];
+const VENDORED_LICENSES = fs.readdirSync(`${PACKAGE_DIR}/vendor`).map(library => `vendor/${library}/LICENSE`);
 const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.ts']);
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bnew URL\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 

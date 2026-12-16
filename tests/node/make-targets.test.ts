@@ -55,7 +55,7 @@ test('dev tools come from the lockfiles', () => {
 
 test('every job that runs check drift sets up pnpm for the minifier', () => {
   const make = readRepoText('Makefile');
-  assert.match(make, /^build: \$\(OXC_MINIFY\) ##/m, 'make build minifies the page and Studio scripts with oxc-minify');
+  assert.match(make, /^build: \$\(ROLLDOWN\) ##/m, 'make build bundles the vendored libraries and minifies the page and Studio scripts with rolldown');
   const jobs = ['test.yml', 'release.yml'].flatMap(name => readWorkflowFile(name).jobs);
   const drifting = jobs.filter(job => scriptOf(job).includes('check-drift'));
   assert.equal(drifting.length, 2, 'test.yml and release.yml each run make check-drift once');
