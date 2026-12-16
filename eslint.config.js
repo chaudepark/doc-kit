@@ -4,8 +4,8 @@ import unicorn from 'eslint-plugin-unicorn';
 import tseslint from 'typescript-eslint';
 
 const TYPESCRIPT = ['**/*.ts'];
-const SHIPPED_AND_SCRIPTS = ['**/packages/**/*.{js,ts}', '**/scripts/**/*.{js,ts}'];
-const IN_THE_BROWSER = ['**/packages/cli/studio/js/**/*.{js,ts}', '**/packages/cli/src/**/*.{js,ts}'];
+const SHIPPED_AND_SCRIPTS = ['**/packages/**/*.{js,ts}', '**/apps/web/**/*.{js,ts}', '**/scripts/**/*.{js,ts}'];
+const IN_THE_BROWSER = ['**/packages/cli/studio/js/**/*.{js,ts}', '**/packages/cli/src/**/*.{js,ts}', '**/apps/web/**/*.{js,ts}'];
 const STUDIO = ['**/packages/cli/studio/js/**/*.{js,ts}'];
 const STUDIO_SCHEMAS = ['**/packages/cli/studio/js/schemas/**/*.ts'];
 const THE_CLI = ['**/packages/cli/{cli,bin}/**/*.{js,ts}'];
@@ -104,7 +104,7 @@ export const SELECTOR_GROUPS = [
     group: 'browser',
     files: IN_THE_BROWSER,
     selectors: [
-      { key: 'node-global-member', selector: `MemberExpression[object.name=${GLOBAL_OBJECT}][property.name=${NODE_GLOBAL}]`, message: 'The page script and Studio run in the browser: they read no Node global.' },
+      { key: 'node-global-member', selector: `MemberExpression[object.name=${GLOBAL_OBJECT}][property.name=${NODE_GLOBAL}]`, message: 'The page script, Studio and the website run in the browser: they read no Node global.' },
     ],
   },
   {

@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { test } from 'vitest';
 import { contrastRatio } from '../../packages/cli/cli/colors.ts';
+import { SITE_SCRIPTS, siteScript } from '../../scripts/build-site.ts';
 import { declarationList } from './css-ast.js';
 import { REPO } from './run.js';
 
 const WEB = `${REPO}/apps/web`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const TIDES = `${WEB}/tides.css`;
-const TOKEN_USERS = ['site.js', 'tides-sea.js', 'index.html'];
-const SEA_JS = `${WEB}/tides-sea.js`;
+const TOKEN_USERS = [...fs.globSync('**/*.ts', { cwd: WEB }).sort(), 'index.html'];
+const SEA_JS = siteScript('tides-sea');
 const CORE_PALETTE = {
   '--tide-abyss': '#071226',
   '--tide-deep': '#14305f',
@@ -117,7 +119,18 @@ test('the hero sea script is loaded by index html and shipped by make site next 
   const html = read(`${WEB}/index.html`);
   assert.ok(html.includes('<script src="tides-sea.js"></script>'), 'index.html loads tides-sea.js');
   const recipe = /^site:.*(?:\n\t.*)+/m.exec(read(`${REPO}/Makefile`))[0];
-  assert.match(recipe, /cp [^\n]*\$\(WEB\)\/site\.js \$\(WEB\)\/tides-sea\.js[^\n]* _site\//, 'make site copies tides-sea.js next to site.js');
+  assert.match(recipe, /^\t\$\(NODE\) [^\n]*scripts\/build-site\.ts _site$/m, 'make site builds the website scripts into _site/');
+  assert.deepEqual(SITE_SCRIPTS, ['site', 'tides-sea'], 'make site builds tides-sea.js next to site.js');
+});
+
+test('make site joins each website script and the modules it imports into one classic script index html loads', () => {
+  const html = read(`${WEB}/index.html`);
+  for (const entry of SITE_SCRIPTS) {
+    const script = siteScript(entry);
+    assert.ok(html.includes(`<script src="${entry}.js"></script>`), `index.html loads ${entry}.js`);
+    assert.doesNotMatch(script, /^\s*(?:import|export)\b/m, `${entry}.js keeps no import or export`);
+    assert.doesNotThrow(() => new vm.Script(script, { filename: `${entry}.js` }), `${entry}.js parses as a classic script`);
+  }
 });
 
 test('the hero sea canvas is decoration that takes no focus and no pointer', () => {
@@ -135,7 +148,7 @@ test('the hero keeps the english tides tagline in both languages', () => {
 
 test('every tides token the hero sea reads is defined in tides css', () => {
   const { dark } = themes();
-  const readBySea = [...new Set(read(SEA_JS).match(TIDE_TOKEN_NAME) ?? [])].sort();
+  const readBySea = [...new Set(SEA_JS.match(TIDE_TOKEN_NAME) ?? [])].sort();
   assert.deepEqual(readBySea.filter(token => !dark.has(token)), [], 'tides-sea.js reads a --tide-* token tides.css does not define');
   assert.deepEqual(readBySea, Object.keys(CORE_PALETTE).sort(), 'the shader ramp is the five core tides colours');
 });

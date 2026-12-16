@@ -20,9 +20,9 @@ TSC := node_modules/.bin/tsc
 VITEST := node_modules/.bin/vitest
 CARGO_DENY_VERSION := 0.22.3
 CARGO_NEXTEST_VERSION := 0.9.152
-TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts' 'vitest.config.ts' 'stylelint.config.ts')
+TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'apps/web/*.ts' 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts' 'vitest.config.ts' 'stylelint.config.ts')
 COMMENT_SCOPE ?=
-JS_FILES ?= vitest.config.ts stylelint.config.ts packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
+JS_FILES ?= vitest.config.ts stylelint.config.ts apps/web packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
 CSS_FILES ?= packages/cli/src/kit.css packages/cli/studio/styles/studio.css apps/web/site.css apps/web/tides.css
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
@@ -138,10 +138,11 @@ test-node-lts: ## Run the Node tests on the other supported LTS lines (22, 24) t
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(NODE) scripts/check-drift.ts $(MAKE) --no-print-directory build
 
-site: ## Build and WCAG-verify static GitHub Pages site into _site/
+site: ## Build and WCAG-verify static GitHub Pages site into _site/, its scripts joined from apps/web/*.ts with their types stripped by Node (scripts/build-site.ts)
 	$(NODE) -e "require('node:fs').rmSync('_site', { recursive: true, force: true })"
 	mkdir -p _site/showcase
-	cp $(WEB)/index.html $(WEB)/tides.css $(WEB)/site.css $(WEB)/site.js $(WEB)/tides-sea.js _site/
+	cp $(WEB)/index.html $(WEB)/tides.css $(WEB)/site.css _site/
+	$(NODE) --disable-warning=ExperimentalWarning scripts/build-site.ts _site
 	$(DOCKIT) html $(WEB)/sample.md -o _site/sample.html
 	$(DOCKIT) html docs/syntax.en.md -o _site/syntax.en.html
 	$(DOCKIT) html docs/syntax.md -o _site/syntax.html

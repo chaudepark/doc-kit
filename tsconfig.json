@@ -23,5 +23,5 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["packages/cli/**/*.ts", "scripts/**/*.ts", "tests/node/**/*.ts", "vitest.config.ts", "stylelint.config.ts"]
+  "include": ["apps/web/**/*.ts", "packages/cli/**/*.ts", "scripts/**/*.ts", "tests/node/**/*.ts", "vitest.config.ts", "stylelint.config.ts"]
 }

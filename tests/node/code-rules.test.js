@@ -71,6 +71,9 @@ const JAVASCRIPT_RULES = {
 };
 
 const LAYER_RULES = {
+  'apps/web/imports-a-script.ts': ['eslint(no-restricted-imports)'],
+  'apps/web/reads-a-node-global.ts': ['eslint(no-restricted-globals)'],
+  'apps/web/reads-local-storage.ts': ['eslint(no-restricted-globals)'],
   'packages/cli/src/imports-a-module.js': ['eslint(no-restricted-imports)'],
   'packages/cli/src/schemas/imports-a-page-module.ts': ['eslint(no-restricted-imports)'],
   'packages/cli/studio/js/imports-a-node-built-in.ts': ['eslint(no-restricted-imports)'],
@@ -166,7 +169,7 @@ test.skipIf(NEEDS_DEPS)('javascript gets the readability rules now and the size 
 });
 
 test.skipIf(NEEDS_DEPS)('no import crosses a layer boundary, in javascript and typescript', () => {
-  assertEachBadSampleFiresItsRulesAndNothingElseFires(['packages', 'scripts'], LAYER_RULES);
+  assertEachBadSampleFiresItsRulesAndNothingElseFires(['apps', 'packages', 'scripts'], LAYER_RULES);
 });
 
 function zodRefusals(dirs) {

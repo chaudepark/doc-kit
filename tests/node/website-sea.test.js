@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { afterEach, test, vi } from 'vitest';
 import vm from 'node:vm';
+import { siteScript } from '../../scripts/build-site.ts';
 import { REPO } from './run.js';
 import { newWindow } from './studio-dom.js';
 
 const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
-const SEA_JS = read('apps/web/tides-sea.js');
+const SEA_JS = siteScript('tides-sea');
 const TIDES_CSS = read('apps/web/tides.css');
 const ROOT_BLOCK = /(?<![\w\]-]):root\s*\{([^}]*)\}/;
 const DECLARATION = /(--[\w-]+)\s*:\s*([^;]+);/g;

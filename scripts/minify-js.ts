@@ -40,11 +40,13 @@ function addPageModule(name: string, read: (name: string) => string, joined: Map
   joined.set(name, source);
 }
 
-export function pageScriptSource(read: (name: string) => string): string {
+export function joinedScriptSource(entry: string, read: (name: string) => string): string {
   const joined = new Map<string, string>();
-  addPageModule(PAGE_SCRIPT_ENTRY, read, joined);
+  addPageModule(entry, read, joined);
   return '(()=>{\n' + [...joined.values()].map(source => classicScriptSource(source)).join('\n') + '\n})();';
 }
+
+export const pageScriptSource = (read: (name: string) => string): string => joinedScriptSource(PAGE_SCRIPT_ENTRY, read);
 
 export function minifiedEnhanceJs(source: string, minify: Minify): string {
   const code = minifiedScript('enhance.js', classicScriptSource(source), minify);

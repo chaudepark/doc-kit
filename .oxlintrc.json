@@ -69,47 +69,47 @@
       "rules": { "no-restricted-properties": "off", "no-restricted-globals": "off" }
     },
     {
-      "files": ["**/packages/cli/src/**/*.{js,ts}"],
+      "files": ["**/packages/cli/src/**/*.{js,ts}", "**/apps/web/**/*.{js,ts}"],
       "rules": {
         "no-restricted-globals": ["error",
-          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+          { "name": "process", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script, Studio and the website run in the browser: they read no Node global." }
         ]
       }
     },
     {
-      "files": ["**/packages/cli/src/**/*.ts"],
+      "files": ["**/packages/cli/src/**/*.ts", "**/apps/web/**/*.ts"],
       "rules": {
         "no-restricted-globals": ["error",
           { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
           { "name": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
           { "name": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
-          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+          { "name": "process", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script, Studio and the website run in the browser: they read no Node global." }
         ]
       }
     },
     {
-      "files": ["**/packages/cli/src/schemas/**/*.ts"],
+      "files": ["**/packages/cli/src/schemas/**/*.ts", "**/apps/web/schemas/**/*.ts"],
       "rules": {
         "no-restricted-globals": ["error",
-          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+          { "name": "process", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script, Studio and the website run in the browser: they read no Node global." }
         ]
       }
     },
@@ -117,13 +117,13 @@
       "files": ["**/packages/cli/studio/js/**/*.{js,ts}"],
       "rules": {
         "no-restricted-globals": ["error",
-          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "process", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
           { "name": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
           { "name": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
           { "name": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
@@ -152,13 +152,13 @@
           { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
           { "name": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
           { "name": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
-          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "process", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
           { "name": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
           { "name": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
           { "name": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
@@ -195,13 +195,13 @@
       "files": ["**/packages/cli/studio/js/schemas/**/*.ts"],
       "rules": {
         "no-restricted-globals": ["error",
-          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
-          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "process", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script, Studio and the website run in the browser: they read no Node global." },
           { "name": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
           { "name": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
           { "name": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
@@ -316,6 +316,12 @@
       "files": ["**/packages/cli/src/schemas/**/*.{js,ts}"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "**/vendor/zod/**"], "message": "A page schema module (packages/cli/src/schemas/) imports other page schema modules only: the page script runs as one classic script, which cannot import Zod." }] }]
+      }
+    },
+    {
+      "files": ["**/apps/web/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "**/vendor/zod/**"], "message": "The website's scripts (apps/web/, which make site joins into _site/site.js and _site/tides-sea.js) import their own modules only: each runs in the browser as one classic script." }] }]
       }
     },
     {
