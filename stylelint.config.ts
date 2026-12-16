@@ -1,3 +1,5 @@
+import type { Config } from 'stylelint';
+
 const COLOUR_FUNCTIONS = ['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark'];
 
 export default {
@@ -23,4 +25,4 @@ export default {
       },
     },
   ],
-};
+} satisfies Config;

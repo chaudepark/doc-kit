@@ -27,7 +27,7 @@ const CSS_RULES = {
 };
 const GOOD_SAMPLES = ['good.css', 'good-site/apps/web/site.css'];
 
-function stylelintFindings(files, config = 'stylelint.config.js') {
+function stylelintFindings(files, config = 'stylelint.config.ts') {
   const run = spawnSync(STYLELINT, ['--config', config, '--ignore-disables', '--formatter', 'json', ...files], { cwd: REPO, encoding: 'utf-8' });
   const found = {};
   for (const { source, warnings } of JSON.parse(run.stderr || run.stdout)) {
@@ -39,7 +39,7 @@ function stylelintFindings(files, config = 'stylelint.config.js') {
 test.skipIf(NEEDS_DEPS)('stylelint holds the css rules: each fires on its bad sample, inline disables too, and nothing fires on the good ones', async () => {
   assert.deepEqual(stylelintFindings([`${FIXTURES}/**/*.css`]), CSS_RULES);
   for (const rel of GOOD_SAMPLES) assert.ok(fs.existsSync(`${REPO}/${FIXTURES}/${rel}`) && !(rel in CSS_RULES), `${rel} is a good sample`);
-  const { default: config } = await import('../../stylelint.config.js');
+  const { default: config } = await import('../../stylelint.config.ts');
   const configured = [...Object.keys(config.rules), ...config.overrides.flatMap(override => Object.keys(override.rules))];
   const proven = new Set(Object.values(CSS_RULES).flat());
   assert.deepEqual(configured.filter(rule => !proven.has(rule)), [], 'every configured rule has a bad sample');
@@ -54,13 +54,13 @@ test.skipIf(NEEDS_DEPS)('the css of the product and the site passes stylelint', 
   assert.deepEqual(stylelintFindings(files), {});
 });
 
-test('make lint, make ci, ci and pre-commit run stylelint, with stylelint.config.js alone and no inline disable', () => {
+test('make lint, make ci, ci and pre-commit run stylelint, with stylelint.config.ts alone and no inline disable', () => {
   const make = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
   assert.match(make, /^lint: [^#]*\blint-css\b/m);
   assert.match(make, /^ci: [^#]*\blint\b/m);
-  assert.match(make, /^lint-css: \$\(STYLELINT\) ## .+\n\t\$\(STYLELINT\) --config stylelint\.config\.js --ignore-disables --max-warnings 0 \$\(CSS_FILES\)$/m);
+  assert.match(make, /^lint-css: \$\(STYLELINT\) ## .+\n\t\$\(STYLELINT\) --config stylelint\.config\.ts --ignore-disables --max-warnings 0 \$\(CSS_FILES\)$/m);
   const preCommit = fs.readFileSync(`${REPO}/.githooks/pre-commit`, 'utf-8');
-  assert.match(preCommit, /\|stylelint\.config\.js\)\n\s+HAS_CSS_CONFIG=1/);
+  assert.match(preCommit, /\|stylelint\.config\.ts\)\n\s+HAS_CSS_CONFIG=1/);
   assert.match(preCommit, /if \[ "\$HAS_CSS_CONFIG" -eq 1 \]; then\n\s+echo .*\n\s+make lint-css\nelif \[ -n "\$CSS_STAGED" \]; then\n\s+echo .*\n\s+make lint-css CSS_FILES="\$CSS_STAGED"\nfi/);
   assert.match(fs.readFileSync(`${REPO}/.github/workflows/test.yml`, 'utf-8'), /^\s+run: make lint-css$/m);
   const pinned = JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8')).devDependencies;

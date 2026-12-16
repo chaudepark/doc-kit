@@ -20,9 +20,9 @@ TSC := node_modules/.bin/tsc
 VITEST := node_modules/.bin/vitest
 CARGO_DENY_VERSION := 0.22.3
 CARGO_NEXTEST_VERSION := 0.9.152
-TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts' 'vitest.config.ts')
+TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts' 'vitest.config.ts' 'stylelint.config.ts')
 COMMENT_SCOPE ?=
-JS_FILES ?= vitest.config.ts packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
+JS_FILES ?= vitest.config.ts stylelint.config.ts packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
 CSS_FILES ?= packages/cli/src/kit.css packages/cli/studio/styles/studio.css apps/web/site.css apps/web/tides.css
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
@@ -92,8 +92,8 @@ lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the Studio, page and CLI scripts an
 	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
 	$(ESLINT) --config eslint.config.js --max-warnings 0 --no-warn-ignored $(JS_FILES)
 
-lint-css: $(STYLELINT) ## Hold the CSS to its rules (stylelint, stylelint.config.js alone, inline disables ignored): names and headings wrap, no .is-active, no negative order, and the website takes every colour from tides.css; CSS_FILES= narrows it
-	$(STYLELINT) --config stylelint.config.js --ignore-disables --max-warnings 0 $(CSS_FILES)
+lint-css: $(STYLELINT) ## Hold the CSS to its rules (stylelint, stylelint.config.ts alone, inline disables ignored): names and headings wrap, no .is-active, no negative order, and the website takes every colour from tides.css; CSS_FILES= narrows it
+	$(STYLELINT) --config stylelint.config.ts --ignore-disables --max-warnings 0 $(CSS_FILES)
 
 typecheck: $(OXLINT) ## Type-check the TypeScript sources (tsc --noEmit, tsconfig.json: strict and more); passes while there are none
 	@if [ -z "$(TS_SOURCES)" ]; then echo "(skip) no TypeScript sources yet (tsconfig.json include)"; exit 0; fi; \
