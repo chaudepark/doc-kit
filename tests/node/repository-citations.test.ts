@@ -26,7 +26,7 @@ test('security md names the report channel and claims only what checks hold', ()
   const security = readRepoText('SECURITY.md');
   assert.ok(reportingSection(security).includes(REPORT_CHANNEL), 'private vulnerability reporting');
   const claim = captured(security, AIR_GAP_CLAIM);
-  assert.ok(claim.includes('`node scripts/check-airgap-deps.js`'), 'the claim names the check that holds it');
+  assert.ok(claim.includes('`deny.toml`') && claim.includes('`clippy.toml`'), 'the claim names the checks that hold it');
   const cited = securityCitations(security);
   assert.ok(cited.nodeTests.length > 10);
   assert.deepEqual(cited.strayTests, [], 'SECURITY.md cites a test outside tests/node');

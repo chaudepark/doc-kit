@@ -30,9 +30,10 @@ test('ci-plan: a rust change runs every os on a pull request and leaves macos to
 });
 
 test('ci-plan: the desktop build scripts in scripts still run the rust jobs issue 150', () => {
-  for (const script of ['bundle-macos-app.js', 'check-airgap-deps.js', 'collect-release-assets.js']) {
+  for (const script of ['bundle-macos-app.js', 'collect-release-assets.js']) {
     assert.deepEqual(rustRunnerOses('push', [`scripts/${script}`]), LINUX_AND_WINDOWS, script);
   }
+  for (const config of ['clippy.toml', 'deny.toml', 'apps/desktop/src-tauri/clippy.toml']) assert.deepEqual(rustRunnerOses('push', [config]), LINUX_AND_WINDOWS, config);
   assert.deepEqual(rustRunnerOses('push', ['scripts/release.js']), []);
 });
 

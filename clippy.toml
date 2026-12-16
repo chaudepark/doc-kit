@@ -1,6 +1,13 @@
 disallowed-methods = [
     { path = "std::env::set_var", reason = "Mutating process-global environment variables races under parallel cargo test and is unsafe in Rust 2024; pass explicit paths or config instead." },
     { path = "std::env::remove_var", reason = "Mutating process-global environment variables races under parallel cargo test and is unsafe in Rust 2024; pass explicit paths or config instead." },
+    { path = "std::env::args", reason = "std::env::args() panics on a non-UTF-8 argument; use std::env::args_os()." },
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "doc-kit is offline: no name lookup, no socket (SECURITY.md)." },
+]
+disallowed-types = [
+    { path = "std::net::TcpStream", reason = "doc-kit is offline: no name lookup, no socket (SECURITY.md)." },
+    { path = "std::net::TcpListener", reason = "doc-kit is offline: no name lookup, no socket (SECURITY.md)." },
+    { path = "std::net::UdpSocket", reason = "doc-kit is offline: no name lookup, no socket (SECURITY.md)." },
 ]
 excessive-nesting-threshold = 3
 cognitive-complexity-threshold = 10

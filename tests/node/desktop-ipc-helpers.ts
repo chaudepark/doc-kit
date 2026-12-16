@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import { TAURI_SOURCES, escapeRegExp, indexOrFail, readRepoText, withoutWhitespace } from './desktop-helpers.ts';
-import { RUST_QUOTES, extractBalanced, parseJsObjectKeys, splitTopLevel } from './desktop-js-scan.ts';
+import { TAURI_SOURCES, escapeRegExp, readRepoText, withoutWhitespace } from './desktop-helpers.ts';
+import { extractBalanced, parseJsObjectKeys, splitTopLevel } from './desktop-js-scan.ts';
+import { rustFunctions, type RustFunction, type RustParam } from './rust-syntax.ts';
 
-export interface RustCommand {
-  readonly name: string;
-  readonly isAsync: boolean;
-  readonly paramText: string;
-  readonly body: string;
-}
+export type RustCommand = RustFunction;
 
 export interface InvokeCall {
   readonly command: string;
@@ -22,7 +18,7 @@ export interface NativeMenu {
   readonly keys: readonly string[];
 }
 
-const COMMAND = /#\[tauri::command\]\s*pub\s+(async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*\(/g;
+const TAURI_COMMAND = '#[tauri::command]';
 const HOST_TYPES = ['tauri::State', 'tauri::AppHandle', 'tauri::Window', 'tauri::WebviewWindow'];
 const PATH_PARAM = /^(?:path|root|dir|folder|file|\w+[_](?:path|root|dir|folder|file))$/;
 const TAURI_INVOKE = /\btauriInvoke\s*\(/g;
@@ -39,33 +35,13 @@ export function snakeToCamel(name: string): string {
   return first + rest.map(capitalize).join('');
 }
 
-const paramName = (param: string): string => param.slice(0, param.indexOf(':')).trim();
+const isWebviewParam = (param: RustParam): boolean => !HOST_TYPES.some(host => param.type.includes(host));
 
-export function ipcArgumentKeys(fnName: string, paramText: string): Set<string> {
-  const keys = new Set<string>();
-  for (const param of splitTopLevel(paramText, RUST_QUOTES)) {
-    assert.ok(param.includes(':'), `unexpected Rust param syntax ${param} in ${fnName}`);
-    const paramType = param.slice(param.indexOf(':') + 1).trim();
-    if (!HOST_TYPES.some(host => paramType.includes(host))) keys.add(snakeToCamel(paramName(param)));
-  }
-  return keys;
-}
+export const webviewParams = (command: RustFunction): string[] => command.params.filter(isWebviewParam).map(param => param.name);
 
-export const commandParams = (command: RustCommand): string[] => splitTopLevel(command.paramText, RUST_QUOTES).map(paramName);
+export const ipcArgumentKeys = (command: RustFunction): Set<string> => new Set(webviewParams(command).map(snakeToCamel));
 
-export function webviewParams(command: RustCommand): string[] {
-  const keys = ipcArgumentKeys(command.name, command.paramText);
-  return commandParams(command).filter(param => keys.has(snakeToCamel(param)));
-}
-
-function rustCommand(cmdSrc: string, found: RegExpExecArray): RustCommand {
-  const openAt = found.index + found[0].length - 1;
-  const paramText = extractBalanced(cmdSrc, openAt, RUST_QUOTES);
-  const bodyOpen = indexOrFail(cmdSrc, '{', openAt + 1 + paramText.length);
-  return { name: found[2] ?? '', isAsync: found[1] !== undefined, paramText, body: extractBalanced(cmdSrc, bodyOpen, RUST_QUOTES) };
-}
-
-export const tauriCommands = (cmdSrc: string): RustCommand[] => [...cmdSrc.matchAll(COMMAND)].map(found => rustCommand(cmdSrc, found));
+export const tauriCommands = (cmdSrc: string): RustCommand[] => rustFunctions(cmdSrc).filter(item => item.attributes.includes(TAURI_COMMAND));
 
 export function namesAPath(param: string, body: string): boolean {
   if (PATH_PARAM.test(param)) return true;

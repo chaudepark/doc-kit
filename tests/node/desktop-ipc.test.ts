@@ -11,7 +11,8 @@ import {
   webviewParams,
   type RustCommand,
 } from './desktop-ipc-helpers.ts';
-import { RUST_QUOTES, extractBalanced, parseJsObjectTopLevelMembers } from './desktop-js-scan.ts';
+import { extractBalanced, parseJsObjectTopLevelMembers } from './desktop-js-scan.ts';
+import { macroArguments } from './rust-syntax.ts';
 
 const FILE_IO = /\b(?:read_verified|write_verified|write_explicit_atomic|list_markdown|search_files)\(/;
 const DK_NATIVE = /window\.__dkNative\s*=\s*\{/;
@@ -36,15 +37,13 @@ test('every desktop command that takes a webview path authorizes it through auth
   assert.ok(commands.length > 5);
   const withAPath = commands.filter(takesAPath);
   assert.ok(withAPath.length >= 3, commands.map(command => command.name).join(', '));
-  for (const command of commands) assert.doesNotMatch(command.body, /\b(?:std::)?fs::/, `${command.name}: file I/O goes through dockit_core, not std::fs`);
   for (const command of withAPath) assertTheGrantComesFirst(command);
 });
 
 function registeredCommands(): Set<string> {
-  const libSrc = readRepoText(`${TAURI_SOURCES}/lib.rs`);
-  const handler = matchOrFail(libSrc, /tauri::generate_handler!\s*\[/, 'missing tauri::generate_handler![] in apps/desktop/src-tauri/src/lib.rs');
-  const handlerBody = extractBalanced(libSrc, handler.index + handler[0].length - 1, RUST_QUOTES);
-  return new Set([...handlerBody.matchAll(/commands::([a-z_][a-z0-9_]*)/g)].map(found => found[1] ?? ''));
+  const handlers = macroArguments(readRepoText(`${TAURI_SOURCES}/lib.rs`), 'tauri::generate_handler');
+  assert.equal(handlers.length, 1, 'one tauri::generate_handler![] in apps/desktop/src-tauri/src/lib.rs');
+  return new Set(handlers.flatMap(handler => [...handler.matchAll(/commands::([a-z_][a-z0-9_]*)/g)].map(found => found[1] ?? '')));
 }
 
 function studioInvokeCalls(): Map<string, Array<readonly [string, ReadonlySet<string>]>> {
@@ -61,7 +60,7 @@ test('tauri commands and camelcase arguments match studio js', () => {
   const registered = registeredCommands();
   assert.ok(registered.size > 0, 'expected at least one registered Tauri command');
   const commands = tauriCommands(readRepoText(`${TAURI_SOURCES}/commands.rs`));
-  const rustParams = new Map(commands.map(command => [command.name, ipcArgumentKeys(command.name, command.paramText)] as const));
+  const rustParams = new Map(commands.map(command => [command.name, ipcArgumentKeys(command)] as const));
   assert.deepEqual(sorted(rustParams.keys()), sorted(registered), '#[tauri::command] definitions in commands.rs must match generate_handler![] in lib.rs');
   const jsCalls = studioInvokeCalls();
   assert.deepEqual(sorted(jsCalls.keys()), sorted(registered), `Studio JS tauriInvoke commands ${sorted(jsCalls.keys())} != Rust handlers ${sorted(registered)}`);
@@ -147,7 +146,6 @@ test('native menu ids and dk native bridge match studio js', () => {
 function assertRustQueuesEveryOpenRequest(): void {
   const libSrc = readRepoText(`${TAURI_SOURCES}/lib.rs`);
   const cmdSrc = readRepoText(`${TAURI_SOURCES}/commands.rs`);
-  assert.doesNotMatch(libSrc + cmdSrc, /\benv::args\(\)/, 'std::env::args() panics on a non-UTF-8 argument; use args_os()');
   assert.ok(cmdSrc.includes('launch_request_from_args(std::env::args_os())'));
   assert.ok(cmdSrc.includes('.take_on_ready()'), 'an open request is held until the frontend asks');
   assert.ok(!(libSrc + cmdSrc).includes('PendingOpen'), 'the pending slot is replaced by dockit_core::OpenQueue');

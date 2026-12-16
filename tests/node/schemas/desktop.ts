@@ -88,24 +88,3 @@ export function plistTopLevel(path: string): ReadonlyMap<string, PlistValue> {
   }
   return entries;
 }
-
-function addCargoKey(tables: Map<string, Set<string>>, current: string | undefined, line: string): void {
-  const equals = line.indexOf('=');
-  if (current === undefined || equals === -1) return;
-  tables.get(current)?.add(line.slice(0, equals).trim());
-}
-
-export function cargoTableKeys(path: string): ReadonlyMap<string, ReadonlySet<string>> {
-  const tables = new Map<string, Set<string>>();
-  let current: string | undefined;
-  for (const line of readFileSync(path, 'utf-8').split('\n').map(text => text.trim())) {
-    if (line === '' || line.startsWith('#')) continue;
-    if (line.startsWith('[')) {
-      current = line;
-      tables.set(current, tables.get(current) ?? new Set());
-      continue;
-    }
-    addCargoKey(tables, current, line);
-  }
-  return tables;
-}

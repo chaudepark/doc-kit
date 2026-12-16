@@ -4,16 +4,16 @@ import { test } from 'node:test';
 import {
   SRC_TAURI,
   TAURI_SOURCES,
-  joinedRustSources,
   listRepoFilesDeep,
   readRepoText,
   repoPath,
   sorted,
   assertInOrder,
   countOf,
-  indexOrFail,
 } from './desktop-helpers.ts';
-import { capabilityPermissions, cargoTableKeys, tauriWithGlobalTauri } from './schemas/desktop.ts';
+import { rustFunction } from './rust-syntax.ts';
+import { capabilityPermissions, tauriWithGlobalTauri } from './schemas/desktop.ts';
+import { readToml, tomlTable, tomlValue, type TomlTable } from './schemas/rust-tools.ts';
 
 const NO_BROWSER = 'tests/no-browser-in-tests';
 const BROWSER_LAUNCH_MARKERS = [...['headless', 'remote-debugging'].map(option => '-' + '-' + option), '_find_browser' + '()', 'findBrowser' + '()'];
@@ -35,52 +35,67 @@ test('no test starts a real browser', () => {
   assert.ok(readRepoText('tests/node/harness.js').includes('DOCKIT_BROWSER: FAKE_BROWSER'));
 });
 
-function dependencyTables(rel: string): Record<string, string[]> {
-  const tables = [...cargoTableKeys(repoPath(rel))].filter(([header]) => header.toLowerCase().includes('dependencies') || header.toLowerCase().startsWith('[target.'));
-  return Object.fromEntries(tables.map(([header, keys]) => [header, sorted(keys)]));
+const DEPENDENCY_TABLES = ['dependencies', 'build-dependencies', 'dev-dependencies'];
+
+const keysOf = (manifest: TomlTable, keys: readonly string[]): string[] => sorted(Object.keys(tomlTable(manifest, keys)));
+
+type DependencyTable = readonly [string, string[]];
+
+const tablesIn = (manifest: TomlTable, prefix: readonly string[]): DependencyTable[] =>
+  DEPENDENCY_TABLES.filter(table => tomlValue(manifest, [...prefix, table]) !== undefined).map(table => [[...prefix, table].join('.'), keysOf(manifest, [...prefix, table])] as const);
+
+function dependencyTables(manifest: TomlTable): Record<string, string[]> {
+  const conditions = tomlValue(manifest, ['target']) === undefined ? [] : Object.keys(tomlTable(manifest, ['target']));
+  return Object.fromEntries([...tablesIn(manifest, []), ...conditions.flatMap(condition => tablesIn(manifest, ['target', condition]))]);
 }
 
+const manifestOf = (rel: string): TomlTable => readToml(repoPath(rel));
+
 function assertTheWorkspaceForbidsUnsafe(): void {
-  assert.match(readRepoText('Cargo.toml'), /^\[workspace\.lints\.rust\].*?^unsafe_code\s*=\s*"forbid"/ms);
-  assert.deepEqual(dependencyTables('Cargo.toml'), {});
-  assert.match(readRepoText('crates/dockit-core/Cargo.toml'), /^\[lints\]\s*\nworkspace\s*=\s*true\b/m);
+  const workspace = manifestOf('Cargo.toml');
+  assert.equal(tomlValue(workspace, ['workspace', 'lints', 'rust', 'unsafe_code']), 'forbid');
+  assert.deepEqual(dependencyTables(workspace), {});
+  assert.equal(tomlValue(workspace, ['workspace', 'dependencies']), undefined);
+  const core = manifestOf('crates/dockit-core/Cargo.toml');
+  assert.equal(tomlValue(core, ['lints', 'workspace']), true);
   assert.deepEqual(
-    dependencyTables('crates/dockit-core/Cargo.toml'),
-    { '[dependencies]': ['serde', 'serde_json', 'url'] },
+    dependencyTables(core),
+    { dependencies: ['serde', 'serde_json', 'url'] },
     'url is already in the desktop tree through tauri and parses external links strictly (#109)',
   );
 }
 
 function assertTheStudioDependencies(): void {
-  const studioText = readRepoText(`${SRC_TAURI}/Cargo.toml`);
-  assert.match(studioText, /^\[lints\]\s*\nworkspace\s*=\s*true\b/m);
+  const studio = manifestOf(`${SRC_TAURI}/Cargo.toml`);
+  assert.equal(tomlValue(studio, ['lints', 'workspace']), true);
   assert.deepEqual(
-    dependencyTables(`${SRC_TAURI}/Cargo.toml`),
+    dependencyTables(studio),
     {
-      '[build-dependencies]': ['tauri-build'],
-      '[dependencies]': ['dockit-core', 'tauri', 'tauri-plugin-dialog', 'tauri-plugin-opener'],
-      '[target.\'cfg(target_os = "macos")\'.dependencies]': ['objc2-foundation'],
+      'build-dependencies': ['tauri-build'],
+      dependencies: ['dockit-core', 'tauri', 'tauri-plugin-dialog', 'tauri-plugin-opener'],
+      'target.cfg(target_os = "macos").dependencies': ['objc2-foundation'],
     },
     'tauri-plugin-opener hands a checked http(s) URL to the OS browser after a native confirm (#109); ' +
       'objc2-foundation, already in the tree through tauri, reads the macOS preferred languages safely (#114)',
   );
-  assert.match(studioText, /^objc2-foundation = \{ version = "0\.3", default-features = false, features = \["std", "NSArray", "NSLocale", "NSString"\] \}$/m);
-  assert.match(studioText, /^tauri\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}/m);
-  assert.match(
-    studioText,
-    /^tauri-plugin-dialog = "2"$/m,
+  assert.deepEqual({ ...tomlTable(studio, ['target', 'cfg(target_os = "macos")', 'dependencies', 'objc2-foundation']) }, {
+    version: '0.3',
+    'default-features': false,
+    features: ['std', 'NSArray', 'NSLocale', 'NSString'],
+  });
+  assert.deepEqual({ ...tomlTable(studio, ['dependencies', 'tauri']) }, { version: '2', features: [] });
+  assert.equal(
+    tomlValue(studio, ['dependencies', 'tauri-plugin-dialog']),
+    '2',
     'default features keep the GTK backend on Linux: rfd\'s zenity backend (`xdg-portal`) reports a dialog ' +
       'closed with Escape as the second custom button, which in the external-link confirm is 「開く」',
   );
-  assert.match(studioText, /^tauri-plugin-opener = "2"$/m);
-  assert.match(studioText, /^tauri-build\s*=\s*\{\s*version\s*=\s*"2",\s*features\s*=\s*\[\]\s*\}/m);
+  assert.equal(tomlValue(studio, ['dependencies', 'tauri-plugin-opener']), '2');
+  assert.deepEqual({ ...tomlTable(studio, ['build-dependencies', 'tauri-build']) }, { version: '2', features: [] });
 }
 
 function assertOnlyRustCallsTheOpener(): void {
   assert.deepEqual(capabilityPermissions(repoPath(`${SRC_TAURI}/capabilities/default.json`)), [], NO_WEBVIEW_PERMISSION);
-  assert.ok(!readRepoText(`${TAURI_SOURCES}/lib.rs`).includes('tauri_plugin_opener'), 'the opener is not registered as a plugin: Rust calls its free function');
-  const rustSrc = joinedRustSources(TAURI_SOURCES, '\n');
-  assert.deepEqual(rustSrc.match(/tauri_plugin_opener::\w+/g) ?? [], ['tauri_plugin_opener::open_url']);
   assert.equal(tauriWithGlobalTauri(repoPath(`${SRC_TAURI}/tauri.conf.json`)), false);
 }
 
@@ -103,8 +118,7 @@ const EXTERNAL_LINK_STEPS = [
 ];
 
 function assertTheConfirmComesBeforeTheOpen(cmdSrc: string): void {
-  const start = indexOrFail(cmdSrc, 'pub async fn open_external_url(');
-  const body = cmdSrc.slice(start, indexOrFail(cmdSrc, '\n}\n', start));
+  const { body } = rustFunction(cmdSrc, 'open_external_url');
   assertInOrder(body, EXTERNAL_LINK_STEPS, 'check, then one dialog at a time, then ask, then open only on the open button');
   assert.ok(body.includes('let open_label = lang.text("desktop.dialog.external.open");'));
   assert.equal(countOf(body, 'open_in_browser('), 1);
@@ -113,8 +127,7 @@ function assertTheConfirmComesBeforeTheOpen(cmdSrc: string): void {
 test('external links open only after the rust check and a native confirm', () => {
   const cmdSrc = readRepoText(`${TAURI_SOURCES}/commands.rs`);
   assertTheConfirmComesBeforeTheOpen(cmdSrc);
-  const opener = cmdSrc.slice(indexOrFail(cmdSrc, 'fn open_in_browser('));
-  assert.ok(opener.slice(0, indexOrFail(opener, '\n}\n')).includes('tauri_plugin_opener::open_url(url.as_str(), None::<&str>)'));
+  assert.ok(rustFunction(cmdSrc, 'open_in_browser').body.includes('tauri_plugin_opener::open_url(url.as_str(), None::<&str>)'));
   assert.equal(countOf(cmdSrc, 'open_url('), 1);
   assert.match(readRepoText(`${TAURI_SOURCES}/lib.rs`), /\.manage\(ExternalLinkState::default\(\)\)/);
   assert.deepEqual(
@@ -151,10 +164,4 @@ function assertStudioSourceStaysOffline(rel: string): void {
 test('studio js airgap network and storage static contract', () => {
   const studioSources = ['packages/cli/studio/index.html', ...listRepoFilesDeep('packages/cli/studio/js', /\.[jt]s$/)];
   for (const rel of studioSources) assertStudioSourceStaysOffline(rel);
-});
-
-test('clippy bans std env set var and remove var', () => {
-  const clippyToml = readRepoText('clippy.toml');
-  assert.ok(clippyToml.includes('std::env::set_var'));
-  assert.ok(clippyToml.includes('std::env::remove_var'));
 });
