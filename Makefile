@@ -39,13 +39,14 @@ setup: deps ## Install the dev tools and enable the repository's Git hooks (pre-
 deps: ## Install the dev tools the lockfile pins (pnpm-lock.yaml)
 	pnpm install --frozen-lockfile
 
-build: $(ROLLDOWN) ## Bundle the libraries the product imports into packages/cli/vendor/ (rolldown), rebuild minified kit.css, the page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json) compiled by tsc and minified, the Studio bundle (apps/desktop/dist/index.html), copy the syntax guides into packages/cli/docs/, then make package
+build: $(ROLLDOWN) ## Bundle the libraries the product imports into packages/cli/vendor/ (rolldown), rebuild minified kit.css, the page script (assets/enhance.js) and Studio scripts (studio/scripts.min.json) compiled by tsc and minified, the Studio bundle (apps/desktop/dist/index.html), copy the syntax guides into packages/cli/docs/ and the licence into packages/cli/, then make package
 	$(NODE) scripts/vendor.ts
 	$(DOCKIT) minify
 	$(NODE) scripts/minify-js.ts
 	$(DOCKIT) playground -o apps/desktop/dist/index.html
 	mkdir -p packages/cli/docs
 	cp docs/syntax.en.md docs/syntax.md packages/cli/docs/
+	cp LICENSE packages/cli/LICENSE
 	$(NODE) scripts/build-package.ts
 
 package: $(TSC) ## Build the npm package into packages/cli/dist/ (gitignored): the JavaScript tsc emits from packages/cli (tsconfig.build.json) and the other files package.json's files list names; no .ts ships

@@ -22,6 +22,7 @@ const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish',
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
 const STUDIO_PAGE_FILES = ['package.json', 'assets/kit.css', 'assets/enhance.js', 'studio/index.html', 'studio/js/manifest.json', 'studio/scripts.min.json', 'studio/styles/studio.css'];
 const SYNTAX_GUIDES = ['docs/syntax.en.md', 'docs/syntax.md'];
+const PACKAGE_PAGE = ['README.md', 'LICENSE'];
 const VENDORED_LICENSES = fs.readdirSync(`${PACKAGE_DIR}/vendor`).map(library => `vendor/${library}/LICENSE`);
 const VENDORED_STYLESHEETS = fs.readdirSync(`${PACKAGE_DIR}/vendor`).map(library => `vendor/${library}/index.css`).filter(sheet => fs.existsSync(`${PACKAGE_DIR}/${sheet}`));
 const CHECKOUT_ONLY_SOURCES = new Set(['src/kit.css', 'src/enhance.ts']);
@@ -104,7 +105,7 @@ test.skipIf(NEEDS_TSC)('the npm package is built from the TypeScript sources int
 test.skipIf(NEEDS_TSC)('npm pack takes exactly the files the CLI loads and the Studio page it serves', () => {
   const packed = packedFiles();
   const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
-  const expected = new Set([...filesTheCliLoads(BIN), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES, ...VENDORED_LICENSES, ...VENDORED_STYLESHEETS]);
+  const expected = new Set([...filesTheCliLoads(BIN), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES, ...PACKAGE_PAGE, ...VENDORED_LICENSES, ...VENDORED_STYLESHEETS]);
   assert.deepEqual(packed.map(file => file.path).sort(), [...expected].sort());
   assert.ok(!packed.some(file => file.path.startsWith('src/')), 'the readable sources of the minified assets stay in the repository');
   assert.ok(!packed.some(file => file.path === 'studio/js/app.js'), 'the Studio page ships its scripts prebuilt (studio/scripts.min.json), not as modules');
@@ -150,4 +151,17 @@ test('the readmes install the package by its npm name, on the node version its e
     assert.ok(text.includes(`npm install -g ${NAME}\n`), `${doc} installs ${NAME} from npm`);
     assert.ok(text.includes(`Node.js ${minimum}`), `${doc} names Node.js ${minimum}`);
   }
+});
+
+test.skipIf(NEEDS_TSC)('npm pack ships the package page npmjs.com shows, a readme with absolute links, and the repository licence byte for byte', () => {
+  const packed = packedFiles().map(file => file.path);
+  for (const file of PACKAGE_PAGE) assert.ok(packed.includes(file), `npm pack ships ${file}`);
+  assert.ok(fs.readFileSync(`${PACKAGE_DIR}/LICENSE`).equals(fs.readFileSync(`${REPO}/LICENSE`)), 'packages/cli/LICENSE differs from LICENSE: run make build');
+  const readme = fs.readFileSync(`${BUILT}/README.md`, 'utf-8');
+  const minimum = textAt(recordAt(MANIFEST, 'engines'), 'node').replace('>=', '');
+  assert.ok(readme.includes(`npm install -g ${NAME}\n`), 'the npm page installs the package by its npm name');
+  assert.ok(readme.includes(`Node.js ${minimum}`), `the npm page names Node.js ${minimum}`);
+  const targets = [...readme.matchAll(/\]\((?<target>[^)\s]+)\)|\bsrc="(?<source>[^"]+)"/g)].map(found => found.groups?.['target'] ?? found.groups?.['source'] ?? '');
+  assert.ok(targets.length > 0);
+  assert.deepEqual(targets.filter(target => !target.startsWith('https://')), [], 'npmjs.com cannot follow a relative link out of packages/cli');
 });

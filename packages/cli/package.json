@@ -30,6 +30,8 @@
     "cli/schemas/*.js",
     "docs/syntax.en.md",
     "docs/syntax.md",
+    "README.md",
+    "LICENSE",
     "assets/enhance.js",
     "assets/kit.css",
     "i18n/*.json",
