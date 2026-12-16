@@ -16,6 +16,7 @@ OXLINT := node_modules/.bin/oxlint
 ESLINT := node_modules/.bin/eslint
 OXC_MINIFY := node_modules/oxc-minify/package.json
 TSC := node_modules/.bin/tsc
+CARGO_DENY_VERSION := 0.22.3
 TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts')
 COMMENT_SCOPE ?=
 JS_FILES ?= packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
@@ -91,9 +92,10 @@ typecheck: $(OXLINT) ## Type-check the TypeScript sources (tsc --noEmit, tsconfi
 	@if [ -z "$(TS_SOURCES)" ]; then echo "(skip) no TypeScript sources yet (tsconfig.json include)"; exit 0; fi; \
 	$(TSC) -p tsconfig.json
 
-lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code: Cargo.toml, clippy.toml), and desktop air-gap crate check
+lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, clippy -D warnings (flat code and forbidden calls: Cargo.toml, clippy.toml, apps/desktop/src-tauri/clippy.toml), and cargo-deny's air-gap crate bans (deny.toml)
 	cargo clippy --workspace --all-targets -- -D warnings
-	$(NODE) scripts/check-airgap-deps.js
+	@cargo deny --version 2>/dev/null | grep -qx 'cargo-deny $(CARGO_DENY_VERSION)' || { echo "error: make lint-rust needs cargo-deny $(CARGO_DENY_VERSION): cargo install --locked cargo-deny@$(CARGO_DENY_VERSION)" >&2; exit 1; }
+	cargo deny --locked check bans
 
 lint-rustfmt: ## Run rustfmt --check only (no build, no system libraries)
 	cargo fmt --all -- --check

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { SRC_TAURI, STUDIO_JS, TAURI_SOURCES, countOf, escapeRegExp, joinedRustSources, matchOrFail, readRepoText, repoPath, sorted } from './desktop-helpers.ts';
 import { tauriCommands } from './desktop-ipc-helpers.ts';
 import { extractBalanced } from './desktop-js-scan.ts';
+import { rustFunction, type RustFunction } from './rust-syntax.ts';
 import { pngWidth, tauriBundleIcons } from './schemas/desktop.ts';
 
 const COMMANDS_THAT_ONLY_STORE_A_BOOL = new Set(['set_dirty_state']);
@@ -31,9 +32,8 @@ function assertFileWorkLeavesTheMainThread(cmdSrc: string): void {
 }
 
 function assertOsOpensRunOffTheEventLoop(libSrc: string, cmdSrc: string): void {
-  assert.match(
-    libSrc,
-    /fn dispatch_request\([^)]*\) \{\s*tauri::async_runtime::spawn_blocking\(move \|\|/,
+  assert.ok(
+    rustFunction(libSrc, 'dispatch_request').body.trimStart().startsWith('tauri::async_runtime::spawn_blocking(move ||'),
     'OS opens (drop, Finder) are dispatched from a blocking task, not the event loop',
   );
   assert.ok(!libSrc.includes('build_folder_payload('));
@@ -60,10 +60,16 @@ function assertStudioShowsFailuresAndLimits(appJs: string, workspaceJs: string):
   assert.ok(workspaceJs.includes('res.truncated'), 'a capped project search listing says so');
 }
 
+function searchInFolder(cmdSrc: string): RustFunction {
+  const search = rustFunction(cmdSrc, 'search_in_folder');
+  assert.ok(search.isAsync);
+  assert.equal(search.returnType, 'Result<Vec<SearchHit>, String>');
+  return search;
+}
+
 test('project search outside the grant is an error toast not an empty no matches result issue 87', () => {
   const cmdSrc = readRepoText(`${TAURI_SOURCES}/commands.rs`);
-  const search = matchOrFail(cmdSrc, /pub async fn search_in_folder\([^)]*\) -> Result<Vec<SearchHit>, String> \{/, 'search_in_folder');
-  const body = extractBalanced(cmdSrc, search.index + search[0].length - 1);
+  const { body } = searchInFolder(cmdSrc);
   const grant = body.indexOf('.authorize_dir(&p)');
   const emptyQuery = body.indexOf('query.trim().is_empty()');
   assert.ok(grant !== -1 && emptyQuery !== -1);
@@ -73,8 +79,7 @@ test('project search outside the grant is an error toast not an empty no matches
 });
 
 function assertOnlyOpenAfterConfirmDispatches(libSrc: string): void {
-  const open = matchOrFail(libSrc, /fn open_after_confirm\([^)]*\) \{/, 'lib.rs must route OS opens through open_after_confirm');
-  const body = extractBalanced(libSrc, open.index + open[0].length - 1);
+  const { body } = rustFunction(libSrc, 'open_after_confirm');
   assert.ok(body.includes('.is_dirty()'));
   assert.ok(body.includes('discard_prompt('));
   assert.ok(body.includes('dispatch_request('));

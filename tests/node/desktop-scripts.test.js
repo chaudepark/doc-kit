@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { REPO, temporaryDirectory } from './run.js';
-import { findForbiddenDeps, main as checkAirgap } from '../../scripts/check-airgap-deps.js';
 import {
   ScriptExit,
   buildInfoPlist,
@@ -181,27 +180,3 @@ test('collect-release-assets collects the bundles and reads the macos version as
   assert.match(workflow, /\n {10}node scripts\/collect-release-assets\.js \\\n {12}--bundles /);
 });
 
-test('check-airgap-deps names banned crates and tokio with net, and make lint-rust runs it', t => {
-  const clean = 'doc-kit-studio v0.9.0\ntokio v1.54.1 bytes,default,fs,io-util,rt,rt-multi-thread,sync\ntauri v2.13.0 default\n';
-  assert.deepEqual(findForbiddenDeps(clean, 'aarch64-apple-darwin'), []);
-  const bad = 'doc-kit-studio v0.9.0\nsocket2 v0.5.7 all\ntokio v1.54.1 bytes,net,rt\nreqwest v0.12.0 default\n\n  tokio v1.54.1 net\n';
-  assert.deepEqual(findForbiddenDeps(bad, 'x86_64-pc-windows-msvc'), [
-    'x86_64-pc-windows-msvc:reqwest',
-    'x86_64-pc-windows-msvc:socket2',
-    'x86_64-pc-windows-msvc:tokio[net]',
-  ]);
-  assert.deepEqual(findForbiddenDeps('tokio v1.54.1\ntokio net\n', 't'), [], 'tokio without a feature list passes');
-
-  const errors = t.mock.method(console, 'error', () => {});
-  const targets = [];
-  assert.equal(checkAirgap(target => (targets.push(target), clean)), 0);
-  assert.deepEqual(targets, ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-gnu', 'x86_64-pc-windows-msvc']);
-  assert.equal(checkAirgap(target => (target.includes('windows') ? bad : 'openssl v0.10.0 default\n')), 1);
-  assert.deepEqual(errors.mock.calls.map(call => call.arguments), [[
-    "error: forbidden network/TLS crate or tokio/net feature in desktop dependency tree: ['aarch64-apple-darwin:openssl', "
-      + "'x86_64-apple-darwin:openssl', 'x86_64-pc-windows-msvc:reqwest', 'x86_64-pc-windows-msvc:socket2', "
-      + "'x86_64-pc-windows-msvc:tokio[net]', 'x86_64-unknown-linux-gnu:openssl']",
-  ]]);
-
-  assert.match(MAKEFILE, /^lint-rust:[^\n]*\n(?:\t[^\n]*\n)*?\t\$\(NODE\) scripts\/check-airgap-deps\.js$/m);
-});

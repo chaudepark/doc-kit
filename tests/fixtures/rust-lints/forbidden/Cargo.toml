@@ -1,0 +1,10 @@
+[package]
+name = "forbidden-calls"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+tauri-plugin-opener = { path = "../opener" }

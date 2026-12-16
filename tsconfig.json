@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "esnext",
     "lib": ["esnext", "dom", "dom.iterable"],
-    "types": ["node"],
+    "types": ["node", "emscripten"],
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "strict": true,

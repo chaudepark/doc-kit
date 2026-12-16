@@ -1,5 +1,8 @@
 allowBuilds:
   '@polylint/uncomment': false
+  tree-sitter-rust: false
 overrides:
   '@polylint/uncomment>tar': '-'
   '@polylint/uncomment>adm-zip': '-'
+  tree-sitter-rust>node-addon-api: '-'
+  tree-sitter-rust>node-gyp-build: '-'

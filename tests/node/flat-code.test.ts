@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { strip } from '../../scripts/hooks/schemas/text.ts';
 import { REPO, readRepoText, readWorkflow, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { commentViolations, oxlintRules, ruleMaximum } from './schemas/repository-json.ts';
-import { integerSetting } from './schemas/repository-text.ts';
+import { readToml, tomlValue } from './schemas/rust-tools.ts';
 import { workflowJobs, workflowSteps } from './schemas/repository-workflows.ts';
 
 const UNCOMMENT = `${REPO}/node_modules/.bin/uncomment`;
@@ -65,11 +65,13 @@ function assertOxlintRefusesNesting(): void {
 }
 
 function assertClippyRefusesNesting(): void {
-  const cargo = readRepoText('Cargo.toml');
-  for (const lint of CLIPPY_LINTS) assert.match(cargo, new RegExp(`^${lint} = "deny"$`, 'm'));
-  const clippy = readRepoText('clippy.toml');
-  assert.ok(integerSetting(clippy, 'excessive-nesting-threshold') <= 3);
-  assert.ok(integerSetting(clippy, 'cognitive-complexity-threshold') <= 10);
+  const cargo = readToml(`${REPO}/Cargo.toml`);
+  for (const lint of CLIPPY_LINTS) assert.equal(tomlValue(cargo, ['workspace', 'lints', 'clippy', lint]), 'deny', lint);
+  for (const rel of ['clippy.toml', 'apps/desktop/src-tauri/clippy.toml']) {
+    const clippy = readToml(`${REPO}/${rel}`);
+    assert.ok(Number(tomlValue(clippy, ['excessive-nesting-threshold'])) <= 3, rel);
+    assert.ok(Number(tomlValue(clippy, ['cognitive-complexity-threshold'])) <= 10, rel);
+  }
 }
 
 const ciRuns = (): Set<string> => new Set(workflowSteps(readWorkflow('test.yml')).flatMap(step => (step.run === undefined ? [] : [strip(step.run)])));

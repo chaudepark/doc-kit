@@ -9,7 +9,6 @@ import {
   collapsedWhitespace,
   i18nCatalogs,
   joinedRustSources,
-  matchOrFail,
   readRepoText,
   repoPath,
   rustSources,
@@ -17,8 +16,8 @@ import {
   withoutWhitespace,
 } from './desktop-helpers.ts';
 import { ipcArgumentKeys, nativeMenu } from './desktop-ipc-helpers.ts';
-import { extractBalanced } from './desktop-js-scan.ts';
 import { JAPANESE_TEXT, userFacingRustLiterals } from './desktop-rust-literals.ts';
+import { rustFunction } from './rust-syntax.ts';
 import { plistTopLevel } from './schemas/desktop.ts';
 
 const LITERAL_SCAN_SAMPLE = [
@@ -28,6 +27,8 @@ const LITERAL_SCAN_SAMPLE = [
   'fn d() { x.expect("error while building"); let _s = "desktop.menu.file-new"; }\n',
   '#[cfg(test)]\nmod tests {\n    fn t() { let _s = "未保存"; if x { let _s = "no such key"; } }\n}\n',
   'fn e() { let _s = "Access denied: outside"; }\n',
+  'fn f<\'a>(x: &\'a str) -> &\'a str { /* /* */ let _s = "Hidden in a comment"; */ let _c = \'}\'; x }\n',
+  'fn g() { let _s = "Shown after a nested comment"; panic!("never shown here"); }\n',
 ].join('');
 
 test('the rust literal scan finds japanese and english prose outside test modules issue 114', () => {
@@ -36,6 +37,7 @@ test('the rust literal scan finds japanese and english prose outside test module
     [2, 'Raw text with "quotes" inside'],
     [3, 'Line one and more'],
     [10, 'Access denied: outside'],
+    [12, 'Shown after a nested comment'],
   ]);
 });
 
@@ -103,10 +105,11 @@ function assertTheOsLocaleChoosesTheLanguage(libSrc: string): void {
 }
 
 function assertSetLanguageRebuildsTheMenus(cmdSrc: string): void {
-  const setLanguage = matchOrFail(cmdSrc, /pub async fn set_language\(([^)]*)\) -> Result<\(\), String> \{/, 'Studio tells Rust its language through set_language');
-  assert.deepEqual(sorted(ipcArgumentKeys('set_language', setLanguage[1] ?? '')), ['lang']);
-  const body = extractBalanced(cmdSrc, setLanguage.index + setLanguage[0].length - 1);
-  assertInOrder(body, ['Language::named(&lang)', '.set(language)', 'build_app_menu(&app, language)', '.set_menu(']);
+  const setLanguage = rustFunction(cmdSrc, 'set_language');
+  assert.ok(setLanguage.isAsync && setLanguage.attributes.includes('#[tauri::command]'), 'Studio tells Rust its language through set_language');
+  assert.equal(setLanguage.returnType, 'Result<(), String>');
+  assert.deepEqual(sorted(ipcArgumentKeys(setLanguage)), ['lang']);
+  assertInOrder(setLanguage.body, ['Language::named(&lang)', '.set(language)', 'build_app_menu(&app, language)', '.set_menu(']);
 }
 
 test('the desktop language follows the os locale and studio set language rebuilds the menus issue 114', () => {

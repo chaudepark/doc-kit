@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 
 export const JS_QUOTES = '\'"`';
-export const RUST_QUOTES = '"';
 
 interface ScanRules {
   readonly quotes: string;

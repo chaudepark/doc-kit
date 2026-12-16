@@ -14,9 +14,9 @@ const RUST_BUILD_INPUT_FILES = new Set([
   'rust-toolchain.toml',
   'rustfmt.toml',
   'clippy.toml',
+  'deny.toml',
   '.gitattributes',
   'scripts/bundle-macos-app.js',
-  'scripts/check-airgap-deps.js',
   'scripts/collect-release-assets.js',
 ]);
 const RUST_BUILD_INPUT_FOLDERS = ['crates/', 'apps/desktop/', 'packages/cli/'];

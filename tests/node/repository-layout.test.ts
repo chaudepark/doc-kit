@@ -8,7 +8,6 @@ const MOVED_FILES = [
   'apps/desktop/src-tauri/Cargo.toml',
   'apps/desktop/README.md',
   'scripts/bundle-macos-app.js',
-  'scripts/check-airgap-deps.js',
   'scripts/collect-release-assets.js',
   'packages/cli/package.json',
   'packages/cli/bin/dockit.ts',

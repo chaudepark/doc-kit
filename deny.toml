@@ -1,0 +1,33 @@
+[graph]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+exclude-dev = true
+
+[bans]
+multiple-versions = "allow"
+deny = [
+    { crate = "socket2", reason = "A socket layer: the desktop app opens no network socket (SECURITY.md)." },
+    { crate = "mio", reason = "A socket layer: the desktop app opens no network socket (SECURITY.md)." },
+    { crate = "rustls", reason = "A TLS stack: the desktop app makes no network connection (SECURITY.md)." },
+    { crate = "native-tls", reason = "A TLS stack: the desktop app makes no network connection (SECURITY.md)." },
+    { crate = "openssl", reason = "A TLS stack: the desktop app makes no network connection (SECURITY.md)." },
+    { crate = "openssl-sys", reason = "A TLS stack: the desktop app makes no network connection (SECURITY.md)." },
+    { crate = "schannel", reason = "A TLS stack: the desktop app makes no network connection (SECURITY.md)." },
+    { crate = "h2", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "httparse", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "curl", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "curl-sys", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "hyper", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "reqwest", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "ureq", reason = "An HTTP client or protocol: the desktop app makes no network request (SECURITY.md)." },
+    { crate = "tauri-plugin-http", reason = "Gives the WebView an HTTP client (SECURITY.md)." },
+    { crate = "tauri-plugin-updater", reason = "Downloads updates: the desktop app never reaches the network (SECURITY.md)." },
+    { crate = "tauri-plugin-shell", reason = "Runs programs and opens URLs past the native confirm (SECURITY.md)." },
+]
+features = [
+    { crate = "tokio", deny = ["net"], reason = "Sockets in the async runtime: the desktop app opens no network socket (SECURITY.md)." },
+]
