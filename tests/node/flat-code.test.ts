@@ -115,7 +115,7 @@ function assertPreCommitRunsAndLintsTheNodeSources(): void {
   const preCommit = readRepoText('.githooks/pre-commit');
   assert.ok(preCommit.includes('make test-node'));
   assert.ok(preCommit.includes('packages/cli/(studio/js|src|cli|bin)|scripts|tests/node'), 'the readable sources are linted, never the minified assets');
-  assert.ok(preCommit.includes('|scripts/*.js|'), 'a staged dev script runs the Node tests');
+  assert.ok(preCommit.includes('|scripts/*.ts|'), 'a staged dev script runs the Node tests');
 }
 
 test('make ci pre commit and ci run the node cli tests and lint its sources issue 132', () => {

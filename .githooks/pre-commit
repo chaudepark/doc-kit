@@ -54,7 +54,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    .github/*|vitest.config.ts|Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
+    .github/*|vitest.config.ts|Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
       HAS_CORE=1
       ;;
   esac

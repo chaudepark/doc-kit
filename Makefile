@@ -6,7 +6,7 @@ HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 NODE ?= node
 DOCKIT := $(NODE) packages/cli/bin/dockit.ts
-STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/manifest.json packages/cli/studio/scripts.min.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/i18n/*.json packages/cli/cli/*.js packages/cli/cli/*.ts packages/cli/cli/schemas/*.ts packages/cli/bin/*.js packages/cli/bin/*.ts) packages/cli/src/kit.css
+STUDIO_SRCS := $(wildcard packages/cli/studio/index.html packages/cli/studio/js/manifest.json packages/cli/studio/scripts.min.json packages/cli/studio/styles/*.css packages/cli/assets/* packages/cli/i18n/*.json packages/cli/cli/*.ts packages/cli/cli/schemas/*.ts packages/cli/bin/*.js packages/cli/bin/*.ts) packages/cli/src/kit.css
 WEB := apps/web
 SHOWCASE_SRCS := $(WEB)/showcase/index.md $(sort $(filter-out $(WEB)/showcase/index.md,$(wildcard $(WEB)/showcase/*.md)))
 SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCASE_SRCS))
@@ -88,7 +88,7 @@ $(OXLINT) $(ESLINT) $(STYLELINT) $(ROLLDOWN) $(UNCOMMENT) $(TSC) $(VITEST): pack
 	@touch $@
 
 lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the Studio, page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone), then the syntax rules oxlint lacks (eslint, eslint.config.js alone); JS_FILES= narrows both
-	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
+	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
 	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
 	$(ESLINT) --config eslint.config.js --max-warnings 0 --no-warn-ignored $(JS_FILES)
 
