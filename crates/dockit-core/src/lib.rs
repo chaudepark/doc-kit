@@ -11,7 +11,7 @@ pub use external::{
     check_external_url, ExternalUrl, ExternalUrlError, PromptGate, PromptTicket,
     MAX_EXTERNAL_URL_LEN,
 };
-pub use i18n::{languages, locale_tags_from_env, Language, LanguageSetting, BASE_LANGUAGE};
+pub use i18n::{languages, os_language, Language, LanguageSetting, BASE_LANGUAGE};
 pub use launch::{launch_request_from_args, InitialOpen, OpenQueue, OpenRequest};
 pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
@@ -85,7 +85,7 @@ mod desktop_shell_imports_these_names_from_the_crate_root {
         let setting = crate::LanguageSetting::new(ja);
         assert_eq!(setting.get(), ja);
         assert_eq!(crate::languages()[0], crate::BASE_LANGUAGE);
-        assert_eq!(crate::locale_tags_from_env(|_| None), Vec::<String>::new());
+        let _from_the_os: crate::Language = crate::os_language();
     }
 }
 

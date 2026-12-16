@@ -1,11 +1,10 @@
 mod commands;
-mod locale;
 mod menu;
 
 use commands::{language, show_unsaved_changes_dialog, DirtyState, ExternalLinkState, ScopeState};
 use dockit_core::{
-    is_allowed_webview_navigation, js_json, CloseDecision, InitialTarget, LanguageSetting,
-    ListingCache, OpenQueue, OpenRequest,
+    is_allowed_webview_navigation, js_json, os_language, CloseDecision, InitialTarget,
+    LanguageSetting, ListingCache, OpenQueue, OpenRequest,
 };
 use tauri::Manager;
 
@@ -172,7 +171,7 @@ pub fn run() {
         .manage(ScopeState::default())
         .manage(DirtyState::default())
         .manage(ExternalLinkState::default())
-        .manage(LanguageSetting::new(locale::os_language()))
+        .manage(LanguageSetting::new(os_language()))
         .plugin(tauri_plugin_dialog::init())
         .plugin(main_frame_navigation_guard_beside_csp_frame_src_none())
         .setup(|app| {
