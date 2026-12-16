@@ -3,15 +3,14 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { afterAll, describe, expect, onTestFinished, test } from 'vitest';
-import { closeServer, portOf, serveOnFreePort } from '../../packages/cli/cli/loopback-server.ts';
+import { type LoopbackServer, closeServer, portOf, serveOnFreePort } from '../../packages/cli/cli/loopback-server.ts';
 import { STUDIO_MAX_POST_BYTES } from '../../packages/cli/cli/studio-api.ts';
 import { StudioFileRefused } from '../../packages/cli/cli/studio-files.ts';
+import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
 import { makeStudioServer } from '../../packages/cli/cli/studio.ts';
 import { listedFileNames, jsonBody } from './schemas/studio-api.ts';
 import { type Headers, type HttpResponse, netPortOf, rawRequest, request, scratchDir, textOf } from './server-requests.ts';
 import { fakeStudio } from './studio-fixtures.ts';
-import { STUDIO_SCRIPTS_FILE } from '../../packages/cli/cli/studio-scripts.ts';
-import type { LoopbackServer } from '../../packages/cli/cli/loopback-server.ts';
 
 interface StudioWorkspace {
   readonly root: string;
