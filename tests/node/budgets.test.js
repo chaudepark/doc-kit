@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { BENCH_INPUTS, REFERENCE_CALIBRATION_MS, REFERENCE_MACHINE, generatedInputs, measureInterleaved, median, readBenchInput, slowdownOf } from './bench.js';
+import { BENCH_INPUTS, REFERENCE_CALIBRATION_MS, REFERENCE_MACHINE, generatedInputs, measureInterleaved, median, readBenchInput, slowdownOf } from './bench.ts';
 
 const SKIP_ON_CI = process.env.CI ? 'timing budgets hold locally in make ci: shared CI runners are slower and too noisy for them' : false;
 
-test('the bench inputs are the ones node tests/node/bench.js --write-inputs generates issue 131', () => {
+test('the bench inputs are the ones node tests/node/bench.ts --write-inputs generates issue 131', () => {
   for (const [file, text] of Object.entries(generatedInputs(readBenchInput('small.md.txt')))) {
-    assert.equal(readBenchInput(file), text, `${file} is stale: run node tests/node/bench.js --write-inputs`);
+    assert.equal(readBenchInput(file), text, `${file} is stale: run node tests/node/bench.ts --write-inputs`);
   }
 });
 

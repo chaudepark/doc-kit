@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as plist from 'plist';
 import { test } from 'vitest';
-import { REPO, temporaryDirectory } from './run.js';
+import { REPO, temporaryDirectory } from './run.ts';
 import {
   ScriptExit,
   buildAppPlist,

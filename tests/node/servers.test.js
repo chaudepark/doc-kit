@@ -18,8 +18,8 @@ import { StudioFileRefused } from '../../packages/cli/cli/studio-files.ts';
 import { STUDIO_SCRIPTS_FILE, StudioAssetError, classicScriptSource, studioJsModules, vendoredStylesheets } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
 import { identifierName, parseJs } from './js-ast.ts';
-import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
-import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.js';
+import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.ts';
+import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio-dom.ts';
 
 const CHILD_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', LANG: 'C', DOCKIT_BROWSER: NO_BROWSER };
 

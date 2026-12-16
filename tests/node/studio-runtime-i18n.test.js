@@ -5,8 +5,8 @@ import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/stud
 import { i18nFill } from '../../packages/cli/studio/js/i18n.ts';
 import { jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
 import { callsTo, readJs, stringValue } from './js-ast.ts';
-import { REPO } from './run.js';
-import { STUDIO_JS_DIR, isStudioModuleSource, studioModuleName, withStudio } from './studio-dom.js';
+import { REPO } from './run.ts';
+import { STUDIO_JS_DIR, isStudioModuleSource, studioModuleName, withStudio } from './studio-dom.ts';
 
 const STUDIO_PAGE = `${REPO}/packages/cli/studio/index.html`;
 const catalog = lang => JSON.parse(fs.readFileSync(`${REPO}/packages/cli/i18n/${lang}.json`, 'utf-8'));
@@ -40,7 +40,7 @@ function seenElement(element) {
   return { dataset: catalogDataset(element), text: element.textContent, title: element.getAttribute('title'), label: element.getAttribute('aria-label'), placeholder: element.getAttribute('placeholder') };
 }
 
-function studioSnapshot({ window, document, binding, byId }, invoke, removeItem) {
+function studioSnapshot({ view: window, document, binding, byId }, invoke, removeItem) {
   const picker = byId('lang-pick');
   return structuredClone({
     lang: document.documentElement.lang,
@@ -66,7 +66,7 @@ function studioSnapshot({ window, document, binding, byId }, invoke, removeItem)
 async function runStudio({ languages, storage = {}, tauri = false, choices = [], catalogs = null }) {
   const invoke = vi.fn(async () => null);
   return withStudio({ languages, storage, desktop: tauri ? invoke : null, catalogs }, async studio => {
-    const { window, byId, binding } = studio;
+    const { view: window, byId, binding } = studio;
     const removeItem = vi.spyOn(window.localStorage, 'removeItem');
     const snapshot = () => studioSnapshot(studio, invoke, removeItem);
     const seeAfterANewDocument = async () => {

@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { CORPUS, corpusMarkdown } from './harness.js';
-import { REPO, dockit, temporaryDirectory } from './run.js';
-import { shippedStudioCompiler, withStudio } from './studio-dom.js';
+import { CORPUS, corpusMarkdown } from './harness.ts';
+import { REPO, dockit, temporaryDirectory } from './run.ts';
+import { shippedStudioCompiler, withStudio } from './studio-dom.ts';
 
 const KITCHEN_SINK = `${REPO}/tests/fixtures/kitchen_sink.md`;
 const DANGEROUS_URI_SCHEMES = ['javascript:', 'vbscript:', 'data:', 'file:'];
@@ -241,7 +241,7 @@ const typeOver = (editor, text) => {
   editor.ownerDocument.execCommand('insertText', false, text);
 };
 
-function savingIn({ window, binding, byId }, fetch) {
+function savingIn({ view: window, binding, byId }, fetch) {
   return {
     window,
     editor: byId('ed'),
@@ -365,7 +365,7 @@ const browserSavesKeepToTheirDocument = fetch => async studio => {
   await assertAnInFlightSaveAsKeepsToItsDocument(saving);
 };
 
-const desktopSavesKeepToTheirDocument = desktop => async ({ window, binding, byId }) => {
+const desktopSavesKeepToTheirDocument = desktop => async ({ view: window, binding, byId }) => {
   const { openByPath, loadPreset, doUndo, saveFile, markDirty, appState } = bindingsOf(binding, SAVING);
   const editor = byId('ed');
   const asked = command => desktop.mock.calls.some(([called]) => called === command);
@@ -425,7 +425,7 @@ const IME_KEYS_IN_THE_EDITOR = [
 ];
 const IME_KEYS_IN_A_FIELD = [{ key: 'Enter', isComposing: true }, { key: 'Enter', keyCode: 229 }, { key: 'Escape', isComposing: true }];
 
-function assertTheEditorLetsTheImeCompose({ window, byId }) {
+function assertTheEditorLetsTheImeCompose({ view: window, byId }) {
   const editor = byId('ed');
   editor.value = '- item';
   editor.setSelectionRange(editor.value.length, editor.value.length);
@@ -441,7 +441,7 @@ function assertTheEditorLetsTheImeCompose({ window, byId }) {
   assert.strictEqual(editor.value, '- item\n- ');
 }
 
-function assertThePaletteLetsTheImeCompose({ window, binding, byId }) {
+function assertThePaletteLetsTheImeCompose({ view: window, binding, byId }) {
   const editor = byId('ed');
   editor.value = '# Keep my document';
   binding('openCmd')();
@@ -456,7 +456,7 @@ function assertThePaletteLetsTheImeCompose({ window, binding, byId }) {
   }
 }
 
-function assertTheFindBarLetsTheImeCompose({ window, binding, byId }) {
+function assertTheFindBarLetsTheImeCompose({ view: window, binding, byId }) {
   binding('openFind')(true);
   byId('find-in').value = 'Keep';
   const fieldsAndKeys = [byId('find-in'), byId('rep-in')].flatMap(field => IME_KEYS_IN_A_FIELD.map(init => [field, init]));
@@ -485,7 +485,7 @@ function commitTheCompositionWithEnter(window, field) {
   return enter;
 }
 
-function assertAnEnterRightAfterCompositionEndCommitsOnly({ window, binding, byId }) {
+function assertAnEnterRightAfterCompositionEndCommitsOnly({ view: window, binding, byId }) {
   const editor = byId('ed');
   binding('setDocument')({ text: '- 日本と日本' });
   editor.focus();
@@ -560,7 +560,7 @@ function assertUndoGroupsTypingByWhatWasTyped(studio) {
   assert.strictEqual(n(), 3, 'a space starts the next undo step, so each typed word undoes on its own');
 }
 
-function findAndReplaceIn({ window, document, binding, byId, click }) {
+function findAndReplaceIn({ view: window, document, binding, byId, click }) {
   const editor = byId('ed');
   const count = () => byId('find-cnt').textContent;
   const selected = () => editor.value.slice(editor.selectionStart, editor.selectionEnd);
@@ -625,7 +625,7 @@ function recordedObjectUrls(window) {
   return { created, revoked };
 }
 
-async function assertBrowserFailuresAreShown({ window, binding, byId }) {
+async function assertBrowserFailuresAreShown({ view: window, binding, byId }) {
   const toast = byId('toast');
   const runCommand = binding('runCommand');
   const setDocument = binding('setDocument');
@@ -778,7 +778,7 @@ const EXTERNAL_URLS_REFUSED_WITH_THEIR_REASON = {
 };
 
 function assertExternalLinksAskFirst(studio) {
-  const { window, binding, byId, click } = studio;
+  const { view: window, binding, byId, click } = studio;
   const checkExternalUrl = url => structuredClone(binding('checkExternalUrl')(url));
   const openExternalLink = binding('openExternalLink');
   const toast = byId('toast');
@@ -851,7 +851,7 @@ function assertTheBrowserRunsEveryShortcut({ binding, byId, key }) {
   binding('closeCmd')();
 }
 
-function assertTheNativeMenuOwnsItsShortcuts({ window, binding, byId, key }) {
+function assertTheNativeMenuOwnsItsShortcuts({ view: window, binding, byId, key }) {
   const modeAtLaunch = byId('st-split').dataset.mode;
   assert.equal(modeAtLaunch, 'split');
   assert.strictEqual(key('2', { ctrlKey: true }), false);
@@ -1091,7 +1091,7 @@ function assertNothingSecretWasWritten(written) {
   }
 }
 
-const desktopStorageHoldsNoDraftOrPath = writes => ({ window, binding, byId }) => {
+const desktopStorageHoldsNoDraftOrPath = writes => ({ view: window, binding, byId }) => {
   const store = window.localStorage;
   assert.equal(store.getItem('dk-studio-draft'), null, 'desktop startup must purge dk-studio-draft');
   assert.equal(store.getItem('dk-last-folder'), null, 'desktop startup must purge dk-last-folder');

@@ -10,7 +10,7 @@ import { parseHtml } from '../../packages/cli/cli/html-parser.ts';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.ts';
 import { AGENT_BRIEF } from '../../packages/cli/cli/findings.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
-import { DOCKIT_JS, REPO, dockit, temporaryDirectory } from './run.js';
+import { DOCKIT_JS, REPO, dockit, temporaryDirectory } from './run.ts';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { Writable } from 'node:stream';
 import { test } from 'vitest';
 import { runMenu } from '../../packages/cli/cli/menu.ts';
-import { REPO, inPool, recordedOutcome, write } from './harness.js';
+import { REPO, inPool, recordedOutcome, write } from './harness.ts';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
 import fs from 'node:fs';

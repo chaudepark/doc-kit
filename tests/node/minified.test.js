@@ -9,10 +9,10 @@ import { loadKitCss } from '../../packages/cli/cli/css.ts';
 import { ENHANCE_JS, buildMarkdownFile, withReaderText } from '../../packages/cli/cli/page.ts';
 import { catalogsDeclaration } from '../../packages/cli/cli/playground.ts';
 import { classicScriptSource, studioJsModules } from '../../packages/cli/cli/studio-scripts.ts';
-import { pageScriptJs } from './page-script.js';
-import { REPO } from './run.js';
+import { pageScriptJs } from './page-script.ts';
+import { REPO } from './run.ts';
 import { ENHANCE_OUTPUT } from '../../scripts/minify-js.ts';
-import { newWindow, studioModuleJs, studioPage } from './studio-dom.js';
+import { newWindow, studioModuleJs, studioPage } from './studio-dom.ts';
 
 const STUDIO_DIR = `${REPO}/packages/cli/studio`;
 const read = file => fs.readFileSync(file, 'utf-8');

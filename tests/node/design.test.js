@@ -7,9 +7,9 @@ import { purpleColors } from '../../packages/cli/cli/colors.ts';
 import { minifyCss } from '../../packages/cli/cli/css.ts';
 import { auditWcagCss } from '../../packages/cli/cli/wcag.ts';
 import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.ts';
-import { declarationList, declarations, everyDeclaration, stylesheet, topLevelSelectors } from './css-ast.js';
-import { pageScriptFiles } from './page-script.js';
-import { REPO } from './run.js';
+import { declarationList, declarations, everyDeclaration, stylesheet, topLevelSelectors } from './css-ast.ts';
+import { pageScriptFiles } from './page-script.ts';
+import { REPO } from './run.ts';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;

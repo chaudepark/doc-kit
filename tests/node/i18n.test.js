@@ -9,9 +9,9 @@ import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { isUserFacingText, jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
-import { pageScriptFiles, pageScriptSources } from './page-script.js';
-import { REPO, temporaryDirectory } from './run.js';
-import { newWindow } from './studio-dom.js';
+import { pageScriptFiles, pageScriptSources } from './page-script.ts';
+import { REPO, temporaryDirectory } from './run.ts';
+import { newWindow } from './studio-dom.ts';
 import { PAGE_SCRIPT_DIR } from '../../scripts/minify-js.ts';
 
 const I18N_DIR = `${REPO}/packages/cli/i18n`;

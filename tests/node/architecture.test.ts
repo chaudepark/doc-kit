@@ -29,8 +29,8 @@ test('no test starts a real browser', () => {
   assert.equal(existsSync(repoPath(NO_BROWSER)), false);
   const tests = listRepoFilesDeep('tests/node', /\.[jt]s$/);
   assert.deepEqual(tests.flatMap(linesThatLaunchABrowser), [], 'a test would start a real browser, which reaches the macOS keychain');
-  assert.ok(readRepoText('tests/node/run.js').includes('export const NO_BROWSER = `${REPO}/tests/no-browser-in-tests`;'));
-  assert.ok(readRepoText('tests/node/harness.js').includes('DOCKIT_BROWSER: FAKE_BROWSER'));
+  assert.ok(readRepoText('tests/node/run.ts').includes('export const NO_BROWSER = `${REPO}/tests/no-browser-in-tests`;'));
+  assert.ok(readRepoText('tests/node/harness.ts').includes('DOCKIT_BROWSER: FAKE_BROWSER'));
 });
 
 const DEPENDENCY_TABLES = ['dependencies', 'build-dependencies', 'dev-dependencies'];

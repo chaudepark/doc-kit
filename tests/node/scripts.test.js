@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { test } from 'vitest';
-import { REPO, temporaryDirectory } from './run.js';
+import { REPO, temporaryDirectory } from './run.ts';
 import { rustRunnerOses } from '../../scripts/ci-plan.ts';
 import * as buildPackage from '../../scripts/build-package.ts';
 import * as minifyJs from '../../scripts/minify-js.ts';

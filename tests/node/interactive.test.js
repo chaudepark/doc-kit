@@ -5,7 +5,7 @@ import { beforeAll, describe, test, vi } from 'vitest';
 import { parserUsage } from '../../packages/cli/cli/help.ts';
 import { uiLang } from '../../packages/cli/cli/lang.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
-import { DOCKIT_JS, NO_BROWSER, REPO, temporaryDirectory } from './run.js';
+import { DOCKIT_JS, NO_BROWSER, REPO, temporaryDirectory } from './run.ts';
 
 const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
 const withoutKeys = (env, keys) => Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));

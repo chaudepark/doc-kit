@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'vitest';
-import { REPO } from './run.js';
+import { REPO } from './run.ts';
 
 const STYLELINT = `${REPO}/node_modules/.bin/stylelint`;
 const FIXTURES = 'tests/fixtures/stylelint';

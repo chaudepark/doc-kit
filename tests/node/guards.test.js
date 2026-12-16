@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'vitest';
 import { compileMd, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';
-import { REPO, dockit, temporaryDirectory } from './run.js';
+import { REPO, dockit, temporaryDirectory } from './run.ts';
 
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const read = file => fs.readFileSync(file, 'utf-8');

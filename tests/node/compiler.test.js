@@ -5,7 +5,7 @@ import { checkPageHtml } from '../../packages/cli/cli/check.ts';
 import { loadKitCss } from '../../packages/cli/cli/css.ts';
 import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';
 import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { REPO, dockit, temporaryDirectory } from './run.js';
+import { REPO, dockit, temporaryDirectory } from './run.ts';
 
 const SRC_SAMPLE = `${REPO}/apps/web/sample.md`;
 

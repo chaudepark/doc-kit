@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
 import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-package.ts';
-import { DOCKIT_JS, REPO, temporaryDirectory } from './run.js';
+import { DOCKIT_JS, REPO, temporaryDirectory } from './run.ts';
 
 const PACKAGE_DIR = `${REPO}/packages/cli`;
 const NEEDS_TSC = !fs.existsSync(`${REPO}/node_modules/.bin/tsc`) && 'make deps installs typescript, which builds the package';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'vitest';
-import { CORPUS, REPO, copy, corpusMarkdown, inPool, recordedOutcome, trackedFiles, write } from './harness.js';
+import { CORPUS, REPO, copy, corpusMarkdown, inPool, recordedOutcome, trackedFiles, write } from './harness.ts';
 
 const MARKDOWN = corpusMarkdown();
 const SPEC_FRAGMENTS = trackedFiles('tests/spec/*.html');

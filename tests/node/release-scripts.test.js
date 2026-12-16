@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, vi } from 'vitest';
 import zlib from 'node:zlib';
 import { packTar } from 'modern-tar';
-import { REPO, temporaryDirectory } from './run.js';
+import { REPO, temporaryDirectory } from './run.ts';
 import { jobNamed, parseWorkflow, scriptOf } from './schemas/repository-workflows.ts';
 import { which } from '../../packages/cli/cli/browser.ts';
 import * as releaseChangelog from '../../scripts/release-changelog.ts';

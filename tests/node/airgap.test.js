@@ -6,7 +6,7 @@ import { test } from 'vitest';
 import { ESLint } from 'eslint';
 import { parseSync, Visitor } from 'rolldown/utils';
 import { parseHtml } from '../../packages/cli/cli/html-parser.ts';
-import { REPO, temporaryDirectory } from './run.js';
+import { REPO, temporaryDirectory } from './run.ts';
 
 const OXLINT = `${REPO}/node_modules/.bin/oxlint`;
 const NEEDS_DEPS = !fs.existsSync(OXLINT) && 'make deps installs oxlint and eslint';

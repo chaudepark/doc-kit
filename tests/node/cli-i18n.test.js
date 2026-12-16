@@ -8,7 +8,7 @@ import { cliLang, uiLang } from '../../packages/cli/cli/lang.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { userFacingLiterals } from './i18n-scan.ts';
-import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
+import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.ts';
 
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const LOCALE_AND_CI = ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE', 'CI', 'NO_COLOR', 'FORCE_COLOR', 'NODE_DISABLE_COLORS'];

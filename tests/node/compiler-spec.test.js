@@ -7,9 +7,9 @@ import { BrowserWindow } from 'happy-dom';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { CORPUS, corpusMarkdown } from './harness.js';
-import { REPO, dockit, temporaryDirectory } from './run.js';
-import { newWindow, withStudio } from './studio-dom.js';
+import { CORPUS, corpusMarkdown } from './harness.ts';
+import { REPO, dockit, temporaryDirectory } from './run.ts';
+import { newWindow, withStudio } from './studio-dom.ts';
 
 const STUDIO_JS_DIR = 'packages/cli/studio/js';
 const KITCHEN_SINK = 'tests/fixtures/kitchen_sink.md';
@@ -46,7 +46,7 @@ function previewBridgeScriptTag() {
 const textOfNode = node => node.textContent;
 const addedTexts = record => [...record.addedNodes].map(textOfNode);
 
-function toastsShownIn({ window, byId }) {
+function toastsShownIn({ view: window, byId }) {
   const shown = [];
   new window.MutationObserver(records => shown.push(...records.flatMap(addedTexts))).observe(byId('toast'), { childList: true });
   return shown;
@@ -55,7 +55,7 @@ function toastsShownIn({ window, byId }) {
 const previewBridgeSource = () => read('packages/cli/studio/index.html').match(/<script id="pv-bridge" type="text\/plain">([\s\S]*?)<\/script>/)[1];
 
 function previewTalk(studio) {
-  const { window, binding, byId } = studio;
+  const { view: window, binding, byId } = studio;
   const editor = byId('ed');
   const editorScroller = editor.closest('.st-editor');
   Object.defineProperties(editorScroller, { scrollHeight: { value: 300 }, clientHeight: { value: 100 } });
@@ -243,7 +243,7 @@ function readingTimeDockitHtmlPutsInThePageHeader(md) {
 
 const READING_TIME_IN_THE_HEADER = /<span class="dk-readtime" data-mins-full="(\d+)" data-mins-simple="(\d+)">([^<]*)<\/span>/;
 
-function statusBarsOf({ window, binding, byId }) {
+function statusBarsOf({ view: window, binding, byId }) {
   const appState = binding('appState');
   const shown = () => {
     const [, full, simple, header] = appState.lastHtml.match(READING_TIME_IN_THE_HEADER);
@@ -339,7 +339,7 @@ function runsWithin250ms(window, call, input, name) {
   }
 }
 
-const studioFinishesOnEveryCase = cases => ({ window }) => {
+const studioFinishesOnEveryCase = cases => ({ view: window }) => {
   for (const [name, input] of cases) STUDIO_FUNCTIONS_THAT_MUST_FINISH_WITHIN_250MS.forEach(call => runsWithin250ms(window, call, input, name));
   return { p1: runsWithin250ms(window, 'compileMd', 'para\n:::\npara', 'p1').bodyHtml, p2: runsWithin250ms(window, 'compileMd', ':::日本語\nx\n:::', 'p2').bodyHtml };
 };
@@ -674,14 +674,14 @@ function editorMarksOfText(studio) {
   return out;
 }
 
-function layEditorOut({ window, document, byId }) {
+function layEditorOut({ view: window, document, byId }) {
   const warnedLine = document.querySelectorAll('.pce-line')[5];
   const box = function () { return this === warnedLine ? new window.DOMRect(...WARNED_LINE_BOX) : new window.DOMRect(0, 0, 0, 0); };
   vi.spyOn(window.HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(box);
   Object.defineProperty(byId('ed-tip'), 'offsetWidth', { value: 100 });
 }
 
-function editorTipFollowing({ window, binding, byId, document }) {
+function editorTipFollowing({ view: window, binding, byId, document }) {
   const [editor, tip] = ['ed', 'ed-tip'].map(byId);
   const view = editor.closest('.st-editor');
   const hover = (clientX, clientY) => editor.dispatchEvent(new window.MouseEvent('mousemove', { clientX, clientY, bubbles: true }));

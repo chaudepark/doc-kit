@@ -14,7 +14,7 @@ import { makeStudioServer } from '../../packages/cli/cli/studio.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.ts';
-import { DOCKIT_JS, NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
+import { DOCKIT_JS, NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.ts';
 import { cargoWorkspaceVersion } from './schemas/release-cargo.ts';
 
 const words = text => text.split(/\s+/).filter(Boolean);

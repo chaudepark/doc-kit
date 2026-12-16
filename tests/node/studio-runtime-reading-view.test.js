@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'vitest';
-import { REPO } from './run.js';
-import { withStudio } from './studio-dom.js';
+import { REPO } from './run.ts';
+import { withStudio } from './studio-dom.ts';
 
 const TOGGLE = 'view-mode-toggle';
 const TOGGLE_LABEL = '表示：プレビューと分割を切替';
 
 function readingView(studio) {
-  const { window, document, binding, byId, settle } = studio;
+  const { view: window, document, binding, byId, settle } = studio;
   const file = (name, text) => new window.File([text], name, { type: 'text/markdown' });
   const filesOf = (...files) => {
     const transfer = new window.DataTransfer();
@@ -39,7 +39,7 @@ function readingView(studio) {
 }
 
 async function assertDroppedAndPickedFilesOpenInTheReadingView(studio) {
-  const { document, window } = studio;
+  const { document, view: window } = studio;
   const view = readingView(studio);
   const { appState, mode } = view;
   assert.equal(mode(), 'split', 'the welcome guide is a template to write in, so it opens in the editor');
@@ -133,7 +133,7 @@ function desktopAnswering(launch) {
 }
 
 async function assertFinderTheMenuAndPickersOpenInTheReadingView(studio, bootMode) {
-  const { window } = studio;
+  const { view: window } = studio;
   const view = readingView(studio);
   const { appState, mode } = view;
   assert.equal(mode(), bootMode, 'view after launch');

@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import { test } from 'vitest';
 import { contrastRatio } from '../../packages/cli/cli/colors.ts';
 import { SITE_SCRIPTS, siteScript } from '../../scripts/build-site.ts';
-import { declarationList } from './css-ast.js';
-import { REPO } from './run.js';
+import { declarationList } from './css-ast.ts';
+import { REPO } from './run.ts';
 
 const WEB = `${REPO}/apps/web`;
 const read = file => fs.readFileSync(file, 'utf-8');

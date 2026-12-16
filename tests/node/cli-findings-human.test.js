@@ -6,7 +6,7 @@ import { test } from 'vitest';
 import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../packages/cli/cli/findings.ts';
 import { diagnoseMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
-import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
+import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.ts';
 
 const ANSI = /\x1b\[/;
 const A_TERMINAL = Object.assign(new PassThrough(), { isTTY: true });

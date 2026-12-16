@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { beforeAll, test } from 'vitest';
 import { contrastRatio } from '../../packages/cli/cli/colors.ts';
-import { declarations, everyDeclaration, stylesheet } from './css-ast.js';
-import { REPO } from './run.js';
-import { STUDIO_JS_DIR, withStudio } from './studio-dom.js';
+import { declarations, everyDeclaration, stylesheet } from './css-ast.ts';
+import { REPO } from './run.ts';
+import { STUDIO_JS_DIR, withStudio } from './studio-dom.ts';
 
 const STUDIO_CSS = fs.readFileSync(`${REPO}/packages/cli/studio/styles/studio.css`, 'utf-8');
 const LONG_NAME = 'a-really-long-runbook-name-for-the-network-failover-drill.md';
@@ -55,7 +55,7 @@ const marker = r => (r.kind === 'file' ? '- ' : FOLDER_MARKERS[r.expanded]);
 const tree = parent => [...parent.children].map(el => (isGroup(el) ? { hidden: el.hidden, rows: tree(el) } : row(el).name));
 
 function sidebarView(studio) {
-  const { byId, click, window } = studio;
+  const { byId, click, view: window } = studio;
   const sideList = byId('side-list');
   const sideFilter = byId('side-filter');
   const folder = dir => rowsUnder(sideList, false).find(el => isFolder(el) && el.title === dir);

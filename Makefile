@@ -71,7 +71,7 @@ dockit: ## Run the dockit CLI of this checkout (usage: make dockit ARGS="html gu
 	$(DOCKIT) $(ARGS)
 
 bench: ## Time compileMd (median, p90) and dockit html on the bench inputs (tests/fixtures/bench/) and print them against their budgets
-	$(NODE) tests/node/bench.js
+	$(NODE) tests/node/bench.ts
 
 check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, whose clones run none
 	@if [ -n "$${CI:-}" ]; then echo "(skip) CI: Git hooks are local"; exit 0; fi; \

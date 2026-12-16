@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import { afterEach, test, vi } from 'vitest';
 import vm from 'node:vm';
 import { siteScript } from '../../scripts/build-site.ts';
-import { REPO } from './run.js';
-import { newWindow } from './studio-dom.js';
+import { REPO } from './run.ts';
+import { newWindow } from './studio-dom.ts';
 
 const read = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
 const SEA_JS = siteScript('tides-sea');
