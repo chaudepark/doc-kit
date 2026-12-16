@@ -777,6 +777,7 @@ dependencies = [
 name = "dockit-core"
 version = "0.13.2"
 dependencies = [
+ "icu_properties",
  "serde",
  "serde_json",
  "url",
