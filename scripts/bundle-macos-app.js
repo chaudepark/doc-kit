@@ -27,13 +27,7 @@ export function runCli(main) {
   }
 }
 
-export function formatMb(bytes) {
-  const scaled = bytes * 100;
-  const floor = Math.floor(scaled / MB);
-  const twice = 2 * (scaled - floor * MB);
-  const hundredths = twice > MB || (twice === MB && floor % 2 === 1) ? floor + 1 : floor;
-  return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, '0')}`;
-}
+export const formatMb = bytes => (bytes / MB).toFixed(2);
 
 export function readWorkspaceVersion(cargoToml = path.join(REPO, 'Cargo.toml')) {
   let inWorkspacePackage = false;

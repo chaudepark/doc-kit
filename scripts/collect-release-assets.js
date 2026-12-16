@@ -32,12 +32,6 @@ options:
   --workspace-root WORKSPACE_ROOT
                         Workspace root directory`;
 
-const pyRepr = text => {
-  const escaped = text.replaceAll('\\', '\\\\');
-  if (text.includes("'") && !text.includes('"')) return `"${escaped}"`;
-  return `'${escaped.replaceAll("'", "\\'")}'`;
-};
-
 const isFile = file => fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
 const isDir = dir => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
 const listDir = dir => (isDir(dir) ? fs.readdirSync(dir) : []);
@@ -51,7 +45,7 @@ export function sanitizeAssetName(name) {
     .replace(/[^a-z0-9._-]/g, '-')
     .replace(/-{2,}/g, '-')
     .replace(/^-+|-+$/g, '');
-  if (!sanitized) throw new Error(`invalid asset filename: ${pyRepr(name)}`);
+  if (!sanitized) throw new Error(`invalid asset filename: ${JSON.stringify(name)}`);
   return sanitized;
 }
 
@@ -66,7 +60,7 @@ export function verifyNoHostPathEmbedded(binPath, workspaceRoot) {
 }
 
 function bundleArtifacts(bundleRoot, bundleType) {
-  if (!Object.hasOwn(BUNDLE_EXT_MAP, bundleType)) throw new ScriptExit(`unsupported bundle type: ${pyRepr(bundleType)}`);
+  if (!Object.hasOwn(BUNDLE_EXT_MAP, bundleType)) throw new ScriptExit(`unsupported bundle type: ${JSON.stringify(bundleType)}`);
   const [subdir, ext] = BUNDLE_EXT_MAP[bundleType];
   const dir = path.join(bundleRoot, subdir);
   const found = listDir(dir)
@@ -97,11 +91,9 @@ export function collectBundles(bundleRoot, bundles, outDir) {
 function captured(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf-8', stdio: ['inherit', 'pipe', 'pipe'] });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`Command '${[command, ...args].join(' ')}' returned non-zero exit status ${result.status}.\n${result.stderr}`);
+  if (result.status !== 0) throw new Error(`\`${[command, ...args].join(' ')}\` exited with status ${result.status}\n${result.stderr}`);
   return result.stdout.replace(/\r\n?/g, '\n').trim();
 }
-
-const pyStr = value => (value === undefined || value === null ? 'None' : String(value));
 
 function logMacosInfoPlist(macosDir) {
   const plists = listDir(macosDir)
@@ -114,7 +106,7 @@ function logMacosInfoPlist(macosDir) {
     return;
   }
   const info = parsePlist(fs.readFileSync(plists[0], 'utf-8'));
-  console.log(`macOS Info.plist: CFBundleShortVersionString=${pyStr(info.CFBundleShortVersionString)} CFBundleVersion=${pyStr(info.CFBundleVersion)}`);
+  console.log(`macOS Info.plist: CFBundleShortVersionString=${info.CFBundleShortVersionString ?? '(missing)'} CFBundleVersion=${info.CFBundleVersion ?? '(missing)'}`);
 }
 
 function logWindowsExeVersion(exe) {
