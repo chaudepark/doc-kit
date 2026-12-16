@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HOOKS, REPO, expectRun, isExecutable, repoText, shell } from './gate-helpers.ts';
+import { jobNamed, parseWorkflow, stepNamed } from './schemas/repository-workflows.ts';
 
 const HOOK_NAMES = ['pre-commit', 'commit-msg', 'post-commit', 'pre-push', 'tdd-gate'];
 const CHECK_HOOKS = 'make -s check-hooks';
@@ -25,12 +26,10 @@ test('setup enables every hook and make ci refuses without them', async () => {
 test('lint commit checks the range ci was given', () => {
   const make = repoText('Makefile');
   assert.ok(make.includes('.githooks/commit-msg --range "$(COMMIT_RANGE)"'), 'lint-commit checks a range, not only the tip');
-  const workflow = repoText('.github/workflows/test.yml');
-  const start = workflow.indexOf('- name: make lint-commit');
-  assert.notEqual(start, -1, 'test.yml has a make lint-commit step');
-  const step = workflow.slice(start, start + 900);
-  assert.ok(step.includes('github.event.pull_request.base.sha'), step);
-  assert.ok(step.includes('github.event.pull_request.head.sha'), "a PR checks its own commits, not GitHub's merge commit");
-  assert.ok(step.includes('github.event.before'), step);
-  assert.ok(step.includes('make lint-commit'), step);
+  const step = stepNamed(jobNamed(parseWorkflow(repoText('.github/workflows/test.yml')), 'test'), 'make lint-commit');
+  const range = step.env['COMMIT_RANGE'] ?? '';
+  assert.ok(range.includes('github.event.pull_request.base.sha'), range);
+  assert.ok(range.includes('github.event.pull_request.head.sha'), "a PR checks its own commits, not GitHub's merge commit");
+  assert.ok(range.includes('github.event.before'), range);
+  assert.equal(step.run, 'make lint-commit');
 });

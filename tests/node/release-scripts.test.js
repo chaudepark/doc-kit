@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
 import { REPO, temporaryDirectory } from './run.js';
+import { jobNamed, parseWorkflow, scriptOf } from './schemas/repository-workflows.ts';
 import * as release from '../../scripts/release.js';
 import * as smoke from '../../scripts/smoke-installed.js';
 
@@ -303,8 +304,8 @@ test('check-tag holds the manifests to the tag and the tag to main', () => {
   assert.equal(cli.status, 1);
   assert.ok(cli.stderr.includes('packages/cli/package.json'), cli.stderr);
   assert.ok(MAKEFILE.includes('scripts/release.js "$(V)" --check-tag'));
-  const verify = RELEASE_YML.slice(RELEASE_YML.indexOf('\n  verify:'), RELEASE_YML.indexOf('\n  build-npm:'));
-  assert.ok(verify.includes('make check-release-tag V="${TAG_NAME#v}"'));
+  const verify = scriptOf(jobNamed(parseWorkflow(RELEASE_YML), 'verify'));
+  assert.ok(verify.split('\n').includes('make check-release-tag V="${TAG_NAME#v}"'));
 });
 
 test('every agent manifest names the npm package version and release bumps it issue 139', () => {

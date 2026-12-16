@@ -1,13 +1,31 @@
-import { splitLines, stripStart, strip } from '../../../scripts/hooks/schemas/text.ts';
+import { type Document, type Pair, isMap, isPair, isScalar, parseDocument, visit } from 'yaml';
+
+export type YamlValue = string | number | boolean | null | readonly YamlValue[] | YamlRecord;
+
+export interface YamlRecord {
+  readonly [key: string]: YamlValue;
+}
 
 export interface WorkflowStep {
-  name: string | undefined;
-  run: string | undefined;
+  readonly name: string | undefined;
+  readonly id: string | undefined;
+  readonly uses: string | undefined;
+  readonly run: string | undefined;
+  readonly condition: string | undefined;
+  readonly inputs: Readonly<Record<string, string>>;
+  readonly env: Readonly<Record<string, string>>;
 }
 
 export interface WorkflowJob {
-  readonly name: string;
-  readonly body: string;
+  readonly id: string;
+  readonly needs: readonly string[];
+  readonly condition: string | undefined;
+  readonly environment: string | undefined;
+  readonly permissions: Readonly<Record<string, string>>;
+  readonly matrix: Readonly<Record<string, readonly string[]>>;
+  readonly timeoutMinutes: string | undefined;
+  readonly steps: readonly WorkflowStep[];
+  readonly text: string;
 }
 
 export interface PinnedAction {
@@ -16,128 +34,181 @@ export interface PinnedAction {
   readonly comment: string;
 }
 
-type StepKey = 'name' | 'run';
-
-interface OpenBlock {
-  readonly at: number;
-  readonly key: StepKey;
+export interface Workflow {
+  readonly triggers: YamlValue;
+  readonly permissions: Readonly<Record<string, string>>;
+  readonly concurrency: Readonly<Record<string, string>>;
+  readonly env: Readonly<Record<string, string>>;
+  readonly jobs: readonly WorkflowJob[];
+  readonly actions: readonly PinnedAction[];
 }
 
-interface StepReader {
-  readonly steps: WorkflowStep[];
-  itemsAt: number | undefined;
-  block: OpenBlock | undefined;
+const EVERY_SCOPE = '*';
+const NOT_AN_ACTION = /^(?:\.\/|docker:\/\/)/;
+
+const isRecord = (value: unknown): value is YamlRecord => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function yamlValue(value: unknown, where: string): YamlValue {
+  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (Array.isArray(value)) return value.map((item: unknown, index) => yamlValue(item, `${where}[${index}]`));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, yamlValue(item, `${where}.${key}`)]));
+  throw new TypeError(`${where} is not a YAML scalar, list or mapping`);
 }
 
-interface StepEntry {
-  readonly key: StepKey;
-  readonly value: string;
+function recordOf(value: YamlValue | undefined, where: string): YamlRecord {
+  if (value === undefined || value === null) return {};
+  if (isRecord(value)) return value;
+  throw new TypeError(`${where} is not a mapping`);
 }
 
-const STEP_KEY = /^(\s*)(- )?([\w-]+): ?(.*)$/;
-const STEPS_LINE = /^\s*steps:$/;
-const JOB_HEADER = /^ {2}([a-z][\w-]*):\n/m;
-const PERMISSIONS_BLOCK = /^ {4}permissions:\n((?: {6}[\w-]+: \w+\n)+)/m;
-const SCOPE = /([\w-]+): (\w+)/g;
-const ACTION_REFERENCE = /^\s*-?\s*uses:\s*([^\s#]+)/gm;
-const PINNED_ACTION = /^\s*-?\s*uses:\s*([^\s@#]+)@(\S+)[ \t]*(#[^\n]*)?$/gm;
-const NODE_VERSION = /^\s*node-version:\s*(.+?)\s*$/gm;
-const NODE_MATRIX = /^\s*node:\s*\[(.*)\]/gm;
-const QUOTED = /"([^"]+)"/g;
-const OUTER_QUOTES = /^["']+|["']+$/g;
-
-const indentOf = (line: string): number => line.length - stripStart(line).length;
-
-function appendToBlock(reader: StepReader, line: string): boolean {
-  const block = reader.block;
-  if (block === undefined) return false;
-  const inside = strip(line) === '' || indentOf(line) > block.at;
-  reader.block = inside ? block : undefined;
-  const step = reader.steps.at(-1);
-  if (!inside || step === undefined) return inside;
-  step[block.key] = `${step[block.key] ?? ''}${strip(line)}\n`;
-  return true;
+function scalarText(value: YamlValue | undefined, where: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'object') throw new TypeError(`${where} is not a scalar`);
+  return String(value);
 }
 
-interface StepLine {
-  readonly indent: string;
-  readonly dash: string;
-  readonly key: string;
-  readonly value: string;
+function textsOf(value: YamlValue | undefined, where: string): readonly string[] {
+  if (Array.isArray(value)) return value.map((item: YamlValue) => (typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item)));
+  const text = scalarText(value, where);
+  return text === undefined ? [] : [text];
 }
 
-function stepLine(line: string): StepLine | undefined {
-  const found = STEP_KEY.exec(line);
-  if (found === null) return undefined;
-  const [, indent = '', dash = '', key = '', value = ''] = found;
-  return { indent, dash, key, value };
+function scalarsOf(value: YamlValue | undefined, where: string): Readonly<Record<string, string>> {
+  const entries = Object.entries(recordOf(value, where)).map(([key, item]): [string, string] => [key, scalarText(item, `${where}.${key}`) ?? '']);
+  return Object.fromEntries(entries);
 }
 
-function stepEntry(line: string, itemsAt: number, steps: WorkflowStep[]): StepEntry | undefined {
-  const fields = stepLine(line);
-  if (fields === undefined) return undefined;
-  const { indent, dash, key, value } = fields;
-  if (dash !== '' && indent.length === itemsAt) steps.push({ name: undefined, run: undefined });
-  if (indent.length + dash.length !== itemsAt + 2) return undefined;
-  if (key !== 'name' && key !== 'run') return undefined;
-  return { key, value };
+function permissionsOf(value: YamlValue | undefined, where: string): Readonly<Record<string, string>> {
+  if (typeof value === 'string') return { [EVERY_SCOPE]: value };
+  return scalarsOf(value, where);
 }
 
-function recordStepKey(reader: StepReader, itemsAt: number, line: string): void {
-  const entry = stepEntry(line, itemsAt, reader.steps);
-  const step = reader.steps.at(-1);
-  if (entry === undefined || step === undefined) return;
-  const opensBlock = entry.value === '|' || entry.value === '>';
-  step[entry.key] = opensBlock ? '' : strip(entry.value);
-  if (opensBlock) reader.block = { at: itemsAt + 2, key: entry.key };
+function environmentName(value: YamlValue | undefined, where: string): string | undefined {
+  if (isRecord(value)) return scalarText(value['name'], `${where}.name`);
+  return scalarText(value, where);
 }
 
-function readStepLine(reader: StepReader, line: string): void {
-  if (appendToBlock(reader, line) || strip(line) === '') return;
-  const indent = indentOf(line);
-  if (STEPS_LINE.test(line)) {
-    reader.itemsAt = indent + 2;
-    return;
-  }
-  if (reader.itemsAt !== undefined && indent < reader.itemsAt) reader.itemsAt = undefined;
-  if (reader.itemsAt === undefined) return;
-  recordStepKey(reader, reader.itemsAt, line);
+function matrixOf(strategy: YamlValue | undefined, where: string): Readonly<Record<string, readonly string[]>> {
+  const matrix = recordOf(strategy, where)['matrix'];
+  if (typeof matrix === 'string') return { [EVERY_SCOPE]: [matrix] };
+  return Object.fromEntries(Object.entries(recordOf(matrix, `${where}.matrix`)).map(([key, item]) => [key, textsOf(item, `${where}.matrix.${key}`)]));
 }
 
-export function workflowSteps(workflow: string): WorkflowStep[] {
-  const reader: StepReader = { steps: [], itemsAt: undefined, block: undefined };
-  for (const line of splitLines(workflow)) readStepLine(reader, line);
-  return reader.steps;
+function stepOf(value: YamlValue, where: string): WorkflowStep {
+  const step = recordOf(value, where);
+  return {
+    name: scalarText(step['name'], `${where}.name`),
+    id: scalarText(step['id'], `${where}.id`),
+    uses: scalarText(step['uses'], `${where}.uses`),
+    run: scalarText(step['run'], `${where}.run`),
+    condition: scalarText(step['if'], `${where}.if`),
+    inputs: scalarsOf(step['with'], `${where}.with`),
+    env: scalarsOf(step['env'], `${where}.env`),
+  };
 }
 
-export function workflowJobs(workflow: string): WorkflowJob[] {
-  const start = workflow.indexOf('\njobs:\n');
-  if (start === -1) throw new Error('the workflow has no jobs: block');
-  const parts = workflow.slice(start).split(JOB_HEADER).slice(1);
-  const jobs: WorkflowJob[] = [];
-  for (let i = 0; i + 1 < parts.length; i += 2) jobs.push({ name: parts[i] ?? '', body: parts[i + 1] ?? '' });
-  return jobs;
+function stepsOf(value: YamlValue | undefined, where: string): readonly WorkflowStep[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new TypeError(`${where} is not a list`);
+  return value.map((step: YamlValue, index) => stepOf(step, `${where}[${index}]`));
 }
 
-export function jobPermissions(body: string): Record<string, string> {
-  const block = PERMISSIONS_BLOCK.exec(body);
-  if (block === null) return {};
-  return Object.fromEntries([...(block[1] ?? '').matchAll(SCOPE)].map(([, scope = '', access = '']) => [scope, access]));
+function jobOf(id: string, value: YamlValue, text: string): WorkflowJob {
+  const job = recordOf(value, `jobs.${id}`);
+  return {
+    id,
+    needs: textsOf(job['needs'], `jobs.${id}.needs`),
+    condition: scalarText(job['if'], `jobs.${id}.if`),
+    environment: environmentName(job['environment'], `jobs.${id}.environment`),
+    permissions: permissionsOf(job['permissions'], `jobs.${id}.permissions`),
+    matrix: matrixOf(job['strategy'], `jobs.${id}.strategy`),
+    timeoutMinutes: scalarText(job['timeout-minutes'], `jobs.${id}.timeout-minutes`),
+    steps: stepsOf(job['steps'], `jobs.${id}.steps`),
+    text,
+  };
 }
 
-export const actionReferences = (workflow: string): string[] => [...workflow.matchAll(ACTION_REFERENCE)].map(([, reference = '']) => reference);
-
-export function pinnedActions(workflow: string): PinnedAction[] {
-  const uses = [...workflow.matchAll(PINNED_ACTION)].map(([, action = '', ref = '', comment = '']) => ({ action, ref, comment }));
-  return uses.filter(use => !use.action.startsWith('./'));
+function jobPairs(document: Document): readonly Pair[] {
+  const root = document.contents;
+  const jobs = isMap(root) ? root.get('jobs', true) : undefined;
+  if (!isMap(jobs)) throw new TypeError('the workflow has no jobs: mapping');
+  return jobs.items.filter(item => isPair(item));
 }
 
-function matrixNodeVersions(workflow: string): string[] {
-  const lines = [...workflow.matchAll(NODE_MATRIX)].map(([, line = '']) => line);
-  return lines.flatMap(line => [...line.matchAll(QUOTED)].map(([, version = '']) => version));
+function jobText(pair: Pair, source: string): readonly [string, string] {
+  const { key, value } = pair;
+  if (!isScalar(key) || !isMap(value)) throw new TypeError('a job is not a named mapping');
+  const [start] = key.range ?? [];
+  const [, , end] = value.range ?? [];
+  if (start === undefined || end === undefined) throw new TypeError(`job ${String(key.value)} has no source range`);
+  return [String(key.value), source.slice(start, end)];
 }
 
-export function nodeVersions(workflow: string): string[] {
-  const pinned = [...workflow.matchAll(NODE_VERSION)].map(([, raw = '']) => raw.replace(OUTER_QUOTES, ''));
-  return [...pinned, ...matrixNodeVersions(workflow)];
+const jobTexts = (document: Document, source: string): ReadonlyMap<string, string> => new Map(jobPairs(document).map(pair => jobText(pair, source)));
+
+function pinOf(uses: string, comment: string): PinnedAction {
+  const separator = uses.lastIndexOf('@');
+  if (separator === -1) return { action: uses, ref: '', comment };
+  return { action: uses.slice(0, separator), ref: uses.slice(separator + 1), comment };
+}
+
+function actionsOf(document: Document): readonly PinnedAction[] {
+  const actions: PinnedAction[] = [];
+  visit(document, {
+    Pair(_, pair) {
+      if (!isScalar(pair.key) || pair.key.value !== 'uses' || !isScalar(pair.value)) return;
+      const uses = String(pair.value.value);
+      if (!NOT_AN_ACTION.test(uses)) actions.push(pinOf(uses, `#${pair.value.comment ?? ''}`));
+    },
+  });
+  return actions;
+}
+
+function parsedDocument(source: string): Document {
+  const document = parseDocument(source, { prettyErrors: false });
+  const [problem] = [...document.errors, ...document.warnings];
+  if (problem !== undefined) throw new TypeError(`the workflow is not valid YAML: ${problem.message}`);
+  return document;
+}
+
+export function parseWorkflow(source: string): Workflow {
+  const document = parsedDocument(source);
+  const plain: unknown = document.toJS();
+  const workflow = recordOf(yamlValue(plain, 'the workflow'), 'the workflow');
+  const texts = jobTexts(document, source);
+  return {
+    triggers: workflow['on'] ?? null,
+    permissions: permissionsOf(workflow['permissions'], 'permissions'),
+    concurrency: scalarsOf(workflow['concurrency'], 'concurrency'),
+    env: scalarsOf(workflow['env'], 'env'),
+    jobs: Object.entries(recordOf(workflow['jobs'], 'jobs')).map(([id, job]) => jobOf(id, job, texts.get(id) ?? '')),
+    actions: actionsOf(document),
+  };
+}
+
+export function jobNamed(workflow: Workflow, id: string): WorkflowJob {
+  const job = workflow.jobs.find(candidate => candidate.id === id);
+  if (job === undefined) throw new Error(`the workflow has no ${id} job`);
+  return job;
+}
+
+export function stepNamed(job: WorkflowJob, name: string): WorkflowStep {
+  const step = job.steps.find(candidate => candidate.name === name);
+  if (step === undefined) throw new Error(`${job.id} has no step named ${name}`);
+  return step;
+}
+
+export const scriptOf = (job: WorkflowJob): string => job.steps.flatMap(step => (step.run === undefined ? [] : [step.run])).join('\n');
+
+export const stepConditions = (job: WorkflowJob): readonly (string | undefined)[] => [job.condition, ...job.steps.map(step => step.condition)];
+
+export const stepNames = (workflow: Workflow): readonly (string | undefined)[] => workflow.jobs.flatMap(job => job.steps.map(step => step.name));
+
+export const grantsWrite = (job: WorkflowJob): boolean => Object.values(job.permissions).some(access => access.includes('write'));
+
+export const usesOf = (job: WorkflowJob): readonly string[] => job.steps.flatMap(step => (step.uses === undefined ? [] : [step.uses]));
+
+export function nodeVersions(workflow: Workflow): readonly string[] {
+  const pinned = workflow.jobs.flatMap(job => job.steps.flatMap(step => step.inputs['node-version'] ?? []));
+  return [...pinned, ...workflow.jobs.flatMap(job => job.matrix['node'] ?? [])];
 }

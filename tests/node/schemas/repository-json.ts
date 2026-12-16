@@ -91,3 +91,9 @@ export function oxlintCodes(output: string): unknown[] {
   const report = recordOf(parsedJson(output), 'the oxlint report');
   return listOf(report['diagnostics'], 'its diagnostics').map(codeOf);
 }
+
+const fieldOf = (value: unknown, field: string): string => textOf(recordOf(value, `a report entry with a ${field}`)[field], `its ${field}`);
+
+export const zizmorAudits = (output: string): string[] => listOf(parsedJson(output), 'the zizmor report').map(finding => fieldOf(finding, 'ident'));
+
+export const actionlintKinds = (output: string): string[] => listOf(parsedJson(output.trim() === '' ? '[]' : output), 'the actionlint report').map(error => fieldOf(error, 'kind'));

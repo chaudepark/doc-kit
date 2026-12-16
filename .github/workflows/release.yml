@@ -25,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -32,6 +33,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.0"
+          package-manager-cache: false
 
       - name: Verify the tag's CHANGELOG section has entries (the release notes)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -45,24 +47,8 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
         run: make check-release-tag V="${TAG_NAME#v}"
 
-      - name: Read Rust toolchain version
-        id: rust-toolchain
-        run: |
-          node -e '
-          const fs = require("node:fs");
-          const found = /^channel\s*=\s*"([^"]+)"/m.exec(fs.readFileSync("rust-toolchain.toml", "utf8"));
-          if (!found) { console.error("missing channel in rust-toolchain.toml"); process.exit(1); }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `channel=${found[1]}\n`);
-          '
-
-      - name: Install Rust toolchain (rustfmt)
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
-        with:
-          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-          components: rustfmt
-
-      - name: Cache Cargo artifacts
-        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install the Rust toolchain rust-toolchain.toml pins
+        run: rustup toolchain install
 
       - name: make check-drift site lint-rustfmt test-rust
         run: make check-drift site lint-rustfmt test-rust
@@ -77,6 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -84,6 +71,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+          package-manager-cache: false
 
       - name: make deps
         run: make deps
@@ -96,12 +84,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.0"
+          package-manager-cache: false
 
       - name: make deps
         run: make deps
@@ -144,10 +135,13 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.0"
+          package-manager-cache: false
 
       - name: Build doc-kit Studio static bundle
         shell: bash
@@ -159,39 +153,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
 
-      - name: Read Rust toolchain version
-        id: rust-toolchain
+      - name: Install the Rust toolchain rust-toolchain.toml pins
         shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
         run: |
-          node -e '
-          const fs = require("node:fs");
-          const found = /^channel\s*=\s*"([^"]+)"/m.exec(fs.readFileSync("rust-toolchain.toml", "utf8"));
-          if (!found) { console.error("missing channel in rust-toolchain.toml"); process.exit(1); }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `channel=${found[1]}\n`);
-          '
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
-        with:
-          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-          targets: ${{ matrix.rust_target }}
-
-      - name: Cache Cargo workspace artifacts
-        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: desktop-release-${{ matrix.artifact }}
-
-      - name: Cache pinned tauri-cli binary
-        id: tauri-cli-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/bin/cargo-tauri
-            ~/.cargo/bin/cargo-tauri.exe
-          key: tauri-cli-${{ env.TAURI_CLI_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-toolchain.outputs.channel }}
+          rustup toolchain install
+          if [ -n "$RUST_TARGET" ]; then rustup target add "$RUST_TARGET"; fi
 
       - name: Install pinned tauri-cli from crates.io source (zero Node.js)
-        if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
         shell: bash
         run: cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
 
@@ -200,25 +170,31 @@ jobs:
         run: |
           ver="$(cargo tauri --version)"
           echo "Installed: $ver"
-          echo "$ver" | grep -Fq "${TAURI_CLI_VERSION}"
+          grep -Fq "${TAURI_CLI_VERSION}" <<< "$ver"
 
       - name: Build Tauri v2 desktop bundle
         working-directory: apps/desktop/src-tauri
         shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          BUNDLES: ${{ matrix.bundles }}
         run: |
-          if [ -n "${{ matrix.rust_target }}" ]; then
-            cargo tauri build --target "${{ matrix.rust_target }}" --bundles "${{ matrix.bundles }}"
+          if [ -n "$RUST_TARGET" ]; then
+            cargo tauri build --target "$RUST_TARGET" --bundles "$BUNDLES"
           else
-            cargo tauri build --bundles "${{ matrix.bundles }}"
+            cargo tauri build --bundles "$BUNDLES"
           fi
 
       - name: Collect and verify release bundle artifacts
         shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          BUNDLES: ${{ matrix.bundles }}
         run: |
           node scripts/collect-release-assets.js \
-            --bundles "${{ matrix.bundles }}" \
-            --rust-target "${{ matrix.rust_target }}" \
-            --runner-os "${{ runner.os }}" \
+            --bundles "$BUNDLES" \
+            --rust-target "$RUST_TARGET" \
+            --runner-os "$RUNNER_OS" \
             --out-dir release-assets
 
       - name: Upload bundle artifact (tag or workflow_dispatch dry-run)
@@ -246,7 +222,7 @@ jobs:
       - name: Generate unified SHA256SUMS.txt
         run: |
           ls -la dist-release
-          (cd dist-release && LC_ALL=C sha256sum * > ../SHA256SUMS.txt)
+          (cd dist-release && LC_ALL=C sha256sum -- * > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt dist-release/SHA256SUMS.txt
           cat dist-release/SHA256SUMS.txt
 
@@ -268,6 +244,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -283,7 +261,7 @@ jobs:
       - name: Generate unified SHA256SUMS.txt
         run: |
           ls -la dist-release
-          (cd dist-release && LC_ALL=C sha256sum * > ../SHA256SUMS.txt)
+          (cd dist-release && LC_ALL=C sha256sum -- * > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt dist-release/SHA256SUMS.txt
           cat dist-release/SHA256SUMS.txt
 
@@ -309,7 +287,7 @@ jobs:
             exit 1
           elif [ "$view_rc" -eq 0 ]; then
             gh release upload "$TAG_NAME" dist-release/*
-          elif printf '%s' "$view_err" | grep -qi "release not found"; then
+          elif grep -qi "release not found" <<< "$view_err"; then
             gh release create "$TAG_NAME" dist-release/* \
               --draft \
               --verify-tag \
@@ -329,6 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Verify published tag is on main
@@ -400,7 +379,7 @@ jobs:
           const m = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
           const want = { name: "doc-kit-studio", version: process.argv[2] };
           const bad = [...Object.entries(want).filter(([k, v]) => m[k] !== v).map(([k]) => k), ...["scripts", "dependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"].filter(k => k in m)];
-          if (bad.length) { console.error(`package.json: ${bad.join(", ")}`); process.exit(1); }
+          if (bad.length) { console.error("package.json: " + bad.join(", ")); process.exit(1); }
           ' "$RUNNER_TEMP/package.json" "${TAG_NAME#v}"
 
       - name: Check that this npm can stage (11.15.0 or later)
@@ -430,39 +409,41 @@ jobs:
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
           VERSION="${TAG_NAME#v}"
-          for i in $(seq 1 120); do
+          for _ in $(seq 1 120); do
             test "$(npm view "doc-kit-studio@${VERSION}" version --prefer-online 2>/dev/null)" = "$VERSION" && exit 0
             sleep 30
           done
           echo "doc-kit-studio@${VERSION} is still staged: approve it on npmjs.com (Staged Packages) or with npm stage approve <stage-id>, then rerun this job" >&2
           exit 1
 
-      - name: Install the published version from npm and run it
-        env:
-          TAG_NAME: ${{ github.event.release.tag_name }}
-        run: |
-          VERSION="${TAG_NAME#v}"
-          PREFIX="$RUNNER_TEMP/dockit-prefix"
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            npm install --global --prefix "$PREFIX" --prefer-online --ignore-scripts --no-audit --no-fund "doc-kit-studio@${VERSION}" && break
-            echo "npm has not served ${VERSION} yet (try $i); waiting" >&2
-            sleep 30
-          done
-          export PATH="$PREFIX/bin:$PATH"
-          test "$(dockit --version)" = "dockit ${VERSION}" || { dockit --version; exit 1; }
-          printf '# Smoke\n\nReleased.\n' > smoke.md
-          dockit html smoke.md -o smoke.html
-          dockit check smoke.html
-
-      - name: Check the registry serves the released tarball with provenance
+      - name: Fetch the published version from npm and check it is the released tarball with provenance
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
           VERSION="${TAG_NAME#v}"
-          test "$(npm view "doc-kit-studio@${VERSION}" dist.attestations.provenance.predicateType)" = "https://slsa.dev/provenance/v1"
           mkdir -p registry
-          npm pack "doc-kit-studio@${VERSION}" --ignore-scripts --pack-destination registry
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            npm pack "doc-kit-studio@${VERSION}" --prefer-online --ignore-scripts --pack-destination registry && break
+            echo "npm has not served ${VERSION} yet (try $i); waiting" >&2
+            sleep 30
+          done
           gh release download "$TAG_NAME" -p 'SHA256SUMS.txt' -D registry
           (cd registry && grep -F "  doc-kit-studio-${VERSION}.tgz" SHA256SUMS.txt | sha256sum -c -)
+          test "$(npm view "doc-kit-studio@${VERSION}" dist.attestations.provenance.predicateType)" = "https://slsa.dev/provenance/v1"
+
+      - name: Run the checked tarball's dockit outside the checkout
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          RELEASED="$RUNNER_TEMP/dockit-released"
+          mkdir -p "$RELEASED"
+          tar -xzf "registry/doc-kit-studio-${VERSION}.tgz" -C "$RELEASED"
+          BIN="$(node -p 'require(process.argv[1]).bin.dockit' "$RELEASED/package/package.json")"
+          dockit() { node "$RELEASED/package/$BIN" "$@"; }
+          test "$(dockit --version)" = "dockit ${VERSION}" || { dockit --version; exit 1; }
+          printf '# Smoke\n\nReleased.\n' > smoke.md
+          dockit html smoke.md -o smoke.html
+          dockit check smoke.html

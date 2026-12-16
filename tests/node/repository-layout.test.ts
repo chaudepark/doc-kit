@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { words } from '../../scripts/hooks/schemas/text.ts';
-import { REPO, captured, readRepoText, runCommand, sectionBetween, trackedFiles } from './repository-helpers.ts';
+import { REPO, captured, readRepoText, readWorkflowFile, runCommand, sectionBetween, trackedFiles } from './repository-helpers.ts';
 
 const RETIRED_ROOTS = ['desktop', 'doc_kit', 'src', 'showcase'];
 const MOVED_FILES = [
@@ -16,12 +16,17 @@ const MOVED_FILES = [
   'apps/web/sample.md',
   'apps/web/showcase/index.md',
 ];
-const APT_INSTALL = /^\s*sudo apt-get install -y ([^\n]+)$/m;
-const TAURI_CLI_VERSION = /^ {2}TAURI_CLI_VERSION: "(\S+)"$/m;
+const APT_INSTALL = /^sudo apt-get install -y ([^\n]+)$/m;
+const APT_STEP = 'Install Linux WebKitGTK dependencies';
 const TAURI_CLI_NAMED = /tauri-cli --version (\d+\.\d+\.\d+)/g;
 const TDD_RULE_GLOB = /^\s*\{ glob: '([^']+)', pattern: \//gm;
 
-const aptPackages = (rel: string): string[] => words(captured(readRepoText(rel), APT_INSTALL));
+function aptPackages(name: string): string[] {
+  const steps = readWorkflowFile(name).jobs.flatMap(job => job.steps.filter(step => step.name === APT_STEP));
+  const installs = new Set(steps.map(step => captured(step.run ?? '', APT_INSTALL)));
+  assert.equal(installs.size, 1, `${name}: every ${APT_STEP} step installs the same packages`);
+  return words([...installs][0] ?? '');
+}
 
 test('the repository is laid out in apps and packages issue 150', () => {
   const tracked = trackedFiles();
@@ -35,7 +40,8 @@ test('the repository is laid out in apps and packages issue 150', () => {
 });
 
 test('tauri cli version agrees everywhere', () => {
-  const tauri = captured(readRepoText('.github/workflows/release.yml'), TAURI_CLI_VERSION);
+  const tauri = readWorkflowFile('release.yml').env['TAURI_CLI_VERSION'] ?? '';
+  assert.match(tauri, /^\d+\.\d+\.\d+$/, 'release.yml pins tauri-cli exactly');
   for (const rel of ['apps/desktop/README.md']) {
     const found = new Set([...readRepoText(rel).matchAll(TAURI_CLI_NAMED)].map(([, version]) => version));
     assert.ok(found.size > 0, `${rel} no longer names the tauri-cli version; drop this check with it`);
@@ -44,8 +50,8 @@ test('tauri cli version agrees everywhere', () => {
 });
 
 test('contributing prerequisites name the linux packages ci installs', () => {
-  const ciPackages = aptPackages('.github/workflows/test.yml');
-  assert.deepEqual(aptPackages('.github/workflows/release.yml'), ciPackages, 'release.yml builds with the packages test.yml lints with');
+  const ciPackages = aptPackages('test.yml');
+  assert.deepEqual(aptPackages('release.yml'), ciPackages, 'release.yml builds with the packages test.yml lints with');
   const prerequisites = sectionBetween(readRepoText('CONTRIBUTING.md'), '### Prerequisites', '### Local gates');
   assert.ok(prerequisites.includes(`sudo apt-get install ${ciPackages.join(' ')}`), "CONTRIBUTING's Linux prerequisites follow test.yml");
   for (const tool of ['Node.js', '`npm`', 'pnpm', 'Rust toolchain']) assert.ok(prerequisites.includes(tool), `make ci needs ${tool}; say so in Prerequisites`);

@@ -1,7 +1,7 @@
-.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
 
 HELP_EVERYDAY := help setup deps build package test lint fmt ci studio app dockit bench
-HELP_CHECKS := check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit test-rust test-node test-node-lts check-drift site smoke-installed
+HELP_CHECKS := check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed
 HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 NODE ?= node
@@ -49,7 +49,7 @@ package: $(TSC) ## Build the npm package into packages/cli/dist/ (gitignored): t
 
 test: test-rust test-node ## Run all Rust and Node test suites
 
-lint: lint-rust lint-comments lint-js typecheck lint-commit ## Run all comment, Rust, JS/TS, type and commit-message lints
+lint: lint-rust lint-comments lint-js typecheck lint-commit lint-workflows ## Run all comment, Rust, JS/TS, type, commit-message and workflow lints
 
 fmt: ## Format Rust workspace (rustfmt)
 	cargo fmt --all
@@ -99,6 +99,9 @@ lint-rust: apps/desktop/dist/index.html lint-rustfmt ## Run rustfmt --check, cli
 
 lint-rustfmt: ## Run rustfmt --check only (no build, no system libraries)
 	cargo fmt --all -- --check
+
+lint-workflows: ## Lint .github/workflows with actionlint (shellcheck on every run: script) and zizmor (pedantic persona, .github/zizmor.yml): release binaries pinned by SHA-256 in scripts/workflow-tools.ts, fetched on first use into node_modules/.cache/workflow-tools/; zizmor adds its online audits when GH_TOKEN is set, as CI sets it
+	$(NODE) scripts/lint-workflows.ts
 
 COMMIT_RANGE ?= $(shell git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 && echo '@{upstream}..HEAD' || echo HEAD)
 
