@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'vitest';
 import { ESLint } from 'eslint';
 import { parseSync, Visitor } from 'rolldown/utils';
-import { PythonHtmlParser } from '../../packages/cli/cli/check.js';
+import { parseHtml } from '../../packages/cli/cli/check.js';
 import { REPO, temporaryDirectory } from './run.js';
 
 const OXLINT = `${REPO}/node_modules/.bin/oxlint`;
@@ -98,16 +98,16 @@ test('cli imports nothing that reaches the network', () => {
 function inlineScripts(html) {
   const scripts = [];
   let current = null;
-  new PythonHtmlParser({
-    handleStartTag: (tag, attrs) => {
-      current = tag === 'script' && !attrs.some(([name]) => name === 'src') ? [] : null;
+  parseHtml(html, {
+    onopentag: (tag, attributes) => {
+      current = tag === 'script' && !attributes.has('src') ? [] : null;
     },
-    handleData: text => current?.push(text),
-    handleEndTag: tag => {
+    ontext: text => current?.push(text),
+    onclosetag: tag => {
       if (tag === 'script' && current) scripts.push(current.join(''));
       current = null;
     },
-  }).feedAndClose(html);
+  });
   return scripts.filter(script => !/^__[A-Z_]+__$/.test(script.trim()));
 }
 

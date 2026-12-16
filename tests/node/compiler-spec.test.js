@@ -6,7 +6,6 @@ import vm from 'node:vm';
 import { BrowserWindow } from 'happy-dom';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
-import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, temporaryDirectory } from './run.js';
@@ -22,8 +21,7 @@ const frozenInput = name => JSON.parse(read(`tests/fixtures/frozen/${name}`));
 const NESTING_LIMITS_OF_THE_PYTHON_COMPILER = frozenInput('nesting-limits.json');
 const MAX_NESTING_DEPTH = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.MAX_NESTING_DEPTH;
 const NESTING_TOO_DEEP_WARNING = NESTING_LIMITS_OF_THE_PYTHON_COMPILER.NESTING_TOO_DEEP_WARNING;
-const WHITESPACE_BETWEEN_TAGS = new RegExp(`>[${PY_SPACE}]+<`, 'g');
-const collapseWhitespaceBetweenTagsOnly = html => pyStrip(html).replace(WHITESPACE_BETWEEN_TAGS, '><');
+const collapseWhitespaceBetweenTagsOnly = html => html.trim().replace(/>\s+</g, '><');
 const digest = text => ({ sha256: crypto.createHash('sha256').update(text, 'utf-8').digest('hex'), bytes: Buffer.byteLength(text, 'utf-8') });
 const countOf = (text, part) => text.split(part).length - 1;
 const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
@@ -350,7 +348,7 @@ test('studio js compiler terminates and matches cli on stray colons', { tags: ['
   assert.ok(Object.keys(presets).length >= 6 && Object.keys(snippets).length >= 32, 'every catalog holds the Studio templates and snippets');
   const cases = [...STRAY_COLONS, ...everyPresetWithEverySnippetAtItsEnd(presets, snippets)];
   const studioBodiesOfStrayColonParagraphs = await withStudio({}, studioFinishesOnEveryCase(cases));
-  expect({ p1: pyStrip(studioBodiesOfStrayColonParagraphs.p1), p2: pyStrip(studioBodiesOfStrayColonParagraphs.p2) }).toMatchSnapshot();
+  expect({ p1: studioBodiesOfStrayColonParagraphs.p1.trim(), p2: studioBodiesOfStrayColonParagraphs.p2.trim() }).toMatchSnapshot();
 });
 
 const BOM_BASE_MD = '---\ntitle: BOM Title\nlead: Summary line.\n---\n\n# Heading\n\nBody paragraph.\n\n:::warn Heads up\nCheck details.\n:::\n';

@@ -11,7 +11,7 @@ import { fail, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { buildMarkdownFile } from './page.ts';
 import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.ts';
-import { PY_SPACE, startTimer } from './text.ts';
+import { startTimer } from './text.ts';
 
 const BROWSERS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -66,7 +66,7 @@ export function chromeArguments(profileDir, pdfPath, htmlFile) {
   ];
 }
 
-const collapseSpace = text => text.split(new RegExp(`[${PY_SPACE}]+`)).filter(Boolean).join(' ');
+const collapseSpace = text => text.split(/\s+/).filter(Boolean).join(' ');
 
 const wroteAPdf = pdfPath => isFile(pdfPath) && fs.statSync(pdfPath).size > 0;
 

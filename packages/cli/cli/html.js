@@ -1,16 +1,16 @@
 import fs from 'node:fs';
-import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter, unescapeHtml } from '../studio/js/compiler.ts';
+import { escapeHtml, isJapanese, pageAroundFragment, splitFrontmatter } from '../studio/js/compiler.ts';
 import { i18nText } from '../studio/js/i18n.ts';
-import { checkPageHtml } from './check.js';
+import { checkPageHtml, parseHtml } from './check.js';
 import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.ts';
-import { NOT_BEFORE_PY_WORD, loadKitCss, pyIgnoreCase } from './css.js';
+import { loadKitCss } from './css.js';
 import { guardOutputNotInput, normFilenameKey, refuseMarkdownOutput, resolveOutputPath } from './files.ts';
 import { needFile, tellWritten } from './interactive.js';
 import { CliExit, fail, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { ENHANCE_JS, buildMarkdownFile } from './page.ts';
 import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.ts';
-import { PY_SPACE, pyStrip, startTimer } from './text.ts';
+import { startTimer } from './text.ts';
 
 export const MD_EXTS = ['.md', '.markdown'];
 export const HTML_EXTS = ['.html', '.htm'];
@@ -56,14 +56,23 @@ function expandHtmlInputs(raw) {
   return { files, hadDir };
 }
 
-const WHOLE_PAGE = new RegExp(`<!doctype[${PY_SPACE}]+html|<html[${PY_SPACE}>]`, 'iu');
-const HIDDEN_FROM_THE_TITLE = new RegExp(`<!--[\\s\\S]*?-->|<(${pyIgnoreCase('style')}|${pyIgnoreCase('script')}|${pyIgnoreCase('svg')})${NOT_BEFORE_PY_WORD}[\\s\\S]*?</\\1>`, 'giu');
-const FIRST_H1 = new RegExp(`<h1${NOT_BEFORE_PY_WORD}[^>]*>([\\s\\S]*?)</h1>`, 'iu');
+const WHOLE_PAGE = /<!doctype[\t\n\f\r ]+html|<html[\t\n\f\r >]/i;
+const HIDDEN_FROM_THE_TITLE = new Set(['style', 'script', 'svg']);
 
 function fragmentTitle(body) {
-  const bare = body.replace(HIDDEN_FROM_THE_TITLE, ' ');
-  const h1 = bare.match(FIRST_H1);
-  return h1 ? pyStrip(unescapeHtml(h1[1]).replace(/<[^>]+>/g, '')) : '';
+  const title = { inH1: false, hidden: 0, done: false, text: [] };
+  parseHtml(body, {
+    onopentag: tag => {
+      if (HIDDEN_FROM_THE_TITLE.has(tag)) title.hidden += 1;
+      if (tag === 'h1' && !title.hidden) title.inH1 = true;
+    },
+    onclosetag: tag => {
+      if (HIDDEN_FROM_THE_TITLE.has(tag)) title.hidden -= 1;
+      if (tag === 'h1' && title.inH1) title.done = true;
+    },
+    ontext: text => title.inH1 && !title.hidden && !title.done && title.text.push(text),
+  });
+  return title.text.join('').trim();
 }
 
 function wrapFragment(src, kitCss) {
@@ -74,7 +83,7 @@ function wrapFragment(src, kitCss) {
   }
   const title = fragmentTitle(body);
   if (!title) throw fail(cliText('cli.html.noTitle', { file: baseName(src) }));
-  return pageAroundFragment(pyStrip(body), { title, lang: isJapanese(body) ? 'ja' : 'en' }, { kitCss, kitJs: ENHANCE_JS }).fullHtml;
+  return pageAroundFragment(body.trim(), { title, lang: isJapanese(body) ? 'ja' : 'en' }, { kitCss, kitJs: ENHANCE_JS }).fullHtml;
 }
 
 function sharedOutputDirectory(outArg, many, mdInputs) {
@@ -108,12 +117,12 @@ function planHtmlOutputs(inputs, outDir, many, outArg) {
   });
 }
 
-const CHAPTER_HEADING = new RegExp(`(?<![^\\n])#[${PY_SPACE}]+([^\\n]+)`);
+const CHAPTER_HEADING = /(?<![^\n])#[ \t]+([^\n]+)/;
 
 function chapterTitle(mdPath) {
   const { meta, body } = splitFrontmatter(readText(mdPath));
   const h1 = body.match(CHAPTER_HEADING);
-  return meta.title || (h1 ? pyStrip(h1[1]) : stemOf(mdPath));
+  return meta.title || (h1 ? h1[1].trim() : stemOf(mdPath));
 }
 
 function bookNavHtml(src, mdInputs, titles) {

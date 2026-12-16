@@ -14,7 +14,6 @@
   "cli.check.noFindings": "no findings",
   "cli.check.pagesOk": "ok ({count} page(s), dark+light WCAG AA + self-contained verified in {ms}ms)",
   "cli.css.kitMissing": "dockit: kit.css not found",
-  "cli.css.notANumber": "could not convert string to float: '{text}'",
   "cli.error.confluenceRemoved": "dockit: Confluence support was removed in doc-kit {version}; doc-kit writes HTML (dockit html) and PDF (dockit pdf)",
   "cli.error.fileNotFound": "dockit {command}: file not found: {path}",
   "cli.error.markdownOutput": "dockit {command}: will not write into a Markdown file: {path} (name the output .html or .xml)",

@@ -14,7 +14,6 @@
   "cli.check.noFindings": "指摘なし",
   "cli.check.pagesOk": "ok（{count} ページ。ダーク・ライトの WCAG AA と自己完結を {ms}ms で確認）",
   "cli.css.kitMissing": "dockit: kit.css が見つかりません",
-  "cli.css.notANumber": "数値に変換できません: '{text}'",
   "cli.error.confluenceRemoved": "dockit: Confluence への出力は doc-kit {version} で終わりました。doc-kit は HTML（dockit html）と PDF（dockit pdf）を書きます",
   "cli.error.fileNotFound": "dockit {command}: ファイルが見つかりません: {path}",
   "cli.error.markdownOutput": "dockit {command}: Markdown ファイルには書き込みません: {path}（出力名は .html か .xml に）",

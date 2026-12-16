@@ -114,7 +114,13 @@
       "matchPackageNames": [
         "zod",
         "entities",
-        "@noble/hashes"
+        "@noble/hashes",
+        "htmlparser2",
+        "didyoumean2",
+        "culori",
+        "@types/culori",
+        "@csstools/css-tokenizer",
+        "@csstools/css-parser-algorithms"
       ],
       "groupName": "bundled libraries",
       "automerge": true

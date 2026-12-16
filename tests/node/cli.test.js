@@ -5,17 +5,18 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
+import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { shortUsage } from '../../packages/cli/cli/main.js';
 import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/cli/cli/studio.js';
-import { PY_SPACE } from '../../packages/cli/cli/text.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 import { cargoWorkspaceVersion } from './schemas/release-cargo.ts';
+
+const words = text => text.split(/\s+/).filter(Boolean);
 
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
@@ -99,7 +100,7 @@ test('user cli has only these commands and no flag but out', () => {
 test('help says what each exit code means', () => {
   const help = dockit(['--help']);
   assert.equal(help.code, 0, help.stderr);
-  const epilog = pySplit(help.stdout).join(' ');
+  const epilog = words(help.stdout).join(' ');
   const listed = epilog.slice(epilog.indexOf('Exit codes: ') + 'Exit codes: '.length);
   const meaning = Object.fromEntries([...listed.matchAll(/(\d+) ([^,]+?)(?:,|\.(?: |$))/g)].map(m => [m[1], m[2]]));
   assert.deepEqual(sorted(Object.keys(meaning)), sorted(['0', '1', '2', '130']), listed);
@@ -143,7 +144,7 @@ const stripBrackets = text => text.replace(/^[[\]]+|[[\]]+$/g, '');
 function cardsArgumentsNobodyReads(doc) {
   const argumentsTheCardsRead = ['2'];
   return [...readRepo(doc).matchAll(/:::cards[ \t]+([^`|\n]*)/g)]
-    .filter(m => pySplit(stripBrackets(m[1])).some(arg => !argumentsTheCardsRead.includes(arg)))
+    .filter(m => words(stripBrackets(m[1])).some(arg => !argumentsTheCardsRead.includes(arg)))
     .map(m => `${doc}: :::cards ${m[1]}`);
 }
 
@@ -173,19 +174,16 @@ test('every markdown example in the syntax guides passes the page check when pas
   assert.deepEqual(failed, [], 'a reader who pastes this example gets a page that fails the check');
 });
 
-const PY_WORD_CHAR = '[\\p{L}\\p{N}_]';
-const REMOVED_COMMAND = new RegExp(`${NOT_AFTER_PY_WORD}dockit (?:init|build|wrap|export|import|doctor|dev|confluence)${NOT_BEFORE_PY_WORD}`, 'u');
+const WORD_CHAR = '[\\p{L}\\p{N}_]';
+const NOT_AFTER_A_WORD = `(?<!${WORD_CHAR})`;
+const NOT_BEFORE_A_WORD = `(?!${WORD_CHAR})`;
+const REMOVED_COMMAND = new RegExp(`${NOT_AFTER_A_WORD}dockit (?:init|build|wrap|export|import|doctor|dev|confluence)${NOT_BEFORE_A_WORD}`, 'u');
 const REMOVED_FLAG = new RegExp(
-  `${NOT_AFTER_PY_WORD}dockit${NOT_BEFORE_PY_WORD}[^\\n|;&#]*?[${PY_SPACE}](--force|-f|--no-check|--no-toc|--quiet|-q|--ja|--to|--port|--no-open|--template|--iterations|-n)(?!${PY_WORD_CHAR}|-)`,
+  `${NOT_AFTER_A_WORD}dockit${NOT_BEFORE_A_WORD}[^\\n|;&#]*?\\s(--force|-f|--no-check|--no-toc|--quiet|-q|--ja|--to|--port|--no-open|--template|--iterations|-n)(?!${WORD_CHAR}|-)`,
   'u',
 );
-const PY_LINE_BREAK = /\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/u;
 
-function pySplitlines(text) {
-  const lines = text.split(PY_LINE_BREAK);
-  if (lines.length && lines[lines.length - 1] === '') lines.pop();
-  return lines;
-}
+const linesOf = text => text.split(/\r\n|\r|\n/);
 
 function readTextOrEmptyIfUnreadable(file) {
   try {
@@ -203,7 +201,7 @@ function trackedFiles() {
 }
 
 function linesNamingARemovedSpelling(rel) {
-  return pySplitlines(readTextOrEmptyIfUnreadable(`${REPO}/${rel}`))
+  return linesOf(readTextOrEmptyIfUnreadable(`${REPO}/${rel}`))
     .map((line, i) => ({ line, n: i + 1 }))
     .filter(({ line }) => REMOVED_COMMAND.test(line) || REMOVED_FLAG.test(line))
     .map(({ line, n }) => `${rel}:${n}: ${line.trim()}`);

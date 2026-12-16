@@ -14,7 +14,7 @@ import { ENHANCE_JS } from './page.ts';
 import { findBrowser } from './pdf.js';
 import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.ts';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.ts';
-import { pyStrip, startTimer } from './text.ts';
+import { startTimer } from './text.ts';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.ts';
 
 export { StudioAssetError, classicScriptSource, isRepoCheckout, studioJsModules };
@@ -102,12 +102,12 @@ function allowedLoopbackValues(prefix, port) {
 
 export function isLoopbackHost(hostHeader, port) {
   if (!hostHeader) return false;
-  return allowedLoopbackValues('', port).includes(pyStrip(hostHeader).toLowerCase());
+  return allowedLoopbackValues('', port).includes(hostHeader.trim().toLowerCase());
 }
 
 export function isAllowedOrigin(originHeader, port) {
   if (originHeader === undefined || originHeader === null) return true;
-  return allowedLoopbackValues('http://', port).includes(pyStrip(originHeader).toLowerCase());
+  return allowedLoopbackValues('http://', port).includes(originHeader.trim().toLowerCase());
 }
 
 function playgroundOutput(rawOut) {
@@ -293,7 +293,7 @@ const requestQuery = target => splitTarget(target)[1];
 const firstQueryValue = (query, wanted) => new URLSearchParams(query).get(wanted) ?? '';
 
 function contentTypeOf(raw) {
-  const ctype = pyStrip((raw ?? '').split(';')[0]).toLowerCase();
+  const ctype = (raw ?? '').split(';')[0].trim().toLowerCase();
   return ctype.split('/').length === 2 ? ctype : 'text/plain';
 }
 

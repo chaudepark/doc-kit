@@ -5340,7 +5340,7 @@ exports[`html wraps and check verifies each of the 45 spec fragments > html test
 <h2 id="second-last"><span class="dk-sec-num" aria-hidden="true">02</span>Second &amp; last<a class="dk-anchor" href="#second-last" aria-label="Link to Second &amp; last">#</a><button type="button" class="dk-speak-sec" data-speak-section aria-pressed="false" aria-label="Read Second &amp; last aloud">Listen</button></h2>
 <div class="dk-table-wrap"><table><thead><tr><th>Col &amp; co</th><th>B</th></tr></thead><tbody><tr><th>x &lt; y</th><td>&check;</td></tr></tbody></table></div>
 ",
-    "frag.page.html": "sha256:27b20d94728b1b3bd8e2e209a0af7b506d6a890dcdb048c0d07218a529650bdd (2749 bytes)",
+    "frag.page.html": "sha256:ec57a0a1662764183f39dff9e7dcd599bef574cfe80fdebab4f385795e16a2a9 (2762 bytes)",
   },
   "stderr": "<CWD>/frag.page.html: external fetch forbidden (page must be self-contained): <img src> (line 20)
 ",

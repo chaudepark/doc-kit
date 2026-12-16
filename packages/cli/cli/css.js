@@ -1,138 +1,129 @@
 import fs from 'node:fs';
+import { isCommentNode, isFunctionNode, isSimpleBlockNode, isTokenNode, parseListOfComponentValues, walk } from '../vendor/css-parser-algorithms/index.js';
+import { TokenType, tokenize } from '../vendor/css-tokenizer/index.js';
+import { blend, colorsNamed, converter, modeHsl, modeLrgb, modeOklab, modeOklch, modeRgb, parse, useMode, wcagContrast } from '../vendor/culori/index.js';
 import { fail, readText } from './io.ts';
 import { cliText } from './lang.ts';
-import { PY_SPACE, pyStrip } from './text.ts';
 
-const SPACE = `[${PY_SPACE}]`;
-const PY_WORD = '[\\p{L}\\p{N}_]';
-export const NOT_AFTER_PY_WORD = `(?<!${PY_WORD})`;
-export const NOT_BEFORE_PY_WORD = `(?!${PY_WORD})`;
-const PY_IGNORECASE_LETTERS = { i: '[Ii\\u0130\\u0131]', k: '[Kk\\u212a]', s: '[Ss\\u017f]' };
-const PY_IGNORECASE_A_TO_Z = '[A-Za-z\\u0130\\u0131\\u017f\\u212a]';
+for (const mode of [modeRgb, modeLrgb, modeHsl, modeOklab, modeOklch]) useMode(mode);
+const toOklch = converter('oklch');
+const COLOR_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'oklab', 'oklch', 'color']);
 
-export const pyIgnoreCase = word => [...word].map(letter => PY_IGNORECASE_LETTERS[letter] ?? `[${letter.toUpperCase()}${letter}]`).join('');
-
-const SPACE_RUN = new RegExp(`${SPACE}+`, 'u');
-
-export const pySplit = text => text.split(SPACE_RUN).filter(part => part !== '');
-
-export const pyCodePointPrefix = (text, length) => [...text].slice(0, length).join('');
-
-const PY_FLOAT_LITERAL = /^-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/;
-
-function pyFloat(text) {
-  if (!PY_FLOAT_LITERAL.test(text)) throw new Error(`ValueError: ${cliText('cli.css.notANumber', { text })}`);
-  return Number(text);
-}
-
-function pyFloatModulo(value, modulus) {
-  const remainder = value % modulus;
-  if (remainder === 0) return modulus < 0 ? -0 : 0;
-  return modulus < 0 === remainder < 0 ? remainder : remainder + modulus;
-}
-
-const copySign = (magnitude, sign) => (sign < 0 || Object.is(sign, -0) ? -Math.abs(magnitude) : Math.abs(magnitude));
-
-function pyRound(value) {
-  const nearest = Math.round(value);
-  return nearest - value === 0.5 && nearest % 2 !== 0 ? nearest - 1 : nearest;
-}
-
-function pyHexTwoDigits(integer) {
-  const digits = Math.abs(integer).toString(16);
-  return integer < 0 ? `-${digits}` : digits.padStart(2, '0');
-}
-
-function pyPartition(text, separator) {
-  const at = text.indexOf(separator);
-  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + separator.length)];
-}
-
-const CSS_STRING_OR_COMMENT = /("(?:\\[^\n]|[^"\\])*"|'(?:\\[^\n]|[^'\\])*')|\/\*[\s\S]*?\*\//g;
-const CSS_QUOTES = ['"', "'"];
-
-const stripCommentsOutsideStrings = css => css.replace(CSS_STRING_OR_COMMENT, (_, quoted) => quoted || '');
-
-function endOfQuotedString(css, openingQuoteIndex) {
-  const quote = css[openingQuoteIndex];
-  let index = openingQuoteIndex + 1;
-  while (index < css.length && css[index] !== quote) index += css[index] === '\\' ? 2 : 1;
-  return index + 1;
-}
-
-function endOfUnquotedRun(css, start) {
-  let index = start;
-  while (index < css.length && !CSS_QUOTES.includes(css[index])) index += 1;
-  return index;
-}
-
-const WHITESPACE_RUN = new RegExp(`${SPACE}+`, 'gu');
-const SPACE_AROUND_PUNCTUATION = new RegExp(`${SPACE}*([{};,>~])${SPACE}*`, 'gu');
-const SPACE_AFTER_COLON = new RegExp(`:${SPACE}+`, 'gu');
-const MEDIA_QUERY_KEYWORD_BEFORE_PAREN = new RegExp(`(?<!:)${NOT_AFTER_PY_WORD}(and|or|not)\\(`, 'gu');
-
-function minifyUnquotedRun(segment) {
-  return segment
-    .replace(WHITESPACE_RUN, ' ')
-    .replace(SPACE_AROUND_PUNCTUATION, '$1')
-    .replace(SPACE_AFTER_COLON, ':')
-    .replace(MEDIA_QUERY_KEYWORD_BEFORE_PAREN, '$1 (')
-    .replaceAll(';}', '}');
-}
-
-function minifiedTokenAt(css, index) {
-  if (CSS_QUOTES.includes(css[index])) {
-    const end = endOfQuotedString(css, index);
-    return { end, token: css.slice(index, end) };
+function readColor(text) {
+  try {
+    return parse(text);
+  } catch {
+    return undefined;
   }
-  const end = endOfUnquotedRun(css, index);
-  return { end, token: minifyUnquotedRun(css.slice(index, end)) };
+}
+
+const PARSED_STYLESHEETS_KEPT = 8;
+const parsedStylesheets = new Map();
+
+function stylesheetOf(css) {
+  const parsed = parsedStylesheets.get(css);
+  if (parsed) return parsed;
+  const tokens = tokenize({ css });
+  const nodes = parseListOfComponentValues(tokens);
+  const sheet = { tokens: tokens.filter(token => token[0] !== TokenType.EOF), nodes, contents: blockContents(nodes) };
+  if (parsedStylesheets.size >= PARSED_STYLESHEETS_KEPT) parsedStylesheets.delete(parsedStylesheets.keys().next().value);
+  parsedStylesheets.set(css, sheet);
+  return sheet;
+}
+
+const cssTokens = css => stylesheetOf(css).tokens;
+const isTokenOf = (node, type) => isTokenNode(node) && node.value[0] === type;
+const isRuleBlock = node => isSimpleBlockNode(node) && node.startToken[0] === TokenType.OpenCurly;
+const cssText = nodes => nodes.filter(node => !isCommentNode(node)).join('').trim();
+
+const NO_SPACE_AROUND = new Set([TokenType.OpenCurly, TokenType.CloseCurly, TokenType.Semicolon, TokenType.Comma]);
+const NO_SPACE_AROUND_DELIMS = new Set(['>', '~']);
+const MEDIA_QUERY_KEYWORDS = new Set(['and', 'or', 'not']);
+
+const takesNoSpaceNextToIt = token => token === undefined || NO_SPACE_AROUND.has(token[0]) || (token[0] === TokenType.Delim && NO_SPACE_AROUND_DELIMS.has(token[4].value));
+
+function isDroppedSpace(token, previous, next) {
+  if (token[0] !== TokenType.Whitespace) return false;
+  return previous === undefined || previous[0] === TokenType.Colon || takesNoSpaceNextToIt(previous) || takesNoSpaceNextToIt(next);
+}
+
+const isMediaQueryKeywordBeforeParen = (token, previous) => token[0] === TokenType.Function && MEDIA_QUERY_KEYWORDS.has(token[4].value) && previous?.[0] !== TokenType.Colon;
+
+function minifiedToken(token, previous, next) {
+  if (token[0] === TokenType.Whitespace) return ' ';
+  if (token[0] === TokenType.Semicolon && next?.[0] === TokenType.CloseCurly) return '';
+  return isMediaQueryKeywordBeforeParen(token, previous) ? `${token[4].value} (` : token[1];
 }
 
 export function minifyCss(css) {
-  const withoutComments = stripCommentsOutsideStrings(css);
-  const tokens = [];
-  let index = 0;
-  while (index < withoutComments.length) {
-    const { end, token } = minifiedTokenAt(withoutComments, index);
-    tokens.push(token);
-    index = end;
-  }
-  return pyStrip(tokens.join(''));
+  const withoutComments = cssTokens(css).filter(token => token[0] !== TokenType.Comment);
+  const spaced = withoutComments.filter((token, index) => !(token[0] === TokenType.Whitespace && withoutComments[index + 1]?.[0] === TokenType.Whitespace));
+  const tokens = spaced.filter((token, index) => !isDroppedSpace(token, spaced[index - 1], spaced[index + 1]));
+  return tokens
+    .map((token, index) => minifiedToken(token, tokens[index - 1], tokens[index + 1]))
+    .join('')
+    .trim();
 }
 
 const KIT_CSS_URL = new URL('../assets/kit.css', import.meta.url);
 const SRC_CSS_URL = new URL('../src/kit.css', import.meta.url);
 
 export function loadKitCss() {
-  if (fs.existsSync(KIT_CSS_URL)) return pyStrip(readText(KIT_CSS_URL));
+  if (fs.existsSync(KIT_CSS_URL)) return readText(KIT_CSS_URL).trim();
   if (fs.existsSync(SRC_CSS_URL)) return minifyCss(readText(SRC_CSS_URL));
   throw fail(cliText('cli.css.kitMissing'));
 }
 
-const SIX_HEX_DIGITS = /^[0-9a-fA-F]{6}$/;
-
-function hexToRgb(hex) {
-  const stripped = pyStrip(hex).replace(/^#+/, '');
-  const digits = [...stripped].length === 3 ? [...stripped].map(digit => digit + digit).join('') : stripped;
-  if (!SIX_HEX_DIGITS.test(digits)) return null;
-  return [0, 2, 4].map(start => parseInt(digits.slice(start, start + 2), 16) / 255.0);
+function declarationOf(nodes) {
+  const colon = nodes.findIndex(node => isTokenOf(node, TokenType.Colon));
+  if (colon < 1) return null;
+  return { property: cssText(nodes.slice(0, colon)), value: nodes.slice(colon + 1) };
 }
 
-const linearChannel = channel => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-
-export function relativeLuminance(hex) {
-  const rgb = hexToRgb(hex);
-  if (rgb === null) return null;
-  const [red, green, blue] = rgb.map(linearChannel);
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+function nestedRules(prelude, block, atRules) {
+  if (prelude.startsWith('@')) return blockContents(block.value, [...atRules, prelude]).rules;
+  return [{ atRules, prelude, ...blockContents(block.value, atRules) }];
 }
 
-export function contrastRatio(foregroundHex, backgroundHex) {
-  const foreground = relativeLuminance(foregroundHex);
-  const background = relativeLuminance(backgroundHex);
-  if (foreground === null || background === null) return null;
-  return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+function blockContents(nodes, atRules = []) {
+  const declarations = [];
+  const rules = [];
+  let pending = [];
+  for (const node of nodes) {
+    if (isRuleBlock(node)) rules.push(...nestedRules(cssText(pending), node, atRules));
+    if (isTokenOf(node, TokenType.Semicolon)) declarations.push(declarationOf(pending));
+    if (isRuleBlock(node) || isTokenOf(node, TokenType.Semicolon)) pending = [];
+    else pending.push(node);
+  }
+  return { declarations: [...declarations, declarationOf(pending)].filter(Boolean), rules };
+}
+
+const everyRule = ({ rules }) => rules.flatMap(rule => [rule, ...everyRule(rule)]);
+
+const styleRules = css => everyRule(stylesheetOf(css).contents);
+
+function everyDeclarationValue(css) {
+  const top = stylesheetOf(css).contents;
+  return [top, ...everyRule(top)].flatMap(({ declarations }) => declarations.flatMap(({ value }) => value));
+}
+
+const firstStringIn = nodes => nodes.find(node => isTokenOf(node, TokenType.String))?.value[4].value ?? '';
+
+export function cssUrls(css) {
+  const urls = [];
+  walk(stylesheetOf(css).nodes, ({ node }) => {
+    if (isTokenOf(node, TokenType.URL)) urls.push(node.value[4].value);
+    if (isFunctionNode(node) && node.getName().toLowerCase() === 'url') urls.push(firstStringIn(node.value));
+  });
+  return urls;
+}
+
+export const importsAStylesheet = css => cssTokens(css).some(token => token[0] === TokenType.AtKeyword && token[4].value.toLowerCase() === 'import');
+
+export function contrastRatio(foreground, background) {
+  const [front, back] = [readColor(foreground ?? ''), readColor(background ?? '')];
+  if (front === undefined || back === undefined) return null;
+  return wcagContrast(front, back);
 }
 
 const WCAG_AA_MINIMUM_CONTRAST = 4.5;
@@ -150,35 +141,20 @@ const TRANSLUCENT_BACKGROUNDS_AND_THE_INKS_ON_THEM = [
   ['--mark-bg', ['--ink-primary'], WCAG_AAA_MINIMUM_CONTRAST],
   ['--accent-surface', ['--ink-primary', '--ink-body', '--accent', '--accent-hover'], WCAG_AA_MINIMUM_CONTRAST],
 ];
-const END_OF_DECLARATION = `(?:;|(?=\\n?$))`;
-const HEX_TOKEN = new RegExp(`(--[a-z0-9-]+)${SPACE}*:${SPACE}*(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})${SPACE}*${END_OF_DECLARATION}`, 'gu');
-const RGBA_CHANNEL = `${SPACE}*([0-9.]+)${SPACE}*`;
-const RGBA_TOKEN = new RegExp(`(--[a-z0-9-]+)${SPACE}*:${SPACE}*rgba\\(${[1, 2, 3, 4].map(() => RGBA_CHANNEL).join(',')}\\)${SPACE}*${END_OF_DECLARATION}`, 'gu');
-const PRINT_MEDIA_BLOCK_AT_END = new RegExp(`@media${SPACE}+print${SPACE}*\\{([\\s\\S]*)\\}${SPACE}*(?=\\n?$)`, 'u');
-const tokenBlockAfter = selector => new RegExp(`${selector}${SPACE}*\\{([^}]+)\\}`, 'u');
-const DARK_THEME_BLOCK = tokenBlockAfter('(?<![\\p{L}\\p{N}_\\]\\-]):root');
-const CHOSEN_LIGHT_THEME_BLOCK = tokenBlockAfter(':root\\[data-theme=["\']?light["\']?\\]');
-const OS_LIGHT_THEME_BLOCK = tokenBlockAfter(
-  `@media${SPACE}*\\(${SPACE}*prefers-color-scheme${SPACE}*:${SPACE}*light${SPACE}*\\)${SPACE}*\\{${SPACE}*:root:not\\(\\[data-theme\\]\\)`,
-);
-const PRINT_ROOT_BLOCK = tokenBlockAfter(':root');
 
 const failsWcagAa = ratio => ratio !== null && ratio < WCAG_AA_MINIMUM_CONTRAST;
 const mergeTokens = (under, over) => new Map([...under, ...over]);
 const tokenOrEmpty = (tokens, name) => tokens.get(name) ?? '';
+const isHexColor = value => value.startsWith('#') && readColor(value) !== undefined;
+const isTranslucentColor = value => readColor(value)?.alpha !== undefined;
 
-function over(rgba, surfaceHex) {
-  const [red, green, blue, alpha] = rgba.split(',').map(pyFloat);
-  const under = hexToRgb(surfaceHex) ?? [0.0, 0.0, 0.0];
-  const blended = [red, green, blue].map((top, channel) => (alpha * top) / 255.0 + (1 - alpha) * under[channel]);
-  return `#${blended.map(channel => pyHexTwoDigits(pyRound(channel * 255))).join('')}`;
-}
+const over = (translucent, surface) => blend([readColor(surface), readColor(translucent)], 'normal');
 
 function translucentBackgroundFailures(label, tokens, [background, inks, minimum]) {
   const level = minimum >= WCAG_AAA_MINIMUM_CONTRAST ? 'AAA' : 'AA';
-  const pairs = inks.flatMap(ink => SURFACES.map(surface => [ink, surface, contrastRatio(tokens.get(ink), over(tokens.get(background), tokens.get(surface)))]));
+  const pairs = inks.flatMap(ink => SURFACES.map(surface => [ink, surface, wcagContrast(readColor(tokens.get(ink)), over(tokens.get(background), tokens.get(surface)))]));
   return pairs
-    .filter(([, , ratio]) => ratio !== null && ratio < minimum)
+    .filter(([, , ratio]) => ratio < minimum)
     .map(
       ([ink, surface, ratio]) =>
         cliText('cli.wcag.translucentFailure', { level, theme: label, ink, inkColor: tokens.get(ink), background, surface, ratio: ratio.toFixed(2), minimum }),
@@ -186,7 +162,7 @@ function translucentBackgroundFailures(label, tokens, [background, inks, minimum
 }
 
 function auditTranslucentBackgrounds(label, tokens) {
-  const missing = TRANSLUCENT_BACKGROUNDS_AND_THE_INKS_ON_THEM.filter(([background]) => !tokenOrEmpty(tokens, background).includes(','));
+  const missing = TRANSLUCENT_BACKGROUNDS_AND_THE_INKS_ON_THEM.filter(([background]) => !isTranslucentColor(tokenOrEmpty(tokens, background)));
   if (missing.length) return missing.map(([background]) => cliText('cli.wcag.notRgba', { theme: label, token: background }));
   return TRANSLUCENT_BACKGROUNDS_AND_THE_INKS_ON_THEM.flatMap(entry => translucentBackgroundFailures(label, tokens, entry));
 }
@@ -204,172 +180,69 @@ function inkOnSurfaceFailures(label, tokens) {
 }
 
 function auditTokenMap(label, tokens) {
-  const missing = REQUIRED_TOKENS.filter(name => !tokenOrEmpty(tokens, name).startsWith('#'));
+  const missing = REQUIRED_TOKENS.filter(name => !isHexColor(tokenOrEmpty(tokens, name)));
   if (missing.length) return missing.map(name => cliText('cli.wcag.notHex', { theme: label, token: name }));
   return [...inkOnSurfaceFailures(label, tokens), ...auditTranslucentBackgrounds(label, tokens)];
 }
 
-function tokenBlock(css, blockPattern) {
-  const match = blockPattern.exec(css);
-  if (!match) return null;
-  const declarations = match[1].replaceAll(';', ';\n');
-  const tokens = new Map();
-  for (const [, name, ...channels] of declarations.matchAll(RGBA_TOKEN)) tokens.set(name, channels.join(','));
-  for (const [, name, value] of declarations.matchAll(HEX_TOKEN)) tokens.set(name, value);
-  return tokens;
+const ROOT_ONLY = /^(?::root)+$/;
+const isRootOnly = selector => ROOT_ONLY.test(selector);
+const PRINT = [/^@media print$/i];
+const OS_LIGHT = [/^@media \(prefers-color-scheme:light\)$/i];
+const normalSelectors = prelude => prelude.replace(/["'\s]/g, '').split(',');
+const normalAtRule = atRule => atRule.replace(/\s*:\s*/g, ':').replace(/\s+/g, ' ');
+const isInside = (atRules, wanted) => atRules.length === wanted.length && atRules.every((atRule, index) => wanted[index].test(normalAtRule(atRule)));
+
+function themeTokens(rules, atRules, isThemeSelector) {
+  const themeRules = rules.filter(rule => isInside(rule.atRules, atRules) && normalSelectors(rule.prelude).some(isThemeSelector));
+  if (!themeRules.length) return null;
+  const custom = themeRules.flatMap(({ declarations }) => declarations).filter(({ property }) => property.startsWith('--'));
+  return new Map(custom.map(({ property, value }) => [property, cssText(value)]));
 }
 
-function auditThemeOverDark(label, themeTokens, dark, missingThemeError) {
-  if (themeTokens === null) return [missingThemeError];
-  return auditTokenMap(label, mergeTokens(dark, themeTokens));
+function auditThemeOverDark(label, tokensOfTheTheme, dark, missingThemeError) {
+  if (tokensOfTheTheme === null) return [missingThemeError];
+  return auditTokenMap(label, mergeTokens(dark, tokensOfTheTheme));
 }
 
-function printTokenProblems(printBlock, dark) {
-  const printTokens = printBlock ? tokenBlock(printBlock[1], PRINT_ROOT_BLOCK) : null;
+function printTokenProblems(rules, dark) {
+  const printTokens = themeTokens(rules, PRINT, isRootOnly);
   if (!printTokens?.size) return [];
   return auditTokenMap('print', mergeTokens(dark, printTokens));
 }
 
 export function auditWcagCss(css) {
-  const printBlock = PRINT_MEDIA_BLOCK_AT_END.exec(css);
-  const screen = printBlock ? css.slice(0, printBlock.index) : css;
-  const dark = tokenBlock(screen, DARK_THEME_BLOCK);
+  const rules = styleRules(css);
+  const dark = themeTokens(rules, [], isRootOnly);
   if (dark === null) return [cliText('cli.wcag.noDark')];
   return [
     ...auditTokenMap('dark', dark),
-    ...auditThemeOverDark('light', tokenBlock(screen, CHOSEN_LIGHT_THEME_BLOCK), dark, cliText('cli.wcag.noLight')),
-    ...auditThemeOverDark(
-      'light (OS)',
-      tokenBlock(screen, OS_LIGHT_THEME_BLOCK),
-      dark,
-      cliText('cli.wcag.noOsLight'),
-    ),
-    ...printTokenProblems(printBlock, dark),
+    ...auditThemeOverDark('light', themeTokens(rules, [], selector => selector === ':root[data-theme=light]'), dark, cliText('cli.wcag.noLight')),
+    ...auditThemeOverDark('light (OS)', themeTokens(rules, OS_LIGHT, selector => selector === ':root:not([data-theme])'), dark, cliText('cli.wcag.noOsLight')),
+    ...printTokenProblems(rules, dark),
   ];
 }
 
 const PURPLE_OKLCH_HUES = [275.0, 345.0];
 const PURPLE_MIN_OKLCH_CHROMA = 0.04;
-const NAMED_PURPLE_FAMILY = new Map([
-  ['blueviolet', '#8a2be2'],
-  ['darkmagenta', '#8b008b'],
-  ['darkorchid', '#9932cc'],
-  ['darkslateblue', '#483d8b'],
-  ['darkviolet', '#9400d3'],
-  ['fuchsia', '#ff00ff'],
-  ['indigo', '#4b0082'],
-  ['magenta', '#ff00ff'],
-  ['mediumorchid', '#ba55d3'],
-  ['mediumpurple', '#9370db'],
-  ['mediumslateblue', '#7b68ee'],
-  ['orchid', '#da70d6'],
-  ['plum', '#dda0dd'],
-  ['purple', '#800080'],
-  ['rebeccapurple', '#663399'],
-  ['slateblue', '#6a5acd'],
-  ['thistle', '#d8bfd8'],
-  ['violet', '#ee82ee'],
-]);
-const DECLARATION_BLOCK = /\{([^{}]*)\}/g;
-const COLOR_FUNCTION = `(?:${pyIgnoreCase('rgb')}${pyIgnoreCase('a')}?|${pyIgnoreCase('hsl')}${pyIgnoreCase('a')}?|${pyIgnoreCase('oklch')})`;
-const COLOR_SPELLING = new RegExp(
-  `#[0-9A-Fa-f]{3,8}${NOT_BEFORE_PY_WORD}|${NOT_AFTER_PY_WORD}${COLOR_FUNCTION}\\([^()]*\\)|${NOT_AFTER_PY_WORD}${PY_IGNORECASE_A_TO_Z}+${NOT_BEFORE_PY_WORD}`,
-  'gu',
-);
-const NUMBER = /-?[0-9]*\.?[0-9]+%?/g;
-const ONE_THIRD = 1.0 / 3.0;
-const ONE_SIXTH = 1.0 / 6.0;
-const TWO_THIRD = 2.0 / 3.0;
-const RADIANS_TO_DEGREES = 180.0 / Math.PI;
 
-const numbersIn = args => args.match(NUMBER) ?? [];
-
-const fraction = (number, scaleOfAPlainNumber) => (number.endsWith('%') ? pyFloat(number.slice(0, -1)) / 100.0 : pyFloat(number) / scaleOfAPlainNumber);
-
-function srgbOfHex(spelling) {
-  const stripped = spelling.replace(/^#+/, '');
-  const digits = stripped.length === 3 || stripped.length === 4 ? [...stripped].map(digit => digit + digit).join('') : stripped;
-  return digits.length === 6 || digits.length === 8 ? hexToRgb(digits.slice(0, 6)) : null;
+function colorOfNode(node) {
+  if (isFunctionNode(node)) return COLOR_FUNCTIONS.has(node.getName().toLowerCase()) ? readColor(node.toString().toLowerCase()) : undefined;
+  if (isTokenOf(node, TokenType.Hash)) return readColor(node.toString());
+  const name = isTokenOf(node, TokenType.Ident) ? node.value[4].value.toLowerCase() : '';
+  return Object.hasOwn(colorsNamed, name) ? readColor(name) : undefined;
 }
 
-function srgbOfRgb(args) {
-  const parts = numbersIn(args);
-  return parts.length >= 3 ? [fraction(parts[0], 255.0), fraction(parts[1], 255.0), fraction(parts[2], 255.0)] : null;
-}
-
-function hlsChannel(m1, m2, hueTurns) {
-  const hue = pyFloatModulo(hueTurns, 1.0);
-  if (hue < ONE_SIXTH) return m1 + (m2 - m1) * hue * 6.0;
-  if (hue < 0.5) return m2;
-  if (hue < TWO_THIRD) return m1 + (m2 - m1) * (TWO_THIRD - hue) * 6.0;
-  return m1;
-}
-
-function hlsToRgb(hue, lightness, saturation) {
-  if (saturation === 0.0) return [lightness, lightness, lightness];
-  const m2 = lightness <= 0.5 ? lightness * (1.0 + saturation) : lightness + saturation - lightness * saturation;
-  const m1 = 2.0 * lightness - m2;
-  return [hlsChannel(m1, m2, hue + ONE_THIRD), hlsChannel(m1, m2, hue), hlsChannel(m1, m2, hue - ONE_THIRD)];
-}
-
-function srgbOfHsl(args) {
-  const parts = numbersIn(args);
-  if (parts.length < 3) return null;
-  const hue = pyFloatModulo(pyFloat(parts[0].replace(/%+$/, '')), 360) / 360.0;
-  return hlsToRgb(hue, fraction(parts[2], 100.0), fraction(parts[1], 100.0));
-}
-
-const signedCubeRoot = value => copySign(Math.abs(value) ** (1 / 3), value);
-
-function oklchOfSrgb(rgb) {
-  const [red, green, blue] = rgb.map(linearChannel);
-  const [long, medium, short] = [
-    0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue,
-    0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue,
-    0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue,
-  ].map(signedCubeRoot);
-  const a = 1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short;
-  const bAxis = 0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short;
-  return [Math.hypot(a, bAxis), pyFloatModulo(RADIANS_TO_DEGREES * Math.atan2(bAxis, a), 360)];
-}
-
-function oklchOfOklch(args) {
-  const parts = numbersIn(args);
-  if (parts.length < 3) return null;
-  return [fraction(parts[1], 1.0) * (parts[1].endsWith('%') ? 0.4 : 1.0), pyFloatModulo(pyFloat(parts[2]), 360)];
-}
-
-const SRGB_READERS = new Map([
-  ['rgb', srgbOfRgb],
-  ['rgba', srgbOfRgb],
-  ['hsl', srgbOfHsl],
-  ['hsla', srgbOfHsl],
-]);
-
-function srgbOfSpelling(colorFunction, args, lowered) {
-  if (SRGB_READERS.has(colorFunction)) return SRGB_READERS.get(colorFunction)(args);
-  return srgbOfHex(lowered.startsWith('#') ? lowered : (NAMED_PURPLE_FAMILY.get(lowered) ?? ''));
-}
-
-function chromaAndHue(spelling) {
-  const lowered = spelling.toLowerCase();
-  const [colorFunction, args] = pyPartition(lowered, '(');
-  if (colorFunction === 'oklch') return oklchOfOklch(args);
-  const rgb = srgbOfSpelling(colorFunction, args, lowered);
-  return rgb ? oklchOfSrgb(rgb) : null;
-}
-
-function isPurple(spelling) {
-  const chromaHue = chromaAndHue(spelling);
-  if (chromaHue === null) return false;
-  const [chroma, hue] = chromaHue;
-  return chroma >= PURPLE_MIN_OKLCH_CHROMA && PURPLE_OKLCH_HUES[0] <= hue && hue < PURPLE_OKLCH_HUES[1];
+function isPurple(color) {
+  const { c: chroma, h: hue } = toOklch(color);
+  return chroma >= PURPLE_MIN_OKLCH_CHROMA && hue !== undefined && PURPLE_OKLCH_HUES[0] <= hue && hue < PURPLE_OKLCH_HUES[1];
 }
 
 export function purpleColors(css) {
-  const withoutStringsOrComments = css.replace(CSS_STRING_OR_COMMENT, '');
-  const values = [...withoutStringsOrComments.matchAll(DECLARATION_BLOCK)].flatMap(([, block]) =>
-    block.split(';').map(declaration => pyPartition(declaration, ':')[1]),
-  );
-  return values.flatMap(value => (value.match(COLOR_SPELLING) ?? []).filter(isPurple));
+  const purple = [];
+  walk(everyDeclarationValue(css), ({ node }) => {
+    const color = colorOfNode(node);
+    if (color !== undefined && isPurple(color)) purple.push(node.toString());
+  });
+  return purple;
 }

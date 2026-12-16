@@ -8,11 +8,22 @@ const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 export const NODE_MODULES = `${REPO}/node_modules`;
 export const PACKAGE_DIR = `${REPO}/packages/cli`;
 export const VENDOR_DIR = `${PACKAGE_DIR}/vendor`;
-export const LIBRARIES = { zod: 'zod', entities: 'entities', 'noble-hashes': '@noble/hashes/sha2.js' };
+export const LIBRARIES = {
+  zod: 'zod',
+  entities: 'entities',
+  'noble-hashes': '@noble/hashes/sha2.js',
+  htmlparser2: 'htmlparser2',
+  didyoumean2: 'didyoumean2',
+  culori: 'culori/fn',
+  'css-tokenizer': '@csstools/css-tokenizer',
+  'css-parser-algorithms': '@csstools/css-parser-algorithms',
+};
 export const BUNDLE = 'index.js';
 export const CLASSIC_SCRIPT = VENDORED_CLASSIC_SCRIPT;
 export const DECLARATIONS = 'index.d.ts';
 export const LICENSE = 'LICENSE';
+const LICENSE_FILE = /^licen[cs]e(?:\.(?:md|txt))?$/i;
+const PACKAGE_IN_NODE_MODULES = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//;
 const PACKAGE_MODULE = /\.[jt]s$/;
 const OUTSIDE_THE_SOURCES = /^(?:dist|vendor)\//;
 const VENDOR_IMPORT = /^import \{([^}]*)\} from '(?:\.\.\/)+vendor\/([\w-]+)\/index\.js';$/gm;
@@ -66,18 +77,42 @@ export const declarations = (specifier, names) => `export { ${names.join(', ')} 
 async function bundled(specifier, names, nodeModules, output) {
   const { build } = await import('rolldown');
   const entry = { name: 'vendor-entry', resolveId: id => (id === ENTRY ? id : null), load: id => (id === ENTRY ? `export { ${names.join(', ')} } from ${JSON.stringify(specifier)};` : null) };
-  const result = await build({ input: ENTRY, cwd: path.dirname(nodeModules), platform: 'neutral', logLevel: 'silent', write: false, plugins: [entry], output: { ...output, minify: true } });
+  const resolve = { mainFields: ['module', 'main'] };
+  const result = await build({ input: ENTRY, cwd: path.dirname(nodeModules), platform: 'neutral', resolve, logLevel: 'silent', write: false, plugins: [entry], output: { ...output, minify: true } });
   const [chunk, ...rest] = result.output;
   if (chunk?.type !== 'chunk' || rest.length > 0) throw new VendorFailure(`rolldown did not bundle ${specifier} into one file`);
-  return chunk.code;
+  return chunk;
+}
+
+function licenseOf(packageDir) {
+  const file = fs.readdirSync(packageDir).find(name => LICENSE_FILE.test(name));
+  if (file === undefined) throw new VendorFailure(`${packageDir} holds no licence file`);
+  return fs.readFileSync(`${packageDir}/${file}`, 'utf-8');
+}
+
+const bundledPackageDirs = moduleIds => [...new Set(moduleIds.map(id => PACKAGE_IN_NODE_MODULES.exec(id)?.[0].slice(0, -1)).filter(Boolean))];
+
+function licenses(specifier, moduleIds, nodeModules) {
+  const main = fs.realpathSync(`${nodeModules}/${packageName(specifier)}`);
+  const others = bundledPackageDirs(moduleIds).filter(dir => fs.realpathSync(dir) !== main).sort();
+  const notices = others.map(dir => {
+    const { name, version } = JSON.parse(fs.readFileSync(`${dir}/package.json`, 'utf-8'));
+    return `\n---\n\n${name} ${version}, bundled into this file:\n\n${licenseOf(dir)}`;
+  });
+  return licenseOf(main) + notices.join('');
 }
 
 async function vendorLibrary(specifier, { names, studio }, nodeModules, to) {
   const formats = Object.entries(FORMATS).filter(([file]) => studio || file !== CLASSIC_SCRIPT);
   fs.mkdirSync(to, { recursive: true });
-  for (const [file, output] of formats) fs.writeFileSync(`${to}/${file}`, await bundled(specifier, names, nodeModules, output));
+  const moduleIds = new Set();
+  for (const [file, output] of formats) {
+    const chunk = await bundled(specifier, names, nodeModules, output);
+    fs.writeFileSync(`${to}/${file}`, chunk.code);
+    chunk.moduleIds.forEach(id => moduleIds.add(id));
+  }
   fs.writeFileSync(`${to}/${DECLARATIONS}`, declarations(specifier, names));
-  fs.copyFileSync(`${nodeModules}/${packageName(specifier)}/${LICENSE}`, `${to}/${LICENSE}`);
+  fs.writeFileSync(`${to}/${LICENSE}`, licenses(specifier, [...moduleIds], nodeModules));
   return { names, size: fs.statSync(`${to}/${BUNDLE}`).size };
 }
 

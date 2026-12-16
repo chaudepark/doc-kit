@@ -5,11 +5,10 @@ import fs from 'node:fs';
 import { afterAll, describe, expect, test } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.ts';
-import { PythonHtmlParser, checkPageHtml } from '../../packages/cli/cli/check.js';
+import { checkPageHtml, parseHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF } from '../../packages/cli/cli/findings.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
-import { pyStrip } from '../../packages/cli/cli/text.ts';
 import { DOCKIT_JS, REPO, dockit, temporaryDirectory } from './run.js';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
@@ -59,7 +58,7 @@ syncBuiltinESMExports();
 `;
 
 const readUtf8 = file => fs.readFileSync(file, 'utf-8');
-const builtKit = () => pyStrip(readUtf8(BUILT_CSS));
+const builtKit = () => readUtf8(BUILT_CSS).trim();
 const withoutAssets = text => text.replaceAll(loadKitCss(), '<KIT CSS>').replaceAll(ENHANCE_JS, '<ENHANCE JS>');
 const codes = raw => diagnoseMd(raw).findings.map(finding => finding.code);
 const headingIds = bodyHtml => [...bodyHtml.matchAll(/<h2 id="([^"]*)"/g)].map(match => match[1]);
@@ -332,13 +331,11 @@ test('playground bundle substitutions and ui hooks', () => {
 
 function elementsWithAStyleAttribute(html) {
   const styled = [];
-  new PythonHtmlParser({
-    handleStartTag: (tag, attrs) => {
-      if (attrs.some(([name]) => name === 'style')) styled.push(tag);
+  parseHtml(html, {
+    onopentag: (tag, attributes) => {
+      if (attributes.has('style')) styled.push(tag);
     },
-    handleData: () => {},
-    handleEndTag: () => {},
-  }).feedAndClose(html);
+  });
   return styled;
 }
 
@@ -541,6 +538,11 @@ test('html wraps an html fragment', () => {
   const rPage = dockit(['html', out]);
   assert.notEqual(rPage.code, 0, 'a whole page is not a fragment: it is refused');
   assert.ok(rPage.stderr.includes('dockit check'), rPage.stderr);
+  const hidden = `${dir}/hidden.html`;
+  fs.writeFileSync(hidden, '<!-- <h1>Comment</h1> --><style>h1{}</style><svg><text><h1>Drawn</h1></text></svg><h1>Real <em>A &amp; B</em> &lt;C&gt;</h1>');
+  const rHidden = dockit(['html', hidden, '-o', `${dir}/hidden.page.html`]);
+  assert.equal(rHidden.code, 0, rHidden.stderr);
+  assert.ok(readUtf8(`${dir}/hidden.page.html`).includes('<title>Real A &amp; B &lt;C&gt;</title>'), 'the title is the first h1 outside comments, styles, scripts and drawings, as text');
 });
 
 test('bench reports in process time and a whole run with node start up separately issue 58', () => {

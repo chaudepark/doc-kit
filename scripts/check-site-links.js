@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { PythonHtmlParser } from '../packages/cli/cli/check.js';
+import { parseHtml } from '../packages/cli/cli/check.js';
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
@@ -15,14 +15,11 @@ const unquote = text => text.replace(/(?:%[0-9A-Fa-f]{2})+/g, run => {
 
 export function linksIn(pageHtml) {
   const urls = [];
-  const handler = {
-    handleStartTag: (_tag, attrs) => {
-      for (const [name, value] of attrs) if ((name === 'href' || name === 'src') && value) urls.push(value);
+  parseHtml(pageHtml, {
+    onopentag: (_tag, attributes) => {
+      for (const [name, value] of attributes) if ((name === 'href' || name === 'src') && value) urls.push(value);
     },
-    handleEndTag: () => {},
-    handleData: () => {},
-  };
-  new PythonHtmlParser(handler).feedAndClose(pageHtml);
+  });
   return urls;
 }
 

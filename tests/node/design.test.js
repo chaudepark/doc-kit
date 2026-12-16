@@ -80,6 +80,7 @@ test('purple is found in any css colour spelling and neutrals blues and selector
   for (const color of PURPLE) assert.deepEqual(purpleColors(`.x { color: ${color}; }`), [color], color);
   for (const color of NOT_PURPLE) assert.deepEqual(purpleColors(`.x { color: ${color}; }`), [], color);
   assert.deepEqual(purpleColors('#bad, .purple, #add:hover { color: #111214; animation: fade 1s; } /* purple */'), []);
+  assert.deepEqual(purpleColors('.x { color: rgb(4px 1 2); filter: blur(4px); background: oklch(1q 0.2 300); }'), [], 'a colour the reader cannot read is no colour, not a crash');
 });
 
 const assemblePage = (title, body, kit) => pageAroundFragment(body, { title, lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;

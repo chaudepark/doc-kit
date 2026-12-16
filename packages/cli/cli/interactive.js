@@ -10,7 +10,6 @@ import { parserUsage } from './help.ts';
 import { CliExit } from './io.ts';
 import { cliText, isInteractive, uiLang } from './lang.ts';
 import { absolutePath, baseName, isFile, joinPath, pyPath, resolvePath, suffixOf, withSuffix } from './paths.ts';
-import { pyStrip } from './text.ts';
 
 const MD = ['.md', '.markdown'];
 const HTML = ['.html', '.htm'];
@@ -57,14 +56,14 @@ class Terminal {
       this.output.write('\n');
       throw new EndOfInput();
     }
-    return pyStrip(line);
+    return line.trim();
   }
 }
 
-const foldFullwidthDigitsAndCase = text => pyStrip(text.normalize('NFKC')).toLowerCase();
+const foldFullwidthDigitsAndCase = text => text.normalize('NFKC').trim().toLowerCase();
 
 function unquoteTypedOrDraggedPath(text) {
-  const t = pyStrip(text);
+  const t = text.trim();
   if (t.length >= 2 && t[0] === t[t.length - 1] && `'"`.includes(t[0])) return t.slice(1, -1);
   return t.includes('\\ ') ? t.replaceAll('\\ ', ' ') : t;
 }
