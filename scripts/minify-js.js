@@ -15,10 +15,13 @@ export const READER_TEXT_PLACEHOLDER = '__READER_TEXT__';
 const READER_TEXT_LITERAL = new RegExp(`(['"\`])${READER_TEXT_PLACEHOLDER}\\1`, 'g');
 export const MINIFY_OPTIONS = { module: false, compress: { target: 'es2022' }, mangle: { toplevel: false } };
 
+const RAW_CONTROL_CHARACTER = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const escapedControl = character => `\\u${character.codePointAt(0).toString(16).padStart(4, '0')}`;
+
 export function minifiedScript(name, source, minify) {
   const { code, errors } = minify(name, source);
   if (errors.length) throw new Error(`${name}: ${errors.map(error => error.message).join('; ')}`);
-  return code.replace(/\n+$/, '');
+  return code.replace(/\n+$/, '').replace(RAW_CONTROL_CHARACTER, escapedControl);
 }
 
 const PAGE_MODULE_IMPORT = /^import \{[^}]*\} from '(\.\/[\w./-]+)\.[jt]s';$/gm;

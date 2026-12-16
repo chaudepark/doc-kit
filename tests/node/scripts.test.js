@@ -148,6 +148,21 @@ test('minify-js: a minifier error stops the build, and the page script keeps its
   for (const broken of ['const UI={};', "'__READER_TEXT__';'__READER_TEXT__';", 'const UI=__READER_TEXT__;', "const UI='x__READER_TEXT__';", "const UI='__READER_TEXT__\"';"]) assert.throws(minifyingEnhance(broken), /__READER_TEXT__ exactly once, as a whole string literal/, broken);
 });
 
+test('minify-js: a control character the minifier writes raw into a string stays an escape, since an html parser turns a raw NUL in a script into U+FFFD', async () => {
+  const { minifySync } = await import('rolldown/utils');
+  const minify = (name, source) => minifySync(name, source, minifyJs.MINIFY_OPTIONS);
+  const code = minifyJs.minifiedScript('held.js', 'globalThis.held = n => `\\u0000I${n}\\u0000\\u001f`;\n', minify);
+  assert.doesNotMatch(code, /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/);
+  const context = {};
+  vm.runInNewContext(code, context);
+  assert.equal(context.held(3), '\u0000I3\u0000\u001f');
+});
+
+test('minify-js: the shipped page script and Studio scripts hold no raw control character', () => {
+  const shipped = [['enhance.js', fs.readFileSync(minifyJs.ENHANCE_OUTPUT, 'utf-8')], ...Object.entries(JSON.parse(fs.readFileSync(`${minifyJs.STUDIO_DIR}/scripts.min.json`, 'utf-8')))];
+  assert.deepEqual(shipped.filter(([, code]) => /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(code)).map(([name]) => name), []);
+});
+
 test('minify-js: the page script is enhance.ts and every module it imports, each once and before its importers, joined into one function', () => {
   const modules = {
     enhance: "import { shown } from './shown.ts';\nimport { saved } from './schemas/saved.ts';\nshown(saved);\n",
