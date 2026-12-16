@@ -177,7 +177,7 @@ npm adds a trusted publisher only to a package that exists, so the maintainer pu
 5. `npm logout`.
 6. Within 2 days, cut the first release through CI ([Releasing](#releasing-maintainers)): an unused trusted publisher expires after 2 days, and step 3 is done again.
 
-After the first release is on npm: `npm login`, `npm deprecate doc-kit-studio@0.0.0 "placeholder"`, `npm logout`.
+After the first release is on npm: `npm login`, `npm deprecate doc-kit-studio@0.0.0 "placeholder"`, `npm logout`. npm also lists `0.0.0-stage` ("Temporary package placeholder for staged publishing") in the version history; deprecate it the same way: `npm deprecate doc-kit-studio@0.0.0-stage "placeholder"`.
 
 #### npm: switching the trusted publisher to stage only (once)
 
