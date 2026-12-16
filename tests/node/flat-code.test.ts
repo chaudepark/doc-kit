@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { strip } from '../../scripts/hooks/schemas/text.ts';
-import { REPO, readRepoText, readWorkflow, runCommand, scratchDirectory } from './repository-helpers.ts';
+import { REPO, readRepoText, readWorkflowFile, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { commentViolations, oxlintRules, ruleMaximum } from './schemas/repository-json.ts';
 import { integerSetting } from './schemas/repository-text.ts';
-import { workflowJobs, workflowSteps } from './schemas/repository-workflows.ts';
+import { scriptOf, usesOf } from './schemas/repository-workflows.ts';
 
 const UNCOMMENT = `${REPO}/node_modules/.bin/uncomment`;
 const ESCAPE_HATCH = '~' + 'keep';
@@ -72,7 +72,7 @@ function assertClippyRefusesNesting(): void {
   assert.ok(integerSetting(clippy, 'cognitive-complexity-threshold') <= 10);
 }
 
-const ciRuns = (): Set<string> => new Set(workflowSteps(readWorkflow('test.yml')).flatMap(step => (step.run === undefined ? [] : [strip(step.run)])));
+const ciRuns = (): Set<string> => new Set(readWorkflowFile('test.yml').jobs.flatMap(job => job.steps.flatMap(step => (step.run === undefined ? [] : [strip(step.run)]))));
 
 test('lint comments keeps only todo', context => {
   assertNoCommentIsMarkedToStay();
@@ -96,9 +96,9 @@ test('pre commit and ci run the same gates', () => {
   assert.ok(preCommit.includes('make lint-js JS_FILES="$JS_STAGED"'));
   const runs = ciRuns();
   assert.deepEqual(['make lint-comments', 'make lint-js'].filter(run => !runs.has(run)), []);
-  const linting = workflowJobs(readWorkflow('test.yml')).filter(job => job.body.includes('make lint-comments'));
+  const linting = readWorkflowFile('test.yml').jobs.filter(job => scriptOf(job).split('\n').includes('make lint-comments'));
   assert.equal(linting.length, 1);
-  for (const job of linting) assert.ok(job.body.includes('pnpm/action-setup@'), `${job.name}: pnpm installs uncomment`);
+  for (const job of linting) assert.ok(usesOf(job).some(uses => uses.startsWith('pnpm/action-setup@')), `${job.id}: pnpm installs uncomment`);
 });
 
 const MAKE_RUNS_THE_NODE_TESTS: readonly (readonly [RegExp, string])[] = [

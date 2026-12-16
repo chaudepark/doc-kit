@@ -4,9 +4,9 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { indexIn, sliceFrom } from './release-helpers.ts';
 import { environmentWithoutGit } from './schemas/release-env.ts';
-import { releaseWorkflow } from './schemas/release-workflow.ts';
+import { releaseWorkflowFile } from './schemas/release-workflow.ts';
+import { jobNamed, stepNamed } from './schemas/repository-workflows.ts';
 
 const GIT_ENVIRONMENT: Readonly<Record<string, string>> = {
   ...environmentWithoutGit(),
@@ -19,8 +19,6 @@ const GIT_ENVIRONMENT: Readonly<Record<string, string>> = {
   GIT_COMMITTER_EMAIL: 't@example.invalid',
 };
 
-const RUN_BLOCK = 'run: |\n';
-const STEP_INDENT = 10;
 
 interface Origin {
   readonly root: string;
@@ -44,10 +42,9 @@ function git(cwd: string, ...gitArguments: string[]): string {
 }
 
 function verifyTagStepScript(): string {
-  const job = sliceFrom(releaseWorkflow(), '\n  verify-published-release:');
-  const step = sliceFrom(job, '- name: Verify published tag is on main');
-  const block = step.slice(indexIn(step, RUN_BLOCK) + RUN_BLOCK.length).split('\n\n')[0] ?? '';
-  return block.split('\n').map(line => line.slice(STEP_INDENT)).join('\n');
+  const step = stepNamed(jobNamed(releaseWorkflowFile(), 'verify-published-release'), 'Verify published tag is on main');
+  assert.ok(step.run, 'the step runs a script');
+  return step.run;
 }
 
 function verify(work: string, tag: string, sha: string): ReturnType<typeof spawnSync> {

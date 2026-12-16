@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { nulSeparated } from './schemas/repository-text.ts';
+import { type Workflow, parseWorkflow } from './schemas/repository-workflows.ts';
 
 export interface CommandRun {
   readonly status: number | null;
@@ -75,3 +76,5 @@ export function nodeTestExists(rel: string, title: string): boolean {
 export const workflowFiles = (): string[] => fs.readdirSync(path.join(REPO, '.github/workflows')).filter(name => name.endsWith('.yml')).sort();
 
 export const readWorkflow = (name: string): string => readRepoText(`.github/workflows/${name}`);
+
+export const readWorkflowFile = (name: string): Workflow => parseWorkflow(readWorkflow(name));

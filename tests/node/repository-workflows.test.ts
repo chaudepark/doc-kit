@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { strip } from '../../scripts/hooks/schemas/text.ts';
-import { readWorkflow, sectionBetween, workflowFiles } from './repository-helpers.ts';
-import { type PinnedAction, actionReferences, jobPermissions, nodeVersions, pinnedActions, workflowJobs } from './schemas/repository-workflows.ts';
+import { readWorkflowFile, workflowFiles } from './repository-helpers.ts';
+import { type PinnedAction, grantsWrite, nodeVersions, parseWorkflow, stepConditions } from './schemas/repository-workflows.ts';
 
 interface WorkflowUse extends PinnedAction {
   readonly where: string;
@@ -14,7 +13,6 @@ interface WorkflowNode {
 }
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
-const ENDS_WITH_A_COMMIT_SHA = /@[0-9a-f]{40}$/;
 const TAG_COMMENT = /^# \S+$/;
 const EXACT_VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 const NODE_SECURITY_FLOOR: ReadonlyMap<number, readonly number[]> = new Map([
@@ -22,11 +20,11 @@ const NODE_SECURITY_FLOOR: ReadonlyMap<number, readonly number[]> = new Map([
   [24, [24, 24, 0]],
   [26, [26, 15, 0]],
 ]);
-const RELEASE_TRIGGERS = 'on:\n  push:\n    tags:\n      - "v*"\n  release:\n    types: [published]\n  workflow_dispatch:';
+const RELEASE_TRIGGERS = { push: { tags: ['v*'] }, release: { types: ['published'] }, workflow_dispatch: null };
 
-const usesOf = (name: string): WorkflowUse[] => pinnedActions(readWorkflow(name)).map(pin => ({ ...pin, where: `${name}: ${pin.action}@${pin.ref}` }));
+const usesOf = (name: string): WorkflowUse[] => readWorkflowFile(name).actions.map(pin => ({ ...pin, where: `${name}: ${pin.action}@${pin.ref}` }));
 
-const nodesOf = (name: string): WorkflowNode[] => nodeVersions(readWorkflow(name)).map(version => ({ name, version }));
+const nodesOf = (name: string): WorkflowNode[] => nodeVersions(readWorkflowFile(name)).map(version => ({ name, version }));
 
 function assertPinnedToATag(use: WorkflowUse): void {
   assert.match(use.ref, COMMIT_SHA, `${use.where}: pin the action to a full commit SHA, not a movable tag`);
@@ -60,19 +58,17 @@ function assertAtOrAboveTheFloor({ name, version }: WorkflowNode): void {
 }
 
 test('release workflow pins every action by sha and scopes permissions', () => {
-  const release = readWorkflow('release.yml');
-  const uses = actionReferences(release);
-  assert.ok(uses.length > 10);
-  const loose = uses.filter(use => !use.startsWith('./') && !ENDS_WITH_A_COMMIT_SHA.test(use));
+  const release = readWorkflowFile('release.yml');
+  assert.ok(release.actions.length > 10);
+  const loose = release.actions.filter(use => !COMMIT_SHA.test(use.ref)).map(use => `${use.action}@${use.ref}`);
   assert.deepEqual(loose, [], 'release.yml runs with write access: pin every action to a full commit SHA');
-  assert.match(release, /^permissions:\n {2}contents: read\n/m, 'default token is read-only; jobs widen it themselves');
+  assert.deepEqual(release.permissions, { contents: 'read' }, 'default token is read-only; jobs widen it themselves');
 });
 
 test('only publish draft and publish npm get a write scope in release yml', () => {
-  const jobs = workflowJobs(readWorkflow('release.yml'));
+  const { jobs } = readWorkflowFile('release.yml');
   assert.ok(jobs.length > 5);
-  const scopes = jobs.map(job => [job.name, jobPermissions(job.body)] as const);
-  const writes = Object.fromEntries(scopes.filter(([, granted]) => Object.values(granted).includes('write')));
+  const writes = Object.fromEntries(jobs.filter(grantsWrite).map(job => [job.id, job.permissions]));
   assert.deepEqual(
     writes,
     {
@@ -101,8 +97,51 @@ test('every workflow runs an exact node at or above the security floor', () => {
 });
 
 test('release workflow runs only for a tag a published release or by hand', () => {
-  const release = readWorkflow('release.yml');
-  const triggers = sectionBetween(release, '\non:\n', '\npermissions:');
-  assert.equal(strip(triggers), RELEASE_TRIGGERS, 'releases are cut by tag; pushing main builds nothing here');
-  assert.ok(!release.includes("refs/heads/main' &&"), 'no job is left waiting for a main push');
+  const release = readWorkflowFile('release.yml');
+  assert.deepEqual(release.triggers, RELEASE_TRIGGERS, 'releases are cut by tag; pushing main builds nothing here');
+  const conditions = release.jobs.flatMap(stepConditions);
+  assert.deepEqual(conditions.filter(condition => condition?.includes("refs/heads/main' &&") === true), [], 'no job is left waiting for a main push');
+});
+
+const AWKWARD_WORKFLOW = [
+  'on: push',
+  'permissions: write-all',
+  'jobs:',
+  '  build:',
+  '    runs-on: ubuntu-latest',
+  '    needs: setup',
+  '    steps:',
+  '      - name: Chomped',
+  '        run: |-',
+  '          make lint',
+  '          make test',
+  '      - name: >-',
+  '          Folded',
+  '          name',
+  '        run: make site',
+  '      - { name: Flow, uses: actions/checkout@v4, with: { persist-credentials: false } }',
+  '      - uses: actions/setup-node',
+  '',
+].join('\n');
+
+test('the workflow reader reads block scalars flow mappings and refless uses as yaml does', () => {
+  const workflow = parseWorkflow(AWKWARD_WORKFLOW);
+  assert.deepEqual(workflow.permissions, { '*': 'write-all' });
+  const [build] = workflow.jobs;
+  assert.deepEqual(build?.needs, ['setup']);
+  assert.deepEqual(
+    build?.steps.map(step => [step.name, step.run, step.uses]),
+    [
+      ['Chomped', 'make lint\nmake test', undefined],
+      ['Folded name', 'make site', undefined],
+      ['Flow', undefined, 'actions/checkout@v4'],
+      [undefined, undefined, 'actions/setup-node'],
+    ],
+  );
+  assert.deepEqual(build?.steps[2]?.inputs, { 'persist-credentials': 'false' });
+  assert.deepEqual(workflow.actions, [
+    { action: 'actions/checkout', ref: 'v4', comment: '#' },
+    { action: 'actions/setup-node', ref: '', comment: '#' },
+  ]);
+  assert.throws(() => parseWorkflow('jobs:\n  a: [unclosed\n'), /not valid YAML/);
 });

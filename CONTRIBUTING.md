@@ -118,7 +118,7 @@ doc-kit itself and the repository's own tooling are Node.js; Rust builds the des
   ```sh
   sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
   ```
-- **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the dev tools (oxlint, ESLint with typescript-eslint and eslint-plugin-unicorn, TypeScript 7 and the TypeScript 6 API typescript-eslint parses with, oxc-minify, rolldown, uncomment, and the zod `make build` vendors) from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
+- **Node.js 26.15.0 or later** (with its `npm`, which `make smoke-installed` packs and installs the package with) and **[pnpm](https://pnpm.io/)** (the version in `package.json`'s `packageManager`) — the dev tools (oxlint, ESLint with typescript-eslint and eslint-plugin-unicorn, TypeScript 7 and the TypeScript 6 API typescript-eslint parses with, oxc-minify, rolldown, uncomment, the zod `make build` vendors, and the `yaml` parser the workflow tests read `.github/workflows/` with) from `pnpm-lock.yaml`; the Studio runtime tests run under `node`.
 - **Optional: [mise](https://mise.jdx.dev)** — `make test-node-lts` runs the Node tests on the other supported LTS lines (22 and 24; `dockit` supports Node.js 22.24.0 and later). `make ci` leaves it out; the release workflow runs the same tests on Node 22.24.0 and 24.24.0 before publishing.
 - **Optional: yarn 1 (through corepack) and [bun](https://bun.sh/)** — `make smoke-installed` also installs the tarball with pnpm, yarn 1 and bun, and skips each one that is not on PATH, saying so.
 

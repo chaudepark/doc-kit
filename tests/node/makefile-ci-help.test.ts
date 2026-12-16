@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { firstGroup, indexIn, sliceBetween, sliceFrom } from './release-helpers.ts';
+import { firstGroup, indexIn, sliceFrom } from './release-helpers.ts';
 import { REPO, readRepoText } from './schemas/release-repo.ts';
-import { releaseWorkflow } from './schemas/release-workflow.ts';
+import { releaseWorkflowFile } from './schemas/release-workflow.ts';
+import { jobNamed } from './schemas/repository-workflows.ts';
 
 const EVERYDAY_TARGETS = ['setup', 'build', 'test', 'lint', 'studio', 'ci'];
 const RELEASE_TARGETS = ['release', 'check-release-tag', 'promote-stable', 'ci-plan'];
@@ -11,14 +12,14 @@ const RELEASE_TARGETS = ['release', 'check-release-tag', 'promote-stable', 'ci-p
 test('make ci needs no mise and the release tests every supported node line', () => {
   const ciPrerequisites = firstGroup(/^ci:([^#\n]*)/m, readRepoText('Makefile')).split(/\s+/);
   assert.ok(!ciPrerequisites.includes('test-node-lts'), 'make ci and pre-push run without mise; test-node-lts is by hand');
-  const workflow = releaseWorkflow();
-  const job = sliceBetween(workflow, '\n  node-lts:', '\n  build-npm:');
-  assert.ok(job.includes('node: ["22.24.0", "24.24.0"]'), 'the 22 and 24 LTS lines at their security floors');
-  assert.ok(job.includes('node-version: ${{ matrix.node }}'));
-  assert.ok(job.includes('run: make test-node'));
-  assert.ok(job.includes('run: make deps'), 'with the dev tools, the package build and the lint fixtures are tested on every supported line too');
-  const buildNpm = sliceFrom(workflow, '\n  build-npm:');
-  assert.ok(buildNpm.slice(0, indexIn(buildNpm, 'runs-on')).includes('needs: [verify, node-lts]'));
+  const workflow = releaseWorkflowFile();
+  const job = jobNamed(workflow, 'node-lts');
+  assert.deepEqual(job.matrix['node'], ['22.24.0', '24.24.0'], 'the 22 and 24 LTS lines at their security floors');
+  assert.ok(job.steps.some(step => step.inputs['node-version'] === '${{ matrix.node }}'));
+  const runs = job.steps.map(step => step.run);
+  assert.ok(runs.includes('make test-node'));
+  assert.ok(runs.includes('make deps'), 'with the dev tools, the package build and the lint fixtures are tested on every supported line too');
+  assert.deepEqual(jobNamed(workflow, 'build-npm').needs, ['verify', 'node-lts']);
 });
 
 function makeHelp(): string {
@@ -31,10 +32,17 @@ function assertTheGroupLists(group: string, targets: readonly string[]): void {
   for (const target of targets) assert.match(group, new RegExp(`^ {2}${target} `, 'm'), target);
 }
 
+function phonyTargets(): string[] {
+  const database = spawnSync('make', ['--no-print-directory', '-p', '-n', '-q', '-r', '-R', '.PHONY'], { cwd: REPO, encoding: 'utf-8' });
+  const phony = [...database.stdout.matchAll(/^\.PHONY:(.*)$/gm)].flatMap(([, targets = '']) => targets.split(/\s+/));
+  assert.ok(phony.includes('ci'), `make's database lists the phony targets of every .PHONY line: ${database.stderr}`);
+  return phony;
+}
+
 function helpedTargetsAreAllPhony(): string[] {
   const makefile = readRepoText('Makefile');
   const helped = [...makefile.matchAll(/^([a-zA-Z0-9_-]+):.*?## /gm)].map(([, target = '']) => target);
-  const phony = firstGroup(/^\.PHONY:(.*)$/m, makefile).split(/\s+/);
+  const phony = phonyTargets();
   assert.deepEqual([...new Set(helped)].filter(target => !phony.includes(target)).sort(), []);
   return helped;
 }

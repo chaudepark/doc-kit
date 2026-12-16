@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { splitLines } from '../../scripts/hooks/schemas/text.ts';
-import { escapeRegExp, readRepoText, readWorkflow } from './repository-helpers.ts';
+import { escapeRegExp, readRepoText, readWorkflowFile } from './repository-helpers.ts';
 import { packageManifest } from './schemas/repository-json.ts';
-import { workflowJobs } from './schemas/repository-workflows.ts';
+import { scriptOf, usesOf } from './schemas/repository-workflows.ts';
 
 const MAKE_PINS_NO_TOOL = /\b(uvx|npx)\b|@\d+\.\d+/;
 const MAKE_INSTALLS_FROM_THE_LOCKFILE = [
@@ -56,8 +56,8 @@ test('dev tools come from the lockfiles', () => {
 test('every job that runs check drift sets up pnpm for the minifier', () => {
   const make = readRepoText('Makefile');
   assert.match(make, /^build: \$\(OXC_MINIFY\) ##/m, 'make build minifies the page and Studio scripts with oxc-minify');
-  const jobs = ['test.yml', 'release.yml'].flatMap(name => workflowJobs(readWorkflow(name)));
-  const drifting = jobs.filter(job => job.body.includes('check-drift'));
+  const jobs = ['test.yml', 'release.yml'].flatMap(name => readWorkflowFile(name).jobs);
+  const drifting = jobs.filter(job => scriptOf(job).includes('check-drift'));
   assert.equal(drifting.length, 2, 'test.yml and release.yml each run make check-drift once');
-  for (const job of drifting) assert.ok(job.body.includes('pnpm/action-setup@'), job.name);
+  for (const job of drifting) assert.ok(usesOf(job).some(uses => uses.startsWith('pnpm/action-setup@')), job.id);
 });
