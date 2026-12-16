@@ -1307,7 +1307,10 @@ mod tests {
         let canon_new = scope
             .allow_file(&new_file)
             .expect("new file in existing parent should be authorized");
-        assert_eq!(canon_new, fs::canonicalize(root).unwrap().join("draft.md"));
+        assert_eq!(
+            canon_new,
+            dunce::canonicalize(root).unwrap().join("draft.md")
+        );
         assert!(scope.is_file_allowed_write(&new_file));
         assert!(!scope.is_file_allowed_read(&new_file));
     }
@@ -1329,7 +1332,7 @@ mod tests {
         let mut path_scope = AuthorizedScope::default();
         assert_eq!(
             path_scope.allow_path(root),
-            Some(fs::canonicalize(root).unwrap())
+            Some(dunce::canonicalize(root).unwrap())
         );
         assert!(path_scope.is_dir_allowed(root));
     }
@@ -1341,7 +1344,7 @@ mod tests {
         let existing = root.join("existing.md");
         fs::write(&existing, "# Existing").unwrap();
         let mut file_scope = AuthorizedScope::default();
-        let expected_existing = fs::canonicalize(&existing).unwrap();
+        let expected_existing = dunce::canonicalize(&existing).unwrap();
         assert_eq!(file_scope.allow_path(&existing), Some(expected_existing));
         assert!(file_scope.is_file_allowed_read(&existing));
         assert!(!file_scope.is_dir_allowed(root));
