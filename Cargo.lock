@@ -766,7 +766,6 @@ name = "doc-kit-studio"
 version = "0.13.2"
 dependencies = [
  "dockit-core",
- "objc2-foundation",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -777,9 +776,15 @@ dependencies = [
 name = "dockit-core"
 version = "0.13.2"
 dependencies = [
+ "dunce",
+ "icu_properties",
+ "same-file",
  "serde",
  "serde_json",
+ "sys-locale",
+ "tempfile",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3277,6 +3282,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

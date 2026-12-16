@@ -2,6 +2,9 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use icu_properties::props::{BidiControl, DefaultIgnorableCodePoint, GeneralCategory};
+use icu_properties::{CodePointMapData, CodePointSetData};
+
 use crate::i18n::Language;
 
 pub const MAX_EXTERNAL_URL_LEN: usize = 2048;
@@ -62,26 +65,9 @@ fn could_hide_or_reorder_url_text(c: char) -> bool {
     c.is_control()
         || c.is_whitespace()
         || c == '\\'
-        || matches!(
-            c,
-            '\u{00AD}'
-                | '\u{034F}'
-                | '\u{061C}'
-                | '\u{115F}'
-                | '\u{1160}'
-                | '\u{17B4}'
-                | '\u{17B5}'
-                | '\u{180B}'..='\u{180F}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{3164}'
-                | '\u{FE00}'..='\u{FE0F}'
-                | '\u{FEFF}'
-                | '\u{FFA0}'
-                | '\u{FFF0}'..='\u{FFFB}'
-                | '\u{E0000}'..='\u{E0FFF}'
-        )
+        || CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(c)
+        || CodePointSetData::new::<BidiControl>().contains(c)
+        || CodePointMapData::<GeneralCategory>::new().get(c) == GeneralCategory::Format
 }
 
 fn check_text_as_typed(raw: &str) -> Result<(), ExternalUrlError> {
@@ -328,6 +314,61 @@ mod tests {
                 ExternalUrlError::HiddenCharacter,
                 "{}",
                 raw.escape_debug()
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_the_shorthand_format_and_musical_symbol_controls_the_host_parser_drops() {
+        let invisible = ('\u{1BCA0}'..='\u{1BCA3}').chain('\u{1D173}'..='\u{1D17A}');
+        let in_host_and_path = invisible.flat_map(|c| {
+            [
+                format!("https://exa{c}mple.com/"),
+                format!("https://example.com/{c}x"),
+            ]
+        });
+        for raw in in_host_and_path {
+            assert_eq!(
+                refused(&raw),
+                ExternalUrlError::HiddenCharacter,
+                "{}",
+                raw.escape_unicode()
+            );
+        }
+    }
+
+    const CODE_POINTS_REFUSED_BY_THE_HAND_LIST_THE_UNICODE_PROPERTIES_REPLACED: [(char, char); 17] = [
+        ('\u{00AD}', '\u{00AD}'),
+        ('\u{034F}', '\u{034F}'),
+        ('\u{061C}', '\u{061C}'),
+        ('\u{115F}', '\u{1160}'),
+        ('\u{17B4}', '\u{17B5}'),
+        ('\u{180B}', '\u{180F}'),
+        ('\u{200B}', '\u{200F}'),
+        ('\u{202A}', '\u{202E}'),
+        ('\u{2060}', '\u{206F}'),
+        ('\u{3164}', '\u{3164}'),
+        ('\u{FE00}', '\u{FE0F}'),
+        ('\u{FEFF}', '\u{FEFF}'),
+        ('\u{FFA0}', '\u{FFA0}'),
+        ('\u{FFF0}', '\u{FFFB}'),
+        ('\u{E0000}', '\u{E0FFF}'),
+        ('\u{0000}', '\u{001F}'),
+        ('\u{007F}', '\u{009F}'),
+    ];
+
+    #[test]
+    fn every_code_point_the_former_hand_list_refused_is_still_refused() {
+        let every = CODE_POINTS_REFUSED_BY_THE_HAND_LIST_THE_UNICODE_PROPERTIES_REPLACED
+            .iter()
+            .flat_map(|&(first, last)| first..=last);
+        for c in every {
+            let raw = format!("https://example.com/a{c}b");
+            assert_eq!(
+                refused(&raw),
+                ExternalUrlError::HiddenCharacter,
+                "{}",
+                raw.escape_unicode()
             );
         }
     }

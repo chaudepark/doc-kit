@@ -58,8 +58,15 @@ function assertTheWorkspaceForbidsUnsafe(): void {
   assert.equal(tomlValue(core, ['lints', 'workspace']), true);
   assert.deepEqual(
     dependencyTables(core),
-    { dependencies: ['serde', 'serde_json', 'url'] },
-    'url is already in the desktop tree through tauri and parses external links strictly (#109)',
+    {
+      dependencies: ['dunce', 'icu_properties', 'serde', 'serde_json', 'sys-locale', 'tempfile', 'url'],
+      'target.cfg(windows).dependencies': ['same-file', 'windows-sys'],
+    },
+    'url is already in the desktop tree through tauri and parses external links strictly (#109); ' +
+      'icu_properties, already in that tree through url, names the invisible and bidi code points a link may not hold; ' +
+      'dunce keeps Windows paths free of the \\\\?\\ prefix, and same-file with windows-sys gives Windows the file identity check; ' +
+      'tempfile writes the temp file a save renames into place; ' +
+      'sys-locale reads the OS languages on macOS, Windows and Linux (#114)',
   );
 }
 
@@ -71,16 +78,9 @@ function assertTheStudioDependencies(): void {
     {
       'build-dependencies': ['tauri-build'],
       dependencies: ['dockit-core', 'tauri', 'tauri-plugin-dialog', 'tauri-plugin-opener'],
-      'target.cfg(target_os = "macos").dependencies': ['objc2-foundation'],
     },
-    'tauri-plugin-opener hands a checked http(s) URL to the OS browser after a native confirm (#109); ' +
-      'objc2-foundation, already in the tree through tauri, reads the macOS preferred languages safely (#114)',
+    'tauri-plugin-opener hands a checked http(s) URL to the OS browser after a native confirm (#109)',
   );
-  assert.deepEqual({ ...tomlTable(studio, ['target', 'cfg(target_os = "macos")', 'dependencies', 'objc2-foundation']) }, {
-    version: '0.3',
-    'default-features': false,
-    features: ['std', 'NSArray', 'NSLocale', 'NSString'],
-  });
   assert.deepEqual({ ...tomlTable(studio, ['dependencies', 'tauri']) }, { version: '2', features: [] });
   assert.equal(
     tomlValue(studio, ['dependencies', 'tauri-plugin-dialog']),

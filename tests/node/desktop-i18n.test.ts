@@ -94,14 +94,11 @@ test('every native menu item title and os item reads from the catalogs in every 
 });
 
 function assertTheOsLocaleChoosesTheLanguage(libSrc: string): void {
-  const localeSrc = collapsedWhitespace(readRepoText(`${TAURI_SOURCES}/locale.rs`));
-  assert.ok(libSrc.includes('.manage(LanguageSetting::new(locale::os_language()))'));
+  const coreI18n = collapsedWhitespace(readRepoText(`${CORE_SOURCES}/i18n.rs`));
+  assert.ok(libSrc.includes('.manage(LanguageSetting::new(os_language()))'));
   assert.ok(withoutWhitespace(libSrc).includes('menu::build_app_menu(app.handle(),app.state::<LanguageSetting>().get())?'));
-  assert.ok(
-    localeSrc.includes('#[cfg(target_os = "macos")] fn os_locale_tags() -> Vec<String> { objc2_foundation::NSLocale::preferredLanguages() .iter()'),
-  );
-  assert.ok(localeSrc.includes('#[cfg(not(target_os = "macos"))] fn os_locale_tags() -> Vec<String> { Vec::new() }'));
-  assert.ok(localeSrc.includes('Language::negotiate( os_locale_tags() .into_iter() .chain(locale_tags_from_env(|name| std::env::var(name).ok())), )'));
+  assert.ok(coreI18n.includes('fn os_locale_tags() -> Vec<String> { sys_locale::get_locales().collect() }'));
+  assert.ok(coreI18n.includes('pub fn os_language() -> Language { Language::negotiate(os_locale_tags()) }'));
 }
 
 function assertSetLanguageRebuildsTheMenus(cmdSrc: string): void {

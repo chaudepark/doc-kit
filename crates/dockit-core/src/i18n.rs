@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
-include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
+const CATALOG_SOURCES: &[(&str, &str)] = &[
+    ("en", include_str!("../../../packages/cli/i18n/en.json")),
+    ("ja", include_str!("../../../packages/cli/i18n/ja.json")),
+];
 
 pub const BASE_LANGUAGE: &str = "en";
-
-const LOCALE_ENV_IN_GETTEXT_ORDER: [&str; 4] = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"];
 
 type Catalog = HashMap<String, String>;
 
@@ -72,19 +73,13 @@ pub fn fill_template(template: &str, params: &[(&str, &str)]) -> String {
     out
 }
 
+fn os_locale_tags() -> Vec<String> {
+    sys_locale::get_locales().collect()
+}
+
 #[must_use]
-pub fn locale_tags_from_env(var: impl Fn(&str) -> Option<String>) -> Vec<String> {
-    LOCALE_ENV_IN_GETTEXT_ORDER
-        .iter()
-        .filter_map(|name| var(name))
-        .flat_map(|value| {
-            value
-                .split(':')
-                .filter(|tag| !tag.is_empty())
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .collect()
+pub fn os_language() -> Language {
+    Language::negotiate(os_locale_tags())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,38 +225,24 @@ mod tests {
         assert_eq!(Language::named("../en").code(), "en");
     }
 
-    fn env(vars: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
-        move |name| {
-            vars.iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
-        }
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn macos_and_windows_name_their_preferred_languages() {
+        assert_ne!(os_locale_tags(), Vec::<String>::new());
+        assert_eq!(os_language(), Language::negotiate(os_locale_tags()));
     }
 
     #[test]
-    fn locale_tags_from_env_follow_the_gettext_order_and_split_language_lists() {
-        assert_eq!(
-            locale_tags_from_env(env(&[
-                ("LANG", "en_US.UTF-8"),
-                ("LC_MESSAGES", "fr_FR.UTF-8"),
-                ("LC_ALL", "ja_JP.UTF-8"),
-                ("LANGUAGE", "de:ja"),
-            ])),
-            ["de", "ja", "ja_JP.UTF-8", "fr_FR.UTF-8", "en_US.UTF-8"]
-        );
-        assert_eq!(
-            locale_tags_from_env(env(&[("LANG", "ja_JP.UTF-8"), ("LC_ALL", "")])),
-            ["ja_JP.UTF-8"]
-        );
-        assert_eq!(locale_tags_from_env(env(&[])), Vec::<String>::new());
-        assert_eq!(
-            Language::negotiate(locale_tags_from_env(env(&[("LANG", "ja_JP.UTF-8")]))).code(),
-            "ja"
-        );
-        assert_eq!(
-            Language::negotiate(locale_tags_from_env(env(&[("LANG", "fr_FR.UTF-8")]))).code(),
-            "en"
-        );
+    fn the_bcp_47_tags_the_os_names_pick_a_catalog() {
+        let cases: [(&[&str], &str); 4] = [
+            (&["en-JP", "ja-JP"], "en"),
+            (&["ja-JP", "en-US"], "ja"),
+            (&["zh-Hans-CN", "ja"], "ja"),
+            (&["de-DE"], "en"),
+        ];
+        for (tags, want) in cases {
+            assert_eq!(negotiated(tags), want, "{tags:?}");
+        }
     }
 
     #[test]

@@ -1,12 +1,12 @@
 use crate::scope::{
-    decode_text, is_hidden_name, is_refused_root, read_verified, AuthorizedScope, ScopeError,
-    MAX_TEXT_FILE_BYTES,
+    canonicalize_existing, decode_text, is_hidden_name, is_refused_root, read_verified,
+    read_verified_bytes_within, AuthorizedScope, ScopeError, MAX_TEXT_FILE_BYTES,
 };
 use serde::Serialize;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, Read};
+use std::io;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -315,14 +315,8 @@ impl ProjectSearch {
     }
 
     fn read_text_charging_the_byte_budget(&mut self, path: &str) -> Option<String> {
-        let mut bytes = Vec::new();
-        let read = fs::File::open(path)
-            .and_then(|file| {
-                file.take(self.limits.max_file_bytes.saturating_add(1))
-                    .read_to_end(&mut bytes)
-            })
-            .ok()?;
-        self.bytes_left_to_read = self.bytes_left_to_read.saturating_sub(read as u64);
+        let bytes = read_verified_bytes_within(Path::new(path), self.limits.max_file_bytes).ok()?;
+        self.bytes_left_to_read = self.bytes_left_to_read.saturating_sub(bytes.len() as u64);
         decode_text(bytes).ok()
     }
 
@@ -363,10 +357,13 @@ pub fn search_files(files: &[FileEntry], query: &str, limits: SearchLimits) -> V
 
 #[must_use]
 pub fn search_folder(root: &Path, query: &str) -> Vec<SearchHit> {
-    if query.trim().is_empty() || !root.is_dir() {
+    let Some(root) = canonicalize_existing(root).filter(|canon| canon.is_dir()) else {
+        return Vec::new();
+    };
+    if query.trim().is_empty() {
         return Vec::new();
     }
-    let (files, _) = list_markdown(root, WalkLimits::default());
+    let (files, _) = list_markdown(&root, WalkLimits::default());
     search_files(&files, query, SearchLimits::default())
 }
 
@@ -457,15 +454,13 @@ pub fn js_json<T: Serialize>(value: &T) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_util::TempDirGuard;
-
-    fn temp_dir(tag: &str) -> TempDirGuard {
-        TempDirGuard::new(tag)
-    }
+    use crate::test_util::temp_dir;
+    use tempfile::TempDir;
 
     #[test]
     fn search_reads_utf16_files_and_skips_undecodable_ones() {
-        let root = temp_dir("search-encodings");
+        let root_dir = temp_dir("search-encodings");
+        let root = root_dir.path();
         let mut utf16 = vec![0xFF, 0xFE];
         utf16.extend(
             "# Guide\nneedle in UTF-16\n"
@@ -480,7 +475,7 @@ mod tests {
         .unwrap();
         fs::write(root.join("c.md"), "needle in UTF-8").unwrap();
 
-        let hits = search_folder(&root, "needle");
+        let hits = search_folder(root, "needle");
         let found: Vec<(&str, usize, &str)> = hits
             .iter()
             .map(|h| (h.name.as_str(), h.line, h.preview.as_str()))
@@ -496,7 +491,8 @@ mod tests {
 
     #[test]
     fn collects_markdown_and_ignores_hidden_or_build_dirs() {
-        let root = temp_dir("collect");
+        let root_dir = temp_dir("collect");
+        let root = root_dir.path();
         fs::create_dir_all(root.join("docs")).unwrap();
         fs::create_dir_all(root.join(".git")).unwrap();
         fs::create_dir_all(root.join("target")).unwrap();
@@ -506,18 +502,19 @@ mod tests {
         fs::write(root.join(".git/HEAD.md"), "skip").unwrap();
         fs::write(root.join("target/out.md"), "skip").unwrap();
 
-        let payload = build_folder_payload(&root);
+        let payload = build_folder_payload(root);
         let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["README.md", "docs/guide.markdown"]);
     }
 
     #[test]
     fn searches_across_project_case_insensitively() {
-        let root = temp_dir("search");
+        let root_dir = temp_dir("search");
+        let root = root_dir.path();
         fs::write(root.join("a.md"), "First line\nWCAG AA Contrast\n").unwrap();
         fs::write(root.join("b.md"), "no match here\n").unwrap();
 
-        let hits = search_folder(&root, "wcag aa");
+        let hits = search_folder(root, "wcag aa");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].name, "a.md");
         assert_eq!(hits[0].line, 2);
@@ -548,38 +545,75 @@ mod tests {
     fn collect_and_search_skip_symlinks_to_outside_and_hidden_dirs() {
         use std::os::unix::fs::symlink;
 
-        let root = temp_dir("sym-scan-root");
-        let outside = temp_dir("sym-scan-out");
+        let root_dir = temp_dir("sym-scan-root");
+        let root = root_dir.path();
+        let outside_dir = temp_dir("sym-scan-out");
+        let outside = outside_dir.path();
         fs::write(root.join("ok.md"), "# Safe\nsafeneedle\n").unwrap();
         fs::create_dir_all(root.join(".git")).unwrap();
         fs::write(root.join(".git/HEAD.md"), "hiddenneedle\n").unwrap();
         fs::write(outside.join("secret.md"), "outsideneedle\n").unwrap();
 
-        symlink(&outside, root.join("outdir")).unwrap();
+        symlink(outside, root.join("outdir")).unwrap();
         symlink(outside.join("secret.md"), root.join("filelink.md")).unwrap();
         symlink(root.join(".git"), root.join("gitlink")).unwrap();
 
-        let payload = build_folder_payload(&root);
+        let payload = build_folder_payload(root);
         let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["ok.md"]);
 
-        assert_eq!(search_folder(&root, "outsideneedle"), Vec::new());
-        assert_eq!(search_folder(&root, "hiddenneedle"), Vec::new());
-        let safe_hits = search_folder(&root, "safeneedle");
+        assert_eq!(search_folder(root, "outsideneedle"), Vec::new());
+        assert_eq!(search_folder(root, "hiddenneedle"), Vec::new());
+        let safe_hits = search_folder(root, "safeneedle");
         assert_eq!(safe_hits.len(), 1);
         assert_eq!(safe_hits[0].name, "ok.md");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn search_never_reads_through_a_folder_swapped_for_a_symlink_after_the_listing() {
+        use std::os::unix::fs::symlink;
+
+        let root_dir = temp_dir("search-swap-root");
+        let root = root_dir.path();
+        let outside_dir = temp_dir("search-swap-out");
+        let outside = outside_dir.path();
+        let sub = root.join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(sub.join("doc.md"), "# Inside\ninsideneedle\n").unwrap();
+        fs::write(outside.join("doc.md"), "# Outside\noutsideneedle\n").unwrap();
+
+        let (files, _) = list_markdown(root, WalkLimits::default());
+        assert_eq!(
+            hit_names(search_files(
+                &files,
+                "insideneedle",
+                SearchLimits::default()
+            )),
+            ["sub/doc.md"]
+        );
+
+        fs::rename(&sub, root.join("sub_moved")).unwrap();
+        symlink(outside, &sub).unwrap();
+
+        assert_eq!(
+            search_files(&files, "outsideneedle", SearchLimits::default()),
+            Vec::new(),
+            "a listed path whose folder became a symlink must not leak the outside file into a preview"
+        );
     }
 
     #[test]
     fn listing_enforces_max_files_cap() {
         const MAX_FILES: usize = 300;
         assert_eq!(WalkLimits::default().max_markdown_files, MAX_FILES);
-        let root = temp_dir("max-files");
+        let root_dir = temp_dir("max-files");
+        let root = root_dir.path();
         for idx in 0..(MAX_FILES + 20) {
             fs::write(root.join(format!("f{idx:03}.md")), "# Doc\n").unwrap();
         }
 
-        let payload = build_folder_payload(&root);
+        let payload = build_folder_payload(root);
         assert_eq!(payload.files.len(), MAX_FILES);
         assert!(payload.truncated);
         assert_eq!(payload.files.first().unwrap().name, "f000.md");
@@ -593,14 +627,15 @@ mod tests {
     fn search_folder_enforces_max_hits_cap_and_empty_inputs() {
         const MAX_HITS: usize = 120;
         assert_eq!(SearchLimits::default().max_hits, MAX_HITS);
-        let root = temp_dir("max-hits");
+        let root_dir = temp_dir("max-hits");
+        let root = root_dir.path();
         let lines = "match needle line\n".repeat(MAX_HITS / 2 + 15);
         fs::write(root.join("a.md"), &lines).unwrap();
         fs::write(root.join("b.md"), &lines).unwrap();
 
-        let hits = search_folder(&root, "needle");
+        let hits = search_folder(root, "needle");
         assert_eq!(hits.len(), MAX_HITS);
-        assert_eq!(search_folder(&root, "   "), Vec::new());
+        assert_eq!(search_folder(root, "   "), Vec::new());
         assert_eq!(search_folder(&root.join("a.md"), "needle"), Vec::new());
     }
 
@@ -609,44 +644,47 @@ mod tests {
     fn collect_and_search_terminate_on_symlink_directory_cycle() {
         use std::os::unix::fs::symlink;
 
-        let root = temp_dir("sym-cycle");
+        let root_dir = temp_dir("sym-cycle");
+        let root = root_dir.path();
         let sub = root.join("a");
         fs::create_dir_all(&sub).unwrap();
         fs::write(sub.join("doc.md"), "# Cycle\ncycleneedle\n").unwrap();
         symlink(&sub, sub.join("loop")).unwrap();
-        symlink(root.as_ref(), root.join("self_loop")).unwrap();
+        symlink(root, root.join("self_loop")).unwrap();
 
-        let payload = build_folder_payload(&root);
+        let payload = build_folder_payload(root);
         let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["a/doc.md"]);
 
-        let hits = search_folder(&root, "cycleneedle");
+        let hits = search_folder(root, "cycleneedle");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].name, "a/doc.md");
     }
 
     #[test]
     fn open_target_opens_an_existing_directory_as_a_folder_and_grants_it() {
-        let root = temp_dir("init-target-dir");
+        let root_dir = temp_dir("init-target-dir");
+        let root = root_dir.path();
         fs::write(root.join("guide.md"), "# Guide\n").unwrap();
         let scope = Mutex::new(AuthorizedScope::default());
-        let target = open_target(&scope, &root).expect("an existing directory opens as a folder");
+        let target = open_target(&scope, root).expect("an existing directory opens as a folder");
         let InitialTarget::Folder(payload) = target else {
             panic!("expected InitialTarget::Folder");
         };
         assert_eq!(
             payload.root,
-            fs::canonicalize(&root).unwrap().to_string_lossy()
+            fs::canonicalize(root).unwrap().to_string_lossy()
         );
         let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["guide.md"]);
         assert!(!payload.truncated);
-        assert!(scope.lock().unwrap().is_dir_allowed(&root));
+        assert!(scope.lock().unwrap().is_dir_allowed(root));
     }
 
     #[test]
     fn open_target_opens_an_existing_file_and_grants_that_file_only() {
-        let root = temp_dir("init-target-file");
+        let root_dir = temp_dir("init-target-file");
+        let root = root_dir.path();
         let doc = root.join("guide.md");
         fs::write(&doc, "# Guide\n").unwrap();
         let scope = Mutex::new(AuthorizedScope::default());
@@ -661,12 +699,13 @@ mod tests {
         );
         assert_eq!(payload.content, "# Guide\n");
         assert!(scope.lock().unwrap().is_file_allowed_read(&doc));
-        assert!(!scope.lock().unwrap().is_dir_allowed(&root));
+        assert!(!scope.lock().unwrap().is_dir_allowed(root));
     }
 
     #[test]
     fn open_target_grants_an_explicitly_opened_dotfile_as_an_individual_file() {
-        let root = temp_dir("init-target-dot");
+        let root_dir = temp_dir("init-target-dot");
+        let root = root_dir.path();
         let dot = root.join(".env.md");
         fs::write(&dot, "# Explicit Dot\n").unwrap();
         let scope = Mutex::new(AuthorizedScope::default());
@@ -689,7 +728,8 @@ mod tests {
 
     #[test]
     fn open_target_reports_a_missing_path_as_not_found_and_grants_nothing() {
-        let root = temp_dir("init-target-missing");
+        let root_dir = temp_dir("init-target-missing");
+        let root = root_dir.path();
         let missing = root.join("missing.md");
         let scope = Mutex::new(AuthorizedScope::default());
         assert!(matches!(
@@ -710,13 +750,14 @@ mod tests {
 
     #[test]
     fn walk_stops_at_the_entry_budget_and_says_so() {
-        let root = temp_dir("walk-entries");
+        let root_dir = temp_dir("walk-entries");
+        let root = root_dir.path();
         for idx in 0..40 {
             fs::write(root.join(format!("noise{idx:02}.bin")), "x").unwrap();
         }
         fs::write(root.join("zz.md"), "# Late\n").unwrap();
         let (files, truncated) = list_markdown(
-            &root,
+            root,
             WalkLimits {
                 max_dir_entries_examined: 10,
                 ..limits()
@@ -724,19 +765,20 @@ mod tests {
         );
         assert!(truncated);
         assert!(files.len() <= 1);
-        let (files, truncated) = list_markdown(&root, limits());
+        let (files, truncated) = list_markdown(root, limits());
         assert!(!truncated);
         assert_eq!(files.len(), 1);
     }
 
     #[test]
     fn walk_stops_below_the_depth_limit_and_says_so() {
-        let root = temp_dir("walk-depth");
+        let root_dir = temp_dir("walk-depth");
+        let root = root_dir.path();
         fs::create_dir_all(root.join("a/b/c")).unwrap();
         fs::write(root.join("a/top.md"), "# Top\n").unwrap();
         fs::write(root.join("a/b/c/deep.md"), "# Deep\n").unwrap();
         let (files, truncated) = list_markdown(
-            &root,
+            root,
             WalkLimits {
                 max_dir_levels_below_root: 1,
                 ..limits()
@@ -745,17 +787,18 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["a/top.md"]);
         assert!(truncated);
-        let (files, truncated) = list_markdown(&root, limits());
+        let (files, truncated) = list_markdown(root, limits());
         assert_eq!(files.len(), 2);
         assert!(!truncated);
     }
 
     #[test]
     fn walk_stops_at_the_time_limit_and_says_so() {
-        let root = temp_dir("walk-time");
+        let root_dir = temp_dir("walk-time");
+        let root = root_dir.path();
         fs::write(root.join("a.md"), "# A\n").unwrap();
         let (files, truncated) = list_markdown(
-            &root,
+            root,
             WalkLimits {
                 max_duration: Duration::ZERO,
                 ..limits()
@@ -765,16 +808,16 @@ mod tests {
         assert!(truncated);
     }
 
-    fn search_budget_fixture() -> (TempDirGuard, Vec<FileEntry>) {
+    fn search_budget_fixture() -> (TempDir, Vec<FileEntry>) {
         let root = temp_dir("search-bytes");
-        fs::write(root.join("a.md"), "needle small\n").unwrap();
+        fs::write(root.path().join("a.md"), "needle small\n").unwrap();
         fs::write(
-            root.join("b.md"),
+            root.path().join("b.md"),
             format!("needle big\n{}", "x".repeat(200)),
         )
         .unwrap();
-        fs::write(root.join("c.md"), "needle after\n").unwrap();
-        let (files, _) = list_markdown(&root, limits());
+        fs::write(root.path().join("c.md"), "needle after\n").unwrap();
+        let (files, _) = list_markdown(root.path(), limits());
         (root, files)
     }
 
@@ -847,10 +890,11 @@ mod tests {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
 
-        let root = temp_dir("walk-non-utf8");
+        let root_dir = temp_dir("walk-non-utf8");
+        let root = root_dir.path();
         fs::write(root.join(OsStr::from_bytes(b"a\xff.md")), "# Lossy\n").unwrap();
         fs::write(root.join("b.md"), "# Fine\n").unwrap();
-        let (files, _) = list_markdown(&root, limits());
+        let (files, _) = list_markdown(root, limits());
         let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["b.md"]);
     }

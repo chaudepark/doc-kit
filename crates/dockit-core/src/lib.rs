@@ -11,7 +11,7 @@ pub use external::{
     check_external_url, ExternalUrl, ExternalUrlError, PromptGate, PromptTicket,
     MAX_EXTERNAL_URL_LEN,
 };
-pub use i18n::{languages, locale_tags_from_env, Language, LanguageSetting, BASE_LANGUAGE};
+pub use i18n::{languages, os_language, Language, LanguageSetting, BASE_LANGUAGE};
 pub use launch::{launch_request_from_args, InitialOpen, OpenQueue, OpenRequest};
 pub use navigation::{is_allowed_webview_navigation, is_allowed_webview_navigation_for_os};
 pub use scope::{
@@ -85,54 +85,18 @@ mod desktop_shell_imports_these_names_from_the_crate_root {
         let setting = crate::LanguageSetting::new(ja);
         assert_eq!(setting.get(), ja);
         assert_eq!(crate::languages()[0], crate::BASE_LANGUAGE);
-        assert_eq!(crate::locale_tags_from_env(|_| None), Vec::<String>::new());
+        let _from_the_os: crate::Language = crate::os_language();
     }
 }
 
 #[cfg(test)]
 pub(crate) mod test_util {
-    use std::fs;
-    use std::ops::Deref;
-    use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    static DIR_SEQ: AtomicU64 = AtomicU64::new(0);
-
-    pub(crate) struct TempDirGuard(PathBuf);
-
-    impl TempDirGuard {
-        pub(crate) fn new(tag: &str) -> Self {
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            let seq = DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!(
-                "dockit-core-{tag}-{}-{seq}-{nanos}",
-                std::process::id()
-            ));
-            fs::create_dir_all(&dir).expect("create temp dir");
-            Self(dir)
-        }
-    }
-
-    impl Deref for TempDirGuard {
-        type Target = Path;
-
-        fn deref(&self) -> &Self::Target {
-            &self.0
-        }
-    }
-
-    impl AsRef<Path> for TempDirGuard {
-        fn as_ref(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TempDirGuard {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    pub(crate) fn temp_dir(tag: &str) -> tempfile::TempDir {
+        let canonical_temp = crate::scope::canonicalize_existing(&std::env::temp_dir())
+            .expect("the system temp folder exists");
+        tempfile::Builder::new()
+            .prefix(&format!("dockit-core-{tag}-"))
+            .tempdir_in(canonical_temp)
+            .expect("create temp dir")
     }
 }
