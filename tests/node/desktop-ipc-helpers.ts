@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { TAURI_SOURCES, escapeRegExp, indexOrFail, readRepoText, withoutWhitespace } from './desktop-helpers.ts';
-import { RUST_QUOTES, extractBalanced, parseJsObjectKeys, splitTopLevel } from './desktop-js-scan.ts';
+import { STUDIO_JS, TAURI_SOURCES, escapeRegExp, indexOrFail, readRepoText, repoPath, withoutWhitespace } from './desktop-helpers.ts';
+import { RUST_QUOTES, extractBalanced, splitTopLevel } from './desktop-js-scan.ts';
+import { assignedObject, callsTo, objectKeys, readJs, stringValue, textOf, type CallNode, type JsModule, type ObjectNode } from './js-ast.ts';
 
 export interface RustCommand {
   readonly name: string;
@@ -14,6 +15,11 @@ export interface InvokeCall {
   readonly argumentKeys: ReadonlySet<string>;
 }
 
+export interface NativeBridge {
+  readonly module: JsModule;
+  readonly bridge: ObjectNode;
+}
+
 export interface NativeMenu {
   readonly flat: string;
   readonly items: ReadonlyMap<string, string>;
@@ -25,8 +31,6 @@ export interface NativeMenu {
 const COMMAND = /#\[tauri::command\]\s*pub\s+(async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*\(/g;
 const HOST_TYPES = ['tauri::State', 'tauri::AppHandle', 'tauri::Window', 'tauri::WebviewWindow'];
 const PATH_PARAM = /^(?:path|root|dir|folder|file|\w+[_](?:path|root|dir|folder|file))$/;
-const TAURI_INVOKE = /\btauriInvoke\s*\(/g;
-const LITERAL_COMMAND_NAME = /^['"]([a-z_][a-z0-9_]*)['"]$/;
 const MENU_ITEM = /\bitem\(app,lang,"([^"]+)",(None|Some\("[^"]*"\)),?\)/g;
 const PREDEFINED_ITEM = /PredefinedMenuItem::(\w+)\(app,Some\(&predefined\(app,lang,"([\w-]+)"\)\)/g;
 const SUBMENU_TITLE = /SubmenuBuilder::new\(app,title\(lang,"([\w-]+)"\)\)/g;
@@ -72,16 +76,22 @@ export function namesAPath(param: string, body: string): boolean {
   return new RegExp(`\\b(?:PathBuf::from|Path::new)\\(&?${escapeRegExp(param)}\\b`).test(body);
 }
 
-function invokeCall(src: string, found: RegExpExecArray): InvokeCall[] {
-  const args = splitTopLevel(extractBalanced(src, found.index + found[0].length - 1));
-  const literalCommandName = LITERAL_COMMAND_NAME.exec(args[0] ?? '');
-  if (literalCommandName === null) return [];
-  const argumentKeys = args[1] === undefined ? new Set<string>() : parseJsObjectKeys(args[1]);
-  return [{ command: literalCommandName[1] ?? '', argumentKeys }];
+function invokeCall(module: JsModule, call: CallNode): InvokeCall {
+  const [name, args, ...rest] = call.arguments;
+  const command = stringValue(name);
+  assert.ok(command !== undefined, `${module.file}: ${textOf(module, call)} names its command as a string literal`);
+  assert.equal(rest.length, 0, `${module.file}: tauriInvoke('${command}') takes a command and one arguments object`);
+  if (args === undefined) return { command, argumentKeys: new Set() };
+  assert.ok(args.type === 'ObjectExpression', `${module.file}: tauriInvoke('${command}') passes its arguments as an object literal`);
+  return { command, argumentKeys: new Set(objectKeys(args)) };
 }
 
-export const tauriInvokeCallsWithALiteralCommandName = (src: string): InvokeCall[] =>
-  [...src.matchAll(TAURI_INVOKE)].flatMap(found => invokeCall(src, found));
+export const tauriInvokeCalls = (module: JsModule): InvokeCall[] => callsTo(module, 'tauriInvoke').map(call => invokeCall(module, call));
+
+export function studioNativeBridge(): NativeBridge {
+  const module = readJs(repoPath(`${STUDIO_JS}/app.js`));
+  return { module, bridge: assignedObject(module, 'window', '__dkNative') };
+}
 
 export function nativeMenu(): NativeMenu {
   const flat = withoutWhitespace(readRepoText(`${TAURI_SOURCES}/menu.rs`));

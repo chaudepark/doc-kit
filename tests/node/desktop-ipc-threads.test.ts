@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { SRC_TAURI, STUDIO_JS, TAURI_SOURCES, countOf, escapeRegExp, joinedRustSources, matchOrFail, readRepoText, repoPath, sorted } from './desktop-helpers.ts';
-import { tauriCommands } from './desktop-ipc-helpers.ts';
+import { studioNativeBridge, tauriCommands } from './desktop-ipc-helpers.ts';
 import { extractBalanced } from './desktop-js-scan.ts';
+import { bodyOf, callsWithin, functionNamed, propertyNamed, readJs } from './js-ast.ts';
 import { pngWidth, tauriBundleIcons } from './schemas/desktop.ts';
 
 const COMMANDS_THAT_ONLY_STORE_A_BOOL = new Set(['set_dirty_state']);
@@ -53,7 +54,9 @@ test('file work runs off the main thread and studio shows limits issue 98', () =
 });
 
 function assertStudioShowsFailuresAndLimits(appJs: string, workspaceJs: string): void {
-  assert.match(appJs, /notice\(message\)\s*\{\s*showToast\(/);
+  const { module, bridge } = studioNativeBridge();
+  const notice = propertyNamed(bridge, 'notice');
+  assert.ok(notice?.type === 'FunctionExpression' && callsWithin(module, notice, 'showToast').length > 0, 'a notice from Rust shows a toast');
   assert.match(appJs, /catch \(e\) \{ showToast\(uiText\('toast\.openFailed', \{ error: errorText\(e\) \}\)\); \}/, 'Studio\'s own failed calls show a toast');
   assert.ok(workspaceJs.includes('const seq = ++projSeq;'));
   assert.ok(workspaceJs.includes('if (seq !== projSeq'), 'an answer to an older project search never overwrites a newer one');
@@ -94,9 +97,10 @@ function assertRustAsksAndRefusesRoots(): void {
 test('os opens ask about unsaved edits in rust once before replacing the workspace grant issue 96', () => {
   assertOnlyOpenAfterConfirmDispatches(readRepoText(`${TAURI_SOURCES}/lib.rs`));
   assertRustAsksAndRefusesRoots();
-  const workspaceJs = readRepoText(`${STUDIO_JS}/workspace.js`);
-  const applyOpened = matchOrFail(workspaceJs, /async function applyOpenedFolder\([^)]*\) \{/, 'applyOpenedFolder');
-  const folderBody = extractBalanced(workspaceJs, applyOpened.index + applyOpened[0].length - 1);
+  const workspaceJs = readJs(repoPath(`${STUDIO_JS}/workspace.js`));
+  const applyOpened = functionNamed(workspaceJs, 'applyOpenedFolder');
+  assert.ok(applyOpened.async, 'applyOpenedFolder is async');
+  const folderBody = bodyOf(workspaceJs, applyOpened);
   assert.match(folderBody, /if \(pick && \(await openByPath\(/);
   assert.match(
     folderBody,

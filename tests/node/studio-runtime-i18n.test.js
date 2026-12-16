@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nFill } from '../../packages/cli/studio/js/i18n.ts';
-import { jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
+import { jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
+import { callsTo, readJs, stringValue } from './js-ast.ts';
 import { REPO } from './run.js';
 import { STUDIO_JS_DIR, STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE, isStudioModuleSource, runNodeScript, shippedStudioJsInManifestOrder, studioModuleName } from './studio-dom.js';
 
@@ -205,12 +206,15 @@ test('every document template studio inserts comes from the catalogs with one pl
   }
 });
 
-const catalogKeysOfACall = ([, call, key]) => (call === 'uiCount' ? [`studio.${key}.one`, `studio.${key}.other`] : [`studio.${key}`]);
-const STUDIO_KEY_CALL = /\b(uiText|uiCount|sideNotice|showUiText\(\s*[\w.]+\s*,)\s*\(?\s*'([\w.-]+)'/g;
+const catalogKeysOfACall = ([call, key]) => (call === 'uiCount' ? [`studio.${key}.one`, `studio.${key}.other`] : [`studio.${key}`]);
+const KEY_ARGUMENT_OF = { uiText: 0, uiCount: 0, sideNotice: 0, showUiText: 1 };
+const literalKeysOf = node => (node?.type === 'ConditionalExpression' ? [...literalKeysOf(node.consequent), ...literalKeysOf(node.alternate)] : [stringValue(node)].filter(key => key !== undefined));
+const keysNamedByCall = (module, call, at) => callsTo(module, call).flatMap(found => literalKeysOf(found.arguments[at]).map(key => [call, key]));
+const keysNamedByCallsIn = module => Object.entries(KEY_ARGUMENT_OF).flatMap(([call, at]) => keysNamedByCall(module, call, at));
 
 test('every catalog key the studio code names exists in english', () => {
-  const sources = fs.readdirSync(STUDIO_JS_DIR).filter(isStudioModuleSource).map(name => fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8'));
-  const named = sources.flatMap(source => [...source.matchAll(STUDIO_KEY_CALL)]).flatMap(catalogKeysOfACall);
+  const modules = fs.readdirSync(STUDIO_JS_DIR).filter(isStudioModuleSource).map(name => readJs(`${STUDIO_JS_DIR}/${name}`));
+  const named = modules.flatMap(keysNamedByCallsIn).flatMap(catalogKeysOfACall);
   assert.ok(named.length > 50, `${named.length} keys named`);
   assert.deepEqual(named.filter(key => !Object.hasOwn(CATALOGS.en, key)), []);
 });
@@ -221,8 +225,8 @@ const PAGE_MARKUP_THE_PREVIEW_CUTS_AT_READ_AS_WORDS_BECAUSE_THE_TAG_IS_LEFT_OPEN
 test('studio scripts hold no user-facing text of their own', () => {
   const files = fs.readdirSync(STUDIO_JS_DIR).filter(name => isStudioModuleSource(name) && studioModuleName(name) !== MODULE_SHARED_WITH_THE_CLI_WHOSE_COMPILE_WARNINGS_THE_CLI_TRACK_MOVES_TO_THE_CATALOGS);
   assert.ok(files.length > 10);
-  for (const name of files) assert.deepEqual(userFacingLiterals(fs.readFileSync(`${STUDIO_JS_DIR}/${name}`, 'utf-8'), PAGE_MARKUP_THE_PREVIEW_CUTS_AT_READ_AS_WORDS_BECAUSE_THE_TAG_IS_LEFT_OPEN), [], name);
-  assert.ok(jsStringLiterals(fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')).length > 0);
+  for (const name of files) assert.deepEqual(userFacingLiterals(`${STUDIO_JS_DIR}/${name}`, PAGE_MARKUP_THE_PREVIEW_CUTS_AT_READ_AS_WORDS_BECAUSE_THE_TAG_IS_LEFT_OPEN), [], name);
+  assert.ok(jsStringLiteralsOf('app.js', fs.readFileSync(`${STUDIO_JS_DIR}/app.js`, 'utf-8')).length > 0);
 });
 
 const HTML_TEXT_THAT_IS_MARKUP_KEYS_OR_THE_PRODUCT_NAME = new Set([

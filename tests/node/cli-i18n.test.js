@@ -8,7 +8,7 @@ import { PYTHON_ERROR_PAGE } from '../../packages/cli/cli/studio.js';
 import { cliLang, uiLang } from '../../packages/cli/cli/lang.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
-import { userFacingLiterals } from './i18n-scan.js';
+import { userFacingLiterals } from './i18n-scan.ts';
 import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
@@ -137,7 +137,7 @@ test('compile warnings read in the language the caller asks for, english by defa
 test('the cli holds no hard-coded user-facing text: it comes from the catalogs', () => {
   const allowed = [AGENT_BRIEF, GUIDE_POINTER, ...HTTP_PROTOCOL_TEXT, ...PARSER_USAGES];
   for (const file of [...CLI_SOURCES(), 'packages/cli/bin/dockit.ts', ...fs.readdirSync(`${REPO}/packages/cli/studio/js`).filter(name => /^compiler(?:-[a-z-]+)?\.ts$/.test(name)).map(name => `packages/cli/studio/js/${name}`)]) {
-    const found = userFacingLiterals(fs.readFileSync(`${REPO}/${file}`, 'utf-8'), allowed);
+    const found = userFacingLiterals(`${REPO}/${file}`, allowed);
     assert.deepEqual(found, [], `${file}: move these into packages/cli/i18n/en.json and ja.json`);
   }
 });

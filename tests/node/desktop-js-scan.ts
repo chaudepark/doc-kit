@@ -13,10 +13,8 @@ interface Brackets {
   readonly close: string;
 }
 
-const PLAIN: Brackets = { open: '({[', close: ')}]' };
 const WITH_ANGLES: Brackets = { open: '({[<', close: ')}]>' };
 const CLOSERS: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' };
-const MEMBER = /^(?:async\s+)?([A-Za-z_$][\w$]*)\s*(?:\(|:)/;
 
 export function endOfQuotedString(text: string, openingQuoteAt: number): number {
   const quote = text.charAt(openingQuoteAt);
@@ -87,65 +85,4 @@ export function splitTopLevel(text: string, quotes = JS_QUOTES): string[] {
     if (char === ',' && depth === 0) cuts.push(position);
   }
   return piecesBetween(text, cuts);
-}
-
-function nextQuote(entry: string, position: number, quote: string): string {
-  const char = entry.charAt(position);
-  if (quote !== '') return char === quote && (position === 0 || entry.charAt(position - 1) !== '\\') ? '' : quote;
-  return JS_QUOTES.includes(char) ? char : '';
-}
-
-function* charactersOutsideQuotes(entry: string): Generator<readonly [string, number]> {
-  let quote = '';
-  for (let i = 0; i < entry.length; i += 1) {
-    const wasQuoted = quote !== '';
-    quote = nextQuote(entry, i, quote);
-    if (!wasQuoted && quote === '') yield [entry.charAt(i), i];
-  }
-}
-
-export function indexOfTheTopLevelColon(entry: string): number {
-  let depth = 0;
-  for (const [char, position] of charactersOutsideQuotes(entry)) {
-    depth = depthAfter(char, depth, PLAIN);
-    if (char === ':' && depth === 0) return position;
-  }
-  return -1;
-}
-
-function objectKey(entry: string): string {
-  const colon = indexOfTheTopLevelColon(entry);
-  const keyOrShorthandIdentifier = (colon === -1 ? entry : entry.slice(0, colon)).trim();
-  const rawKey = keyOrShorthandIdentifier.replace(/^['"]+|['"]+$/g, '');
-  assert.match(rawKey, /^[A-Za-z_$][\w$]*$/, `unexpected JS object key ${rawKey} in ${entry}`);
-  return rawKey;
-}
-
-export function parseJsObjectKeys(objectLiteral: string): Set<string> {
-  const literal = objectLiteral.trim();
-  assert.ok(literal.startsWith('{') && literal.endsWith('}'), `expected JS object literal, got ${literal}`);
-  return new Set(splitTopLevel(extractBalanced(literal, 0)).map(objectKey));
-}
-
-interface MemberScan {
-  depth: number;
-  resumeAt: number;
-  readonly members: Set<string>;
-}
-
-function scanMember(scan: MemberScan, objectBody: string, [char, position]: readonly [string, number]): void {
-  if (position < scan.resumeAt) return;
-  const member = scan.depth === 0 ? MEMBER.exec(objectBody.slice(position)) : null;
-  if (member === null) {
-    scan.depth = depthAfter(char, scan.depth, PLAIN);
-    return;
-  }
-  scan.members.add(member[1] ?? '');
-  scan.resumeAt = position + member[0].length - 1;
-}
-
-export function parseJsObjectTopLevelMembers(objectBody: string): Set<string> {
-  const scan: MemberScan = { depth: 0, resumeAt: 0, members: new Set() };
-  for (const step of unquotedCharacters(objectBody, 0, { quotes: JS_QUOTES, comments: true })) scanMember(scan, objectBody, step);
-  return scan.members;
 }

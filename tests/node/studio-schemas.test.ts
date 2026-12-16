@@ -1,21 +1,28 @@
 import assert from 'node:assert/strict';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
-import { STUDIO_JS, listRepoFiles, listRepoFilesDeep, readRepoText } from './desktop-helpers.ts';
+import { STUDIO_JS, listRepoFiles, listRepoFilesDeep, readRepoText, repoPath } from './desktop-helpers.ts';
+import { callsTo, readJs, stringValue, textOf, type CallNode, type JsModule } from './js-ast.ts';
 
 const PAGE_SCHEMA = `${STUDIO_JS}/schemas/page.ts`;
-const ELEMENT_LOOKUP = /\b(?:taggedPageElement\('([a-z][a-z0-9]*)', |pageElement\()'([\w-]+)'\)/g;
-const ANY_ELEMENT_LOOKUP = /\b(?:taggedPageElement|pageElement)\(/g;
+const ID_ONLY = 1;
+const TAG_AND_ID = 2;
 const TOP_LEVEL_LINE = /^\S.*$/gm;
 const DECLARES_A_FUNCTION_OR_EXPORTS = /^(?:function |export \{|import \{|\})/;
 
 type RequestedElement = { readonly file: string; readonly tag: string | undefined; readonly id: string };
 
+function literalArguments(module: JsModule, call: CallNode, count: number): string[] {
+  const values = call.arguments.map(stringValue).filter(value => value !== undefined);
+  assert.ok(call.arguments.length === count && values.length === count, `${module.file}: ${textOf(module, call)} looks up its element by a literal id, and a literal tag when it names one`);
+  return values;
+}
+
 function requestedElements(file: string): RequestedElement[] {
-  const source = readRepoText(file);
-  const requested = [...source.matchAll(ELEMENT_LOOKUP)].map(([, tag, id = '']) => ({ file, tag, id }));
-  assert.equal(requested.length, (source.match(ANY_ELEMENT_LOOKUP) ?? []).length, `${file} looks up each element by a literal id, and a literal tag when it names one`);
-  return requested;
+  const module = readJs(repoPath(file));
+  const plain = callsTo(module, 'pageElement').map(call => literalArguments(module, call, ID_ONLY));
+  const tagged = callsTo(module, 'taggedPageElement').map(call => literalArguments(module, call, TAG_AND_ID));
+  return [...plain.map(([id = '']) => ({ file, tag: undefined, id })), ...tagged.map(([tag, id = '']) => ({ file, tag, id }))];
 }
 
 function tagsWithId(page: string, id: string): string[] {

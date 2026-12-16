@@ -8,7 +8,7 @@ import { ENHANCE_JS, readerTextByPageLanguage, withReaderText } from '../../pack
 import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 import { compileMd, diagnoseMd, findingMessage, findingText, newDocumentTemplate } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/studio/js/i18n.ts';
-import { isUserFacingText, jsStringLiterals, userFacingLiterals } from './i18n-scan.js';
+import { isUserFacingText, jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
 import { pageScriptFiles, pageScriptSources } from './page-script.js';
 import { REPO, temporaryDirectory } from './run.js';
 import { PAGE_SCRIPT_DIR } from '../../scripts/minify-js.js';
@@ -179,18 +179,25 @@ test('adding a language is a new catalog file and nothing else', () => {
 });
 
 test('the string scanner finds japanese and english sentences but not markup', () => {
-  const literals = jsStringLiterals("const a = 'Saved the file'; const b = `<div class=\"x\">${n}</div>`; const r = /it's/; // 'not this'\nconst c = \"保存しました\";");
+  const literals = jsStringLiteralsOf('sample.js', "const a = 'Saved the file'; const b = `<div class=\"x\">${n}</div>`; const r = /it's/; // 'not this'\nconst c = \"保存しました\";");
   assert.deepEqual(literals.map(literal => literal.text), ['Saved the file', '<div class="x">{}</div>', '保存しました']);
   assert.equal(isUserFacingText('file not found: {}'), true);
   assert.equal(isUserFacingText('<button type="button" class="dk-btn">{}</button>'), false);
   assert.equal(isUserFacingText('Aacute aacute Acirc acirc acute AElig aelig Agrave agrave AMP amp Aring aring Atilde atilde Auml auml brvbar Ccedil ccedil'), false, 'a long list of names is data');
 });
 
+test('the string scanner reads strings as the parser does: unicode escapes, a division and a line continuation hide nothing', () => {
+  const textsIn = source => jsStringLiteralsOf('sample.js', source).map(literal => literal.text);
+  assert.deepEqual(textsIn("const msg = '\\u4fdd\\u5b58\\u3057\\u307e\\u3057\\u305f';"), ['保存しました']);
+  assert.deepEqual(textsIn("let i = 0; i++ / 2; const msg = 'Saved the file';"), ['Saved the file']);
+  assert.deepEqual(textsIn("const msg = 'Saved \\\nthe file';"), ['Saved the file']);
+  assert.deepEqual(textsIn('const msg = `Saved ${name}\\u3002`;'), ['Saved {}。']);
+});
+
 test('generated-page text lives in the catalogs, not in the page code', () => {
   const compilerParts = fs.readdirSync(`${REPO}/packages/cli/studio/js`).filter(name => /^compiler(?:-[a-z-]+)?\.ts$/.test(name)).map(name => `packages/cli/studio/js/${name}`);
   for (const file of [...pageScriptFiles(), ...['packages/cli/cli/page.ts', 'packages/cli/cli/html.js', ...compilerParts, 'packages/cli/studio/js/i18n.ts'].map(rel => `${REPO}/${rel}`)]) {
-    const source = fs.readFileSync(file, 'utf-8');
-    assert.deepEqual(jsStringLiterals(source).filter(({ text }) => JAPANESE.test(text)), [], file);
+    assert.deepEqual(jsStringLiteralsOf(file, fs.readFileSync(file, 'utf-8')).filter(({ text }) => JAPANESE.test(text)), [], file);
   }
-  assert.deepEqual(userFacingLiterals(pageScriptSources()), []);
+  for (const file of pageScriptFiles()) assert.deepEqual(userFacingLiterals(file), [], file);
 });

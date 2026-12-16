@@ -1,24 +1,43 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STUDIO_JS, TAURI_SOURCES, escapeRegExp, i18nCatalogs, indexOrFail, listRepoFiles, matchOrFail, readRepoText, sorted } from './desktop-helpers.ts';
+import { STUDIO_JS, TAURI_SOURCES, i18nCatalogs, listRepoFiles, matchOrFail, readRepoText, repoPath, sorted } from './desktop-helpers.ts';
 import {
   acceleratorSpec,
   ipcArgumentKeys,
   namesAPath,
   nativeMenu,
+  studioNativeBridge,
   tauriCommands,
-  tauriInvokeCallsWithALiteralCommandName,
+  tauriInvokeCalls,
   webviewParams,
+  type NativeBridge,
   type RustCommand,
 } from './desktop-ipc-helpers.ts';
-import { RUST_QUOTES, extractBalanced, parseJsObjectTopLevelMembers } from './desktop-js-scan.ts';
+import { RUST_QUOTES, extractBalanced } from './desktop-js-scan.ts';
+import {
+  callsTo,
+  callsWithin,
+  declaredArray,
+  enclosingFunctions,
+  functionNamed,
+  identifierName,
+  isWithin,
+  objectKeys,
+  propertyNamed,
+  readJs,
+  stringValue,
+  textOf,
+  type ArrayElement,
+  type FunctionNode,
+  type JsModule,
+} from './js-ast.ts';
 
 const FILE_IO = /\b(?:read_verified|write_verified|write_explicit_atomic|list_markdown|search_files)\(/;
-const DK_NATIVE = /window\.__dkNative\s*=\s*\{/;
 
 interface CommandRow {
   readonly cid: string;
-  readonly rest: string;
+  readonly menu: boolean;
+  readonly firstKey: string | undefined;
 }
 
 function assertTheGrantComesFirst(command: RustCommand): void {
@@ -50,7 +69,7 @@ function registeredCommands(): Set<string> {
 function studioInvokeCalls(): Map<string, Array<readonly [string, ReadonlySet<string>]>> {
   const calls = new Map<string, Array<readonly [string, ReadonlySet<string>]>>();
   for (const rel of listRepoFiles(STUDIO_JS, /\.[jt]s$/)) {
-    for (const call of tauriInvokeCallsWithALiteralCommandName(readRepoText(rel))) {
+    for (const call of tauriInvokeCalls(readJs(repoPath(rel)))) {
       calls.set(call.command, [...(calls.get(call.command) ?? []), [rel, call.argumentKeys] as const]);
     }
   }
@@ -86,49 +105,53 @@ test('studio speaks one language in its page and native menus issue 90', () => {
   assert.doesNotMatch(menu.flat, /PredefinedMenuItem::\w+\(app,None/, 'OS-provided items need catalog text');
 });
 
-function commandRows(): CommandRow[] {
-  const commandsJs = readRepoText(`${STUDIO_JS}/commands.js`);
-  const tableStart = indexOrFail(commandsJs, 'const COMMANDS = [');
-  const table = commandsJs.slice(tableStart, indexOrFail(commandsJs, '\n];', tableStart));
-  return [...table.matchAll(/^\s*\{\s*id:\s*'([^']+)'(.*)$/gm)].map(found => ({ cid: found[1] ?? '', rest: found[2] ?? '' }));
+function commandRow(row: ArrayElement): CommandRow {
+  assert.ok(row?.type === 'ObjectExpression', 'each COMMANDS row is an object literal');
+  const cid = stringValue(propertyNamed(row, 'id'));
+  assert.ok(cid !== undefined, 'each COMMANDS row names its id as a string literal');
+  const menu = propertyNamed(row, 'menu');
+  const keys = propertyNamed(row, 'keys');
+  return { cid, menu: menu?.type === 'Literal' && menu.value === true, firstKey: keys?.type === 'ArrayExpression' ? stringValue(keys.elements[0]) : undefined };
 }
+
+const commandRows = (): CommandRow[] => declaredArray(readJs(repoPath(`${STUDIO_JS}/commands.js`)), 'COMMANDS').elements.map(commandRow);
 
 function assertMenuIdsMatchTheCommandsTable(menuIds: ReadonlySet<string>, rows: readonly CommandRow[]): Set<string> {
   const expectedJsMenuIds = sorted(menuIds).filter(id => id !== 'app-quit');
   assert.ok(expectedJsMenuIds.length > 0, 'expected at least one JS-handled menu ID');
   const allIds = rows.map(row => row.cid);
   assert.equal(allIds.length, new Set(allIds).size, `duplicate command ids: ${sorted(allIds)}`);
-  const jsMenuIds = new Set(rows.filter(row => /\bmenu:\s*true\b/.test(row.rest)).map(row => row.cid));
+  const jsMenuIds = new Set(rows.filter(row => row.menu).map(row => row.cid));
   assert.deepEqual(sorted(jsMenuIds), expectedJsMenuIds, 'menu IDs but app-quit must be the COMMANDS marked menu: true');
   return jsMenuIds;
 }
 
 function assertFirstKeysMatchTheAccelerators(accelerators: ReadonlyMap<string, string>, rows: readonly CommandRow[], jsMenuIds: ReadonlySet<string>): void {
-  for (const { cid, rest } of rows.filter(row => jsMenuIds.has(row.cid))) {
-    const firstKey = /keys:\s*\[\s*'((?:[^'\\]|\\.)*)'/.exec(rest);
-    const first = (firstKey?.[1] ?? '').replaceAll('\\\\', '\\');
+  for (const { cid, firstKey } of rows.filter(row => jsMenuIds.has(row.cid))) {
+    const first = firstKey ?? '';
     const accelerator = accelerators.get(cid) ?? '';
     assert.equal(first, acceleratorSpec(accelerator), `${cid}: first key ${first} != native accelerator ${accelerator} (the menu owns that key; JS runs any other listed key)`);
   }
 }
 
-function assertActionDispatchesThroughRunCommand(bridgeBody: string): void {
-  const action = matchOrFail(bridgeBody, /\baction\s*\(([^)]*)\)\s*\{/, 'missing action(id) handler in window.__dkNative');
-  const actionBody = extractBalanced(bridgeBody, action.index + action[0].length - 1);
-  const param = escapeRegExp((action[1] ?? '').trim());
-  assert.match(actionBody, new RegExp(`\\brunCommand\\(\\s*${param}\\s*\\)`), 'action(id) must dispatch through runCommand');
+function bridgeMethod({ module, bridge }: NativeBridge, name: string): FunctionNode {
+  const method = propertyNamed(bridge, name);
+  assert.ok(method?.type === 'FunctionExpression', `${module.file}: window.__dkNative has a method ${name}`);
+  return method;
 }
 
-function nativeBridgeBody(): string {
-  const appJs = readRepoText(`${STUDIO_JS}/app.js`);
-  const bridge = matchOrFail(appJs, DK_NATIVE, 'missing window.__dkNative definition in packages/cli/studio/js/app.js');
-  return extractBalanced(appJs, bridge.index + bridge[0].length - 1);
+function assertActionDispatchesThroughRunCommand(native: NativeBridge): void {
+  const action = bridgeMethod(native, 'action');
+  const param = identifierName(action.params[0]);
+  assert.ok(param !== undefined && action.params.length === 1, 'window.__dkNative.action takes one id');
+  const dispatches = callsWithin(native.module, action, 'runCommand').some(call => call.arguments.length === 1 && identifierName(call.arguments[0]) === param);
+  assert.ok(dispatches, 'action(id) must dispatch through runCommand');
 }
 
-function assertTheBridgeMatchesRust(libSrc: string, bridgeBody: string): void {
+function assertTheBridgeMatchesRust(libSrc: string, native: NativeBridge): void {
   const rustBridgeCalls = new Set([...libSrc.matchAll(/window\.__dkNative\.([A-Za-z_$][\w$]*)\s*\(/g)].map(found => found[1] ?? ''));
   assert.ok(rustBridgeCalls.size > 0, 'expected at least one Rust->JS __dkNative call');
-  assert.deepEqual(sorted(rustBridgeCalls), sorted(parseJsObjectTopLevelMembers(bridgeBody)), '__dkNative bridge mismatch: Rust calls and JS definitions differ');
+  assert.deepEqual(sorted(rustBridgeCalls), sorted(objectKeys(native.bridge)), '__dkNative bridge mismatch: Rust calls and JS definitions differ');
 }
 
 test('native menu ids and dk native bridge match studio js', () => {
@@ -138,11 +161,25 @@ test('native menu ids and dk native bridge match studio js', () => {
   assert.match(libSrc, /id\s*==\s*"app-quit"/, 'lib.rs must handle app-quit natively');
   const rows = commandRows();
   const jsMenuIds = assertMenuIdsMatchTheCommandsTable(new Set(accelerators.keys()), rows);
-  const bridgeBody = nativeBridgeBody();
-  assertActionDispatchesThroughRunCommand(bridgeBody);
+  const native = studioNativeBridge();
+  assertActionDispatchesThroughRunCommand(native);
   assertFirstKeysMatchTheAccelerators(accelerators, rows, jsMenuIds);
-  assertTheBridgeMatchesRust(libSrc, bridgeBody);
+  assertTheBridgeMatchesRust(libSrc, native);
 });
+
+const ignoredPathsReportedIn = (module: JsModule, functions: ReadonlyArray<FunctionNode>): string[] =>
+  functions.flatMap(found => callsWithin(module, found, 'noteIgnoredPaths')).map(call => textOf(module, call.arguments[0] ?? call));
+
+function initialTargetHandlers(module: JsModule): Array<FunctionNode> {
+  const asks = callsTo(module, 'tauriInvoke').filter(call => stringValue(call.arguments[0]) === 'get_initial_target');
+  assert.equal(asks.length, 1, 'Studio asks for the initial target once');
+  const [ask] = asks;
+  assert.ok(ask);
+  const asker = enclosingFunctions(module, ask).at(-1);
+  assert.ok(asker, 'a function asks for the initial target');
+  const called = new Set(module.nodes.calls.filter(call => isWithin(asker, call)).map(call => identifierName(call.callee)));
+  return [asker, ...module.nodes.functions.filter(found => found.type === 'FunctionDeclaration' && called.has(found.id?.name))];
+}
 
 function assertRustQueuesEveryOpenRequest(): void {
   const libSrc = readRepoText(`${TAURI_SOURCES}/lib.rs`);
@@ -159,11 +196,12 @@ function assertRustQueuesEveryOpenRequest(): void {
 
 test('non unicode launch arguments and os open requests reach studio once and report extra paths issue 104', () => {
   assertRustQueuesEveryOpenRequest();
-  const appJs = readRepoText(`${STUDIO_JS}/app.js`);
-  const bridgeBody = nativeBridgeBody();
-  assert.match(bridgeBody, /openFolder\(payload, opts = \{\}\)/);
-  assert.ok(bridgeBody.includes('noteIgnoredPaths(opts.ignored)'));
-  assert.match(appJs, /function noteIgnoredPaths\(n\)\s*\{[^}]*showToast\(/);
-  const boot = appJs.slice(indexOrFail(appJs, 'get_initial_target'));
-  assert.ok(boot.slice(0, 600).includes('noteIgnoredPaths(init.ignored)'), 'an initial target\'s extra paths are reported too');
+  const native = studioNativeBridge();
+  const openFolder = bridgeMethod(native, 'openFolder');
+  assert.deepEqual(openFolder.params.map(param => textOf(native.module, param)), ['payload', 'opts = {}']);
+  assert.ok(ignoredPathsReportedIn(native.module, [openFolder]).includes('opts.ignored'));
+  const noteIgnoredPaths = functionNamed(native.module, 'noteIgnoredPaths');
+  assert.equal(noteIgnoredPaths.params.length, 1);
+  assert.ok(callsWithin(native.module, noteIgnoredPaths, 'showToast').length > 0, 'noteIgnoredPaths shows a toast');
+  assert.ok(ignoredPathsReportedIn(native.module, initialTargetHandlers(native.module)).includes('init.ignored'), 'an initial target\'s extra paths are reported too');
 });
