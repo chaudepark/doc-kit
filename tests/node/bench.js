@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadKitCss } from '../../packages/cli/cli/css.js';
+import { loadKitCss } from '../../packages/cli/cli/css.ts';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';

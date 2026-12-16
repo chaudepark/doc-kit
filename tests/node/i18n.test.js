@@ -197,7 +197,7 @@ test('the string scanner reads strings as the parser does: unicode escapes, a di
 
 test('generated-page text lives in the catalogs, not in the page code', () => {
   const compilerParts = fs.readdirSync(`${REPO}/packages/cli/studio/js`).filter(name => /^compiler(?:-[a-z-]+)?\.ts$/.test(name)).map(name => `packages/cli/studio/js/${name}`);
-  for (const file of [...pageScriptFiles(), ...['packages/cli/cli/page.ts', 'packages/cli/cli/html.js', ...compilerParts, 'packages/cli/studio/js/i18n.ts'].map(rel => `${REPO}/${rel}`)]) {
+  for (const file of [...pageScriptFiles(), ...['packages/cli/cli/page.ts', 'packages/cli/cli/html.ts', 'packages/cli/cli/book.ts', 'packages/cli/cli/fragment.ts', ...compilerParts, 'packages/cli/studio/js/i18n.ts'].map(rel => `${REPO}/${rel}`)]) {
     assert.deepEqual(jsStringLiteralsOf(file, fs.readFileSync(file, 'utf-8')).filter(({ text }) => JAPANESE.test(text)), [], file);
   }
   for (const file of pageScriptFiles()) assert.deepEqual(userFacingLiterals(file), [], file);

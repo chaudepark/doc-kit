@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'vitest';
 import { ESLint } from 'eslint';
 import { parseSync, Visitor } from 'rolldown/utils';
-import { parseHtml } from '../../packages/cli/cli/check.js';
+import { parseHtml } from '../../packages/cli/cli/html-parser.ts';
 import { REPO, temporaryDirectory } from './run.js';
 
 const OXLINT = `${REPO}/node_modules/.bin/oxlint`;

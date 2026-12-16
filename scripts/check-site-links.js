@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseHtml } from '../packages/cli/cli/check.js';
+import { parseHtml } from '../packages/cli/cli/html-parser.ts';
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 

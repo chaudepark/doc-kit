@@ -5,11 +5,12 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { loadKitCss } from '../../packages/cli/cli/css.js';
+import { loadKitCss } from '../../packages/cli/cli/css.ts';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
-import { shortUsage } from '../../packages/cli/cli/main.js';
+import { shortUsage } from '../../packages/cli/cli/main.ts';
 import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
-import { closeServer, makeStudioServer, serveOnFreePort } from '../../packages/cli/cli/studio.js';
+import { closeServer, serveOnFreePort } from '../../packages/cli/cli/loopback-server.ts';
+import { makeStudioServer } from '../../packages/cli/cli/studio.ts';
 import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.js';
@@ -41,7 +42,7 @@ function runWithoutTerminal(args, { cwd = REPO, env = {} } = {}) {
 }
 
 const PARSER_PROBE = `
-import { dispatch, shortUsage } from ${JSON.stringify(`${PACKAGE_DIR}/cli/main.js`)};
+import { dispatch, shortUsage } from ${JSON.stringify(`${PACKAGE_DIR}/cli/main.ts`)};
 const commands = JSON.parse(process.argv[1]);
 const candidates = JSON.parse(process.argv[2]);
 const reply = process.stdout.write.bind(process.stdout);
@@ -488,7 +489,8 @@ function installedPackage() {
 }
 
 const INSTALLED_PATHS_PROBE = `
-const { isRepoCheckout, resolveStudioDir } = await import(process.argv[1] + '/cli/studio.js');
+const { isRepoCheckout } = await import(process.argv[1] + '/cli/maintainer.js');
+const { resolveStudioDir } = await import(process.argv[1] + '/cli/playground.js');
 const { REPO_ROOT, STUDIO_DIR, SRC_CSS_PATH } = await import(process.argv[1] + '/cli/version.js');
 process.stdout.write(JSON.stringify({ isRepoCheckout: isRepoCheckout(), studioDir: resolveStudioDir(), REPO_ROOT, STUDIO_DIR, SRC_CSS_PATH }));
 `;

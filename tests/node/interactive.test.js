@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { beforeAll, describe, test, vi } from 'vitest';
 import { parserUsage } from '../../packages/cli/cli/help.ts';
-import { uiLang } from '../../packages/cli/cli/interactive.js';
+import { uiLang } from '../../packages/cli/cli/lang.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
 import { DOCKIT_JS, NO_BROWSER, REPO, temporaryDirectory } from './run.js';
 
@@ -15,9 +15,9 @@ const isFile = file => fs.existsSync(file) && fs.statSync(file).isFile();
 const MENU_CHILD = `
 import fs from 'node:fs';
 import { Writable } from 'node:stream';
-import { runMenu } from ${JSON.stringify(`${REPO}/packages/cli/cli/interactive.js`)};
-import { dispatch } from ${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)};
-import { htmlOutputFor } from ${JSON.stringify(`${REPO}/packages/cli/cli/html.js`)};
+import { runMenu } from ${JSON.stringify(`${REPO}/packages/cli/cli/menu.ts`)};
+import { dispatch } from ${JSON.stringify(`${REPO}/packages/cli/cli/main.ts`)};
+import { htmlOutputFor } from ${JSON.stringify(`${REPO}/packages/cli/cli/html.ts`)};
 const [typed, lang, cwd, resultFile] = process.argv.slice(1);
 const lines = typed.split(/(?<=\\n)/);
 const shown = [], opened = [];
@@ -114,7 +114,7 @@ process.exitCode = await dispatch(JSON.parse(process.argv[2]));
 `;
 
 function dispatchAtATerminal(argv, lang) {
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', DISPATCH_AT_A_TERMINAL, `${REPO}/packages/cli/cli/main.js`, JSON.stringify(argv)], {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', DISPATCH_AT_A_TERMINAL, `${REPO}/packages/cli/cli/main.ts`, JSON.stringify(argv)], {
     cwd: REPO,
     stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf-8',

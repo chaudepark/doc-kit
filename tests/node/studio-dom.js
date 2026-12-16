@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { Window } from 'happy-dom';
 import { afterAll, beforeAll, vi } from 'vitest';
 import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
-import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
+import { buildPlaygroundHtml } from '../../packages/cli/cli/playground.ts';
 import { REPO } from './run.js';
 
 export const STUDIO_JS_DIR = `${REPO}/packages/cli/studio/js`;

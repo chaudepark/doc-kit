@@ -5,24 +5,17 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
+import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.ts';
 import { readText } from '../../packages/cli/cli/io.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.ts';
-import { buildErrorPage, makeDevServer } from '../../packages/cli/cli/preview.js';
-import {
-  STUDIO_MAX_POST_BYTES,
-  StudioAssetError,
-  StudioFileRefused,
-  buildPlaygroundHtml,
-  catalogsDeclaration,
-  classicScriptSource,
-  closeServer,
-  makeStudioServer,
-  resolveStudioDir,
-  serveOnFreePort,
-  studioJsModules,
-} from '../../packages/cli/cli/studio.js';
-import { STUDIO_SCRIPTS_FILE, vendoredStylesheets } from '../../packages/cli/cli/studio-scripts.ts';
+import { buildErrorPage } from '../../packages/cli/cli/live-preview.ts';
+import { closeServer, serveOnFreePort } from '../../packages/cli/cli/loopback-server.ts';
+import { buildPlaygroundHtml, catalogsDeclaration, resolveStudioDir } from '../../packages/cli/cli/playground.ts';
+import { makeDevServer } from '../../packages/cli/cli/preview.ts';
+import { makeStudioServer } from '../../packages/cli/cli/studio.ts';
+import { STUDIO_MAX_POST_BYTES } from '../../packages/cli/cli/studio-api.ts';
+import { StudioFileRefused } from '../../packages/cli/cli/studio-files.ts';
+import { STUDIO_SCRIPTS_FILE, StudioAssetError, classicScriptSource, studioJsModules, vendoredStylesheets } from '../../packages/cli/cli/studio-scripts.ts';
 import { SRC_CSS_PATH } from '../../packages/cli/cli/version.ts';
 import { identifierName, parseJs } from './js-ast.ts';
 import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
@@ -559,7 +552,7 @@ test('when the first port is taken the preview still builds the page once', asyn
   const dir = scratchDir();
   fs.writeFileSync(path.join(dir, 'a.md'), '# A\n');
   const blocker = await holdingThePort(4173);
-  const script = `import { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.js`)};\nprocess.exitCode = await cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} });`;
+  const script = `import { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.ts`)};\nprocess.exitCode = await cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} });`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: CHILD_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', chunk => (out += chunk));
@@ -639,7 +632,7 @@ test('without a terminal the servers print their URL, open nothing, and stop wit
   const fake = path.join(dir, 'fake-browser');
   fs.writeFileSync(fake, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
   for (const [label, call] of [['studio', `cmdStudio({ cmd: 'studio', target: ${JSON.stringify(dir)} })`], ['preview', `cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} })`]]) {
-    const script = `import { cmdStudio } from ${JSON.stringify(`${REPO}/packages/cli/cli/studio.js`)};\nimport { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.js`)};\nprocess.exitCode = await ${call};`;
+    const script = `import { cmdStudio } from ${JSON.stringify(`${REPO}/packages/cli/cli/studio.ts`)};\nimport { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.ts`)};\nprocess.exitCode = await ${call};`;
     const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: { ...CHILD_ENV, DOCKIT_BROWSER: fake, BROWSER: fake }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', chunk => (out += chunk));

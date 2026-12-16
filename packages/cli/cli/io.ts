@@ -103,6 +103,8 @@ const STRERROR_CODES: readonly string[] = ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'
 
 export const decodeReasonText = (reason: string): string => cliText(`cli.utf8.${reason}`);
 
+export const errorCodeOf = (error: unknown): string | undefined => (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
+
 export const isOsError = (error: unknown): boolean => typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' && 'syscall' in error && Boolean(error.syscall);
 
 export interface OsErrorFields {
@@ -116,4 +118,20 @@ const strerrorOf = (error: OsErrorFields): string | undefined => (error.code !==
 export function osErrorMessage(command: string, error: OsErrorFields): string {
   const strerror = strerrorOf(error);
   return error.path ? `dockit ${command}: ${strerror}: ${error.path}` : `dockit ${command}: ${strerror}`;
+}
+
+const stringField = (error: object, name: string): string | undefined => {
+  const value: unknown = Reflect.get(error, name);
+  return typeof value === 'string' ? value : undefined;
+};
+
+export function osErrorFields(error: unknown): OsErrorFields | null {
+  if (!isOsError(error) || typeof error !== 'object' || error === null) return null;
+  return { code: stringField(error, 'code'), path: stringField(error, 'path'), message: stringField(error, 'message') };
+}
+
+export function commandFailureText(command: string, error: unknown): string | null {
+  if (error instanceof UnicodeDecodeError) return cliText('cli.error.notUtf8', { command, reason: decodeReasonText(error.reason), start: error.start });
+  const fields = osErrorFields(error);
+  return fields === null ? null : osErrorMessage(command, fields);
 }

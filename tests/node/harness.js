@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { loadKitCss } from '../../packages/cli/cli/css.js';
+import { loadKitCss } from '../../packages/cli/cli/css.ts';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.ts';
-import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
+import { buildPlaygroundHtml } from '../../packages/cli/cli/playground.ts';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 export const NODE_CLI = [process.execPath, `${REPO}/packages/cli/bin/dockit.ts`];

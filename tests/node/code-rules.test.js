@@ -293,7 +293,7 @@ const ESLINT_GOOD_SAMPLES = [
   'packages/cli/schemas/settings.ts',
   'packages/cli/studio/js/schemas/settings.ts',
   'packages/cli/cli/imports-dynamically.js',
-  'packages/cli/cli/studio.js',
+  'packages/cli/cli/loopback-server.js',
   'packages/cli/studio/js/fetches-the-api.js',
   'packages/cli/studio/js/stores-a-setting.js',
   'packages/cli/studio/js/sets-escaped-markup.js',

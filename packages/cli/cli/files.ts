@@ -29,6 +29,7 @@ export function guardOutputNotInput(outPath: string, inputs: readonly string[], 
 }
 
 export const MARKDOWN_SUFFIXES: readonly string[] = ['.md', '.markdown'];
+export const HTML_SUFFIXES: readonly string[] = ['.html', '.htm'];
 
 export function refuseMarkdownOutput(outPath: string, command: string): void {
   if (MARKDOWN_SUFFIXES.includes(suffixOf(outPath).toLowerCase())) throw fail(cliText('cli.error.markdownOutput', { command, path: outPath }));

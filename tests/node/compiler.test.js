@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'vitest';
-import { checkPageHtml } from '../../packages/cli/cli/check.js';
-import { loadKitCss } from '../../packages/cli/cli/css.js';
+import { checkPageHtml } from '../../packages/cli/cli/check.ts';
+import { loadKitCss } from '../../packages/cli/cli/css.ts';
 import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';
 import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { REPO, dockit, temporaryDirectory } from './run.js';

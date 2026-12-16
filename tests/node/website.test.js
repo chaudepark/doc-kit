@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'vitest';
-import { contrastRatio } from '../../packages/cli/cli/css.js';
+import { contrastRatio } from '../../packages/cli/cli/colors.ts';
 import { declarationList } from './css-ast.js';
 import { REPO } from './run.js';
 

@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { packTar } from 'modern-tar';
 import { REPO, temporaryDirectory } from './run.js';
 import { jobNamed, parseWorkflow, scriptOf } from './schemas/repository-workflows.ts';
-import { which } from '../../packages/cli/cli/pdf.js';
+import { which } from '../../packages/cli/cli/browser.ts';
 import * as release from '../../scripts/release.js';
 import * as smoke from '../../scripts/smoke-installed.js';
 
@@ -56,7 +56,7 @@ test('dockit pdf and smoke-installed find a program with one which, on PATH spli
   assert.equal(which(`${second}/tool`, []), `${second}/tool`, 'a path is taken as it is, not looked up');
   vi.stubEnv('PATH', [first, second].join(path.delimiter));
   assert.equal(which('tool'), `${second}/tool`);
-  assert.match(fs.readFileSync(`${REPO}/scripts/smoke-installed.js`, 'utf-8'), /^import \{ which \} from '\.\.\/packages\/cli\/cli\/pdf\.js';$/m, 'smoke-installed looks programs up with the CLI\'s which');
+  assert.match(fs.readFileSync(`${REPO}/scripts/smoke-installed.js`, 'utf-8'), /^import \{ which \} from '\.\.\/packages\/cli\/cli\/browser\.ts';$/m, 'smoke-installed looks programs up with the CLI\'s which');
 });
 
 test('smoke-installed packs the npm tarball and checks what it ships', async () => {

@@ -19,6 +19,16 @@ export class UsageExit extends Error {
 export type ArgValue = string | readonly string[] | null;
 export type ArgValues = Record<string, ArgValue>;
 
+export function argText(args: ArgValues, name: string): string | null {
+  const value = args[name];
+  return typeof value === 'string' ? value : null;
+}
+
+export function argList(args: ArgValues, name: string): readonly string[] {
+  const value = args[name];
+  return typeof value === 'string' || value === null || value === undefined ? [] : value;
+}
+
 interface Usage {
   readonly prog: string;
   readonly usage: string;

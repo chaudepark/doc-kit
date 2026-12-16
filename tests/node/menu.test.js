@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Writable } from 'node:stream';
 import { test } from 'vitest';
-import { runMenu } from '../../packages/cli/cli/interactive.js';
+import { runMenu } from '../../packages/cli/cli/menu.ts';
 import { REPO, inPool, recordedOutcome, write } from './harness.js';
 
 const NODE_MENU = [process.execPath, '--input-type=module', '-e', `
 import fs from 'node:fs';
 import { Writable } from 'node:stream';
-import { runMenu } from '${REPO}/packages/cli/cli/interactive.js';
-import { dispatch } from '${REPO}/packages/cli/cli/main.js';
-import { htmlOutputFor } from '${REPO}/packages/cli/cli/html.js';
+import { runMenu } from '${REPO}/packages/cli/cli/menu.ts';
+import { dispatch } from '${REPO}/packages/cli/cli/main.ts';
+import { htmlOutputFor } from '${REPO}/packages/cli/cli/html.ts';
 const [typed, lang] = process.argv.slice(1);
 const lines = typed.split(/(?<=\\n)/);
 const chunks = [], opened = [];

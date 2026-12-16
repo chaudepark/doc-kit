@@ -19,7 +19,7 @@ import tty from 'node:tty';
 process.stdout.isTTY = true;
 process.stdout.getColorDepth = tty.WriteStream.prototype.getColorDepth;
 process.stdin.isTTY = true;
-const { main } = await import(${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)});
+const { main } = await import(${JSON.stringify(`${REPO}/packages/cli/cli/main.ts`)});
 process.exitCode = await main(process.argv.slice(1));
 `;
 

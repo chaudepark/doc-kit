@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { main } from '../cli/main.js';
+import { main } from '../cli/main.ts';
 import { commandLineArguments } from '../cli/schemas/process.ts';
 
 process.on('SIGINT', () => {

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import zlib from 'node:zlib';
 import { unpackTar } from 'modern-tar';
-import { which } from '../packages/cli/cli/pdf.js';
+import { which } from '../packages/cli/cli/browser.ts';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const PACKAGE_DIR = path.join(REPO, 'packages', 'cli');
