@@ -50,7 +50,7 @@ test('the npm package declares a bin, an engine and a files allowlist, and nothi
   assert.equal(MANIFEST.private, undefined, 'release.yml publishes this package to npm through trusted publishing');
   assert.ok(Array.isArray(MANIFEST.files) && MANIFEST.files.length > 0);
   assert.equal(MANIFEST.scripts, undefined, 'no scripts at all, so no lifecycle script can run on install or pack');
-  for (const field of DEPENDENCY_FIELDS) assert.equal(MANIFEST[field], undefined, `${field}: the CLI has zero dependencies`);
+  for (const field of DEPENDENCY_FIELDS) assert.equal(MANIFEST[field], undefined, field);
   for (const script of LIFECYCLE_SCRIPTS) assert.equal(MANIFEST.scripts?.[script], undefined, script);
 });
 
