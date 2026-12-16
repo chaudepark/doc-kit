@@ -154,7 +154,7 @@ fn has_hidden_component(p: &Path) -> bool {
     })
 }
 
-fn canonicalize_existing(p: &Path) -> Option<PathBuf> {
+pub(crate) fn canonicalize_existing(p: &Path) -> Option<PathBuf> {
     fs::canonicalize(p).ok()
 }
 
@@ -252,7 +252,10 @@ fn ensure_opened_file_is_the_checked_one_in_an_unchanged_parent(
 }
 
 pub fn read_verified(authorized: &AuthorizedPath) -> Result<String, ScopeError> {
-    read_verified_within(authorized, MAX_TEXT_FILE_BYTES)
+    decode_text(read_verified_bytes_within(
+        authorized.as_path(),
+        MAX_TEXT_FILE_BYTES,
+    )?)
 }
 
 fn ensure_within_size_limit(size_bytes: u64, limit_bytes: u64) -> Result<(), ScopeError> {
@@ -276,19 +279,17 @@ fn read_never_past_the_limit_even_if_the_file_grew(
     Ok(bytes)
 }
 
-fn read_verified_within(
-    authorized: &AuthorizedPath,
+pub(crate) fn read_verified_bytes_within(
+    canon: &Path,
     limit_bytes: u64,
-) -> Result<String, ScopeError> {
-    let canon = authorized.as_path();
+) -> Result<Vec<u8>, ScopeError> {
     let checked = fs::symlink_metadata(canon)?;
     reject_symlinked_or_non_regular_final_component(&checked)?;
     let file = fs::File::open(canon)?;
     let opened =
         ensure_opened_file_is_the_checked_one_in_an_unchanged_parent(canon, &checked, &file)?;
     ensure_within_size_limit(opened.len(), limit_bytes)?;
-    let bytes = read_never_past_the_limit_even_if_the_file_grew(file, limit_bytes)?;
-    decode_text(bytes)
+    read_never_past_the_limit_even_if_the_file_grew(file, limit_bytes)
 }
 
 pub fn decode_text(bytes: Vec<u8>) -> Result<String, ScopeError> {
@@ -666,11 +667,8 @@ impl AuthorizedScope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_util::TempDirGuard;
-
-    fn temp_dir(tag: &str) -> TempDirGuard {
-        TempDirGuard::new(tag)
-    }
+    use crate::test_util::temp_dir;
+    use tempfile::TempDir;
 
     fn scope_over(root: &Path) -> AuthorizedScope {
         let mut scope = AuthorizedScope::default();
@@ -679,8 +677,8 @@ mod tests {
     }
 
     struct WorkspaceWithSecrets {
-        root: TempDirGuard,
-        outside: TempDirGuard,
+        root: TempDir,
+        outside: TempDir,
         doc: PathBuf,
         env_file: PathBuf,
         git_cfg: PathBuf,
@@ -691,17 +689,17 @@ mod tests {
     fn workspace_with_secrets() -> WorkspaceWithSecrets {
         let root = temp_dir("allowed");
         let outside = temp_dir("outside");
-        let doc = root.join("guide.md");
-        let env_file = root.join(".env");
-        let git_dir = root.join(".git");
+        let doc = root.path().join("guide.md");
+        let env_file = root.path().join(".env");
+        let git_dir = root.path().join(".git");
         fs::create_dir_all(&git_dir).unwrap();
         let git_cfg = git_dir.join("config");
-        let secret = outside.join("secret.md");
+        let secret = outside.path().join("secret.md");
         fs::write(&doc, "# Guide").unwrap();
         fs::write(&env_file, "TOKEN=secret").unwrap();
         fs::write(&git_cfg, "[core]").unwrap();
         fs::write(&secret, "confidential").unwrap();
-        let scope = scope_over(&root);
+        let scope = scope_over(root.path());
         WorkspaceWithSecrets {
             root,
             outside,
@@ -716,17 +714,19 @@ mod tests {
     #[test]
     fn grants_documents_inside_the_workspace_root_for_verified_reads_and_writes() {
         let ws = workspace_with_secrets();
-        assert!(ws.scope.is_dir_allowed(&ws.root));
+        assert!(ws.scope.is_dir_allowed(ws.root.path()));
         assert!(ws.scope.is_file_allowed_read(&ws.doc));
         assert!(ws.scope.is_file_allowed_write(&ws.doc));
-        assert!(ws.scope.is_file_allowed_write(&ws.root.join("new.md")));
+        assert!(ws
+            .scope
+            .is_file_allowed_write(&ws.root.path().join("new.md")));
         assert_eq!(
             ws.scope.read_authorized_to_string(&ws.doc).unwrap(),
             "# Guide"
         );
         ws.scope.write_authorized(&ws.doc, "# Updated").unwrap();
         assert_eq!(fs::read_to_string(&ws.doc).unwrap(), "# Updated");
-        let created = ws.root.join("created.md");
+        let created = ws.root.path().join("created.md");
         ws.scope.write_authorized(&created, "# New").unwrap();
         assert_eq!(fs::read_to_string(&created).unwrap(), "# New");
     }
@@ -742,11 +742,11 @@ mod tests {
         ));
         assert!(!ws
             .scope
-            .is_file_allowed_read(&ws.root.join("../outside/secret.md")));
+            .is_file_allowed_read(&ws.root.path().join("../outside/secret.md")));
         assert!(!ws.scope.is_file_allowed_read(&ws.env_file));
         assert!(!ws.scope.is_file_allowed_write(&ws.env_file));
         assert!(!ws.scope.is_file_allowed_read(&ws.git_cfg));
-        assert!(!ws.scope.is_dir_allowed(&ws.outside));
+        assert!(!ws.scope.is_dir_allowed(ws.outside.path()));
     }
 
     #[test]
@@ -766,8 +766,8 @@ mod tests {
 
     #[cfg(unix)]
     struct SymlinksOutOfAndIntoTheRoot {
-        _root: TempDirGuard,
-        _outside: TempDirGuard,
+        _root: TempDir,
+        _outside: TempDir,
         inside_real: PathBuf,
         outside_existing: PathBuf,
         outside_new: PathBuf,
@@ -785,21 +785,21 @@ mod tests {
 
         let root = temp_dir("sym-root");
         let outside = temp_dir("sym-outside");
-        let inside_real = root.join("real.md");
+        let inside_real = root.path().join("real.md");
         fs::write(&inside_real, "# Real").unwrap();
-        let outside_existing = outside.join("existing.md");
+        let outside_existing = outside.path().join("existing.md");
         fs::write(&outside_existing, "# Outside").unwrap();
-        let outside_new = outside.join("pwned.md");
-        let dangling_outside = root.join("dangling-out.md");
+        let outside_new = outside.path().join("pwned.md");
+        let dangling_outside = root.path().join("dangling-out.md");
         symlink(&outside_new, &dangling_outside).unwrap();
-        let root_dotfile = root.join(".env");
-        let dangling_dotfile = root.join("dangling-dot.md");
+        let root_dotfile = root.path().join(".env");
+        let dangling_dotfile = root.path().join("dangling-dot.md");
         symlink(&root_dotfile, &dangling_dotfile).unwrap();
-        let link_outside = root.join("link-out.md");
+        let link_outside = root.path().join("link-out.md");
         symlink(&outside_existing, &link_outside).unwrap();
-        let link_inside = root.join("link-in.md");
+        let link_inside = root.path().join("link-in.md");
         symlink(&inside_real, &link_inside).unwrap();
-        let scope = scope_over(&root);
+        let scope = scope_over(root.path());
         SymlinksOutOfAndIntoTheRoot {
             _root: root,
             _outside: outside,
@@ -897,8 +897,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn denies_io_when_parent_directory_is_swapped_to_symlink_after_authorization() {
-        let root = temp_dir("swap-root");
-        let outside = temp_dir("swap-outside");
+        let root_dir = temp_dir("swap-root");
+        let root = root_dir.path();
+        let outside_dir = temp_dir("swap-outside");
+        let outside = outside_dir.path();
         let sub = root.join("sub");
         fs::create_dir_all(&sub).unwrap();
         let existing_in = sub.join("existing.md");
@@ -906,12 +908,12 @@ mod tests {
         let existing_out = outside.join("existing.md");
         fs::write(&existing_out, "# Outside secret").unwrap();
 
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
         let auth_read = scope.authorize_read(&existing_in).unwrap();
         let auth_write_existing = scope.authorize_write(&existing_in).unwrap();
         let auth_write_new = scope.authorize_write(&sub.join("brand-new.md")).unwrap();
 
-        swap_the_directory_for_a_symlink_pointing_outside(&sub, &root.join("sub_moved"), &outside);
+        swap_the_directory_for_a_symlink_pointing_outside(&sub, &root.join("sub_moved"), outside);
 
         assert!(matches!(
             read_verified(&auth_read),
@@ -938,9 +940,10 @@ mod tests {
 
     #[test]
     fn atomic_write_leaves_no_temp_files_and_supports_explicit_saves() {
-        let root = temp_dir("atomic-clean");
+        let root_dir = temp_dir("atomic-clean");
+        let root = root_dir.path();
         let doc = root.join("doc.md");
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
 
         scope.write_authorized(&doc, "# V1\n").unwrap();
         scope.write_authorized(&doc, "# V2 updated\n").unwrap();
@@ -951,7 +954,7 @@ mod tests {
         write_explicit_atomic(&html_out, "<h1>V2</h1>").unwrap();
         assert_eq!(fs::read_to_string(&html_out).unwrap(), "<h1>V2</h1>");
 
-        let leftovers: Vec<String> = fs::read_dir(&root)
+        let leftovers: Vec<String> = fs::read_dir(root)
             .unwrap()
             .filter_map(|e| {
                 let name = e.ok()?.file_name().to_string_lossy().into_owned();
@@ -966,8 +969,9 @@ mod tests {
     fn atomic_write_preserves_the_mode_bits_of_an_existing_file() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
-        let root = temp_dir("atomic-mode");
-        let scope = scope_over(&root);
+        let root_dir = temp_dir("atomic-mode");
+        let root = root_dir.path();
+        let scope = scope_over(root);
         let mode_doc = root.join("mode.md");
         fs::write(&mode_doc, "v1").unwrap();
         fs::set_permissions(&mode_doc, fs::Permissions::from_mode(0o640)).unwrap();
@@ -981,8 +985,9 @@ mod tests {
     fn atomic_write_keeps_a_hard_linked_file_shared_by_writing_it_in_place() {
         use std::os::unix::fs::MetadataExt;
 
-        let root = temp_dir("atomic-hard-link");
-        let scope = scope_over(&root);
+        let root_dir = temp_dir("atomic-hard-link");
+        let root = root_dir.path();
+        let scope = scope_over(root);
         let hl_a = root.join("hl-a.md");
         let hl_b = root.join("hl-b.md");
         fs::write(&hl_a, "shared-1").unwrap();
@@ -999,8 +1004,9 @@ mod tests {
     fn a_writable_file_in_a_read_only_directory_still_saves_in_place() {
         use std::os::unix::fs::PermissionsExt;
 
-        let root = temp_dir("atomic-ro-dir");
-        let scope = scope_over(&root);
+        let root_dir = temp_dir("atomic-ro-dir");
+        let root = root_dir.path();
+        let scope = scope_over(root);
         let ro_dir = root.join("ro");
         fs::create_dir_all(&ro_dir).unwrap();
         let ro_file = ro_dir.join("note.md");
@@ -1017,7 +1023,8 @@ mod tests {
     fn explicit_save_writes_through_a_symlink_to_an_existing_file_and_refuses_a_dangling_one() {
         use std::os::unix::fs::symlink;
 
-        let root = temp_dir("atomic-explicit-symlink");
+        let root_dir = temp_dir("atomic-explicit-symlink");
+        let root = root_dir.path();
         let real_html = root.join("real.html");
         fs::write(&real_html, "<p>old</p>").unwrap();
         let sym_html = root.join("alias.html");
@@ -1043,8 +1050,9 @@ mod tests {
     fn a_read_only_file_in_a_writable_directory_is_not_replaced_by_rename() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
-        let root = temp_dir("atomic-ro-file");
-        let scope = scope_over(&root);
+        let root_dir = temp_dir("atomic-ro-file");
+        let root = root_dir.path();
+        let scope = scope_over(root);
         let ro_file_only = root.join("readonly.md");
         fs::write(&ro_file_only, "do-not-overwrite").unwrap();
         fs::set_permissions(&ro_file_only, fs::Permissions::from_mode(0o444)).unwrap();
@@ -1089,7 +1097,8 @@ mod tests {
         use std::os::macos::fs::FileTimesExt;
         use std::time::Duration;
 
-        let root = temp_dir("atomic-birthtime");
+        let root_dir = temp_dir("atomic-birthtime");
+        let root = root_dir.path();
         let doc = root.join("doc.md");
         fs::write(&doc, "v1").unwrap();
         let past = SystemTime::now() - Duration::from_secs(3600);
@@ -1099,7 +1108,7 @@ mod tests {
         }
         let expected_created = fs::metadata(&doc).unwrap().created().unwrap();
 
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
         scope.write_authorized(&doc, "v2 updated").unwrap();
 
         let actual_created = fs::metadata(&doc).unwrap().created().unwrap();
@@ -1109,7 +1118,8 @@ mod tests {
 
     #[test]
     fn authorize_dir_denies_hidden_subdirectories_of_the_root() {
-        let base = temp_dir("auth-dir-hidden");
+        let base_dir = temp_dir("auth-dir-hidden");
+        let base = base_dir.path();
         let root = base.join("ws");
         let visible = root.join("docs");
         let hidden = root.join(".private");
@@ -1128,7 +1138,8 @@ mod tests {
 
     #[test]
     fn an_explicitly_opened_hidden_root_is_authorized_but_hidden_folders_beneath_it_are_not() {
-        let base = temp_dir("auth-dir-hidden-root");
+        let base_dir = temp_dir("auth-dir-hidden-root");
+        let base = base_dir.path();
         let hidden_root = base.join(".explicit-root");
         let hidden_root_visible = hidden_root.join("notes");
         let hidden_root_nested = hidden_root.join(".nested");
@@ -1147,8 +1158,10 @@ mod tests {
     fn authorize_read_allows_inside_symlink_and_denies_outside_dotfile_or_dangling() {
         use std::os::unix::fs::symlink;
 
-        let root = temp_dir("read-sym-root");
-        let outside = temp_dir("read-sym-out");
+        let root_dir = temp_dir("read-sym-root");
+        let root = root_dir.path();
+        let outside_dir = temp_dir("read-sym-out");
+        let outside = outside_dir.path();
         let real = root.join("real.md");
         let dotfile = root.join(".env");
         let secret = outside.join("secret.md");
@@ -1165,7 +1178,7 @@ mod tests {
         symlink(&dotfile, &link_dot).unwrap();
         symlink(root.join("missing.md"), &dangling).unwrap();
 
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
 
         let auth_in = scope
             .authorize_read(&link_in)
@@ -1180,27 +1193,30 @@ mod tests {
 
     #[test]
     fn allow_file_rejects_a_directory() {
-        let root = temp_dir("allow-file-dir");
+        let root_dir = temp_dir("allow-file-dir");
+        let root = root_dir.path();
         let mut scope = AuthorizedScope::default();
-        assert!(scope.allow_file(&root).is_none());
+        assert!(scope.allow_file(root).is_none());
     }
 
     #[test]
     fn allow_file_grants_a_new_file_in_an_existing_folder_for_writing_not_reading() {
-        let root = temp_dir("allow-file-new");
+        let root_dir = temp_dir("allow-file-new");
+        let root = root_dir.path();
         let mut scope = AuthorizedScope::default();
         let new_file = root.join("draft.md");
         let canon_new = scope
             .allow_file(&new_file)
             .expect("new file in existing parent should be authorized");
-        assert_eq!(canon_new, fs::canonicalize(&root).unwrap().join("draft.md"));
+        assert_eq!(canon_new, fs::canonicalize(root).unwrap().join("draft.md"));
         assert!(scope.is_file_allowed_write(&new_file));
         assert!(!scope.is_file_allowed_read(&new_file));
     }
 
     #[test]
     fn allow_file_and_allow_path_reject_a_new_file_whose_folder_does_not_exist() {
-        let root = temp_dir("allow-file-missing-parent");
+        let root_dir = temp_dir("allow-file-missing-parent");
+        let root = root_dir.path();
         let mut scope = AuthorizedScope::default();
         let missing_parent = root.join("no-such-dir").join("draft.md");
         assert!(scope.allow_file(&missing_parent).is_none());
@@ -1209,25 +1225,27 @@ mod tests {
 
     #[test]
     fn allow_path_grants_a_directory_as_the_workspace() {
-        let root = temp_dir("allow-path-dir");
+        let root_dir = temp_dir("allow-path-dir");
+        let root = root_dir.path();
         let mut path_scope = AuthorizedScope::default();
         assert_eq!(
-            path_scope.allow_path(&root),
-            Some(fs::canonicalize(&root).unwrap())
+            path_scope.allow_path(root),
+            Some(fs::canonicalize(root).unwrap())
         );
-        assert!(path_scope.is_dir_allowed(&root));
+        assert!(path_scope.is_dir_allowed(root));
     }
 
     #[test]
     fn allow_path_grants_an_existing_file_alone() {
-        let root = temp_dir("allow-path-file");
+        let root_dir = temp_dir("allow-path-file");
+        let root = root_dir.path();
         let existing = root.join("existing.md");
         fs::write(&existing, "# Existing").unwrap();
         let mut file_scope = AuthorizedScope::default();
         let expected_existing = fs::canonicalize(&existing).unwrap();
         assert_eq!(file_scope.allow_path(&existing), Some(expected_existing));
         assert!(file_scope.is_file_allowed_read(&existing));
-        assert!(!file_scope.is_dir_allowed(&root));
+        assert!(!file_scope.is_dir_allowed(root));
     }
 
     #[cfg(unix)]
@@ -1246,7 +1264,8 @@ mod tests {
     fn denies_non_utf8_hidden_file_on_linux_filesystem() {
         use std::os::unix::ffi::OsStrExt;
 
-        let root = temp_dir("non-utf8-linux");
+        let root_dir = temp_dir("non-utf8-linux");
+        let root = root_dir.path();
         let hidden = root.join(OsStr::from_bytes(b".\xff.md"));
         let visible = root.join(OsStr::from_bytes(b"a\xff.md"));
         fs::write(&hidden, "SECRET").unwrap();
@@ -1265,7 +1284,8 @@ mod tests {
     ) {
         use std::os::unix::ffi::OsStrExt;
 
-        let root = temp_dir("non-utf8-linux-listing");
+        let root_dir = temp_dir("non-utf8-linux-listing");
+        let root = root_dir.path();
         let visible = root.join(OsStr::from_bytes(b"a\xff.md"));
         fs::write(&visible, "# Visible").unwrap();
         let scope = scope_over(&root);
@@ -1295,7 +1315,8 @@ mod tests {
     #[test]
     fn refuses_home_and_every_folder_above_it_but_not_folders_inside_it() {
         let mut scope = AuthorizedScope::default();
-        let base = temp_dir("refuse-home");
+        let base_dir = temp_dir("refuse-home");
+        let base = base_dir.path();
         let home = base.join("home");
         let project = home.join("project");
         fs::create_dir_all(&project).unwrap();
@@ -1305,10 +1326,7 @@ mod tests {
             &canon(&home),
             Some(&fake_home)
         ));
-        assert!(is_too_broad_for_a_workspace(
-            &canon(&base),
-            Some(&fake_home)
-        ));
+        assert!(is_too_broad_for_a_workspace(&canon(base), Some(&fake_home)));
         assert!(!is_too_broad_for_a_workspace(
             &canon(&project),
             Some(&fake_home)
@@ -1362,10 +1380,10 @@ mod tests {
         "c.xml",
     ];
 
-    fn root_with_documents_and_other_files() -> TempDirGuard {
+    fn root_with_documents_and_other_files() -> TempDir {
         let root = temp_dir("doc-ext");
         for name in DOCUMENT_NAMES.iter().chain(&NON_DOCUMENT_NAMES) {
-            fs::write(root.join(name), "x").unwrap();
+            fs::write(root.path().join(name), "x").unwrap();
         }
         root
     }
@@ -1373,41 +1391,53 @@ mod tests {
     #[test]
     fn root_access_is_limited_to_document_extensions() {
         let root = root_with_documents_and_other_files();
-        let scope = scope_over(&root);
+        let scope = scope_over(root.path());
         for name in DOCUMENT_NAMES {
-            assert!(scope.is_file_allowed_read(&root.join(name)), "{name}");
-            assert!(scope.is_file_allowed_write(&root.join(name)), "{name}");
+            assert!(
+                scope.is_file_allowed_read(&root.path().join(name)),
+                "{name}"
+            );
+            assert!(
+                scope.is_file_allowed_write(&root.path().join(name)),
+                "{name}"
+            );
         }
-        assert!(scope.is_file_allowed_write(&root.join("new.md")));
+        assert!(scope.is_file_allowed_write(&root.path().join("new.md")));
         for name in NON_DOCUMENT_NAMES {
-            assert!(!scope.is_file_allowed_read(&root.join(name)), "{name}");
-            assert!(!scope.is_file_allowed_write(&root.join(name)), "{name}");
+            assert!(
+                !scope.is_file_allowed_read(&root.path().join(name)),
+                "{name}"
+            );
+            assert!(
+                !scope.is_file_allowed_write(&root.path().join(name)),
+                "{name}"
+            );
         }
-        assert!(!scope.is_file_allowed_write(&root.join("new.sh")));
+        assert!(!scope.is_file_allowed_write(&root.path().join("new.sh")));
     }
 
     #[test]
     fn a_file_the_user_picked_explicitly_opens_whatever_its_extension() {
         let root = root_with_documents_and_other_files();
-        let mut scope = scope_over(&root);
-        scope.allow_file(&root.join("Makefile")).unwrap();
-        assert!(scope.is_file_allowed_read(&root.join("Makefile")));
+        let mut scope = scope_over(root.path());
+        scope.allow_file(&root.path().join("Makefile")).unwrap();
+        assert!(scope.is_file_allowed_read(&root.path().join("Makefile")));
     }
 
     struct TwoWorkspacesAndALooseFile {
-        a: TempDirGuard,
-        b: TempDirGuard,
+        a: TempDir,
+        b: TempDir,
         loose_file: PathBuf,
-        _elsewhere: TempDirGuard,
+        _elsewhere: TempDir,
     }
 
     fn two_workspaces_and_a_loose_file() -> TwoWorkspacesAndALooseFile {
         let a = temp_dir("replace-a");
         let b = temp_dir("replace-b");
         let elsewhere = temp_dir("replace-file");
-        fs::write(a.join("a.md"), "a").unwrap();
-        fs::write(b.join("b.md"), "b").unwrap();
-        let loose_file = elsewhere.join("x.md");
+        fs::write(a.path().join("a.md"), "a").unwrap();
+        fs::write(b.path().join("b.md"), "b").unwrap();
+        let loose_file = elsewhere.path().join("x.md");
         fs::write(&loose_file, "x").unwrap();
         TwoWorkspacesAndALooseFile {
             a,
@@ -1421,33 +1451,33 @@ mod tests {
     fn opening_a_folder_replaces_earlier_grants() {
         let f = two_workspaces_and_a_loose_file();
         let mut scope = AuthorizedScope::default();
-        scope.allow_dir(&f.a).unwrap();
+        scope.allow_dir(f.a.path()).unwrap();
         scope.allow_file(&f.loose_file).unwrap();
-        assert!(scope.is_file_allowed_read(&f.a.join("a.md")));
+        assert!(scope.is_file_allowed_read(&f.a.path().join("a.md")));
         assert!(scope.is_file_allowed_read(&f.loose_file));
 
-        scope.allow_dir(&f.b).unwrap();
-        assert!(scope.is_file_allowed_read(&f.b.join("b.md")));
-        assert!(!scope.is_file_allowed_read(&f.a.join("a.md")));
-        assert!(!scope.is_dir_allowed(&f.a));
+        scope.allow_dir(f.b.path()).unwrap();
+        assert!(scope.is_file_allowed_read(&f.b.path().join("b.md")));
+        assert!(!scope.is_file_allowed_read(&f.a.path().join("a.md")));
+        assert!(!scope.is_dir_allowed(f.a.path()));
         assert!(!scope.is_file_allowed_read(&f.loose_file));
     }
 
     #[test]
     fn a_refused_or_missing_folder_leaves_the_current_workspace_in_place() {
         let f = two_workspaces_and_a_loose_file();
-        let mut scope = scope_over(&f.b);
+        let mut scope = scope_over(f.b.path());
         assert_eq!(scope.allow_dir(Path::new("/")), None);
-        assert_eq!(scope.allow_dir(&f.b.join("missing")), None);
-        assert!(scope.is_file_allowed_read(&f.b.join("b.md")));
+        assert_eq!(scope.allow_dir(&f.b.path().join("missing")), None);
+        assert!(scope.is_file_allowed_read(&f.b.path().join("b.md")));
     }
 
     #[test]
     fn opening_a_single_file_keeps_the_workspace_so_its_sidebar_stays_usable() {
         let f = two_workspaces_and_a_loose_file();
-        let mut scope = scope_over(&f.b);
+        let mut scope = scope_over(f.b.path());
         scope.allow_file(&f.loose_file).unwrap();
-        assert!(scope.is_file_allowed_read(&f.b.join("b.md")));
+        assert!(scope.is_file_allowed_read(&f.b.path().join("b.md")));
     }
 
     #[test]
@@ -1507,29 +1537,31 @@ mod tests {
 
     #[test]
     fn read_verified_decodes_bom_marked_utf16_le_and_be() {
-        let root = temp_dir("read-encodings-utf16");
+        let root_dir = temp_dir("read-encodings-utf16");
+        let root = root_dir.path();
         let mut be = vec![0xFE, 0xFF];
         be.extend(UTF16_SAMPLE.encode_utf16().flat_map(u16::to_be_bytes));
         assert_eq!(
-            write_and_read_back(&root, "le.md", &utf16_le_with_bom(UTF16_SAMPLE)).unwrap(),
+            write_and_read_back(root, "le.md", &utf16_le_with_bom(UTF16_SAMPLE)).unwrap(),
             UTF16_SAMPLE
         );
         assert_eq!(
-            write_and_read_back(&root, "be.md", &be).unwrap(),
+            write_and_read_back(root, "be.md", &be).unwrap(),
             UTF16_SAMPLE
         );
     }
 
     #[test]
     fn read_verified_reads_utf8_with_or_without_its_bom_as_before() {
-        let root = temp_dir("read-encodings-utf8");
+        let root_dir = temp_dir("read-encodings-utf8");
+        let root = root_dir.path();
         assert_eq!(
-            write_and_read_back(&root, "plain.md", UTF16_SAMPLE.as_bytes()).unwrap(),
+            write_and_read_back(root, "plain.md", UTF16_SAMPLE.as_bytes()).unwrap(),
             UTF16_SAMPLE
         );
         let bom8 = [&[0xEF, 0xBB, 0xBF][..], UTF16_SAMPLE.as_bytes()].concat();
         assert_eq!(
-            write_and_read_back(&root, "bom8.md", &bom8).unwrap(),
+            write_and_read_back(root, "bom8.md", &bom8).unwrap(),
             format!("\u{feff}{UTF16_SAMPLE}")
         );
     }
@@ -1538,9 +1570,10 @@ mod tests {
 
     #[test]
     fn read_verified_refuses_shift_jis_and_cut_utf16_instead_of_garbling_them() {
-        let root = temp_dir("read-encodings-refused");
+        let root_dir = temp_dir("read-encodings-refused");
+        let root = root_dir.path();
         let sjis = [b"# ".as_slice(), &SHIFT_JIS_MIDASHI, b"\n"].concat();
-        let err = write_and_read_back(&root, "sjis.md", &sjis).unwrap_err();
+        let err = write_and_read_back(root, "sjis.md", &sjis).unwrap_err();
         assert!(matches!(err, ScopeError::NotUtf8));
         assert_eq!(
             err.to_string(),
@@ -1548,26 +1581,32 @@ mod tests {
         );
         let le = utf16_le_with_bom(UTF16_SAMPLE);
         assert!(matches!(
-            write_and_read_back(&root, "odd.md", &le[..le.len() - 1]),
+            write_and_read_back(root, "odd.md", &le[..le.len() - 1]),
             Err(ScopeError::NotUtf8)
         ));
         let lone_surrogate = [0xFF, 0xFE, 0x00, 0xD8, 0x41, 0x00];
         assert!(matches!(
-            write_and_read_back(&root, "lone.md", &lone_surrogate),
+            write_and_read_back(root, "lone.md", &lone_surrogate),
             Err(ScopeError::NotUtf8)
         ));
     }
 
     #[test]
     fn read_verified_refuses_files_over_the_size_cap() {
-        let root = temp_dir("read-cap");
+        let root_dir = temp_dir("read-cap");
+        let root = root_dir.path();
         let doc = root.join("big.md");
         fs::write(&doc, "x".repeat(100)).unwrap();
-        let scope = scope_over(&root);
+        let scope = scope_over(root);
         let auth = scope.authorize_read(&doc).unwrap();
 
-        assert_eq!(read_verified_within(&auth, 100).unwrap().len(), 100);
-        let err = read_verified_within(&auth, 99).unwrap_err();
+        assert_eq!(
+            read_verified_bytes_within(auth.as_path(), 100)
+                .unwrap()
+                .len(),
+            100
+        );
+        let err = read_verified_bytes_within(auth.as_path(), 99).unwrap_err();
         assert!(matches!(
             err,
             ScopeError::TooLarge {

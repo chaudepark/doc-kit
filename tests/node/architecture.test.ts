@@ -58,7 +58,7 @@ function assertTheWorkspaceForbidsUnsafe(): void {
   assert.equal(tomlValue(core, ['lints', 'workspace']), true);
   assert.deepEqual(
     dependencyTables(core),
-    { dependencies: ['icu_properties', 'serde', 'serde_json', 'url'] },
+    { dependencies: ['icu_properties', 'serde', 'serde_json', 'url'], 'dev-dependencies': ['tempfile'] },
     'url is already in the desktop tree through tauri and parses external links strictly (#109); ' +
       'icu_properties, already in that tree through url, names the invisible and bidi code points a link may not hold',
   );
