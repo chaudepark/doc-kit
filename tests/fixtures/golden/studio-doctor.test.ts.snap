@@ -343,34 +343,3 @@ exports[`studio doctor reads quoted frontmatter like the cli 1`] = `
   "quoted_lead": [],
 }
 `;
-
-exports[`studio js and the cli share one sanitization 1`] = `
-{
-  "dkData": "{"terms":{"glossary-parityterm":{"title":"ParityTerm","desc":"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too","href":"#glossary-parityterm"}},"search":[{"title":"ParityTerm","sub":"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too","href":"#glossary-parityterm","q":"parityterm closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too"}],"glossary":[{"id":"glossary-parityterm","term":"ParityTerm","aliases":[],"desc":"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too"}]}",
-  "hrefs": [
-    "#",
-    "#",
-    "#",
-    "#",
-    "#",
-    "https://example.com",
-    "#",
-  ],
-  "imageSrcs": [
-    "#",
-    "#",
-    "#",
-    "#",
-    "#",
-    "data:image/png;base64,iVBORw0KGgo=",
-  ],
-}
-`;
-
-exports[`studio js runtime html parity 1`] = `
-{
-  "mixed": "<ul data-checklist="cl-1"><li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" data-chk="cl-1-0"><span>task one</span></label></li><li>plain item</li><li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" data-chk="cl-1-1" checked><span>task two</span></label></li></ul>",
-  "ordered": "<ol data-checklist="cl-1"><li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" data-chk="cl-1-0"><span>step one</span></label></li><li>plain step</li><li class="dk-task-li"><label class="dk-check-item"><input type="checkbox" data-chk="cl-1-1" checked><span>step three</span></label></li></ol>",
-  "pure": "<div class="dk-check-wrap" data-checklist="cl-1"><div class="dk-check-head"><span data-chk-count>1 / 2 done</span><span class="dk-check-bar" aria-hidden="true"><i></i></span></div><ul class="dk-checklist"><li><label class="dk-check-item"><input type="checkbox" data-chk="cl-1-0"><span>first</span></label></li><li><label class="dk-check-item"><input type="checkbox" data-chk="cl-1-1" checked><span>second</span></label></li></ul></div>",
-}
-`;

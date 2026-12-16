@@ -7,20 +7,20 @@ import { purpleColors } from '../../packages/cli/cli/colors.ts';
 import { minifyCss } from '../../packages/cli/cli/css.ts';
 import { auditWcagCss } from '../../packages/cli/cli/wcag.ts';
 import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.ts';
-import { declarationList, declarations, everyDeclaration, stylesheet, topLevelSelectors } from './css-ast.ts';
+import { type DeclarationPair, declarationList, declarations, everyDeclaration, stylesheet, topLevelSelectors } from './css-ast.ts';
 import { pageScriptFiles } from './page-script.ts';
 import { REPO } from './run.ts';
 
 const SRC_CSS = `${REPO}/packages/cli/src/kit.css`;
 const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
-const read = file => fs.readFileSync(file, 'utf-8');
-const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-const jsFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => /\.[jt]s$/.test(name)).sort().map(name => `${REPO}/${dir}/${name}`);
-const mdFilesIn = dir => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.md')).sort().map(name => `${REPO}/${dir}/${name}`);
-function indexIn(text, needle) {
-  const at = text.indexOf(needle);
-  assert.ok(at >= 0, `missing ${needle}`);
-  return at;
+const read = (file: string): string => fs.readFileSync(file, 'utf-8');
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const jsFilesIn = (dir: string): string[] => fs.readdirSync(`${REPO}/${dir}`).filter(name => /\.[jt]s$/.test(name)).sort().map(name => `${REPO}/${dir}/${name}`);
+const mdFilesIn = (dir: string): string[] => fs.readdirSync(`${REPO}/${dir}`).filter(name => name.endsWith('.md')).sort().map(name => `${REPO}/${dir}/${name}`);
+function indexIn(text: string, needle: string): number {
+  const position = text.indexOf(needle);
+  assert.ok(position >= 0, `missing ${needle}`);
+  return position;
 }
 const PY_WORD = String.raw`[\p{L}\p{N}_]`;
 
@@ -39,33 +39,44 @@ test('zero purple and zero framework bloat', () => {
 });
 
 const REQUIRED_WCAG_TOKENS = ['--bg-canvas', '--bg-surface', '--bg-elevated', '--bg-subtle', '--ink-primary', '--ink-body', '--ink-secondary', '--ink-muted', '--accent', '--accent-ink', '--status-analogy'];
-const hexTokens = list => Object.fromEntries(list.filter(([name, value]) => name.startsWith('--') && /^#(?:[0-9a-fA-F]{3}){1,2}$/.test(value)));
-const missingTokens = tokens => REQUIRED_WCAG_TOKENS.filter(name => !Object.hasOwn(tokens, name));
-const replaceAfter = (css, at, from, to) => css.slice(0, at) + css.slice(at).replace(from, to);
+const hexTokens = (list: readonly DeclarationPair[]): Record<string, string> => Object.fromEntries(list.filter(([name, value]) => name.startsWith('--') && /^#(?:[0-9a-fA-F]{3}){1,2}$/.test(value)));
+const missingTokens = (tokens: Readonly<Record<string, string>>): string[] => REQUIRED_WCAG_TOKENS.filter(name => !Object.hasOwn(tokens, name));
 
-function lowContrastCases(built) {
+interface Replacement {
+  readonly position: number;
+  readonly from: string;
+  readonly target: string;
+}
+
+const replaceAfter = (css: string, { position, from, target }: Replacement): string => css.slice(0, position) + css.slice(position).replace(from, target);
+
+function lowContrastCases(built: string): (readonly [string, string, string])[] {
   const lightAt = indexIn(built, ':root[data-theme');
   const printAt = indexIn(built, '@media print');
   return [
     ['dark', built.replace('--ink-primary:#f4f6f9', '--ink-primary:#555555'), '[dark]: --ink-primary'],
-    ['light', replaceAfter(built, lightAt, '--ink-muted:', '--ink-muted:#aaaaaa;--x:'), '[light]: --ink-muted'],
-    ['status', replaceAfter(built, lightAt, '--status-warn:#9a5b00', '--status-warn:#c08a30'), '[light]: --status-warn'],
+    ['light', replaceAfter(built, { position: lightAt, from: '--ink-muted:', target: '--ink-muted:#aaaaaa;--x:' }), '[light]: --ink-muted'],
+    ['status', replaceAfter(built, { position: lightAt, from: '--status-warn:#9a5b00', target: '--status-warn:#c08a30' }), '[light]: --status-warn'],
     ['hover', built.replace('--accent-hover:#96caff', '--accent-hover:#3a4a60'), '[dark]: --accent-hover'],
-    ['print', replaceAfter(built, printAt, '--ink-muted:', '--ink-muted:#bbbbbb;--x:'), '[print]: --ink-muted'],
+    ['print', replaceAfter(built, { position: printAt, from: '--ink-muted:', target: '--ink-muted:#bbbbbb;--x:' }), '[print]: --ink-muted'],
   ];
 }
 
-function assertEveryErrorNames(label, errs, failingToken) {
-  assert.ok(errs.length > 0, label);
-  for (const err of errs) assert.match(err, new RegExp(`WCAG AA+ contrast failure ${escapeRegExp(failingToken)}`));
+function assertEveryErrorNames(label: string, errors: readonly string[], failingToken: string): void {
+  assert.ok(errors.length > 0, label);
+  for (const error of errors) assert.match(error, new RegExp(`WCAG AA+ contrast failure ${escapeRegExp(failingToken)}`));
 }
 
-test('wcag aa contrast all pairs', () => {
+function assertTheSourceHasEveryTokenAndPasses(): void {
   const css = read(SRC_CSS);
   assert.deepEqual(missingTokens(hexTokens(declarationList(css, ':root'))), [], 'missing required dark WCAG tokens in packages/cli/src/kit.css');
   assert.deepEqual(missingTokens(hexTokens(declarationList(css, ':root[data-theme="light"]'))), [], 'missing required light WCAG tokens in packages/cli/src/kit.css');
   const errors = auditWcagCss(css);
-  assert.deepEqual(errors, [], `WCAG AA contrast errors: ${errors}`);
+  assert.deepEqual(errors, [], `WCAG AA contrast errors: ${errors.join(',')}`);
+}
+
+test('wcag aa contrast all pairs', () => {
+  assertTheSourceHasEveryTokenAndPasses();
   const built = read(BUILT_CSS);
   for (const [label, lowContrastCss, failingToken] of lowContrastCases(built)) assertEveryErrorNames(label, auditWcagCss(lowContrastCss), failingToken);
   assert.ok(auditWcagCss('').includes('WCAG audit: no :root dark theme tokens found'));
@@ -85,39 +96,47 @@ test('purple is found in any css colour spelling and neutrals blues and selector
   assert.deepEqual(purpleColors('.x { color: rgb(4px 1 2); filter: blur(4px); background: oklch(1q 0.2 300); }'), [], 'a colour the reader cannot read is no colour, not a crash');
 });
 
-const assemblePage = (title, body, kit) => pageAroundFragment(body, { title, lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
+const assemblePage = (title: string, body: string, kit: string): string => pageAroundFragment(body, { title, lang: 'en' }, { kitCss: kit, kitJs: ENHANCE_JS }).fullHtml;
 
 test('the page check refuses purple in author styles but not the kit issue 122', () => {
   const kit = read(BUILT_CSS).trim();
   const spec = `${REPO}/tests/spec`;
   const body = compileMd(read(`${spec}/25-language-and-frontmatter.md`), '', { readLocalImage: localImageReader(spec) }).bodyHtml;
   const problems = checkPageHtml(assemblePage('Purple', body, kit), kit);
-  assert.deepEqual(problems.filter(p => p.includes('purple')), ['purple colour in <style> (keep to the neutral palette): rebeccapurple']);
+  assert.deepEqual(problems.filter(problem => problem.includes('purple')), ['purple colour in <style> (keep to the neutral palette): rebeccapurple']);
   const neutral = assemblePage('Neutral', body.replaceAll('rebeccapurple', '#202328'), kit);
   assert.deepEqual(checkPageHtml(neutral, kit), []);
 });
 
 const DARK_HIGHLIGHT_FAILURE = /^WCAG AAA contrast failure \[dark\]: --ink-primary \(#[0-9a-f]+\) on --mark-bg over --bg-[a-z]+ = [0-9.]+:1 \(< 7:1\)$/;
-const isLightTabFailure = err => err.startsWith('WCAG AA contrast failure [light]: --accent (') && err.includes('on --accent-surface over');
+const isLightTabFailure = (error: string): boolean => error.startsWith('WCAG AA contrast failure [light]: --accent (') && error.includes('on --accent-surface over');
+
+function assertAGlaringDarkHighlightFails(built: string): void {
+  const glaringDarkHighlight = built.replace('--mark-bg:rgba(240,180,90,0.16)', '--mark-bg:rgba(240,180,90,.9)');
+  const darkErrors = auditWcagCss(glaringDarkHighlight);
+  assert.ok(darkErrors.length > 0);
+  for (const error of darkErrors) assert.match(error, DARK_HIGHLIGHT_FAILURE);
+}
+
+function assertAStrongLightTabFails(built: string): void {
+  const lightAt = indexIn(built, ':root[data-theme');
+  const printAt = indexIn(built, '@media print');
+  const strongLightTab = built.slice(0, lightAt) + built.slice(lightAt, printAt).replace('--accent-surface:rgba(15,92,192,0.1)', '--accent-surface:rgba(15,92,192,.7)') + built.slice(printAt);
+  const lightErrors = auditWcagCss(strongLightTab);
+  assert.ok(lightErrors.length > 0);
+  assert.ok(lightErrors.some(isLightTabFailure), String(lightErrors));
+}
 
 test('wcag audit composites translucent backgrounds on every surface issue 122', () => {
   const built = read(BUILT_CSS);
   assert.deepEqual(auditWcagCss(built), []);
-  const lightAt = indexIn(built, ':root[data-theme');
-  const printAt = indexIn(built, '@media print');
-  const glaringDarkHighlight = built.replace('--mark-bg:rgba(240,180,90,0.16)', '--mark-bg:rgba(240,180,90,.9)');
-  const darkErrs = auditWcagCss(glaringDarkHighlight);
-  assert.ok(darkErrs.length > 0);
-  for (const err of darkErrs) assert.match(err, DARK_HIGHLIGHT_FAILURE);
-  const strongLightTab = built.slice(0, lightAt) + built.slice(lightAt, printAt).replace('--accent-surface:rgba(15,92,192,0.1)', '--accent-surface:rgba(15,92,192,.7)') + built.slice(printAt);
-  const lightErrs = auditWcagCss(strongLightTab);
-  assert.ok(lightErrs.length > 0);
-  assert.ok(lightErrs.some(isLightTabFailure), String(lightErrs));
+  assertAGlaringDarkHighlightFails(built);
+  assertAStrongLightTabFails(built);
   const noHighlight = built.replace('--mark-bg:rgba(240,180,90,0.16);', '');
   assert.ok(auditWcagCss(noHighlight).includes('WCAG audit [dark]: --mark-bg is missing or not an rgba() color'));
 });
 
-function hookProducers() {
+function hookProducers(): string[] {
   return [
     ...jsFilesIn('packages/cli/cli'),
     ...jsFilesIn('packages/cli/bin'),
@@ -130,17 +149,19 @@ function hookProducers() {
   ];
 }
 
-function emittedBy(text) {
-  const variantPrefixes = new Set([...text.matchAll(new RegExp(String.raw`(?<!${PY_WORD})(dk-(?:${PY_WORD}|-)+-)(?:\{|\$\{)`, 'gu'))].map(m => m[1]));
+const firstGroups = (text: string, pattern: RegExp): string[] => [...text.matchAll(pattern)].map(([, group = '']) => group);
+
+function emittedBy(text: string): (name: string) => boolean {
+  const variantPrefixes = new Set(firstGroups(text, new RegExp(String.raw`(?<!${PY_WORD})(dk-(?:${PY_WORD}|-)+-)(?:\{|\$\{)`, 'gu')));
   const prefixes = [...variantPrefixes];
   return name => new RegExp(`${escapeRegExp(name)}(?!${PY_WORD}|-)`, 'u').test(text) || prefixes.some(prefix => name.startsWith(prefix));
 }
 
-function kitCssHooks(css) {
-  const hooks = new Set([...css.matchAll(new RegExp(String.raw`\.(dk-(?:${PY_WORD}|-)+)`, 'gu'))].map(m => m[1]));
-  for (const m of css.matchAll(new RegExp(String.raw`\[(data-(?:${PY_WORD}|-)+)`, 'gu'))) hooks.add(m[1]);
-  const defined = new Set([...css.matchAll(new RegExp(String.raw`(--(?:${PY_WORD}|-)+)\s*:`, 'gu'))].map(m => m[1]));
-  for (const m of css.matchAll(new RegExp(String.raw`var\((--(?:${PY_WORD}|-)+)`, 'gu'))) if (!defined.has(m[1])) hooks.add(m[1]);
+function kitCssHooks(css: string): Set<string> {
+  const hooks = new Set(firstGroups(css, new RegExp(String.raw`\.(dk-(?:${PY_WORD}|-)+)`, 'gu')));
+  for (const attribute of firstGroups(css, new RegExp(String.raw`\[(data-(?:${PY_WORD}|-)+)`, 'gu'))) hooks.add(attribute);
+  const defined = new Set(firstGroups(css, new RegExp(String.raw`(--(?:${PY_WORD}|-)+)\s*:`, 'gu')));
+  for (const property of firstGroups(css, new RegExp(String.raw`var\((--(?:${PY_WORD}|-)+)`, 'gu'))) if (!defined.has(property)) hooks.add(property);
   return hooks;
 }
 
@@ -165,41 +186,51 @@ test('product keeps no leftovers of removed features issue 50', () => {
   assert.equal(compileMd('word '.repeat(440)).readingMinutes.full, 2);
 });
 
-test('os light scheme without a reader choice reuses the light block word for word and is audited issue 92', () => {
+function assertTheOsLightBlockRepeatsTheLightBlock(): void {
   const css = read(SRC_CSS);
   const light = declarationList(css, ':root[data-theme="light"]');
   const osLight = declarationList(css, ':root:not([data-theme])', '@media (prefers-color-scheme: light)');
   assert.deepEqual(osLight, light, 'the OS light block repeats the light block, declaration for declaration');
   assert.ok(osLight.some(([name, value]) => name === 'color-scheme' && value === 'light'));
+}
+
+test('os light scheme without a reader choice reuses the light block word for word and is audited issue 92', () => {
+  assertTheOsLightBlockRepeatsTheLightBlock();
   const built = read(BUILT_CSS);
   assert.deepEqual(auditWcagCss(built), []);
   const osAt = indexIn(built, '@media (prefers-color-scheme:light)');
-  const errs = auditWcagCss(replaceAfter(built, osAt, '--ink-muted:', '--ink-muted:#bbbbbb;--x:'));
-  assert.ok(errs.length > 0);
-  for (const err of errs) assert.ok(err.includes('WCAG AA contrast failure [light (OS)]: --ink-muted'), err);
-  const gone = replaceAfter(built, osAt, ':root:not([data-theme])', ':root:not([data-x])');
+  const errors = auditWcagCss(replaceAfter(built, { position: osAt, from: '--ink-muted:', target: '--ink-muted:#bbbbbb;--x:' }));
+  assert.ok(errors.length > 0);
+  for (const error of errors) assert.ok(error.includes('WCAG AA contrast failure [light (OS)]: --ink-muted'), error);
+  const gone = replaceAfter(built, { position: osAt, from: ':root:not([data-theme])', target: ':root:not([data-x])' });
   assert.ok(auditWcagCss(gone).includes('WCAG audit: no light theme for prefers-color-scheme: light (:root:not([data-theme]))'));
 });
 
 test('spacing tokens are multiples of 4px in rem', () => {
   const tokens = everyDeclaration(read(SRC_CSS)).filter(([name]) => /^--s-\d+$/.test(name));
   assert.ok(tokens.length >= 8);
-  for (const [name, val] of tokens) {
-    assert.match(val, /^[0-9.]+rem$/, `${name} is in rem`);
-    const px = parseFloat(val) * 16.0;
-    assert.ok(Math.abs(px % 4.0) < 5e-8, `${name} (${val}rem = ${px}px) is not a multiple of 4px`);
+  for (const [name, value] of tokens) {
+    assert.match(value, /^[0-9.]+rem$/, `${name} is in rem`);
+    const pixels = parseFloat(value) * 16.0;
+    assert.ok(Math.abs(pixels % 4.0) < 5e-8, `${name} (${value}rem = ${pixels}px) is not a multiple of 4px`);
   }
 });
 
-test('typography optical and motion rules', () => {
-  const css = read(SRC_CSS);
+function assertAShortMotionTokenAndReducedMotion(css: string): void {
   const tFast = /^(\d+)ms$/.exec(declarations(css, ':root')['--t-fast'] ?? '');
   assert.ok(tFast, 'missing --t-fast motion token');
-  assert.ok(parseInt(tFast[1], 10) > 0);
-  assert.ok(parseInt(tFast[1], 10) <= 300);
-  const media = [];
-  stylesheet(css).walkAtRules('media', rule => media.push(rule.params.replace(/\s+/g, '')));
+  assert.ok(parseInt(tFast[1] ?? '', 10) > 0);
+  assert.ok(parseInt(tFast[1] ?? '', 10) <= 300);
+  const media: string[] = [];
+  stylesheet(css).walkAtRules('media', rule => {
+    media.push(rule.params.replace(/\s+/g, ''));
+  });
   assert.ok(media.includes('(prefers-reduced-motion:reduce)'));
+}
+
+test('typography optical and motion rules', () => {
+  const css = read(SRC_CSS);
+  assertAShortMotionTokenAndReducedMotion(css);
   assert.match(declarations(css, '.dk-header h1, .dk-main h1')['margin-inline-start'] ?? '', /^-[0-9.]+em$/, 'optical h1 alignment');
   assert.ok(everyDeclaration(css).some(([name, value]) => name === 'font-feature-settings' && value === '"palt" 1'));
   assert.ok(!Object.values(declarations(css, '.dk-main code')).some(value => value.includes('var(--accent)')), 'inline code must not use --accent');

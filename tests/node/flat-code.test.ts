@@ -121,7 +121,7 @@ function assertPreCommitRunsAndLintsTheNodeSources(): void {
 test('make ci pre commit and ci run the node cli tests and lint its sources issue 132', () => {
   const make = readRepoText('Makefile');
   for (const [pattern, why] of MAKE_RUNS_THE_NODE_TESTS) assert.match(make, pattern, why);
-  assert.ok(fs.statSync(`${REPO}/tests/node/parity.test.js`).isFile(), 'the golden outcomes of the CLI');
+  assert.ok(fs.statSync(`${REPO}/tests/node/parity.test.ts`).isFile(), 'the golden outcomes of the CLI');
   assert.ok(ciRuns().has('make test-node'));
   assertPreCommitRunsAndLintsTheNodeSources();
 });

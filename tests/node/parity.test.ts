@@ -1,24 +1,27 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'vitest';
-import { CORPUS, REPO, copy, corpusMarkdown, inPool, recordedOutcome, trackedFiles, write } from './harness.ts';
+import { CORPUS, type Outcome, REPO, copy, corpusMarkdown, inPool, recordedOutcome, trackedFiles, write } from './harness.ts';
+
+type Setup = (cwd: string) => void;
+type DocAndPage = readonly [string, string];
 
 const MARKDOWN = corpusMarkdown();
 const SPEC_FRAGMENTS = trackedFiles('tests/spec/*.html');
 
-const placeFile = (name, text) => cwd => write(`${cwd}/${name}`, text);
-const placeCopy = (from, name) => cwd => copy(from, `${cwd}/${name}`);
+const placeFile = (name: string, text: string): Setup => cwd => write(`${cwd}/${name}`, text);
+const placeCopy = (from: string, name: string): Setup => cwd => copy(from, `${cwd}/${name}`);
 const ONE_DOC = placeFile('a.md', '# A\n');
 
-const pageOf = found => fs.readFileSync(`${found.cwd}/page.html`, 'utf-8');
-const htmlOf = doc => recordedOutcome(`html ${doc}`, { argv: ['html', `${CORPUS}/${doc}`, '-o', 'page.html'] });
-const checkPageOf = ([doc, page]) => recordedOutcome(`check the page of ${doc}`, { argv: ['check', 'page.html'], setup: placeFile('page.html', page) });
-const checkOf = root => doc => recordedOutcome(`check ${doc}`, { argv: ['check', `${root}/${doc}`] });
-const pdfOf = doc => recordedOutcome(`pdf ${doc}`, { argv: ['pdf', `${CORPUS}/${doc}`, '-o', 'out.pdf'] });
-const wrapOf = frag => recordedOutcome(`html ${frag}`, { argv: ['html', 'frag.html'], setup: placeCopy(frag, 'frag.html') });
-const sameWith = setup => argv => recordedOutcome(JSON.stringify(argv), { argv, setup });
+const pageOf = (found: Outcome): string => fs.readFileSync(`${found.cwd}/page.html`, 'utf-8');
+const htmlOf = (doc: string): Promise<Outcome> => recordedOutcome(`html ${doc}`, { argv: ['html', `${CORPUS}/${doc}`, '-o', 'page.html'] });
+const checkPageOf = ([doc, page]: DocAndPage): Promise<Outcome> => recordedOutcome(`check the page of ${doc}`, { argv: ['check', 'page.html'], setup: placeFile('page.html', page) });
+const checkOf = (root: string) => (doc: string): Promise<Outcome> => recordedOutcome(`check ${doc}`, { argv: ['check', `${root}/${doc}`] });
+const pdfOf = (doc: string): Promise<Outcome> => recordedOutcome(`pdf ${doc}`, { argv: ['pdf', `${CORPUS}/${doc}`, '-o', 'out.pdf'] });
+const wrapOf = (fragment: string): Promise<Outcome> => recordedOutcome(`html ${fragment}`, { argv: ['html', 'frag.html'], setup: placeCopy(fragment, 'frag.html') });
+const sameWith = (setup: Setup) => (argv: readonly string[]): Promise<Outcome> => recordedOutcome(JSON.stringify(argv), { argv, setup });
 
-function placeBookFolder(cwd) {
+function placeBookFolder(cwd: string): void {
   fs.mkdirSync(`${cwd}/book`);
   fs.copyFileSync(`${CORPUS}/README.md`, `${cwd}/book/README.md`);
   fs.copyFileSync(`${CORPUS}/docs/syntax.md`, `${cwd}/book/syntax.md`);
@@ -26,7 +29,7 @@ function placeBookFolder(cwd) {
   write(`${cwd}/book/.hidden.md`, '# hidden\n');
 }
 
-function placeTwoLinkedDocs(cwd) {
+function placeTwoLinkedDocs(cwd: string): void {
   write(`${cwd}/guide.md`, '# Guide\n\nSee [the other](other.md#part) and [missing](gone.md).\n');
   write(`${cwd}/other.md`, '# Other\n\n## Part\n\nText.\n');
 }
@@ -38,7 +41,7 @@ const IMAGES_PAGE = [
   '![abs](/etc/hosts)', '', '![web](https://example.com/a.png)', '',
 ].join('\n');
 
-function placeImages(cwd) {
+function placeImages(cwd: string): void {
   fs.mkdirSync(`${cwd}/doc/img`, { recursive: true });
   fs.writeFileSync(`${cwd}/doc/img/dot.png`, PNG);
   fs.writeFileSync(`${cwd}/secret.png`, PNG);
@@ -49,22 +52,26 @@ function placeImages(cwd) {
   write(`${cwd}/doc/page.md`, IMAGES_PAGE);
 }
 
-function placeTroublesomeInputs(cwd) {
-  write(`${cwd}/a.md`, '# A\n\nText.\n');
-  write(`${cwd}/b.md`, '# B\n\nText.\n');
-  fs.mkdirSync(`${cwd}/empty`);
-  write(`${cwd}/empty/c.md`, '# C\n');
+function placeBadlyEncodedInputs(cwd: string): void {
   fs.writeFileSync(`${cwd}/latin1.md`, Buffer.from([0x23, 0x20, 0x43, 0x61, 0x66, 0xe9, 0x0a]));
   fs.writeFileSync(`${cwd}/cut.md`, Buffer.from([0x23, 0x20, 0xe3, 0x81]));
   fs.writeFileSync(`${cwd}/bom.md`, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('# Bom\n\nText.\n')]));
   write(`${cwd}/crlf.md`, '# Crlf\r\n\r\nOne\rTwo\r\n');
+}
+
+function placeTroublesomeInputs(cwd: string): void {
+  write(`${cwd}/a.md`, '# A\n\nText.\n');
+  write(`${cwd}/b.md`, '# B\n\nText.\n');
+  fs.mkdirSync(`${cwd}/empty`);
+  write(`${cwd}/empty/c.md`, '# C\n');
+  placeBadlyEncodedInputs(cwd);
   write(`${cwd}/whole.html`, '<!DOCTYPE html><html><body><h1>x</h1></body></html>');
   write(`${cwd}/noh1.html`, '<p>no heading</p>');
   write(`${cwd}/bad.html`, '<!doctype html><html><head><script src="https://example.com/x.js"></script></head><body></body></html>');
   write(`${cwd}/file.txt`, 'x');
 }
 
-const ERROR_CASES = [
+const ERROR_CASES: readonly (readonly string[])[] = [
   ['html', 'missing.md'], ['check', 'missing.md'], ['pdf', 'missing.md'], ['check', 'missing.html'],
   ['html', 'empty'], ['html', 'latin1.md'], ['check', 'latin1.md'], ['pdf', 'latin1.md'], ['check', 'empty'],
   ['html', 'a.md', '-o', 'a.md'], ['html', 'a.md', '-o', 'b.md'], ['html', 'a.md', '-o', 'empty'], ['html', 'a.md', 'b.md', '-o', 'a.md'],
@@ -73,7 +80,7 @@ const ERROR_CASES = [
   ['html', 'bom.md', '-o', 'bom.html'], ['html', 'crlf.md', '-o', 'crlf.html'], ['check', 'cut.md'],
 ];
 
-const USAGE_CASES = [
+const USAGE_CASES: readonly (readonly string[])[] = [
   [], ['confluence'], ['confluence', 'x.md'], ['bogus'], ['htm'], ['--help'], ['-h'], ['-V'], ['--version'], ['-Vx'], ['-hx'],
   ['--'], ['--', 'html'], ['--', 'htm'], ['--bogus'], ['--bogus', 'html'], ['-x'], ['--he'], ['--ver'], ['--=x'],
   ['--help=1'], ['-h', 'html'], ['html', '-h'], ['html', '--help'], ['html', '-o'], ['html', '--out'], ['html', '-x'], ['html', '--bogus'],
@@ -88,14 +95,20 @@ const USAGE_CASES = [
 
 const ARGUMENT_TOKENS = ['html', 'check', 'new', '-o', 'x', '--out=y', '-h', '--', '-V', '-x', 'a.md', '-oz', '--ou', '-'];
 
-function generatedArgumentLists(count) {
+function tokenAt(seed: number): string {
+  const token = ARGUMENT_TOKENS[seed % ARGUMENT_TOKENS.length];
+  if (token === undefined) throw new RangeError(`no argument token at ${seed}`);
+  return token;
+}
+
+function generatedArgumentLists(count: number): string[][] {
   let seed = 132;
-  const lists = [];
+  const lists: string[][] = [];
   for (let i = 0; i < count; i++) {
-    const list = [];
-    for (let k = 0; k <= i % 4; k++) {
+    const list: string[] = [];
+    for (let j = 0; j <= i % 4; j++) {
       seed = (seed * 1103515245 + 12345) % 2147483648;
-      list.push(ARGUMENT_TOKENS[seed % ARGUMENT_TOKENS.length]);
+      list.push(tokenAt(seed));
     }
     lists.push(list);
   }
@@ -104,10 +117,10 @@ function generatedArgumentLists(count) {
 
 const GENERATED_ARGUMENTS = generatedArgumentLists(160);
 
-const docAndPage = async doc => [doc, pageOf(await htmlOf(doc))];
-const isPage = ([, page]) => page.startsWith('<!doctype html>');
+const docAndPage = async (doc: string): Promise<DocAndPage> => [doc, pageOf(await htmlOf(doc))];
+const isPage = ([, page]: DocAndPage): boolean => page.startsWith('<!doctype html>');
 
-async function htmlThenCheck() {
+async function htmlThenCheck(): Promise<void> {
   const pages = await inPool(MARKDOWN, docAndPage);
   assert.equal(pages.filter(isPage).length, MARKDOWN.length);
   await inPool(pages, checkPageOf);

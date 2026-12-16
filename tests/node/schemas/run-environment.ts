@@ -10,3 +10,5 @@ export const pathAndHome = (): Record<string, string> => definedOnly({ PATH: pro
 export const runsOnCi = (): boolean => Boolean(process.env['CI']);
 
 export const askedToWriteInputs = (): boolean => process.argv.includes('--write-inputs');
+
+export const pathOnly = (): Record<string, string> => definedOnly({ PATH: process.env['PATH'] });

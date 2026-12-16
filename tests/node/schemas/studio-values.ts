@@ -39,6 +39,13 @@ export function textOf(value: unknown, what: string): string {
   throw new TypeError(`${what} is not a string`);
 }
 
+export function listOf(value: unknown, what: string): unknown[] {
+  if (!Array.isArray(value)) throw new TypeError(`${what} is not a list`);
+  return Array.from(value, (item: unknown) => item);
+}
+
+export const fieldOfEach = (value: unknown, field: string): unknown[] => listOf(value, `a list of ${field}`).map(item => liveRecord(item, `an item with ${field}`)[field]);
+
 function compiledPage(value: unknown): CompiledPage {
   const page = liveRecord(value, 'compileMd');
   return { bodyHtml: textOf(page['bodyHtml'], 'compileMd bodyHtml'), fullHtml: textOf(page['fullHtml'], 'compileMd fullHtml') };
@@ -47,4 +54,21 @@ function compiledPage(value: unknown): CompiledPage {
 export function studioCompilerOf(binding: (name: string) => unknown): StudioCompiler {
   const call = (name: string) => (markdown: string): unknown => structuredClone(callable(binding(name), name)(markdown));
   return { compileMd: markdown => compiledPage(call('compileMd')(markdown)), diagnoseMd: call('diagnoseMd'), splitFrontmatter: call('_splitFrontmatter') };
+}
+
+function methodOwner(value: unknown, method: string): object {
+  if (typeof value === 'function' || isRecord(value)) return value;
+  throw new TypeError(`the owner of ${method} is not an object`);
+}
+
+export function callMethod(value: unknown, method: string, args: readonly unknown[] = []): unknown {
+  const target = methodOwner(value, method);
+  const found: unknown = Reflect.get(target, method);
+  if (typeof found !== 'function') throw new TypeError(`${method} is not a method`);
+  const result: unknown = Reflect.apply(found, target, args);
+  return result;
+}
+
+export function textsOf(value: unknown, what: string): string[] {
+  return listOf(value, what).map(item => textOf(item, what));
 }

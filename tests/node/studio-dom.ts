@@ -8,7 +8,7 @@ import { afterAll, beforeAll, vitest } from 'vitest';
 import { classicScriptSource } from '../../packages/cli/cli/studio-scripts.ts';
 import { buildPlaygroundHtml } from '../../packages/cli/cli/playground.ts';
 import { REPO } from './run.ts';
-import { type StudioCompiler, contextValue, studioCompilerOf } from './schemas/studio-values.ts';
+import { type StudioCompiler, callable, contextValue, studioCompilerOf } from './schemas/studio-values.ts';
 
 export type { StudioCompiler };
 
@@ -40,6 +40,7 @@ export interface Studio {
   readonly view: Window;
   readonly document: Window['document'];
   readonly binding: (name: string) => unknown;
+  readonly call: (name: string, ...args: readonly unknown[]) => unknown;
   readonly byId: (id: string) => HTMLElement;
   readonly key: (key: string, init?: IKeyboardEventInit) => boolean;
   readonly type: (text: string) => void;
@@ -188,6 +189,7 @@ function studioInWindow(view: Window): Studio {
     view,
     document,
     binding: name => contextValue(name, view),
+    call: (name, ...args) => callable(contextValue(name, view), name)(...args),
     byId: id => elementById(view, id),
     key: (key, init) => keyPress(view, key, init),
     type(text) {
