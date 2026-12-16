@@ -106,7 +106,7 @@ test('pre commit and ci run the same gates', () => {
 
 const MAKE_RUNS_THE_NODE_TESTS: readonly (readonly [RegExp, string])[] = [
   [/^test: [^#]*\btest-node\b/m, 'make test, so make ci, runs the Node CLI tests'],
-  [/^test-node: \$\(VITEST\) .*## .+\n\t\$\(VITEST\) run$/m, 'Vitest runs the files vitest.config.ts includes, installed first'],
+  [/^test-node: \$\(VITEST\) .*## .+\n\t\$\(VITEST\) run --tagsFilter=timing-budget --maxWorkers=1\n\t\$\(VITEST\) run --tagsFilter='!timing-budget'$/m, 'Vitest runs the files vitest.config.ts includes, installed first: the timing budgets alone, one at a time, then the rest in parallel'],
   [/^VITEST := node_modules\/\.bin\/vitest$/m, 'the Vitest the lockfile pins'],
   [/^JS_FILES \?= .*\bpackages\/cli\/cli packages\/cli\/bin scripts tests\/node$/m, 'the Node dev scripts are linted too'],
 ];

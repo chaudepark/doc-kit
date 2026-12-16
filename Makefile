@@ -123,8 +123,9 @@ test-rust: ## Run pure-Rust dockit-core unit tests (cargo-nextest, .config/nexte
 	@cargo nextest --version 2>/dev/null | grep -q '^cargo-nextest $(CARGO_NEXTEST_VERSION) ' || { echo "error: make test-rust needs cargo-nextest $(CARGO_NEXTEST_VERSION): cargo install --locked cargo-nextest@$(CARGO_NEXTEST_VERSION)" >&2; exit 1; }
 	cargo nextest run -p dockit-core
 
-test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.ts in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document: a snapshot in tests/fixtures/golden/ that is missing, differs or no test reads fails the run
-	$(VITEST) run
+test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.ts in forked workers, at most half the cores, each with a capped heap; the timing budgets first, alone and one at a time, so no other test file shares the cores while they are timed), with the golden outcomes of every corpus document: a snapshot in tests/fixtures/golden/ that is missing, differs or no test reads fails the run
+	$(VITEST) run --tagsFilter=timing-budget --maxWorkers=1
+	$(VITEST) run --tagsFilter='!timing-budget'
 
 update-snapshots: $(VITEST) ## Rewrite the golden snapshots (tests/fixtures/golden/) from what the code gives now and drop the ones no test reads (vitest --update=all); only with the compiler change that explains every difference
 	$(VITEST) run --update=all
