@@ -2,202 +2,191 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'vitest';
 import { REPO } from './run.js';
-import {
-  STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES,
-  STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-  runNodeScript,
-  shippedStudioJsInManifestOrder,
-} from './studio-dom.js';
+import { withStudio } from './studio-dom.js';
 
 const TOGGLE = 'view-mode-toggle';
 const TOGGLE_LABEL = '表示：プレビューと分割を切替';
 
-function studioScriptWith(harness, sources) {
-  const all = {
-    __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-    __MODULES__: shippedStudioJsInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
-    ...sources,
+function readingView(studio) {
+  const { window, document, binding, byId, settle } = studio;
+  const file = (name, text) => new window.File([text], name, { type: 'text/markdown' });
+  const filesOf = (...files) => {
+    const transfer = new window.DataTransfer();
+    for (const each of files) transfer.items.add(each);
+    return transfer;
   };
-  return Object.entries(all).reduce((script, [placeholder, source]) => script.replaceAll(placeholder, () => source), harness);
+  return {
+    appState: binding('appState'),
+    mode: () => byId('st-split').dataset.mode,
+    run: id => binding('runCommand')(id),
+    setViewMode: view => binding('setViewMode')(view),
+    file,
+    async drop(name, text = `# ${name}\n\nFinished text.\n`) {
+      const event = new window.Event('drop', { cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: filesOf(file(name, text)) });
+      window.dispatchEvent(event);
+      await settle();
+    },
+    async choose(name, text) {
+      const input = byId('file-in');
+      input.files = filesOf(file(name, text)).files;
+      input.dispatchEvent(new window.Event('change', { bubbles: true }));
+      await settle();
+    },
+    sidebarRow: path => [...byId('side-list').querySelectorAll('button')].find(button => button.title === path),
+    focused: () => document.activeElement,
+  };
 }
 
-function assertPrinted(result, token, label = '') {
-  assert.equal(result.code, 0, `${label}${result.stderr.slice(-3000)}`);
-  assert.equal(result.stdout, token);
-}
+async function assertDroppedAndPickedFilesOpenInTheReadingView(studio) {
+  const { document, window } = studio;
+  const view = readingView(studio);
+  const { appState, mode } = view;
+  assert.equal(mode(), 'split', 'the welcome guide is a template to write in, so it opens in the editor');
+  studio.byId('ed').focus();
+  await view.drop('dropped.md');
+  assert.equal(appState.currentName, 'dropped.md');
+  assert.equal(mode(), 'preview', 'a dropped file opens in the reading view');
+  assert.equal(view.focused(), document.body, 'keys typed while reading never reach the hidden editor');
 
-const SHARED_HELPERS = String.raw`
-const mode = () => splitEl.dataset.mode;
-const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
-const studioReady = async () => { while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1)); };
-editor.setSelectionRange = (s, e) => { editor.selectionStart = s; editor.selectionEnd = e; };
-function key(k, props = {}) {
-  const ev = Object.assign({
-    key: k, code: '', keyCode: 0, isComposing: false, metaKey: false, ctrlKey: true, shiftKey: false, altKey: false,
-    defaultPrevented: false,
-    preventDefault() { this.defaultPrevented = true; },
-  }, props);
-  document.dispatch('keydown', ev);
-  return ev.defaultPrevented;
-}
-`;
+  assert.equal(studio.key('e', { ctrlKey: true }), true, 'mod+e is handled in the browser');
+  assert.equal(mode(), 'split');
+  assert.equal(studio.key('e', { ctrlKey: true }), true);
+  assert.equal(mode(), 'preview');
+  assert.equal(studio.key('e', { ctrlKey: true }), true);
+  assert.equal(mode(), 'split', 'the toggled view stays until the next file is opened');
 
-const BROWSER_HARNESS = String.raw`
-const STUB_LANGUAGES = ['ja-JP'];
-__DOM_STUB__
-const windowListeners = new Map();
-window.addEventListener = (ev, fn) => { if (!windowListeners.has(ev)) windowListeners.set(ev, []); windowListeners.get(ev).push(fn); };
-const toWindow = async (ev, evt) => { for (const fn of windowListeners.get(ev) || []) await fn(evt); };
-__MODULES__
-__HELPERS__
-const file = (name, text) => ({ name, text: async () => text });
-const drop = name => toWindow('drop', { preventDefault() {}, dataTransfer: { items: [], files: [file(name, '# ' + name + '\n\nFinished text.\n')] } });
-(async () => {
-  await studioReady();
-  assert.strictEqual(mode(), 'split', 'the welcome guide is a template to write in, so it opens in the editor');
+  await view.run('file-open');
+  await view.choose('picked.md', '# Picked\n');
+  assert.equal(appState.currentName, 'picked.md');
+  assert.equal(mode(), 'preview', 'a file chosen with mod+o (file input) opens in the reading view');
 
-  editor.blur = () => { document.activeElement = null; };
-  document.activeElement = editor;
-  await drop('dropped.md');
-  assert.strictEqual(appState.currentName, 'dropped.md');
-  assert.strictEqual(mode(), 'preview', 'a dropped file opens in the reading view');
-  assert.strictEqual(document.activeElement, null, 'keys typed while reading never reach the hidden editor');
-
-  assert.strictEqual(key('e'), true, 'mod+e is handled in the browser');
-  assert.strictEqual(mode(), 'split');
-  assert.strictEqual(key('e'), true);
-  assert.strictEqual(mode(), 'preview');
-  assert.strictEqual(key('e'), true);
-  assert.strictEqual(mode(), 'split', 'the toggled view stays until the next file is opened');
-
-  await runCommand('file-open');
-  document.getElementById('file-in').dispatch('change', { target: { files: [file('picked.md', '# Picked\n')], value: 'picked.md' } });
-  await settle();
-  assert.strictEqual(appState.currentName, 'picked.md');
-  assert.strictEqual(mode(), 'preview', 'a file chosen with mod+o (file input) opens in the reading view');
-
-  setViewMode('split');
-  window.showOpenFilePicker = async () => [{ getFile: async () => file('handle.md', '# Handle\n') }];
-  await runCommand('file-open');
-  assert.strictEqual(appState.currentName, 'handle.md');
-  assert.strictEqual(mode(), 'preview', 'a file chosen with mod+o (file picker) opens in the reading view');
+  view.setViewMode('split');
+  window.showOpenFilePicker = async () => [{ getFile: async () => view.file('handle.md', '# Handle\n') }];
+  await view.run('file-open');
+  assert.equal(appState.currentName, 'handle.md');
+  assert.equal(mode(), 'preview', 'a file chosen with mod+o (file picker) opens in the reading view');
   delete window.showOpenFilePicker;
+}
 
-  await toWindow('drop', { preventDefault() {}, dataTransfer: { items: [], files: [file('empty.md', '\n  \n')] } });
-  assert.strictEqual(appState.currentName, 'empty.md');
-  assert.strictEqual(mode(), 'split', 'an empty file opens in the editor');
-
-  await drop('a.md');
-  await runCommand('file-new');
-  assert.strictEqual(mode(), 'split', 'a new document opens in the editor');
-
+async function assertNewAndEmptyDocumentsOpenInTheEditor(studio) {
+  const view = readingView(studio);
+  const { appState, mode } = view;
+  await view.drop('empty.md', '\n  \n');
+  assert.equal(appState.currentName, 'empty.md');
+  assert.equal(mode(), 'split', 'an empty file opens in the editor');
+  await view.drop('a.md');
+  await view.run('file-new');
+  assert.equal(mode(), 'split', 'a new document opens in the editor');
   for (const template of ['help-welcome', 'template-en', 'help-runbook']) {
-    await drop('b.md');
-    assert.strictEqual(mode(), 'preview');
-    await runCommand(template);
-    assert.strictEqual(mode(), 'split', template + ' opens in the editor');
+    await view.drop('b.md');
+    assert.equal(mode(), 'preview');
+    await view.run(template);
+    assert.equal(mode(), 'split', `${template} opens in the editor`);
   }
+}
 
-  setViewMode('edit');
-  await runCommand('${TOGGLE}');
-  assert.strictEqual(mode(), 'preview', 'from the editor alone the toggle goes to the reading view');
-
-  await drop('c.md');
-  await runCommand('edit-find');
-  assert.strictEqual(mode(), 'split', 'find shows the editor where its matches are selected');
-  setViewMode('edit');
-  await runCommand('edit-find');
-  assert.strictEqual(mode(), 'edit', 'find leaves a view that already shows the editor');
-
-  await drop('d.md');
-  jumpToLine(1);
-  assert.strictEqual(mode(), 'split', 'jumping to a line shows the editor');
-
-  const row = paletteCommands().find(c => c.label === '${TOGGLE_LABEL}');
+async function assertTheToggleFindAndLineJumpsShowTheEditor(studio) {
+  const { binding } = studio;
+  const view = readingView(studio);
+  const { mode } = view;
+  view.setViewMode('edit');
+  await view.run(TOGGLE);
+  assert.equal(mode(), 'preview', 'from the editor alone the toggle goes to the reading view');
+  await view.drop('c.md');
+  await view.run('edit-find');
+  assert.equal(mode(), 'split', 'find shows the editor where its matches are selected');
+  view.setViewMode('edit');
+  await view.run('edit-find');
+  assert.equal(mode(), 'edit', 'find leaves a view that already shows the editor');
+  await view.drop('d.md');
+  binding('jumpToLine')(1);
+  assert.equal(mode(), 'split', 'jumping to a line shows the editor');
+  const row = binding('paletteCommands')().find(c => c.label === TOGGLE_LABEL);
   assert.ok(row, 'the toggle is in the palette');
-  assert.strictEqual(row.kbd, formatKeys('mod+e'));
-  process.stdout.write('READING_VIEW_BROWSER_OK', () => process.exit(0));
-})().catch(e => { console.error(e); process.exit(1); });
-`;
+  assert.equal(row.kbd, binding('formatKeys')('mod+e'));
+}
 
-test('browser studio opens dropped and picked files in the reading view and new ones in the editor issue 129', () => {
-  const script = studioScriptWith(BROWSER_HARNESS, { __HELPERS__: SHARED_HELPERS });
-  assertPrinted(runNodeScript(script, 'test_reading_view_browser.cjs'), 'READING_VIEW_BROWSER_OK');
-});
+async function assertTheBrowserReadingView(studio) {
+  await assertDroppedAndPickedFilesOpenInTheReadingView(studio);
+  await assertNewAndEmptyDocumentsOpenInTheEditor(studio);
+  await assertTheToggleFindAndLineJumpsShowTheEditor(studio);
+}
 
-const DESKTOP_HARNESS = String.raw`
-const STUB_TAURI = true;
-const STUB_LANGUAGES = ['ja-JP'];
-__DOM_STUB__
+test('browser studio opens dropped and picked files in the reading view and new ones in the editor issue 129', () => withStudio({ languages: ['ja-JP'] }, assertTheBrowserReadingView));
+
 const DOCS = { '/w/README.md': '# Readme\n\nText.\n', '/w/guide.md': '# Guide\n\nText.\n', '/w/empty.md': '' };
 const FILES = [
   { name: 'README.md', path: '/w/README.md' },
   { name: 'guide.md', path: '/w/guide.md' },
   { name: 'empty.md', path: '/w/empty.md' },
 ];
-const LAUNCH = __LAUNCH__;
-const ANSWERS = {
-  get_initial_target: () => LAUNCH,
-  read_text_file: a => DOCS[a.path],
-  pick_open_file: () => ({ name: 'picked.md', path: '/x/picked.md', content: '# Picked\n' }),
-  pick_open_folder: () => ({ name: 'w', root: '/w', files: FILES }),
-};
-window.__TAURI_INTERNALS__.invoke = async (cmd, args) => (ANSWERS[cmd] ? ANSWERS[cmd](args) : null);
-__MODULES__
-__HELPERS__
-(async () => {
-  await studioReady();
-  assert.strictEqual(mode(), __BOOT_MODE__, 'view after launch');
 
-  setViewMode('split');
+function desktopAnswering(launch) {
+  const answers = {
+    get_initial_target: () => launch,
+    read_text_file: args => DOCS[args.path],
+    pick_open_file: () => ({ name: 'picked.md', path: '/x/picked.md', content: '# Picked\n' }),
+    pick_open_folder: () => ({ name: 'w', root: '/w', files: FILES }),
+  };
+  return async (command, args) => (answers[command] ? answers[command](args) : null);
+}
+
+async function assertFinderTheMenuAndPickersOpenInTheReadingView(studio, bootMode) {
+  const { window } = studio;
+  const view = readingView(studio);
+  const { appState, mode } = view;
+  assert.equal(mode(), bootMode, 'view after launch');
+  view.setViewMode('split');
   await window.__dkNative.openFile({ name: 'finder.md', path: '/x/finder.md', content: '# From Finder\n' });
-  assert.strictEqual(mode(), 'preview', 'a file from Finder, a file association or a drop opens in the reading view');
+  assert.equal(mode(), 'preview', 'a file from Finder, a file association or a drop opens in the reading view');
+  window.__dkNative.action(TOGGLE);
+  assert.equal(mode(), 'split', 'the native menu item toggles');
+  assert.equal(studio.key('e', { ctrlKey: true }), false, 'the native menu owns mod+e on the desktop');
+  assert.equal(mode(), 'split');
+  window.__dkNative.action(TOGGLE);
+  assert.equal(mode(), 'preview');
+  view.setViewMode('split');
+  await view.run('file-open');
+  assert.equal(appState.currentName, 'picked.md');
+  assert.equal(mode(), 'preview', 'mod+o opens in the reading view');
+  view.setViewMode('split');
+  await view.run('file-open-folder');
+  assert.equal(appState.currentPath, '/w/README.md');
+  assert.equal(mode(), 'preview', 'a folder opens its README in the reading view');
+}
 
-  window.__dkNative.action('${TOGGLE}');
-  assert.strictEqual(mode(), 'split', 'the native menu item toggles');
-  assert.strictEqual(key('e'), false, 'the native menu owns mod+e on the desktop');
-  assert.strictEqual(mode(), 'split');
-  window.__dkNative.action('${TOGGLE}');
-  assert.strictEqual(mode(), 'preview');
-
-  setViewMode('split');
-  await runCommand('file-open');
-  assert.strictEqual(appState.currentName, 'picked.md');
-  assert.strictEqual(mode(), 'preview', 'mod+o opens in the reading view');
-
-  setViewMode('split');
-  await runCommand('file-open-folder');
-  assert.strictEqual(appState.currentPath, '/w/README.md');
-  assert.strictEqual(mode(), 'preview', 'a folder opens its README in the reading view');
-
-  setViewMode('split');
-  sidebarFileButton(FILES[1], 0).dispatch('click', {});
+async function assertWorkspaceFilesOpenInTheReadingView(studio) {
+  const { binding, click, settle } = studio;
+  const view = readingView(studio);
+  const { appState, mode } = view;
+  view.setViewMode('split');
+  click(view.sidebarRow('/w/guide.md'));
   await settle();
-  assert.strictEqual(appState.currentPath, '/w/guide.md');
-  assert.strictEqual(mode(), 'preview', 'a sidebar file opens in the reading view');
-
-  sidebarFileButton(FILES[2], 0).dispatch('click', {});
+  assert.equal(appState.currentPath, '/w/guide.md');
+  assert.equal(mode(), 'preview', 'a sidebar file opens in the reading view');
+  click(view.sidebarRow('/w/empty.md'));
   await settle();
-  assert.strictEqual(appState.currentPath, '/w/empty.md');
-  assert.strictEqual(mode(), 'split', 'an empty workspace file opens in the editor');
-
-  const item = buildCmdItems().find(i => i.label === 'ファイルを開く：README.md');
+  assert.equal(appState.currentPath, '/w/empty.md');
+  assert.equal(mode(), 'split', 'an empty workspace file opens in the editor');
+  const item = binding('buildCmdItems')().find(i => i.label === 'ファイルを開く：README.md');
   assert.ok(item, 'the palette lists workspace files');
   await item.run();
-  assert.strictEqual(appState.currentPath, '/w/README.md');
-  assert.strictEqual(mode(), 'preview', 'a file opened from the palette opens in the reading view');
-
-  setViewMode('split');
-  assert.strictEqual(await openPreviewLink('guide.md'), true);
-  assert.strictEqual(mode(), 'preview', 'a workspace link followed from the preview opens in the reading view');
-
-  projectSearchHitButton({ name: 'README.md', path: '/w/README.md', line: 3, preview: 'Text.' }).dispatch('click', {});
+  assert.equal(appState.currentPath, '/w/README.md');
+  assert.equal(mode(), 'preview', 'a file opened from the palette opens in the reading view');
+  view.setViewMode('split');
+  assert.equal(await binding('openPreviewLink')('guide.md'), true);
+  assert.equal(mode(), 'preview', 'a workspace link followed from the preview opens in the reading view');
+  click(binding('projectSearchHitButton')({ name: 'README.md', path: '/w/README.md', line: 3, preview: 'Text.' }));
   await settle();
-  assert.strictEqual(appState.currentPath, '/w/README.md');
-  assert.strictEqual(mode(), 'split', 'a project search hit shows the matched line in the editor');
-  process.stdout.write('READING_VIEW_DESKTOP_OK', () => process.exit(0));
-})().catch(e => { console.error(e); process.exit(1); });
-`;
+  assert.equal(appState.currentPath, '/w/README.md');
+  assert.equal(mode(), 'split', 'a project search hit shows the matched line in the editor');
+}
+
+const theDesktopOpensExistingFilesInTheReadingView = bootMode => async studio => {
+  await assertFinderTheMenuAndPickersOpenInTheReadingView(studio, bootMode);
+  await assertWorkspaceFilesOpenInTheReadingView(studio);
+};
 
 const LAUNCH_FOLDER_FILES = [{ name: 'README.md', path: '/w/README.md' }, { name: 'guide.md', path: '/w/guide.md' }];
 
@@ -211,21 +200,13 @@ const LAUNCHES = [
 
 describe('desktop studio opens existing files in the reading view however they are opened issue 129', () => {
   for (const [name, launch, bootMode] of LAUNCHES) {
-    const script = studioScriptWith(DESKTOP_HARNESS, {
-      __HELPERS__: SHARED_HELPERS,
-      __LAUNCH__: JSON.stringify(launch),
-      __BOOT_MODE__: JSON.stringify(bootMode),
-    });
-    test(`launched with ${name}`, () => assertPrinted(runNodeScript(script, 'test_reading_view_desktop.cjs'), 'READING_VIEW_DESKTOP_OK', `${name}: `));
+    test(`launched with ${name}`, () => withStudio({ languages: ['ja-JP'], desktop: desktopAnswering(launch) }, theDesktopOpensExistingFilesInTheReadingView(bootMode)));
   }
 });
 
-const COMMAND_TABLE_JSON_HARNESS = String.raw`
-const STUB_LANGUAGES = ['ja-JP'];
-__DOM_STUB__
-__MODULES__
-process.stdout.write(JSON.stringify(COMMANDS.map(c => ({ id: c.id, label: commandLabel(c), keys: c.keys || [], menu: Boolean(c.menu) }))));
-`;
+async function studioCommandTable() {
+  return withStudio({ languages: ['ja-JP'] }, ({ binding }) => structuredClone(binding('COMMANDS').map(c => ({ id: c.id, label: binding('commandLabel')(c), keys: c.keys || [], menu: Boolean(c.menu) }))));
+}
 
 const NATIVE_MODIFIERS = { CmdOrCtrl: 'mod', Shift: 'shift', Alt: 'alt' };
 
@@ -246,10 +227,8 @@ function viewMenuSource(menuSrc) {
   return menuSrc.slice(menuSrc.indexOf('fn build_view_menu'), menuSrc.indexOf('fn build_app_menu'));
 }
 
-test('the native menu and the command table agree on every item and the reading toggle issue 129', () => {
-  const result = runNodeScript(studioScriptWith(COMMAND_TABLE_JSON_HARNESS, {}), 'test_command_table_json.cjs');
-  assert.equal(result.code, 0, result.stderr);
-  const commands = JSON.parse(result.stdout);
+test('the native menu and the command table agree on every item and the reading toggle issue 129', async () => {
+  const commands = await studioCommandTable();
   const menuSrc = fs.readFileSync(`${REPO}/apps/desktop/src-tauri/src/menu.rs`, 'utf-8');
   const native = nativeMenuItems(menuSrc).filter(i => i.id !== 'app-quit');
   const table = commands.filter(c => c.menu).map(c => ({ id: c.id, label: c.label, key: c.keys[0] || '' }));

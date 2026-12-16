@@ -1,16 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'vitest';
+import { beforeAll, test } from 'vitest';
 import { contrastRatio } from '../../packages/cli/cli/css.js';
 import { declarations, everyDeclaration, stylesheet } from './css-ast.js';
 import { REPO } from './run.js';
-import {
-  STUDIO_JS_DIR,
-  STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES,
-  STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-  runNodeScript,
-  shippedStudioJsInManifestOrder,
-} from './studio-dom.js';
+import { STUDIO_JS_DIR, withStudio } from './studio-dom.js';
 
 const STUDIO_CSS = fs.readFileSync(`${REPO}/packages/cli/studio/styles/studio.css`, 'utf-8');
 const LONG_NAME = 'a-really-long-runbook-name-for-the-network-failover-drill.md';
@@ -24,134 +18,132 @@ const WORKSPACE_IN_THE_PATH_ORDER_THE_DESKTOP_LISTS = [
   'guide.md',
 ];
 
-const HARNESS_WITH_A_DOM_STUB_THAT_KEEPS_CHILDREN = String.raw`
-const STUB_TAURI = true;
-__DOM_STUB__
-const plainEl = makeEl;
-makeEl = id => {
-  const el = plainEl(id);
-  const styleProps = {};
-  let html = '';
-  Object.assign(el, { tag: id, children: [], styleProps, parent: null });
-  el.style = { setProperty(k, v) { styleProps[k] = String(v); } };
-  el.appendChild = c => { el.children.push(c); c.parent = el; return c; };
-  Object.defineProperty(el, 'innerHTML', { get: () => html, set: v => { html = String(v); el.children = []; } });
-  const classes = new Set();
-  Object.defineProperty(el, 'className', { get: () => [...classes].join(' '), set: v => { classes.clear(); String(v).split(' ').filter(Boolean).forEach(c => classes.add(c)); } });
-  el.classList = {
-    add: c => classes.add(c),
-    remove: c => classes.delete(c),
-    contains: c => classes.has(c),
-    toggle: (c, on = !classes.has(c)) => { if (on) classes.add(c); else classes.delete(c); return on; },
-  };
-  el.querySelectorAll = selector => rowsUnder(el, false).filter(x => x.classList.contains(selector.replace(/^\./, '')));
-  return el;
-};
-const FILES = __FILES__.map(name => ({ name, path: '/w/' + name }));
-window.__TAURI_INTERNALS__.invoke = async (cmd, args) => (cmd === 'read_text_file' ? '# ' + args.path + '\n\nText.\n' : null);
-__MODULES__
-editor.setSelectionRange = (s, e) => { editor.selectionStart = s; editor.selectionEnd = e; };
-const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
-const studioReady = async () => { while (!document.documentElement.dataset.studioReady) await new Promise(r => setTimeout(r, 1)); };
-const between = (html, re) => (html.match(re) || [])[1] ?? null;
+const FILES = WORKSPACE_IN_THE_PATH_ORDER_THE_DESKTOP_LISTS.map(name => ({ name, path: `/w/${name}` }));
+const textOf = el => el?.textContent ?? null;
 const isFolder = el => el.hasAttribute('aria-expanded');
-const row = el => ({
-  kind: isFolder(el) ? 'folder' : 'file',
-  tag: el.tag,
-  type: el.type,
-  name: between(el.innerHTML, /<span class="st-side-name">([^<]*)<\/span>/),
-  count: between(el.innerHTML, /<span class="st-side-count">([^<]*)<\/span>/),
-  depth: el.styleProps['--depth'],
-  expanded: el.getAttribute('aria-expanded'),
-  icons: [...el.innerHTML.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]),
-  svgs: (el.innerHTML.match(/<svg\b[^>]*>/g) || []),
-  label: el.getAttribute('aria-label'),
-  title: el.title,
-  active: el.classList.contains('active'),
-  className: el.className.split(' ').filter(c => c !== 'active').join(' '),
-});
-const rowsUnder = (parent, shownOnly) => parent.children.flatMap(el => (el.tag === 'div' ? (shownOnly && el.hidden ? [] : rowsUnder(el, shownOnly)) : [el]));
-const marker = r => (r.kind === 'file' ? '- ' : r.expanded === 'true' ? 'v ' : '> ');
-const outline = () => rowsUnder(sideList, true).map(row).map(r => '  '.repeat(Number(r.depth)) + marker(r) + r.name + (r.active ? ' *' : ''));
-const tree = parent => parent.children.map(el => (el.tag === 'div' ? { hidden: el.hidden, rows: tree(el) } : row(el).name));
-const folder = dir => rowsUnder(sideList, false).find(el => isFolder(el) && el.title === dir);
-const groupOf = b => b.parent.children[b.parent.children.indexOf(b) + 1];
-const seen = dir => { const b = folder(dir); return { expanded: b.getAttribute('aria-expanded'), icons: row(b).icons, groupHidden: groupOf(b).hidden }; };
-const collapseAll = () => { for (const dir of ['Design', 'docs/infra', 'docs/minutes', 'docs']) if (folder(dir).getAttribute('aria-expanded') === 'true') folder(dir).dispatch('click', {}); };
-const press = (dir, key) => {
-  const ev = { key, prevented: false, preventDefault() { this.prevented = true; } };
-  folder(dir).dispatch('keydown', ev);
-  return { key, prevented: ev.prevented, ...seen(dir) };
-};
-(async () => {
-  await studioReady();
-  const out = {};
-  appState.workspaceRoot = '/w';
-  await applyOpenedFolder({ name: 'w', root: '/w', files: FILES }, { skipConfirm: true });
-  await settle();
-  out.folderOpened = { current: appState.currentPath, outline: outline(), tree: tree(sideList), rows: rowsUnder(sideList, false).map(row) };
+const isGroup = el => el.tagName === 'DIV';
 
-  out.click = [];
-  folder('Design').dispatch('click', {});
-  out.click.push(seen('Design'));
-  folder('Design').dispatch('click', {});
-  out.click.push(seen('Design'));
-
-  out.keys = [press('docs', 'Enter'), press('docs', ' '), press('docs', 'a'), press('docs', 'Tab')];
-  const docsButtonBefore = folder('docs');
-  press('docs', 'Enter');
-  out.keepsTheButton = folder('docs') === docsButtonBefore;
-  press('docs', 'Enter');
-
-  setDocument({ name: 'network.md', path: '/w/docs/infra/network.md', text: '# n' });
-  folder('Design').dispatch('click', {});
-  renderSidebar(FILES);
-  out.listedWhileANestedFileIsOpen = outline();
-
-  collapseAll();
-  await buildCmdItems().find(i => i.label.endsWith('docs/minutes/2026-12-01.md')).run();
-  await settle();
-  out.fromPalette = outline();
-
-  collapseAll();
-  await openPreviewLink('../infra/network.md');
-  await settle();
-  out.fromPreviewLink = outline();
-
-  collapseAll();
-  projectSearchHitButton({ name: 'Design/Spec.md', path: '/w/Design/Spec.md', line: 1, preview: 'x' }).dispatch('click', {});
-  await settle();
-  out.fromProjectSearch = outline();
-
-  collapseAll();
-  sideFilter.value = 'minutes';
-  sideFilter.dispatch('input', {});
-  out.filtered = outline();
-  sideFilter.value = '';
-  sideFilter.dispatch('input', {});
-  out.filterCleared = outline();
-
-  out.labels = { en: folder('docs').getAttribute('aria-label') };
-  switchStudioLanguage('ja');
-  out.labels.ja = folder('docs').getAttribute('aria-label');
-  out.labels.jaOne = folder('Design').getAttribute('aria-label');
-  process.stdout.write(JSON.stringify(out), () => process.exit(0));
-})().catch(e => { console.error(e); process.exit(1); });
-`;
-
-let observed = null;
-function studioSidebar() {
-  if (observed) return observed;
-  const script = Object.entries({
-    __DOM_STUB__: STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE,
-    __MODULES__: shippedStudioJsInManifestOrder(STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES),
-    __FILES__: JSON.stringify(WORKSPACE_IN_THE_PATH_ORDER_THE_DESKTOP_LISTS),
-  }).reduce((text, [placeholder, value]) => text.replaceAll(placeholder, () => value), HARNESS_WITH_A_DOM_STUB_THAT_KEEPS_CHILDREN);
-  const result = runNodeScript(script, 'test_studio_sidebar.cjs');
-  assert.equal(result.code, 0, result.stderr.slice(-3000));
-  observed = JSON.parse(result.stdout);
-  return observed;
+function row(el) {
+  return {
+    kind: isFolder(el) ? 'folder' : 'file',
+    tag: el.tagName.toLowerCase(),
+    type: el.type,
+    name: textOf(el.querySelector(':scope > .st-side-name')),
+    count: textOf(el.querySelector(':scope > .st-side-count')),
+    depth: el.style.getPropertyValue('--depth'),
+    expanded: el.getAttribute('aria-expanded'),
+    icons: [...el.querySelectorAll('svg')].map(svg => svg.dataset.icon),
+    svgs: el.innerHTML.match(/<svg\b[^>]*>/g) || [],
+    label: el.getAttribute('aria-label'),
+    title: el.title,
+    active: el.classList.contains('active'),
+    className: [...el.classList].filter(c => c !== 'active').join(' '),
+  };
 }
+
+function rowsUnder(parent, shownOnly) {
+  return [...parent.children].flatMap(el => rowsOf(el, shownOnly));
+}
+
+function rowsOf(el, shownOnly) {
+  if (!isGroup(el)) return [el];
+  return shownOnly && el.hidden ? [] : rowsUnder(el, shownOnly);
+}
+
+const FOLDER_MARKERS = { true: 'v ', false: '> ' };
+const marker = r => (r.kind === 'file' ? '- ' : FOLDER_MARKERS[r.expanded]);
+const tree = parent => [...parent.children].map(el => (isGroup(el) ? { hidden: el.hidden, rows: tree(el) } : row(el).name));
+
+function sidebarView(studio) {
+  const { byId, click, window } = studio;
+  const sideList = byId('side-list');
+  const sideFilter = byId('side-filter');
+  const folder = dir => rowsUnder(sideList, false).find(el => isFolder(el) && el.title === dir);
+  const seen = dir => ({ expanded: folder(dir).getAttribute('aria-expanded'), icons: row(folder(dir)).icons, groupHidden: folder(dir).nextElementSibling.hidden });
+  return {
+    sideList,
+    folder,
+    seen,
+    outline: () => rowsUnder(sideList, true).map(row).map(r => '  '.repeat(Number(r.depth)) + marker(r) + r.name + (r.active ? ' *' : '')),
+    collapseAll: () => ['Design', 'docs/infra', 'docs/minutes', 'docs'].filter(dir => folder(dir).getAttribute('aria-expanded') === 'true').forEach(dir => click(folder(dir))),
+    press(dir, key) {
+      folder(dir).focus();
+      return { key, prevented: studio.key(key), ...seen(dir) };
+    },
+    filter(value) {
+      sideFilter.value = value;
+      sideFilter.dispatchEvent(new window.Event('input', { bubbles: true }));
+    },
+  };
+}
+
+async function openTheWorkspace({ binding, settle }, view) {
+  const appState = binding('appState');
+  appState.workspaceRoot = '/w';
+  await binding('applyOpenedFolder')({ name: 'w', root: '/w', files: FILES }, { skipConfirm: true });
+  await settle();
+  return { current: appState.currentPath, outline: view.outline(), tree: tree(view.sideList), rows: rowsUnder(view.sideList, false).map(row) };
+}
+
+function clickAndPressFolders({ binding, click }, view, out) {
+  click(view.folder('Design'));
+  out.click = [view.seen('Design')];
+  click(view.folder('Design'));
+  out.click.push(view.seen('Design'));
+  out.keys = ['Enter', ' ', 'a', 'Tab'].map(key => view.press('docs', key));
+  const docsButtonBefore = view.folder('docs');
+  view.press('docs', 'Enter');
+  out.keepsTheButton = view.folder('docs') === docsButtonBefore;
+  view.press('docs', 'Enter');
+  binding('setDocument')({ name: 'network.md', path: '/w/docs/infra/network.md', text: '# n' });
+  click(view.folder('Design'));
+  binding('renderSidebar')(FILES);
+  out.listedWhileANestedFileIsOpen = view.outline();
+}
+
+async function openFromEverywhere({ binding, click, settle }, view, out) {
+  view.collapseAll();
+  await binding('buildCmdItems')().find(i => i.label.endsWith('docs/minutes/2026-12-01.md')).run();
+  await settle();
+  out.fromPalette = view.outline();
+  view.collapseAll();
+  await binding('openPreviewLink')('../infra/network.md');
+  await settle();
+  out.fromPreviewLink = view.outline();
+  view.collapseAll();
+  click(binding('projectSearchHitButton')({ name: 'Design/Spec.md', path: '/w/Design/Spec.md', line: 1, preview: 'x' }));
+  await settle();
+  out.fromProjectSearch = view.outline();
+}
+
+function filterAndSwitchLanguage({ binding }, view, out) {
+  view.collapseAll();
+  view.filter('minutes');
+  out.filtered = view.outline();
+  view.filter('');
+  out.filterCleared = view.outline();
+  out.labels = { en: view.folder('docs').getAttribute('aria-label') };
+  binding('switchStudioLanguage')('ja');
+  out.labels.ja = view.folder('docs').getAttribute('aria-label');
+  out.labels.jaOne = view.folder('Design').getAttribute('aria-label');
+}
+
+async function watchTheSidebar(studio) {
+  const view = sidebarView(studio);
+  const out = { folderOpened: await openTheWorkspace(studio, view) };
+  clickAndPressFolders(studio, view, out);
+  await openFromEverywhere(studio, view, out);
+  filterAndSwitchLanguage(studio, view, out);
+  return out;
+}
+
+const readTheWorkspace = async (command, args) => (command === 'read_text_file' ? `# ${args.path}\n\nText.\n` : null);
+let observed = null;
+const studioSidebar = () => observed;
+
+beforeAll(async () => {
+  observed = await withStudio({ desktop: readTheWorkspace }, watchTheSidebar);
+});
 
 const rowNamed = (name, kind) => studioSidebar().folderOpened.rows.find(r => r.name === name && r.kind === kind);
 

@@ -11,6 +11,7 @@ import { i18nLanguageFor, i18nLanguages, i18nText } from '../../packages/cli/stu
 import { isUserFacingText, jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
 import { pageScriptFiles, pageScriptSources } from './page-script.js';
 import { REPO, temporaryDirectory } from './run.js';
+import { newWindow } from './studio-dom.js';
 import { PAGE_SCRIPT_DIR } from '../../scripts/minify-js.js';
 
 const I18N_DIR = `${REPO}/packages/cli/i18n`;
@@ -23,10 +24,12 @@ const HTML_SPECIALS = /[<>&"]/;
 const READER_TEXT_KEYS = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress'];
 const readerTextsOf = catalog => Object.fromEntries(READER_TEXT_KEYS.map(key => [key, catalog[`page.reader.${key}`]]));
 const shippedReaderText = () => JSON.parse(readerTextByPageLanguage().slice(1, -1).replace(/\\(.)/g, (_whole, escaped) => (escaped === 'n' ? '\n' : escaped)));
-const READER_TEXT_MODULES = ['schemas/page-data', 'schemas/reader-text', 'reader-text'];
+const READER_TEXT_MODULES = ['dom', 'schemas/page-data', 'schemas/reader-text', 'reader-text'];
 const pageReaderTextIn = lang => {
   const modules = READER_TEXT_MODULES.map(name => classicScriptSource(stripTypeScriptTypes(fs.readFileSync(`${PAGE_SCRIPT_DIR}/${name}.ts`, 'utf-8'))));
-  return vm.runInNewContext(withReaderText(`const rootElement = { lang: ${JSON.stringify(lang)} };\n${modules.join('\n')}\n({ readerText, filledReaderText });`));
+  const window = newWindow();
+  window.document.documentElement.lang = lang;
+  return vm.runInContext(withReaderText(`${modules.join('\n')}\n({ readerText, filledReaderText });`), window);
 };
 
 const EVERY_FINDING = [
