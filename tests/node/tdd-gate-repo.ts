@@ -16,7 +16,7 @@ const FILES: Readonly<Record<string, string>> = {
   'packages/cli/studio/styles/studio.css': 'body {}\n',
   'packages/cli/cli/main.js': '// main\n',
   'packages/cli/bin/dockit.js': '// bin\n',
-  'tests/node/cli.test.js': '// node tests\n',
+  'tests/node/cli.test.ts': '// node tests\n',
   'tests/node/schemas.test.ts': '// node tests\n',
   'packages/cli/cli/schemas/args.ts': '// args\n',
   'scripts/ci-plan.ts': '// ci plan\n',

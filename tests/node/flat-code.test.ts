@@ -134,14 +134,14 @@ test('the goldens are vitest snapshots in tests/fixtures/golden, one file per te
   const config = vitestConfig.test ?? {};
   assert.equal(config.update, 'none', 'no run writes a snapshot, and an obsolete one fails the run, as in CI');
   assert.equal(config.resolveSnapshotPath, goldenSnapshotPath);
-  assert.equal(goldenSnapshotPath(`${REPO}/tests/node/x.test.js`, '.snap'), `${GOLDEN}/x.test.js.snap`);
+  assert.equal(goldenSnapshotPath(`${REPO}/tests/node/x.test.ts`, '.snap'), `${GOLDEN}/x.test.ts.snap`);
   assert.deepEqual(fs.readdirSync(GOLDEN).filter(name => !isASnapshotOfATestFile(name)), [], 'a snapshot file whose test file is gone');
   assert.match(readRepoText('Makefile'), /^update-snapshots: \$\(VITEST\) ## .+\n\t\$\(VITEST\) run --update=all\b/m);
 });
 
 test('make test-node runs the javascript and typescript tests in forked workers, at most half the cores, each with a capped heap, and retries only the timing budgets', () => {
   const config = vitestConfig.test ?? {};
-  assert.deepEqual(config.include, ['tests/node/*.test.{js,ts}']);
+  assert.deepEqual(config.include, ['tests/node/*.test.ts']);
   assert.equal(config.pool, 'forks', 'process.chdir, child processes and servers need a process of their own');
   assert.equal(config.maxWorkers, '50%', 'seven files at once peak at 2.7 GB on an 8-core Mac, four at 1.8 GB in about the same time');
   assert.ok(config.execArgv?.some(argument => /^--max-old-space-size=\d+$/.test(argument)), 'a runaway test fails its worker, not the machine');

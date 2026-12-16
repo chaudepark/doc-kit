@@ -19,12 +19,12 @@ export const RULES: readonly ImplementationRule[] = [
   { glob: 'apps/desktop/src-tauri/src/**/*.rs', pattern: /^apps\/desktop\/src-tauri\/src\/.+\.rs$/, tests: 'rust-or-suites' },
 ];
 
-export const SUITES = /^tests\/(spec\/.+|fixtures\/.+|node\/[^/]+\.test\.[jt]s)$/;
-export const SUITES_TEXT = 'tests/node/*.test.{js,ts}, tests/spec/ or tests/fixtures/';
+export const SUITES = /^tests\/(spec\/.+|fixtures\/.+|node\/[^/]+\.test\.ts)$/;
+export const SUITES_TEXT = 'tests/node/*.test.ts, tests/spec/ or tests/fixtures/';
 
 const TEST_KINDS: readonly TestKind[] = ['suites', 'rust', 'rust-or-suites'];
 const TESTS_OF: Readonly<Record<TestKind, string>> = {
-  suites: 'a change to `tests/node/*.test.{js,ts}`, `tests/spec/` or `tests/fixtures/`',
+  suites: 'a change to `tests/node/*.test.ts`, `tests/spec/` or `tests/fixtures/`',
   rust: "a change inside the file's own `#[cfg(test)]` module",
   'rust-or-suites': 'either of the two above (the IPC contract tests live in `tests/node/desktop-*.test.ts`)',
 };

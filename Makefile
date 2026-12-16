@@ -88,7 +88,7 @@ $(OXLINT) $(ESLINT) $(STYLELINT) $(ROLLDOWN) $(UNCOMMENT) $(TSC) $(VITEST): pack
 	@touch $@
 
 lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the page and CLI scripts and the skill launcher (node --check) and hold JS and TS to the code rules: flat, small, typed, within their layer (oxlint --type-aware, .oxlintrc.json alone), then the syntax rules oxlint lacks (eslint, eslint.config.js alone); JS_FILES= narrows both
-	@for f in packages/cli/src/*.js packages/cli/assets/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
+	@for f in packages/cli/src/*.js packages/cli/assets/*.js packages/cli/bin/*.js skills/doc-kit/scripts/dockit; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
 	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
 	$(ESLINT) --config eslint.config.js --max-warnings 0 --no-warn-ignored $(JS_FILES)
 
@@ -123,7 +123,7 @@ test-rust: ## Run pure-Rust dockit-core unit tests (cargo-nextest, .config/nexte
 	@cargo nextest --version 2>/dev/null | grep -q '^cargo-nextest $(CARGO_NEXTEST_VERSION) ' || { echo "error: make test-rust needs cargo-nextest $(CARGO_NEXTEST_VERSION): cargo install --locked cargo-nextest@$(CARGO_NEXTEST_VERSION)" >&2; exit 1; }
 	cargo nextest run -p dockit-core
 
-test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.{js,ts} in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document: a snapshot in tests/fixtures/golden/ that is missing, differs or no test reads fails the run
+test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.ts in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document: a snapshot in tests/fixtures/golden/ that is missing, differs or no test reads fails the run
 	$(VITEST) run
 
 update-snapshots: $(VITEST) ## Rewrite the golden snapshots (tests/fixtures/golden/) from what the code gives now and drop the ones no test reads (vitest --update=all); only with the compiler change that explains every difference

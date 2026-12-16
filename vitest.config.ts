@@ -5,7 +5,7 @@ export const goldenSnapshotPath = (testPath: string, extension: string): string 
 
 export default defineConfig({
   test: {
-    include: ['tests/node/*.test.{js,ts}'],
+    include: ['tests/node/*.test.ts'],
     pool: 'forks',
     maxWorkers: '50%',
     execArgv: ['--max-old-space-size=512'],
