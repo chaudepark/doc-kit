@@ -550,11 +550,18 @@ test('rebuilds only when the file content changes, not when only its timestamp d
   }
 });
 
+async function holdingThePort(port) {
+  const blocker = net.createServer();
+  const listening = await new Promise(resolve => blocker.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => resolve(true)));
+  if (listening) return blocker;
+  await sleep(50);
+  return holdingThePort(port);
+}
+
 test('when the first port is taken the preview still builds the page once', async () => {
   const dir = scratchDir();
   fs.writeFileSync(path.join(dir, 'a.md'), '# A\n');
-  const blocker = net.createServer();
-  await new Promise(resolve => blocker.listen(4173, '127.0.0.1', resolve).on('error', resolve));
+  const blocker = await holdingThePort(4173);
   const script = `import { cmdPreview } from ${JSON.stringify(`${REPO}/packages/cli/cli/preview.js`)};\nprocess.exitCode = await cmdPreview({ cmd: 'preview', input: ${JSON.stringify(`${dir}/a.md`)} });`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env: CHILD_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
