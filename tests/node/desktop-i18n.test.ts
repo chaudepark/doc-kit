@@ -10,7 +10,6 @@ import {
   i18nCatalogs,
   joinedRustSources,
   readRepoText,
-  repoPath,
   rustSources,
   sorted,
   withoutWhitespace,
@@ -18,7 +17,7 @@ import {
 import { ipcArgumentKeys, nativeMenu } from './desktop-ipc-helpers.ts';
 import { JAPANESE_TEXT, userFacingRustLiterals } from './desktop-rust-literals.ts';
 import { rustFunction } from './rust-syntax.ts';
-import { plistTopLevel } from './schemas/desktop.ts';
+import { readPlistDict } from './schemas/release-plist.ts';
 
 const LITERAL_SCAN_SAMPLE = [
   'fn a() -> &\'static str { let q = \'"\'; let c = \'{\'; "ファイル" }\n',
@@ -116,11 +115,11 @@ test('the desktop language follows the os locale and studio set language rebuild
   assertSetLanguageRebuildsTheMenus(cmdSrc);
   for (const call of ['discard_prompt(', 'handle_quit_request', 'handle_close_request']) assert.ok((libSrc + cmdSrc).includes(call), call);
   assert.ok(!(libSrc + cmdSrc).includes('"doc-kit Studio"'), 'dialog titles read the product name from tauri.conf.json');
-  const plist = plistTopLevel(repoPath(`${SRC_TAURI}/Info.plist`));
+  const plist = readPlistDict(`${SRC_TAURI}/Info.plist`);
   assert.equal(
-    plist.get('CFBundleAllowMixedLocalizations'),
+    plist['CFBundleAllowMixedLocalizations'],
     true,
     'AppKit\'s own menu items (Close All, Start Dictation, Emoji & Symbols) and panels follow the OS language',
   );
-  assert.ok(!plist.has('CFBundleLocalizations'), 'a new catalog in packages/cli/i18n needs no Info.plist edit');
+  assert.ok(!Object.hasOwn(plist, 'CFBundleLocalizations'), 'a new catalog in packages/cli/i18n needs no Info.plist edit');
 });

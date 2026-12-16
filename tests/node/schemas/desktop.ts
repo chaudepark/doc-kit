@@ -2,7 +2,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 export type JsonRecord = Readonly<Record<string, unknown>>;
 export type Catalog = Readonly<Record<string, string>>;
-export type PlistValue = boolean | string;
 
 const isRecord = (value: unknown): value is JsonRecord => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -40,51 +39,3 @@ export function readCatalogs(dir: string): ReadonlyMap<string, Catalog> {
 }
 
 export const pngWidth = (path: string): number => readFileSync(path).readUInt32BE(16);
-
-const PLIST_ENTRY = /\s*<key>([^<]*)<\/key>\s*<(\w+)(\/?)>/y;
-const PLIST_TOP_DICT = /<plist[^>]*>\s*<dict>/;
-
-function elementEnd(xml: string, name: string, from: number): number {
-  let depth = 1;
-  for (const tag of xml.slice(from).matchAll(new RegExp(`<(/?)${name}>`, 'g'))) {
-    depth += tag[1] === '/' ? -1 : 1;
-    if (depth === 0) return from + tag.index + tag[0].length;
-  }
-  throw new TypeError(`<${name}> is never closed`);
-}
-
-function plistLeaf(name: string, selfClosing: boolean): PlistValue {
-  if (selfClosing && name === 'true') return true;
-  if (selfClosing && name === 'false') return false;
-  return `<${name}>`;
-}
-
-interface PlistEntry {
-  readonly key: string;
-  readonly value: PlistValue;
-  readonly end: number;
-}
-
-function plistEntry(xml: string, from: number): PlistEntry | undefined {
-  PLIST_ENTRY.lastIndex = from;
-  const found = PLIST_ENTRY.exec(xml);
-  if (found === null) return undefined;
-  const [, key = '', name = '', slash = ''] = found;
-  if (slash === '/') return { key, value: plistLeaf(name, true), end: PLIST_ENTRY.lastIndex };
-  const end = elementEnd(xml, name, PLIST_ENTRY.lastIndex);
-  const inner = xml.slice(PLIST_ENTRY.lastIndex, end - `</${name}>`.length);
-  return { key, value: name === 'string' ? inner : plistLeaf(name, false), end };
-}
-
-export function plistTopLevel(path: string): ReadonlyMap<string, PlistValue> {
-  const xml = readFileSync(path, 'utf-8');
-  const top = PLIST_TOP_DICT.exec(xml);
-  if (top === null) throw new TypeError(`${path} holds no top-level <dict>`);
-  const entries = new Map<string, PlistValue>();
-  let entry = plistEntry(xml, top.index + top[0].length);
-  while (entry !== undefined) {
-    entries.set(entry.key, entry.value);
-    entry = plistEntry(xml, entry.end);
-  }
-  return entries;
-}

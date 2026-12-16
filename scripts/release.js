@@ -133,9 +133,9 @@ function parseJson(text) {
   }
 }
 
-export function workspaceVersion(text, label = 'Cargo.toml') {
+export function workspaceVersion(text) {
   const version = parseToml(text).workspace?.package?.version;
-  if (typeof version !== 'string') throw new ReleaseError(`missing [workspace.package].version in ${label}`);
+  if (typeof version !== 'string') throw new ReleaseError('could not find version key under [workspace.package]');
   return version;
 }
 

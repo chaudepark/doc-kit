@@ -15,6 +15,7 @@ import { getVersion } from '../../packages/cli/cli/version.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { buildPackage } from '../../scripts/build-package.js';
 import { DOCKIT_JS, NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
+import { cargoWorkspaceVersion } from './schemas/release-cargo.ts';
 
 const USER_COMMANDS = ['html', 'pdf', 'check', 'new', 'studio', 'preview', 'guide'];
 const MAINTAINER_COMMANDS = ['playground', 'minify', 'bench'];
@@ -550,16 +551,6 @@ describe.skipIf(NEEDS_TSC)('checkout only defaults fail cleanly outside checkout
     assert.deepEqual(fs.readdirSync(work), ['custom.css']);
   });
 });
-
-function cargoWorkspaceVersion() {
-  let inWorkspacePackage = false;
-  for (const line of readRepo('Cargo.toml').split('\n').map(text => text.trim())) {
-    if (line.startsWith('[')) inWorkspacePackage = line === '[workspace.package]';
-    const m = inWorkspacePackage ? line.match(/^version\s*=\s*"([^"]+)"/) : null;
-    if (m) return m[1];
-  }
-  throw new Error('missing [workspace.package].version in Cargo.toml');
-}
 
 test('cli version flags', () => {
   const expected = `dockit ${cargoWorkspaceVersion()}`;

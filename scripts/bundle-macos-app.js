@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as plist from 'plist';
-import { workspaceVersion } from './release.js';
+import { parse as parseToml } from 'smol-toml';
 
 const REPO = path.dirname(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))));
 const SRC_TAURI = path.join(REPO, 'apps', 'desktop', 'src-tauri');
@@ -31,7 +31,11 @@ export function runCli(main) {
 
 export const formatMb = bytes => (bytes / MB).toFixed(2);
 
-export const readWorkspaceVersion = (cargoToml = path.join(REPO, 'Cargo.toml')) => workspaceVersion(fs.readFileSync(cargoToml, 'utf-8'), cargoToml);
+export function readWorkspaceVersion(cargoToml = path.join(REPO, 'Cargo.toml')) {
+  const version = parseToml(fs.readFileSync(cargoToml, 'utf-8')).workspace?.package?.version;
+  if (typeof version !== 'string') throw new Error(`missing [workspace.package].version in ${cargoToml}`);
+  return version;
+}
 
 export const readTauriConfig = (confPath = path.join(SRC_TAURI, 'tauri.conf.json')) => JSON.parse(fs.readFileSync(confPath, 'utf-8'));
 
