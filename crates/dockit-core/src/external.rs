@@ -97,12 +97,12 @@ fn check_text_as_typed(raw: &str) -> Result<(), ExternalUrlError> {
     Ok(())
 }
 
-fn text_after_http_or_https_scheme_as_typed_without_lenient_repair(raw: &str) -> Option<&str> {
-    let lower = raw.get(..8).unwrap_or(raw).to_ascii_lowercase();
+fn text_after_http_or_https_scheme_as_typed_without_lenient_repair(typed: &str) -> Option<&str> {
+    let lower = typed.get(..8).unwrap_or(typed).to_ascii_lowercase();
     if lower.starts_with("http://") {
-        return Some(&raw[7..]);
+        return Some(&typed[7..]);
     }
-    lower.starts_with("https://").then(|| &raw[8..])
+    lower.starts_with("https://").then(|| &typed[8..])
 }
 
 fn host_follows_the_double_slash_directly(after_scheme: &str) -> bool {
