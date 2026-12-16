@@ -4,12 +4,10 @@ use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+
+use tempfile::{NamedTempFile, TempPath};
 
 use crate::i18n::Language;
-
-static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub const MAX_TEXT_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -364,59 +362,17 @@ fn has_multiple_hard_links(_meta: &fs::Metadata) -> bool {
     false
 }
 
-struct TempFileRemovedOnDropUnlessDisarmed {
-    path: PathBuf,
-    armed: bool,
-}
-
-impl TempFileRemovedOnDropUnlessDisarmed {
-    fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
+fn create_temp_in_dir(parent: &Path, for_a_new_file: bool) -> io::Result<NamedTempFile> {
+    let mut temp = tempfile::Builder::new();
+    temp.prefix(".dockit-tmp-").suffix(".tmp");
+    #[cfg(unix)]
+    if for_a_new_file {
+        use std::os::unix::fs::PermissionsExt;
+        temp.permissions(fs::Permissions::from_mode(0o666));
     }
-
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for TempFileRemovedOnDropUnlessDisarmed {
-    fn drop(&mut self) {
-        if self.armed {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
-}
-
-fn create_temp_in_dir(
-    parent: &Path,
-    restricted_mode: bool,
-) -> io::Result<(fs::File, TempFileRemovedOnDropUnlessDisarmed)> {
-    let pid = std::process::id();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let mut last_err = None;
-    for _ in 0..32 {
-        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp_path = parent.join(format!(".dockit-tmp-{pid}-{seq}-{nanos}.tmp"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        if restricted_mode {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        #[cfg(not(unix))]
-        let _ = restricted_mode;
-        match opts.open(&tmp_path) {
-            Ok(file) => return Ok((file, TempFileRemovedOnDropUnlessDisarmed::new(tmp_path))),
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-                last_err = Some(err);
-            }
-            Err(err) => return Err(err),
-        }
-    }
-    Err(last_err.unwrap_or_else(|| io::Error::from(io::ErrorKind::AlreadyExists)))
+    #[cfg(not(unix))]
+    let _ = for_a_new_file;
+    temp.tempfile_in(parent)
 }
 
 #[cfg(target_os = "macos")]
@@ -510,48 +466,47 @@ fn write_in_place_when_the_directory_refuses_temp_files(
     }
 }
 
-fn close_before_rename_or_hard_link_as_windows_requires(file: fs::File) {
-    drop(file);
+fn close_before_the_rename_as_windows_requires(temp: NamedTempFile) -> TempPath {
+    temp.into_temp_path()
 }
 
 fn replace_the_checked_file_if_unchanged(
     canon: &Path,
     checked: CheckedFile,
-    temp: &mut TempFileRemovedOnDropUnlessDisarmed,
+    temp: TempPath,
 ) -> Result<(), ScopeError> {
     let now = check_without_following_symlinks(canon)?;
     reject_symlinked_or_non_regular_final_component(&now.meta)?;
     if !still_the_checked_file_closing_both_before_the_rename(checked, now) {
         return Err(ScopeError::AccessDenied);
     }
-    fs::rename(&temp.path, canon)?;
-    temp.disarm();
-    Ok(())
+    temp.persist(canon).map_err(|e| ScopeError::Io(e.error))
 }
 
-fn rename_on_filesystems_without_hard_links(
+fn ensure_still_absent(canon: &Path) -> Result<(), ScopeError> {
+    match fs::symlink_metadata(canon) {
+        Err(err) if is_not_found(&err) => Ok(()),
+        _ => Err(ScopeError::AccessDenied),
+    }
+}
+
+fn rename_where_the_filesystem_cannot_refuse_to_overwrite(
     canon: &Path,
-    temp: &mut TempFileRemovedOnDropUnlessDisarmed,
+    temp: TempPath,
 ) -> Result<(), ScopeError> {
-    fs::rename(&temp.path, canon)?;
-    temp.disarm();
-    Ok(())
+    ensure_still_absent(canon)?;
+    temp.persist(canon).map_err(|e| ScopeError::Io(e.error))
 }
 
 fn create_the_new_file_without_overwriting_one_created_meanwhile(
     canon: &Path,
-    temp: &mut TempFileRemovedOnDropUnlessDisarmed,
+    temp: TempPath,
 ) -> Result<(), ScopeError> {
-    let still_absent = matches!(fs::symlink_metadata(canon), Err(ref err) if is_not_found(err));
-    if !still_absent {
-        return Err(ScopeError::AccessDenied);
-    }
-    match fs::hard_link(&temp.path, canon) {
+    ensure_still_absent(canon)?;
+    match temp.persist_noclobber(canon) {
         Ok(()) => Ok(()),
-        Err(link_err) if link_err.kind() == io::ErrorKind::AlreadyExists => {
-            Err(ScopeError::Io(link_err))
-        }
-        Err(_) => rename_on_filesystems_without_hard_links(canon, temp),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Err(ScopeError::Io(e.error)),
+        Err(e) => rename_where_the_filesystem_cannot_refuse_to_overwrite(canon, e.path),
     }
 }
 
@@ -577,8 +532,8 @@ fn write_atomic_canonical(canon: &Path, content: &str) -> Result<(), ScopeError>
         return write_in_place_verified(canon, checked, content);
     }
 
-    let (mut temp_file, mut temp) = match create_temp_in_dir(parent, existing.is_some()) {
-        Ok(pair) => pair,
+    let mut temp = match create_temp_in_dir(parent, existing.is_none()) {
+        Ok(temp) => temp,
         Err(err) => {
             return write_in_place_when_the_directory_refuses_temp_files(
                 canon,
@@ -589,16 +544,16 @@ fn write_atomic_canonical(canon: &Path, content: &str) -> Result<(), ScopeError>
         }
     };
     if let Some(checked) = &existing {
-        preserve_file_metadata(&temp_file, &checked.meta);
+        preserve_file_metadata(temp.as_file(), &checked.meta);
     }
-    temp_file.write_all(content.as_bytes())?;
-    temp_file.sync_all()?;
-    close_before_rename_or_hard_link_as_windows_requires(temp_file);
+    temp.write_all(content.as_bytes())?;
+    temp.as_file().sync_all()?;
+    let temp = close_before_the_rename_as_windows_requires(temp);
 
     ensure_parent_unchanged_since_check(canon)?;
     match existing {
-        Some(checked) => replace_the_checked_file_if_unchanged(canon, checked, &mut temp)?,
-        None => create_the_new_file_without_overwriting_one_created_meanwhile(canon, &mut temp)?,
+        Some(checked) => replace_the_checked_file_if_unchanged(canon, checked, temp)?,
+        None => create_the_new_file_without_overwriting_one_created_meanwhile(canon, temp)?,
     }
     sync_the_directory_entry(parent);
     Ok(())
@@ -1162,6 +1117,60 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_gets_the_mode_any_new_file_gets_not_the_private_temp_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root_dir = temp_dir("atomic-new-mode");
+        let root = root_dir.path();
+        let reference = root.join("reference.md");
+        fs::write(&reference, "made by fs::write").unwrap();
+        let saved = root.join("saved.md");
+        scope_over(root)
+            .write_authorized(&saved, "made by a save")
+            .unwrap();
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&saved), mode(&reference));
+        assert_eq!(fs::read_to_string(&saved).unwrap(), "made by a save");
+    }
+
+    #[test]
+    fn a_new_file_never_overwrites_one_created_after_the_check() {
+        let root_dir = temp_dir("atomic-noclobber");
+        let root = root_dir.path();
+        let doc = root.join("doc.md");
+        let temp = create_temp_in_dir(root, true).unwrap().into_temp_path();
+        let temp_name = temp.to_path_buf();
+        fs::write(&doc, "created meanwhile").unwrap();
+        assert!(matches!(
+            create_the_new_file_without_overwriting_one_created_meanwhile(&doc, temp),
+            Err(ScopeError::AccessDenied)
+        ));
+        assert_eq!(fs::read_to_string(&doc).unwrap(), "created meanwhile");
+        assert!(!temp_name.exists(), "the temp file is removed");
+    }
+
+    #[test]
+    fn a_new_file_falls_back_to_a_checked_rename_only_where_no_clobber_is_unsupported() {
+        let root_dir = temp_dir("atomic-noclobber-fallback");
+        let root = root_dir.path();
+        let doc = root.join("doc.md");
+        let temp = create_temp_in_dir(root, true).unwrap().into_temp_path();
+        rename_where_the_filesystem_cannot_refuse_to_overwrite(&doc, temp).unwrap();
+        assert!(doc.is_file());
+
+        let late = create_temp_in_dir(root, true).unwrap().into_temp_path();
+        let late_name = late.to_path_buf();
+        fs::write(&doc, "kept").unwrap();
+        assert!(matches!(
+            rename_where_the_filesystem_cannot_refuse_to_overwrite(&doc, late),
+            Err(ScopeError::AccessDenied)
+        ));
+        assert_eq!(fs::read_to_string(&doc).unwrap(), "kept");
+        assert!(!late_name.exists());
+    }
+
     #[test]
     fn fallback_predicate_only_triggers_on_permission_denied() {
         assert!(may_fall_back_to_in_place_write(&io::Error::new(
@@ -1185,7 +1194,7 @@ mod tests {
     #[test]
     fn atomic_write_preserves_creation_time_on_macos() {
         use std::os::macos::fs::FileTimesExt;
-        use std::time::Duration;
+        use std::time::{Duration, SystemTime};
 
         let root_dir = temp_dir("atomic-birthtime");
         let root = root_dir.path();
