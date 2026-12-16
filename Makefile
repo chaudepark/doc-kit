@@ -19,6 +19,7 @@ OXC_MINIFY := node_modules/oxc-minify/package.json
 TSC := node_modules/.bin/tsc
 VITEST := node_modules/.bin/vitest
 CARGO_DENY_VERSION := 0.22.3
+CARGO_NEXTEST_VERSION := 0.9.152
 TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts' 'vitest.config.ts')
 COMMENT_SCOPE ?=
 JS_FILES ?= vitest.config.ts packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
@@ -118,8 +119,9 @@ lint-commit: ## Validate every commit message in COMMIT_RANGE against Convention
 		echo "(skip) not a git worktree — commit-msg lint skipped"; \
 	fi
 
-test-rust: ## Run pure-Rust dockit-core unit tests
-	cargo test -p dockit-core
+test-rust: ## Run pure-Rust dockit-core unit tests (cargo-nextest, .config/nextest.toml: at most 4 test threads); the crate has no doctests, which nextest does not run
+	@cargo nextest --version 2>/dev/null | grep -q '^cargo-nextest $(CARGO_NEXTEST_VERSION) ' || { echo "error: make test-rust needs cargo-nextest $(CARGO_NEXTEST_VERSION): cargo install --locked cargo-nextest@$(CARGO_NEXTEST_VERSION)" >&2; exit 1; }
+	cargo nextest run -p dockit-core
 
 test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.{js,ts} in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document
 	$(VITEST) run

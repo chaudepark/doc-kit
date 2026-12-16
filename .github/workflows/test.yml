@@ -107,6 +107,10 @@ jobs:
       - name: make lint-rust
         shell: bash
         run: make lint-rust
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-nextest@0.9.152
       - name: make test-rust
         shell: bash
         run: make test-rust

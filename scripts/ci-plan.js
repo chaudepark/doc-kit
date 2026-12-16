@@ -15,6 +15,7 @@ const RUST_BUILD_INPUT_FILES = new Set([
   'rustfmt.toml',
   'clippy.toml',
   'deny.toml',
+  '.config/nextest.toml',
   '.gitattributes',
   'scripts/bundle-macos-app.js',
   'scripts/collect-release-assets.js',
