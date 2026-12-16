@@ -59,7 +59,7 @@ function renderSlash(q) {
   slashFiltered = slashItems().filter(it => !ql || it.kw.toLowerCase().includes(ql) || it.name.includes(q) || it.key.includes(ql));
   if (!slashFiltered.length) { closeSlash(); return; }
   slashIdx = Math.min(slashIdx, slashFiltered.length - 1);
-  slashMenu.innerHTML = slashFiltered.map((it, i) => `<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${esc(it.name)}</span><span class="st-menu-sub">${esc(it.sub)}</span></button>`).join('');
+  slashMenu.innerHTML = unwrapMarkup(html`${slashFiltered.map((it, i) => html`<button type="button" class="st-menu-item${i === slashIdx ? ' active' : ''}" role="option" id="slash-opt-${i}" aria-selected="${i === slashIdx}" tabindex="-1" data-slash-i="${i}"><span>${it.name}</span><span class="st-menu-sub">${it.sub}</span></button>`)}`);
   editor.setAttribute('aria-activedescendant', 'slash-opt-' + slashIdx);
   slashMenu.querySelectorAll('[data-slash-i]').forEach(b => b.addEventListener('mousedown', ev => { ev.preventDefault(); insertSnippet(slashFiltered[+b.dataset.slashI].key, true); }));
   const below = editorLineTop(editor.selectionStart) + editorLineHeight() - editor.scrollTop;
@@ -131,8 +131,8 @@ function renderCmdList() {
   const all = buildCmdItems();
   cmdItems = q ? all.filter(x => (x.label + ' ' + x.group + ' ' + (x.kw || '')).toLowerCase().includes(q)) : all.slice(0, 18);
   cmdIdx = Math.max(0, Math.min(cmdIdx, cmdItems.length - 1));
-  if (!cmdItems.length) { cmdList.innerHTML = `<div class="st-side-empty">${esc(uiText('palette.noMatch'))}</div>`; return; }
-  cmdList.innerHTML = cmdItems.map((it, i) => `<button type="button" class="st-cmd-item${i === cmdIdx ? ' active' : ''}" data-cmd-i="${i}"><span>${esc(it.label)}</span><span class="st-cmd-meta"><span>${esc(it.group)}</span>${it.kbd ? `<span class="st-kbd">${esc(it.kbd)}</span>` : ''}</span></button>`).join('');
+  if (!cmdItems.length) { cmdList.innerHTML = unwrapMarkup(html`<div class="st-side-empty">${uiText('palette.noMatch')}</div>`); return; }
+  cmdList.innerHTML = unwrapMarkup(html`${cmdItems.map((it, i) => html`<button type="button" class="st-cmd-item${i === cmdIdx ? ' active' : ''}" data-cmd-i="${i}"><span>${it.label}</span><span class="st-cmd-meta"><span>${it.group}</span>${it.kbd ? html`<span class="st-kbd">${it.kbd}</span>` : ''}</span></button>`)}`);
   cmdList.querySelectorAll('[data-cmd-i]').forEach(b => b.addEventListener('click', () => { const it = cmdItems[+b.dataset.cmdI]; closeCmd(); it?.run(); }));
 }
 

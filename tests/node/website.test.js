@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { contrastRatio } from '../../packages/cli/cli/css.js';
+import { declarationList } from './css-ast.js';
 import { REPO } from './run.js';
 
 const WEB = `${REPO}/apps/web`;
 const read = file => fs.readFileSync(file, 'utf-8');
 const TIDES = `${WEB}/tides.css`;
-const TOKEN_USERS = ['site.css', 'site.js', 'tides-sea.js', 'index.html'];
+const TOKEN_USERS = ['site.js', 'tides-sea.js', 'index.html'];
 const SEA_JS = `${WEB}/tides-sea.js`;
 const CORE_PALETTE = {
   '--tide-abyss': '#071226',
@@ -19,9 +20,8 @@ const CORE_PALETTE = {
 const TIDE_TOKEN_NAME = /--tide-[\w-]+/g;
 
 const RAW_COLOR = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/g;
-const DARK_BLOCK = /(?<![\w\]-]):root\s*\{([^}]*)\}/;
-const LIGHT_BLOCK = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
-const DECLARATION = /(--[\w-]+)\s*:\s*([^;]+);/g;
+const DARK_BLOCK = ':root';
+const LIGHT_BLOCK = ':root[data-theme="light"]';
 const VAR_REFERENCE = /var\((--[\w-]+)\)/g;
 const HEX = /^#([0-9a-fA-F]{6})$/;
 const ALPHA_MIX = /^color-mix\(in srgb,\s*(#[0-9a-fA-F]{6})\s+([\d.]+)%,\s*transparent\)$/;
@@ -47,18 +47,12 @@ const CONTRAST_PAIRS = [
   ['--hero-cta-ink', '--hero-cta-hover', AA],
 ];
 
-const declarations = block => new Map([...block.matchAll(DECLARATION)].map(([, name, value]) => [name, value.trim()]));
-
-function themeBlock(css, pattern, theme) {
-  const match = pattern.exec(css);
-  assert.ok(match, `tides.css has no ${theme} theme block`);
-  return declarations(match[1]);
-}
+const themeBlock = (css, selector) => new Map(declarationList(css, selector).filter(([name]) => name.startsWith('--')));
 
 function themes() {
   const css = read(TIDES);
-  const dark = themeBlock(css, DARK_BLOCK, 'dark');
-  const light = new Map([...dark, ...themeBlock(css, LIGHT_BLOCK, 'light')]);
+  const dark = themeBlock(css, DARK_BLOCK);
+  const light = new Map([...dark, ...themeBlock(css, LIGHT_BLOCK)]);
   return { dark, light };
 }
 
@@ -101,7 +95,7 @@ function contrastFailures([theme, tokens]) {
 
 test('the website takes every colour from tides css', () => {
   const offenders = TOKEN_USERS.flatMap(rawColorsIn);
-  assert.deepEqual(offenders, [], 'colours live in apps/web/tides.css; use a token there');
+  assert.deepEqual(offenders, [], 'colours live in apps/web/tides.css; use a token there (stylelint holds site.css: make lint-css)');
 });
 
 test('every token the website uses is defined in tides css', () => {
@@ -160,7 +154,7 @@ test('tide blue is never text on the light theme', () => {
 });
 
 test('the hero is the same dark sea in both themes', () => {
-  const light = themeBlock(read(TIDES), LIGHT_BLOCK, 'light');
+  const light = themeBlock(read(TIDES), LIGHT_BLOCK);
   assert.deepEqual([...light.keys()].filter(name => name.startsWith('--hero-')), [], 'hero tokens are shared, not themed');
 });
 

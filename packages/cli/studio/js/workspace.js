@@ -39,7 +39,7 @@ async function runProjectSearch() {
   if (appState.sideTab !== 'search') return;
   const q = (projSearchIn.value || '').trim();
   const whyProjectSearchCannotRun = projectSearchCannotRunNotice(q);
-  if (whyProjectSearchCannotRun) { sideList.innerHTML = whyProjectSearchCannotRun; return; }
+  if (whyProjectSearchCannotRun) { sideList.innerHTML = unwrapMarkup(whyProjectSearchCannotRun); return; }
   const seq = ++projSeq;
   let hits;
   try {
@@ -52,7 +52,7 @@ async function runProjectSearch() {
   showProjectSearchHits(hits);
 }
 
-const sideNotice = key => `<div class="st-side-empty" data-i18n="${key}">${esc(uiText(key))}</div>`;
+const sideNotice = key => html`<div class="st-side-empty" data-i18n="${key}">${uiText(key)}</div>`;
 
 function projectSearchCannotRunNotice(q) {
   if (!appState.workspaceRoot) return sideNotice('search.needsFolder');
@@ -62,7 +62,7 @@ function projectSearchCannotRunNotice(q) {
 }
 
 function showProjectSearchHits(hits) {
-  if (!hits.length) { sideList.innerHTML = sideNotice('search.noMatch'); return; }
+  if (!hits.length) { sideList.innerHTML = unwrapMarkup(sideNotice('search.noMatch')); return; }
   sideList.innerHTML = '';
   hits.forEach(h => sideList.appendChild(projectSearchHitButton(h)));
 }
@@ -71,7 +71,7 @@ function projectSearchHitButton(h) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'st-hit';
-  b.innerHTML = `<span class="st-hit-file">${esc(h.name)}:${h.line}</span><span class="st-hit-txt">${esc(h.preview)}</span>`;
+  b.innerHTML = unwrapMarkup(html`<span class="st-hit-file">${h.name}:${h.line}</span><span class="st-hit-txt">${h.preview}</span>`);
   b.addEventListener('click', async () => { if (await openByPath(h.path, h.name)) jumpToLine(h.line); });
   return b;
 }
@@ -83,7 +83,7 @@ function openProjectSearch() {
   projSearchIn.select();
 }
 
-const SIDEBAR_ICON_SVG = (cls, name, paths) => `<svg class="${cls}" data-icon="${name}" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+const SIDEBAR_ICON_SVG = (cls, name, paths) => html`<svg class="${cls}" data-icon="${name}" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths.map(d => html`<path d="${d}"/>`)}</svg>`;
 const SIDEBAR_ICONS = {
   chevron: SIDEBAR_ICON_SVG('st-side-chevron', 'chevron', ['M6 4l4 4-4 4']),
   folderClosed: SIDEBAR_ICON_SVG('st-side-icon', 'folder-closed', ['M2 4.5A1.5 1.5 0 013.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z']),
@@ -98,7 +98,7 @@ function renderSidebar(files, folderName) {
   if (folderName) showText(sideTitle, folderName);
   if (appState.sideTab !== 'files') return;
   const list = sidebarFilesMatchingFilter();
-  if (!list.length) { sideList.innerHTML = sidebarNothingToListNotice(); return; }
+  if (!list.length) { sideList.innerHTML = unwrapMarkup(sidebarNothingToListNotice()); return; }
   sideList.innerHTML = '';
   appendSidebarRows(sideList, sidebarTree(list), 0);
 }
@@ -194,8 +194,7 @@ function toggleSidebarFolder(dir) {
 
 function showSidebarFolder(b, group, folder, open) {
   b.setAttribute('aria-expanded', open ? 'true' : 'false');
-  b.innerHTML = SIDEBAR_ICONS.chevron + (open ? SIDEBAR_ICONS.folderOpen : SIDEBAR_ICONS.folderClosed)
-    + `<span class="st-side-name">${esc(folder.name)}</span><span class="st-side-count">${folder.count}</span>`;
+  b.innerHTML = unwrapMarkup(html`${SIDEBAR_ICONS.chevron}${open ? SIDEBAR_ICONS.folderOpen : SIDEBAR_ICONS.folderClosed}<span class="st-side-name">${folder.name}</span><span class="st-side-count">${folder.count}</span>`);
   group.hidden = !open;
 }
 
@@ -210,7 +209,7 @@ function sidebarRowButton(className, depth, title) {
 
 function sidebarFileButton(f, depth) {
   const b = sidebarRowButton('st-side-item' + (f.path === appState.currentPath ? ' active' : ''), depth, f.path);
-  b.innerHTML = `${SIDEBAR_ICONS.file}<span class="st-side-name">${esc(f.base || f.name)}</span>`;
+  b.innerHTML = unwrapMarkup(html`${SIDEBAR_ICONS.file}<span class="st-side-name">${f.base || f.name}</span>`);
   b.addEventListener('click', () => openByPath(f.path, f.name));
   return b;
 }

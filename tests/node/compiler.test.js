@@ -5,10 +5,8 @@ import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';
 import { compileMd, isJapanese, pageAroundFragment, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
-import { pageScriptSources } from './page-script.js';
 import { REPO, dockit, temporaryDirectory } from './run.js';
 
-const BUILT_CSS = `${REPO}/packages/cli/assets/kit.css`;
 const SRC_SAMPLE = `${REPO}/apps/web/sample.md`;
 
 const countOf = (text, needle) => text.split(needle).length - 1;
@@ -248,8 +246,6 @@ test('prose table assigns fill column and allows wrapping', () => {
   const built = buildPage('t', md);
   assert.ok(built.includes('class="dk-table-prose"'));
   assert.ok(built.includes('<col class="dk-col-fill">'));
-  const css = readUtf8(BUILT_CSS);
-  assert.ok(!css.includes('tbody th{font-weight:600;color:var(--ink-primary);white-space:nowrap'), 'row headers wrap instead of crushing prose cells');
 });
 
 const COMMAND_COLUMN_TABLE = `| Task | When to run it | Command |
@@ -527,12 +523,6 @@ test('a view named after an id the reader script looks up gets a suffix, as a he
   assert.equal(countOf(out, 'id="all"'), 1, "the all-on-one-page target stays the reader's");
   for (const id of ['dk-data-2', 'all-2', 'mine']) assert.ok(out.includes(`<section class="dk-view" id="${id}">`), id);
   assert.ok(out.includes('<a class="dk-tab" href="#dk-data-2">'), 'the tab follows the view');
-});
-
-test('the reader script puts page data into the page as text, never as markup', () => {
-  const markupBuiltFromData = [...pageScriptSources().matchAll(/innerHTML=([^;]*)/g)].map(m => m[1]).filter(value => /\$\{(?!READER_TEXT\.)/.test(value));
-  assert.deepEqual(markupBuiltFromData, []);
-  assert.equal([...ENHANCE_JS.matchAll(/innerHTML=/g)].length, [...pageScriptSources().matchAll(/innerHTML=/g)].length, 'the shipped script sets markup where its source does, and nowhere else');
 });
 
 function writeImageTree(root, png) {

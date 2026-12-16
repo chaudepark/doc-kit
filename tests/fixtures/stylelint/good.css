@@ -1,0 +1,17 @@
+.dk-toc {
+  overflow-wrap: anywhere;
+  order: 2;
+}
+
+.dk-toc-title {
+  text-transform: uppercase;
+}
+
+.dk-tab[aria-current="page"] {
+  color: var(--accent);
+}
+
+.st-side-title {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

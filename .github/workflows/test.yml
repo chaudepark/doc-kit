@@ -52,6 +52,8 @@ jobs:
         run: make lint-comments
       - name: make lint-js
         run: make lint-js
+      - name: make lint-css
+        run: make lint-css
       - name: make typecheck
         run: make typecheck
       - name: make test-node

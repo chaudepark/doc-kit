@@ -1,0 +1,5 @@
+.hero {
+  color: var(--accent);
+  background: linear-gradient(90deg, transparent, var(--hero-tagline-line));
+  border-color: currentcolor;
+}

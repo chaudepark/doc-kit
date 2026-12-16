@@ -1,7 +1,8 @@
 import { uiText } from './language.ts';
 import { datasetOf, pageElement } from './schemas/page.ts';
 import { saveEditorFontSize } from './schemas/settings.ts';
-import { appState, docBody, docButton, docPop, editor, esc, showToast } from './state.ts';
+import { html, unwrapMarkup, type Markup } from './markup.ts';
+import { appState, docBody, docButton, docPop, editor, showToast } from './state.ts';
 
 type EditorWarning = { readonly line: number; readonly message: string };
 type EditorMark = { readonly line: number; readonly rects: readonly DOMRect[] };
@@ -34,17 +35,20 @@ function warningsByLine(warnings: Iterable<EditorWarning>): Map<number, string[]
   return byLine;
 }
 
-function markedEditorLine(text: string, line: number): string {
+function markedEditorLine(text: string, line: number): Markup {
   const start = text.length - text.trimStart().length;
   const end = text.trimEnd().length;
-  if (end <= start) return `<span class="st-ed-warn" data-line="${line}">${esc(text)}</span>`;
-  return `${esc(text.slice(0, start))}<span class="st-ed-warn" data-line="${line}">${esc(text.slice(start, end))}</span>${esc(text.slice(end))}`;
+  if (end <= start) return html`<span class="st-ed-warn" data-line="${line}">${text}</span>`;
+  return html`${text.slice(0, start)}<span class="st-ed-warn" data-line="${line}">${text.slice(start, end)}</span>${text.slice(end)}`;
 }
 
-function editorMarksHtml(value: string, byLine: ReadonlyMap<number, readonly string[]>): string {
+const editorMarksLine = (byLine: ReadonlyMap<number, readonly string[]>) => (text: string, index: number): Markup =>
+  html`${index ? '\n' : ''}${byLine.has(index + 1) ? markedEditorLine(text, index + 1) : text}`;
+
+function editorMarksHtml(value: string, byLine: ReadonlyMap<number, readonly string[]>): Markup {
   const lines = value.split('\n');
   const last = Math.min(lines.length, Math.max(0, ...byLine.keys()));
-  return lines.slice(0, last).map((text, index) => (byLine.has(index + 1) ? markedEditorLine(text, index + 1) : esc(text))).join('\n');
+  return html`${lines.slice(0, last).map(editorMarksLine(byLine))}`;
 }
 
 const cssPixels = (amount: number): string => `${amount}px`;
@@ -74,7 +78,7 @@ function markWarningsInEditor(warnings: Iterable<EditorWarning>): void {
   editorWarningsByLine = warningsByLine(warnings);
   hideEditorTip();
   edMarks.hidden = editorWarningsByLine.size === 0;
-  edMarksText.innerHTML = editorMarksHtml(editor.value, editorWarningsByLine);
+  edMarksText.innerHTML = unwrapMarkup(editorMarksHtml(editor.value, editorWarningsByLine));
   layoutEditorMarks();
 }
 

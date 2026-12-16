@@ -24,11 +24,6 @@ export function studioModuleJs(name) {
   return classicScriptSource(file.endsWith('.ts') ? stripTypeScriptTypes(source) : source);
 }
 
-export const STUDIO_JS_PREAMBLE = String.raw`const KIT_CSS = ''; const KIT_JS = '';
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const visW = s => [...s.replace(/<[^>]+>|[\x60*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
-`;
-
 export const STUDIO_SCRIPTS_SHIPPED = `${REPO}/packages/cli/studio/${STUDIO_SCRIPTS_FILE}`;
 const SHIPPED_STUDIO_SCRIPTS = JSON.parse(fs.readFileSync(STUDIO_SCRIPTS_SHIPPED, 'utf-8'));
 
@@ -36,6 +31,10 @@ export function shippedStudioScript(name) {
   assert.equal(typeof SHIPPED_STUDIO_SCRIPTS[name], 'string', `${name} is not in packages/cli/studio/${STUDIO_SCRIPTS_FILE}: run make build`);
   return SHIPPED_STUDIO_SCRIPTS[name] + ';\n';
 }
+
+export const STUDIO_JS_PREAMBLE = String.raw`const KIT_CSS = ''; const KIT_JS = '';
+const visW = s => [...s.replace(/<[^>]+>|[\x60*~\[\]]/g, '')].reduce((a, c) => a + (c > '\u2e7f' ? 2 : 1), 0);
+` + shippedStudioScript('markup.js');
 
 const IMPORTS_THE_SHARED_CATALOG_LOOKUP = /^import \{[^}]*\} from '\.\/i18n\.[jt]s';$/m;
 const IMPORTED_SCHEMA_MODULE = /^import \{[^}]*\} from '\.\/(schemas\/[\w-]+)\.[jt]s';$/gm;

@@ -13,7 +13,7 @@ function readingMinutesThePreviewHeaderShows() {
   return READING_DEPTHS.has(depth) ? minutes[depth] : minutes.initial;
 }
 
-const doctorFindingHtml = f => `<li><button type="button" class="st-pop-line" data-line="${f.line}">${esc(uiText('doctor.line', { line: f.line }))}</button> ${esc(findingMessage(studioLang, f))}</li>`;
+const doctorFindingHtml = f => html`<li><button type="button" class="st-pop-line" data-line="${f.line}">${uiText('doctor.line', { line: f.line })}</button> ${findingMessage(studioLang, f)}</li>`;
 
 function updateDoctor(md) {
   const { findings } = diagnoseMd(md);
@@ -21,9 +21,9 @@ function updateDoctor(md) {
   showText(docButton, count ? uiCount('doctor.button', count) : uiText('doctor.buttonClean'));
   showText(docTitle, count ? uiCount('doctor.title', count) : uiText('doctor.titleClean'));
   docButton.classList.toggle('warn', findings.length > 0);
-  docBody.innerHTML = findings.length
-    ? `<ul>${findings.map(doctorFindingHtml).join('')}</ul>`
-    : `<p class="st-pop-ok">${esc(uiText('doctor.clean'))}</p>`;
+  docBody.innerHTML = unwrapMarkup(findings.length
+    ? html`<ul>${findings.map(doctorFindingHtml)}</ul>`
+    : html`<p class="st-pop-ok">${uiText('doctor.clean')}</p>`);
   return findings.map(f => ({ line: f.line, message: uiText('doctor.mark', findingText(studioLang, f)) }));
 }
 

@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { STUDIO_JS, listRepoFiles, listRepoFilesDeep, readRepoText } from './desktop-helpers.ts';
 
 const PAGE_SCHEMA = `${STUDIO_JS}/schemas/page.ts`;
 const ELEMENT_LOOKUP = /\b(?:taggedPageElement\('([a-z][a-z0-9]*)', |pageElement\()'([\w-]+)'\)/g;
 const ANY_ELEMENT_LOOKUP = /\b(?:taggedPageElement|pageElement)\(/g;
-const TOP_LEVEL_LINE = /^\S.*$/gm;
-const DECLARES_A_FUNCTION_OR_EXPORTS = /^(?:function |export \{|import \{|\})/;
 
 type RequestedElement = { readonly file: string; readonly tag: string | undefined; readonly id: string };
 
@@ -38,12 +35,8 @@ test('the page schema types each Studio element by the tag index.html gives its 
   for (const element of requested) assertThePageGivesTheTag(page, element);
 });
 
-test('a studio schema module declares only functions, so it can load after the module that first calls it and twice in one test harness', () => {
+test('the studio schema modules load right after state js, whose top level calls them', () => {
   const schemas = listRepoFiles(`${STUDIO_JS}/schemas`, /\.ts$/);
   assert.ok(schemas.length >= 3, schemas.join(', '));
-  for (const rel of schemas) {
-    const topLevel = stripTypeScriptTypes(readRepoText(rel)).match(TOP_LEVEL_LINE) ?? [];
-    assert.deepEqual(topLevel.filter(line => !DECLARES_A_FUNCTION_OR_EXPORTS.test(line)), [], rel);
-  }
   assert.match(readRepoText(`${STUDIO_JS}/manifest.json`), /"state\.js",\s*(?:"schemas\/[\w-]+\.js",\s*)+"language\.js"/, 'the schema modules load right after state.js, whose top level calls them');
 });

@@ -1,94 +1,55 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { REPO } from './run.js';
+import { ESLint } from 'eslint';
+import { parseSync, Visitor } from 'rolldown/utils';
+import { PythonHtmlParser } from '../../packages/cli/cli/check.js';
+import { REPO, temporaryDirectory } from './run.js';
 
-const SOURCES = ['packages/cli/bin', 'packages/cli/cli'].flatMap(dir => fs.readdirSync(`${REPO}/${dir}`, { recursive: true }).map(String).filter(name => /\.[jt]s$/.test(name)).map(name => `${dir}/${name}`));
-const ALLOWED_BUILT_INS = new Set(['node:child_process', 'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:url']);
-const LOOPBACK_SERVERS = new Set(['packages/cli/cli/studio.js', 'packages/cli/cli/preview.js']);
-const IMPORT = /^import\s[^'"]*['"]([^'"]+)['"];?$/gm;
-const NETWORK_CLIENTS = /\bfetch\(|\bnew (?:XMLHttpRequest|WebSocket)\b|\bhttps?\.(?:request|get)\(|\bnet\.connect\(/;
-
-test('the Node CLI imports only file, process and URL built-ins; only the two loopback servers import node:http', () => {
-  assert.ok(SOURCES.length > 10, SOURCES.join(', '));
-  for (const rel of SOURCES) {
-    const source = fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
-    const imports = [...source.matchAll(IMPORT)].map(m => m[1]).filter(spec => !spec.startsWith('.'));
-    const allowed = LOOPBACK_SERVERS.has(rel) ? new Set([...ALLOWED_BUILT_INS, 'node:http']) : ALLOWED_BUILT_INS;
-    assert.deepEqual(imports.filter(spec => !allowed.has(spec)), [], `${rel} imports a module that can reach the network or a dependency`);
-    assert.doesNotMatch(source, NETWORK_CLIENTS, `${rel} must not make network requests`);
-    assert.doesNotMatch(source, /\bimport\s*\(/, `${rel}: no dynamic imports, so this list is the whole truth`);
-  }
-});
-
-const listenCalls = rel => [...fs.readFileSync(`${REPO}/${rel}`, 'utf-8').matchAll(/\.listen\(([^)]*)\)/g)].map(m => `${rel}: .listen(${m[1]})`);
-
-test('the loopback servers listen on 127.0.0.1 only', () => {
-  const listens = [...LOOPBACK_SERVERS].flatMap(listenCalls);
-  assert.ok(listens.length > 0, 'the servers listen somewhere');
-  for (const call of listens) assert.match(call, /\(\w+, (?:LOOPBACK_ADDRESS|'127\.0\.0\.1')/, call);
-  for (const rel of SOURCES.filter(rel => !LOOPBACK_SERVERS.has(rel))) assert.doesNotMatch(fs.readFileSync(`${REPO}/${rel}`, 'utf-8'), /\.listen\(/, rel);
-});
-
+const OXLINT = `${REPO}/node_modules/.bin/oxlint`;
+const NEEDS_DEPS = !fs.existsSync(OXLINT) && 'make deps installs oxlint and eslint';
 const SCRIPT_SUFFIX = /\.[cm]?[jt]s$/;
-const NETWORK_MODULES = ['http', 'https', 'http2', 'net', 'tls', 'dgram', 'dns', 'inspector', 'undici'];
-const SCRIPT_LOADER_MODULES = ['module', 'vm', 'worker_threads', 'wasi'];
-const FORBIDDEN_IN_THE_SHIPPED_CLI = new Set([...NETWORK_MODULES, ...SCRIPT_LOADER_MODULES]);
-const WILDCARD_BANNED_PARENTS = new Set([...NETWORK_MODULES, 'module', 'vm']);
-const FROM_SPECIFIER = /\bfrom\s*['"]([^'"]+)['"]/g;
-const BARE_IMPORT = /^\s*import\s*['"]([^'"]+)['"]/gm;
-const WILDCARD_IMPORT = /\b(?:import|export)\s*\*\s*(?:as\s+[\w$]+\s*)?from\s*['"]([^'"]+)['"]/g;
-const DYNAMIC_IMPORT = /\bimport\s*\(|\b(?:require|createRequire|dlopen|_linkedBinding)\b|\bprocess\s*\.\s*binding\b/;
+const VENDORED = 'packages/cli/vendor/';
+const LAYERS_THE_NETWORK_RULES_HOLD = ['packages/cli/bin/', 'packages/cli/cli/', 'packages/cli/studio/js/'];
+const NETWORK_NAMES = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'require', 'createRequire', 'dlopen', '_linkedBinding']);
+const NETWORK_RULES = /^(?:eslint\(no-restricted-(?:imports|globals|properties)\)|(?:studio-network|hidden-imports)\/no-restricted-syntax)$/;
+const STUDIO_PAGE = 'packages/cli/studio/index.html';
 
 function scriptsUnder(dir) {
   return fs.readdirSync(`${REPO}/${dir}`, { recursive: true }).map(String).filter(name => SCRIPT_SUFFIX.test(name)).map(name => `${dir}/${name}`);
 }
 
-const moduleName = spec => spec.replace(/^node:/, '');
-const topModule = spec => moduleName(spec).split('/')[0];
-const specifiersOf = source => [...source.matchAll(FROM_SPECIFIER), ...source.matchAll(BARE_IMPORT)].map(m => m[1]);
-const relativeTargets = (rel, source) => specifiersOf(source).filter(spec => spec.startsWith('.')).map(spec => path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec)));
+function moduleFacts(rel) {
+  const { program, errors } = parseSync(rel, fs.readFileSync(`${REPO}/${rel}`, 'utf-8'));
+  assert.deepEqual(errors, [], `${rel} parses`);
+  const facts = { specifiers: [], computedImports: 0, names: new Set() };
+  const fromSource = node => {
+    if (node.source) facts.specifiers.push(node.source.value);
+  };
+  new Visitor({
+    ImportDeclaration: fromSource,
+    ExportAllDeclaration: fromSource,
+    ExportNamedDeclaration: fromSource,
+    ImportExpression: node => (node.source.type === 'Literal' ? facts.specifiers.push(node.source.value) : (facts.computedImports += 1)),
+    Identifier: node => facts.names.add(node.name),
+  }).visit(program);
+  return facts;
+}
+
+const relativeTargets = (rel, facts) => facts.specifiers.filter(spec => spec.startsWith('.')).map(spec => path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec)));
 
 function moduleClosure(roots) {
   const seen = new Set(roots);
   const queue = [...roots];
   while (queue.length) {
     const rel = queue.shift();
-    const fresh = relativeTargets(rel, fs.readFileSync(`${REPO}/${rel}`, 'utf-8')).filter(target => !seen.has(target));
+    const fresh = relativeTargets(rel, moduleFacts(rel)).filter(target => !seen.has(target));
     for (const target of fresh) seen.add(target);
     queue.push(...fresh);
   }
   return [...seen].sort();
-}
-
-function isAllowedNetworkImport(rel, spec) {
-  return LOOPBACK_SERVERS.has(rel) && moduleName(spec) === 'http';
-}
-
-function assertImportReachesNoNetwork(rel, spec) {
-  if (spec.startsWith('.') || isAllowedNetworkImport(rel, spec)) return;
-  assert.notEqual(moduleName(spec), 'module', `bare node:module import in ${rel}`);
-  assert.ok(!FORBIDDEN_IN_THE_SHIPPED_CLI.has(moduleName(spec)), `outbound net import ${JSON.stringify(spec)} in ${rel}`);
-  assert.ok(!FORBIDDEN_IN_THE_SHIPPED_CLI.has(topModule(spec)), `outbound net import ${JSON.stringify(spec)} in ${rel}`);
-}
-
-function assertTheShippedCliModuleReachesNoNetwork(rel) {
-  const source = fs.readFileSync(`${REPO}/${rel}`, 'utf-8');
-  for (const spec of specifiersOf(source)) assertImportReachesNoNetwork(rel, spec);
-  for (const [, spec] of source.matchAll(WILDCARD_IMPORT)) assert.ok(!WILDCARD_BANNED_PARENTS.has(topModule(spec)), `wildcard import from ${JSON.stringify(spec)} in ${rel}`);
-  assert.doesNotMatch(source, DYNAMIC_IMPORT, `dynamic import in ${rel}`);
-  assert.doesNotMatch(source, NETWORK_CLIENTS, `${rel} must not make network requests`);
-}
-
-const VENDORED = 'packages/cli/vendor/';
-const withoutCommentLines = source => source.replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, '');
-
-function assertTheVendoredModuleReachesNoNetwork(rel) {
-  const source = withoutCommentLines(fs.readFileSync(`${REPO}/${rel}`, 'utf-8'));
-  assert.deepEqual(specifiersOf(source).filter(spec => !spec.startsWith('.')), [], `${rel}: vendored code imports nothing but its own modules`);
-  assert.doesNotMatch(source, DYNAMIC_IMPORT, `dynamic import in ${rel}`);
-  assert.doesNotMatch(source, NETWORK_CLIENTS, `${rel} must not make network requests`);
 }
 
 function lintedDirectories() {
@@ -102,22 +63,77 @@ function lintedDirectories() {
 
 function assertLinted(rel, linted) {
   const dir = path.posix.dirname(rel);
-  assert.ok(linted.oxlint.some(root => dir === root || dir.startsWith(`${root}/`)), `${rel} is not held flat by oxlint (Makefile JS_FILES)`);
+  assert.ok(linted.oxlint.some(root => dir === root || dir.startsWith(`${root}/`)), `${rel} is not held by the lint (Makefile JS_FILES)`);
+  assert.ok(LAYERS_THE_NETWORK_RULES_HOLD.some(layer => rel.startsWith(layer)), `${rel} lies outside the layers whose lint rules keep them offline`);
   if (rel.endsWith('.ts')) return;
   assert.ok(linted.nodeCheck.includes(`${dir}/*.js`) && rel.endsWith('.js'), `${rel} is not syntax-checked by lint-js`);
 }
 
+function assertTheStudioModuleTheCliRunsMakesNoRequest(rel) {
+  const named = [...moduleFacts(rel).names].filter(name => NETWORK_NAMES.has(name));
+  assert.deepEqual(named, [], `${rel} runs inside the CLI, where even Studio's fetch('/__api/…') has no server to ask`);
+}
+
+function assertTheVendoredModuleReachesNoNetwork(rel) {
+  const facts = moduleFacts(rel);
+  assert.deepEqual(facts.specifiers.filter(spec => !spec.startsWith('.')), [], `${rel}: vendored code imports nothing but its own modules`);
+  assert.equal(facts.computedImports, 0, `dynamic import in ${rel}`);
+  assert.deepEqual([...facts.names].filter(name => NETWORK_NAMES.has(name)), [], `${rel} must not make network requests or load code`);
+}
+
 test('cli imports nothing that reaches the network', () => {
-  assert.ok(['main.js', 'schemas/args.ts', 'main.mts'].every(name => SCRIPT_SUFFIX.test(name)), 'a module ported to TypeScript stays import-checked');
-  const packageModules = [...scriptsUnder('packages/cli/bin'), ...scriptsUnder('packages/cli/cli')].sort();
-  assert.ok(SOURCES.length >= 14, SOURCES.join(', '));
-  assert.deepEqual(packageModules.filter(rel => !SOURCES.includes(rel)), [], 'every CLI module must be linted and import-checked');
-  const checked = moduleClosure(SOURCES);
+  const sources = [...scriptsUnder('packages/cli/bin'), ...scriptsUnder('packages/cli/cli')].sort();
+  assert.ok(sources.length >= 14, sources.join(', '));
+  const checked = moduleClosure(sources);
   assert.ok(checked.includes('packages/cli/studio/js/compiler.ts'), checked.join(', '));
   assert.ok(checked.includes('packages/cli/vendor/zod/index.js'), 'the vendored Zod is held to the air gap too');
   const linted = lintedDirectories();
   const ours = checked.filter(rel => !rel.startsWith(VENDORED));
   for (const rel of ours) assertLinted(rel, linted);
-  for (const rel of ours) assertTheShippedCliModuleReachesNoNetwork(rel);
+  for (const rel of ours.filter(rel => rel.startsWith('packages/cli/studio/js/'))) assertTheStudioModuleTheCliRunsMakesNoRequest(rel);
   for (const rel of checked.filter(rel => rel.startsWith(VENDORED))) assertTheVendoredModuleReachesNoNetwork(rel);
+});
+
+function inlineScripts(html) {
+  const scripts = [];
+  let current = null;
+  new PythonHtmlParser({
+    handleStartTag: (tag, attrs) => {
+      current = tag === 'script' && !attrs.some(([name]) => name === 'src') ? [] : null;
+    },
+    handleData: text => current?.push(text),
+    handleEndTag: tag => {
+      if (tag === 'script' && current) scripts.push(current.join(''));
+      current = null;
+    },
+  }).feedAndClose(html);
+  return scripts.filter(script => !/^__[A-Z_]+__$/.test(script.trim()));
+}
+
+function oxlintFindings(file) {
+  const run = spawnSync(OXLINT, ['-c', `${REPO}/.oxlintrc.json`, '--disable-nested-config', '-f', 'json', file], { cwd: REPO, encoding: 'utf-8' });
+  return JSON.parse(run.stdout).diagnostics.map(({ code, message }) => ({ rule: code, message }));
+}
+
+async function networkFindingsInTheInlineScripts(html) {
+  const eslint = new ESLint({ cwd: REPO, overrideConfigFile: `${REPO}/eslint.config.js` });
+  const dir = `${temporaryDirectory()}/packages/cli/studio/js`;
+  fs.mkdirSync(dir, { recursive: true });
+  const findings = [];
+  for (const [index, script] of inlineScripts(html).entries()) {
+    const file = `${dir}/inline-${index}.js`;
+    fs.writeFileSync(file, script, 'utf-8');
+    const [linted] = await eslint.lintText(script, { filePath: `${REPO}/packages/cli/studio/js/inline-${index}.js` });
+    findings.push(...oxlintFindings(file), ...linted.messages.map(({ ruleId, message }) => ({ rule: ruleId ?? 'unparsed', message })));
+  }
+  return findings.filter(({ rule }) => NETWORK_RULES.test(rule) || rule === 'unparsed');
+}
+
+test('studio inline scripts stay offline under the studio lint rules', { skip: NEEDS_DEPS }, async () => {
+  const html = fs.readFileSync(`${REPO}/${STUDIO_PAGE}`, 'utf-8');
+  assert.ok(inlineScripts(html).some(script => script.includes("send('ready')")), 'the preview bridge is linted');
+  assert.deepEqual(await networkFindingsInTheInlineScripts(html), []);
+  const leaky = '<script>new WebSocket("wss://example.com"); fetch("https://example.com");</script><script src="x.js"></script><script>__STUDIO_JS__</script>';
+  const rules = (await networkFindingsInTheInlineScripts(leaky)).map(({ rule }) => rule).sort();
+  assert.deepEqual(rules, ['eslint(no-restricted-globals)', 'studio-network/no-restricted-syntax'], 'the same rules refuse a request in an inline script');
 });

@@ -491,7 +491,7 @@ async function runTauriSuite() {
 `;
 
 test('studio js save target isolation', () => {
-  const modulesSrc = studioScripts(['state.js', 'compiler.js', 'language.js', 'presets.js', 'history.js', 'workspace.js'].map(name => `${STUDIO_JS_DIR}/${name}`));
+  const modulesSrc = studioScripts(['state.js', 'compiler.js', 'language.js', 'markup.js', 'presets.js', 'history.js', 'workspace.js'].map(name => `${STUDIO_JS_DIR}/${name}`));
   const script = withPlaceholders(SAVE_TARGET_HARNESS, { __MODULES__: modulesSrc });
   assertPrinted(runNodeScript(script, 'test_save_targets.cjs'), 'SAVE_TARGET_OK');
 });

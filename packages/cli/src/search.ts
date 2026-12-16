@@ -9,7 +9,8 @@ const searchResults=document.getElementById('dk-search-res');
 const clearSearchResults=(results:HTMLElement):void=>{results.classList.remove('is-open');results.innerHTML='';};
 const hideSearchResults=():void=>searchResults?.classList.remove('is-open');
 const showNoSearchMatches=(results:HTMLElement):void=>{
-results.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${READER_TEXT.noSearchMatches}</div></div>`;
+const item=document.createElement('div');item.className='dk-search-item';item.append(searchHitPart('dk-search-item-sub',READER_TEXT.noSearchMatches));
+results.replaceChildren(item);
 results.classList.add('is-open');
 };
 const searchHitPart=(className:string,text:string):HTMLDivElement=>{const part=document.createElement('div');part.className=className;part.textContent=text;return part;};

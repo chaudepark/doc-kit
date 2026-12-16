@@ -1,0 +1,3 @@
+.dk-tabs .dk-tab.is-active {
+  color: var(--accent);
+}
