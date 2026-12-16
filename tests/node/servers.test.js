@@ -3,7 +3,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { afterAll, describe, expect, onTestFinished, test } from 'vitest';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { readText } from '../../packages/cli/cli/io.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.ts';
@@ -29,7 +30,6 @@ import { isStudioModuleSource, studioModuleJs, studioModuleName } from './studio
 
 const CHILD_ENV = { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', LANG: 'C', DOCKIT_BROWSER: NO_BROWSER };
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const itemNames = items => items.map(item => item.name);
 const exitCodeOf = child => new Promise(resolve => child.on('exit', resolve));
 
@@ -452,14 +452,12 @@ function receiveUntil(socket, marker, state) {
 
 const getPage = port => request(port, 'GET', '/', { Host: `127.0.0.1:${port}` });
 
-async function waitForPage(port, text) {
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
+function waitForPage(port, text) {
+  return vi.waitFor(async () => {
     const body = textOf(await getPage(port));
-    if (body.includes(text)) return body;
-    await sleep(20);
-  }
-  throw new Error(`page never showed ${text}`);
+    expect(body).toContain(text);
+    return body;
+  }, { timeout: 5000, interval: 20 });
 }
 
 test('serves the live page with framing guards and refuses foreign hosts or origins', async () => {
@@ -542,20 +540,18 @@ test('rebuilds only when the file content changes, not when only its timestamp d
     await sleep(200);
     assert.equal(rebuilds, 0, 'a new timestamp with the same content rebuilds nothing');
     fs.writeFileSync(md, '# Changed\n');
-    await sleep(200);
-    assert.equal(rebuilds, 1, 'new content rebuilds once');
+    await expect.poll(() => rebuilds, { message: 'new content rebuilds once', interval: 20 }).toBe(1);
   } finally {
     stop();
   }
 });
 
-async function holdingThePort(port) {
+function listeningOn(port) {
   const blocker = net.createServer();
-  const listening = await new Promise(resolve => blocker.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => resolve(true)));
-  if (listening) return blocker;
-  await sleep(50);
-  return holdingThePort(port);
+  return new Promise((resolve, reject) => blocker.once('error', reject).listen(port, '127.0.0.1', () => resolve(blocker)));
 }
+
+const holdingThePort = port => vi.waitFor(() => listeningOn(port), { timeout: 30_000, interval: 50 });
 
 test('when the first port is taken the preview still builds the page once', async () => {
   const dir = scratchDir();
@@ -567,7 +563,7 @@ test('when the first port is taken the preview still builds the page once', asyn
   child.stdout.on('data', chunk => (out += chunk));
   const exited = exitCodeOf(child);
   try {
-    while (!/\(Ctrl\+C to stop\)\n/.test(out)) await sleep(20);
+    await expect.poll(() => out, { timeout: 30_000, interval: 20 }).toMatch(/\(Ctrl\+C to stop\)\n/);
     assert.doesNotMatch(out, /:4173 /, 'the taken port is skipped');
     assert.equal(out.match(/\] rebuilt a\.md /g).length, 1, out);
   } finally {
@@ -646,7 +642,7 @@ test('without a terminal the servers print their URL, open nothing, and stop wit
     let out = '';
     child.stdout.on('data', chunk => (out += chunk));
     const exited = exitCodeOf(child);
-    while (!/http:\/\/127\.0\.0\.1:\d+ \(Ctrl\+C to stop\)\n/.test(out)) await sleep(20);
+    await expect.poll(() => out, { timeout: 30_000, interval: 20 }).toMatch(/http:\/\/127\.0\.0\.1:\d+ \(Ctrl\+C to stop\)\n/);
     await sleep(300);
     assert.equal(fs.existsSync(marker), false, label);
     child.kill('SIGINT');

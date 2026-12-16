@@ -3,6 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
@@ -21,7 +22,6 @@ const LOCALE_VARIABLES = ['LC_ALL', 'LC_MESSAGES', 'LANG'];
 const PACKAGE_DIR = `${REPO}/packages/cli`;
 const FROZEN_DIRECTIVES = `${REPO}/tests/fixtures/frozen/known-directives.json`;
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sorted = values => [...values].sort();
 const withoutKeys = (env, keys) => Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
 const readRepo = rel => fs.readFileSync(`${REPO}/${rel}`, 'utf-8');

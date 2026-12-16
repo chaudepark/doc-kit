@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { beforeAll, describe, test } from 'vitest';
+import { beforeAll, describe, test, vi } from 'vitest';
 import { parserUsage } from '../../packages/cli/cli/help.ts';
 import { uiLang } from '../../packages/cli/cli/interactive.js';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
@@ -208,20 +208,13 @@ class TerminalSession {
     this.child = child;
     this.seen = Buffer.alloc(0);
     this.closed = false;
-    this.wake = () => {};
     child.stdout.on('data', chunk => this.receive(chunk));
     child.stderr.on('data', chunk => this.receive(chunk));
-    child.stdout.on('end', () => this.close());
+    child.stdout.on('end', () => (this.closed = true));
   }
 
   receive(chunk) {
     this.seen = Buffer.concat([this.seen, chunk]);
-    this.wake();
-  }
-
-  close() {
-    this.closed = true;
-    this.wake();
   }
 
   text() {
@@ -236,23 +229,9 @@ class TerminalSession {
     this.seen = Buffer.alloc(0);
   }
 
-  nextOutput(ms) {
-    return new Promise(resolve => {
-      const timer = setTimeout(resolve, ms);
-      this.wake = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-    });
-  }
-
   async waitFor(found, what) {
-    const deadline = Date.now() + 10_000;
-    while (!found(this.text())) {
-      assert.ok(Date.now() < deadline, `never saw ${what} in:\n${this.text()}`);
-      assert.ok(!this.closed, `terminal closed before ${what}:\n${this.text()}`);
-      await this.nextOutput(deadline - Date.now());
-    }
+    await vi.waitFor(() => assert.ok(this.closed || found(this.text()), `never saw ${what} in:\n${this.text()}`), { timeout: 10_000, interval: 20 });
+    assert.ok(found(this.text()), `terminal closed before ${what}:\n${this.text()}`);
     return this.text();
   }
 
