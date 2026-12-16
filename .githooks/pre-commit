@@ -10,9 +10,11 @@ node "$(dirname "$0")/../scripts/hooks/whole-files-staged.ts" || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
 JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/.*\.(js|ts)$' | tr '\n' ' ' || true)
+CSS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(src|studio/styles)|apps/web)/[^/]*\.css$' | tr '\n' ' ' || true)
 
 HAS_COMMENT_CONFIG=0
 HAS_JS_CONFIG=0
+HAS_CSS_CONFIG=0
 HAS_TS=0
 HAS_RS=0
 HAS_CORE=0
@@ -32,12 +34,17 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
+    package.json|pnpm-lock.yaml|pnpm-workspace.yaml|stylelint.config.js)
+      HAS_CSS_CONFIG=1
+      ;;
+  esac
+  case "$f" in
     *.ts|tsconfig.json|package.json|pnpm-lock.yaml)
       HAS_TS=1
       ;;
   esac
   case "$f" in
-    .githooks/*|.oxlintrc.json|eslint.config.js|tsconfig.json)
+    .githooks/*|.oxlintrc.json|eslint.config.js|stylelint.config.js|tsconfig.json)
       HAS_CORE=1
       ;;
   esac
@@ -79,6 +86,14 @@ if [ "$HAS_JS_CONFIG" -eq 1 ]; then
 elif [ -n "$JS_STAGED" ]; then
   echo "[pre-commit] make lint-js JS_FILES=..."
   make lint-js JS_FILES="$JS_STAGED"
+fi
+
+if [ "$HAS_CSS_CONFIG" -eq 1 ]; then
+  echo "[pre-commit] make lint-css..."
+  make lint-css
+elif [ -n "$CSS_STAGED" ]; then
+  echo "[pre-commit] make lint-css CSS_FILES=..."
+  make lint-css CSS_FILES="$CSS_STAGED"
 fi
 
 if [ "$HAS_TS" -eq 1 ]; then

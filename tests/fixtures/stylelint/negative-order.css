@@ -1,0 +1,5 @@
+@media (max-width: 60rem) {
+  .dk-toc {
+    order: -1;
+  }
+}

@@ -21,6 +21,7 @@ const COMMENTED_FILES: Readonly<Record<string, string>> = {
   'app.js': `// plain\n// TODO: kept\n${OXLINT_DIRECTIVE}\nconst a = 1;\n`,
   'app.ts': `${TYPE_DIRECTIVE}\nexport const port: number = 'x';\n`,
 };
+const LEFTOVER_UNDER_GIT = '.git/worktrees/gone/leftover.js';
 const FLAGGED = [
   ...TAGGED_AND_DOC_COMMENTS.map(excerpt => `tooling.js\t${excerpt}`),
   'app.js\t// plain',
@@ -44,6 +45,8 @@ function flaggedComments(): string[] {
   const root = scratchDirectory();
   fs.copyFileSync(`${REPO}/.uncomment.toml`, path.join(root, '.uncomment.toml'));
   for (const [name, source] of Object.entries(COMMENTED_FILES)) fs.writeFileSync(path.join(root, name), source, 'utf-8');
+  fs.mkdirSync(path.join(root, path.dirname(LEFTOVER_UNDER_GIT)), { recursive: true });
+  fs.writeFileSync(path.join(root, LEFTOVER_UNDER_GIT), '// plain\nexport const left = 1;\n', 'utf-8');
   const uncomment = runCommand(UNCOMMENT, ['--check', '--format', 'json', '.'], { cwd: root });
   assert.equal(uncomment.status, 1, uncomment.stderr);
   return commentViolations(uncomment.stdout).map(violation => `${violation.path}\t${violation.excerpt}`);
@@ -83,7 +86,7 @@ test('lint comments keeps only todo', context => {
     context.skip('make deps installs uncomment');
     return;
   }
-  assert.deepEqual(flaggedComments().sort(), FLAGGED, 'a lint-disable or type directive is a comment too');
+  assert.deepEqual(flaggedComments().sort(), FLAGGED, 'a lint-disable or type directive is a comment too, and a leftover script under .git/ is not the code');
 });
 
 test('nesting and else after return are errors in every language', () => {

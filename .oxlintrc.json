@@ -69,7 +69,7 @@
       "rules": { "no-restricted-properties": "off", "no-restricted-globals": "off" }
     },
     {
-      "files": ["**/packages/cli/studio/js/**/*.{js,ts}", "**/packages/cli/src/**/*.{js,ts}"],
+      "files": ["**/packages/cli/src/**/*.{js,ts}"],
       "rules": {
         "no-restricted-globals": ["error",
           { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
@@ -83,7 +83,7 @@
       }
     },
     {
-      "files": ["**/packages/cli/studio/js/**/*.ts", "**/packages/cli/src/**/*.ts"],
+      "files": ["**/packages/cli/src/**/*.ts"],
       "rules": {
         "no-restricted-globals": ["error",
           { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
@@ -100,7 +100,7 @@
       }
     },
     {
-      "files": ["**/packages/cli/studio/js/schemas/**/*.ts", "**/packages/cli/src/schemas/**/*.ts"],
+      "files": ["**/packages/cli/src/schemas/**/*.ts"],
       "rules": {
         "no-restricted-globals": ["error",
           { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
@@ -110,6 +110,193 @@
           { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
           { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
           { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "name": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "name": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "window", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "property": "sendBeacon", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "name": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "name": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "JSON", "property": "parse", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "process", "property": "argv", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "process", "property": "env", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "__TAURI_INTERNALS__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "__TAURI_INTERNALS__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "property": "sendBeacon", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/studio/js/schemas/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "process", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "Buffer", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "require", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__dirname", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "__filename", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "global", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "setImmediate", "message": "The page script and Studio run in the browser: they read no Node global." },
+          { "name": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "name": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "name": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "window", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "window", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "globalThis", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "fetch", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "XMLHttpRequest", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "WebSocket", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "object": "self", "property": "EventSource", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." },
+          { "property": "sendBeacon", "message": "Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch('/__api/…'), and opens no socket, event stream or beacon." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/{cli,bin}/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "globalThis", "property": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/{cli,bin}/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "name": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "JSON", "property": "parse", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "localStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "sessionStorage", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "process", "property": "argv", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "process", "property": "env", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "window", "property": "__TAURI_INTERNALS__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "__TAURI__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "__TAURI_INTERNALS__", "message": "A value from outside is read in a schema module (**/schemas/**), through a Zod schema or a type guard." },
+          { "object": "globalThis", "property": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/cli/cli/schemas/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": ["error",
+          { "name": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "name": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "globalThis", "property": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "globalThis", "property": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "fetch", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "XMLHttpRequest", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "WebSocket", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." },
+          { "object": "global", "property": "EventSource", "message": "The CLI (packages/cli/cli/, packages/cli/bin/) stays offline: it makes no request; only its loopback server listens, on 127.0.0.1." }
         ]
       }
     },
@@ -140,13 +327,19 @@
     {
       "files": ["**/packages/cli/cli/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../studio/js/**", "!node:*", "!node:*/**", "**/vendor/zod/**"], "message": "The CLI (packages/cli/cli/) imports its own modules, Studio's compiler and node: built-ins only: no dependency, nothing from scripts/, tests/ or apps/." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../studio/js/**", "!node:child_process", "!node:crypto", "!node:fs", "!node:os", "!node:path", "!node:url", "**/vendor/zod/**"], "message": "The CLI (packages/cli/cli/) imports its own modules, Studio's compiler and the file, process and URL built-ins (node:child_process, node:crypto, node:fs, node:os, node:path, node:url) only: nothing that reaches the network, no dependency, nothing from scripts/, tests/ or apps/; only the loopback servers (studio.js, preview.js) import node:http." }] }]
+      }
+    },
+    {
+      "files": ["**/packages/cli/cli/studio.js", "**/packages/cli/cli/preview.js"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["zod", "zod/**", "**/vendor/zod", "**/vendor/zod/**"], "message": "Zod is imported only by a CLI schema module (packages/cli/cli/schemas/), from ../../vendor/zod/index.js, the copy make build vendors from the pinned zod devDependency." }, { "group": ["*", "!./**", "!../studio/js/**", "!node:child_process", "!node:crypto", "!node:fs", "!node:os", "!node:path", "!node:url", "!node:http", "**/vendor/zod/**"], "message": "The CLI (packages/cli/cli/) imports its own modules, Studio's compiler and the file, process and URL built-ins (node:child_process, node:crypto, node:fs, node:os, node:path, node:url) only: nothing that reaches the network, no dependency, nothing from scripts/, tests/ or apps/; only the loopback servers (studio.js, preview.js) import node:http." }] }]
       }
     },
     {
       "files": ["**/packages/cli/cli/schemas/**/*.{js,ts}"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../../vendor/zod/index.js", "!node:*", "!node:*/**"], "message": "A CLI schema module (packages/cli/cli/schemas/) imports other schema modules, Zod from ../../vendor/zod/index.js (its entry, nothing inside) and node: built-ins only." }] }]
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!./**", "!../../vendor/zod/index.js", "!node:child_process", "!node:crypto", "!node:fs", "!node:os", "!node:path", "!node:url"], "message": "A CLI schema module (packages/cli/cli/schemas/) imports other schema modules, Zod from ../../vendor/zod/index.js (its entry, nothing inside) and the file, process and URL built-ins (node:child_process, node:crypto, node:fs, node:os, node:path, node:url) only: nothing that reaches the network." }] }]
       }
     },
     {

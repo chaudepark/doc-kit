@@ -1,0 +1,3 @@
+.hero {
+  color: color-mix(in srgb, var(--accent) 50%, transparent);
+}

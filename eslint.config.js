@@ -1,10 +1,15 @@
 import { builtinRules } from 'eslint/use-at-your-own-risk';
+import noUnsanitized from 'eslint-plugin-no-unsanitized';
 import unicorn from 'eslint-plugin-unicorn';
 import tseslint from 'typescript-eslint';
 
 const TYPESCRIPT = ['**/*.ts'];
 const SHIPPED_AND_SCRIPTS = ['**/packages/**/*.{js,ts}', '**/scripts/**/*.{js,ts}'];
 const IN_THE_BROWSER = ['**/packages/cli/studio/js/**/*.{js,ts}', '**/packages/cli/src/**/*.{js,ts}'];
+const STUDIO = ['**/packages/cli/studio/js/**/*.{js,ts}'];
+const STUDIO_SCHEMAS = ['**/packages/cli/studio/js/schemas/**/*.ts'];
+const THE_CLI = ['**/packages/cli/{cli,bin}/**/*.{js,ts}'];
+const GIT_HOOKS = ['**/scripts/hooks/**/*.ts'];
 
 const SHORT_NAME = '/^(?!(?:_|i|j|id|fs|os|ok)$).{1,2}$/';
 const LOOP_LETTER = '/^[ij]$/';
@@ -18,6 +23,12 @@ const OUTSIDE = 'A value from outside is read in a schema module (**/schemas/**)
 const SHORTER_THAN_THREE = 'has at least 3 characters (id, fs, os and ok aside)';
 const ONLY_A_FOR_COUNTER = '`i` and `j` are only the counter a for header declares.';
 const MESSAGE_OR_STORAGE_EVENT = `A message or storage event carries a value from outside. ${OUTSIDE}`;
+const API_ADDRESS = String.raw`/^\/__api\//`;
+const STORED_KEYS = '/^(?:dk-ed-size|dk-side-w|dk-split-ratio|dk-studio-draft|dk-studio-lang)$/';
+const CONTRIBUTOR_TOOL = '/CLAUDECODE|DOCKIT_PANE|ANTIGRAVITY_AGENT/';
+const STUDIO_OFFLINE = 'Studio (packages/cli/studio/js/) stays offline: it asks only its own server, with fetch(\'/__api/…\').';
+const STUDIO_STORAGE = 'Studio stores only its own settings in localStorage (dk-ed-size, dk-side-w, dk-split-ratio, dk-studio-draft, dk-studio-lang), each by a literal key, through localStorage.setItem.';
+const CLI_LOOPBACK = 'The CLI listens only on the loopback address: server.listen(port, LOOPBACK_ADDRESS) with const LOOPBACK_ADDRESS = \'127.0.0.1\', or host: \'127.0.0.1\'.';
 
 export const ABBREVIATIONS = {
   arr: { array: true }, btn: { button: true }, buf: { buffer: true }, cfg: { config: true }, cnt: { count: true },
@@ -105,6 +116,39 @@ export const SELECTOR_GROUPS = [
       { key: 'computed-import', selector: "ImportExpression:not([source.type='Literal'])", message: 'No import() of a computed name: an import the layer rules cannot see.' },
     ],
   },
+  {
+    group: 'studio-network',
+    files: STUDIO,
+    selectors: [
+      { key: 'fetch-address', selector: `CallExpression[callee.name='fetch']:not([arguments.0.value=${API_ADDRESS}], [arguments.0.quasis.0.value.cooked=${API_ADDRESS}], [arguments.0.operator='+'][arguments.0.left.value=${API_ADDRESS}])`, message: `${STUDIO_OFFLINE} The address starts with /__api/ in the call itself.` },
+      { key: 'fetch-alias', selector: "Identifier[name='fetch']:not(CallExpression > Identifier.callee, MemberExpression[computed=false] > Identifier.property, Property[computed=false] > Identifier.key)", message: `${STUDIO_OFFLINE} fetch is only called, never aliased or passed, so each call shows its address.` },
+      { key: 'src-assignment', selector: ":matches(AssignmentExpression > MemberExpression.left[property.name=/^(?:src|srcset)$/], CallExpression[callee.property.name='setAttribute'][arguments.0.value=/^(?:src|srcset)$/i])", message: `${STUDIO_OFFLINE} It loads nothing by address: the preview is a srcdoc.` },
+      { key: 'storage-key', selector: `CallExpression[callee.property.name='setItem']:matches([callee.object.name='localStorage'], [callee.object.property.name='localStorage']):not([arguments.0.value=${STORED_KEYS}])`, message: STUDIO_STORAGE },
+      { key: 'storage-alias', selector: ":matches(:not(MemberExpression[computed=false]) > Identifier[name='localStorage'], MemberExpression[property.name='localStorage']:not(MemberExpression > MemberExpression.object), MemberExpression[property.name='setItem'][object.name='localStorage']:not(CallExpression > MemberExpression.callee))", message: `${STUDIO_STORAGE} localStorage is not aliased, indexed or passed.` },
+    ],
+  },
+  {
+    group: 'studio-schemas',
+    files: STUDIO_SCHEMAS,
+    selectors: [
+      { key: 'top-level', selector: "Program > :not(FunctionDeclaration, ImportDeclaration, ExportNamedDeclaration:not([declaration]), TSTypeAliasDeclaration, TSInterfaceDeclaration, ExportNamedDeclaration[declaration.type=/^TS(?:TypeAlias|Interface)Declaration$/])", message: 'A Studio schema module (packages/cli/studio/js/schemas/) declares only functions (and types), exported by one export { … } list, so it can load after the module that first calls it and twice in one test harness.' },
+    ],
+  },
+  {
+    group: 'cli-network',
+    files: THE_CLI,
+    selectors: [
+      { key: 'listen-loopback', selector: "CallExpression[callee.property.name='listen']:not([arguments.1.value='127.0.0.1'], [arguments.1.name='LOOPBACK_ADDRESS'], :has(ObjectExpression > Property[key.name='host'][value.value='127.0.0.1']))", message: CLI_LOOPBACK },
+      { key: 'loopback-address', selector: "VariableDeclarator[id.name='LOOPBACK_ADDRESS']:not(VariableDeclaration[kind='const'] > VariableDeclarator[init.value='127.0.0.1'])", message: CLI_LOOPBACK },
+    ],
+  },
+  {
+    group: 'git-hooks',
+    files: GIT_HOOKS,
+    selectors: [
+      { key: 'contributor-tool', selector: `:matches(Identifier[name=${CONTRIBUTOR_TOOL}], Literal[value=${CONTRIBUTOR_TOOL}], TemplateElement[value.cooked=${CONTRIBUTOR_TOOL}])`, message: "The Git hooks judge everyone whatever the environment: they know nothing of one contributor's tools (CLAUDECODE, DOCKIT_PANE, ANTIGRAVITY_AGENT)." },
+    ],
+  },
 ];
 
 const selectorGroupConfig = ({ group, files, ignores = [], selectors }) => ({
@@ -130,6 +174,14 @@ export default [
       'unicorn/name-replacements': ['error', { extendDefaultReplacements: false, replacements: ABBREVIATIONS, extendDefaultAllowList: false, checkShorthandProperties: true, checkFilenames: true }],
       'unicorn/prefer-literal-ascii': 'error',
       'prefer-rest-params': 'error',
+    },
+  },
+  {
+    files: IN_THE_BROWSER,
+    plugins: { 'no-unsanitized': noUnsanitized },
+    rules: {
+      'no-unsanitized/property': ['error', { escape: { taggedTemplates: [], methods: ['unwrapMarkup'] } }],
+      'no-unsanitized/method': ['error', { escape: { taggedTemplates: [], methods: ['unwrapMarkup'] } }],
     },
   },
   ...SELECTOR_GROUPS.map(selectorGroupConfig),

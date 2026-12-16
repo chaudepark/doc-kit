@@ -18,8 +18,6 @@ import { readToml, tomlTable, tomlValue, type TomlTable } from './schemas/rust-t
 const NO_BROWSER = 'tests/no-browser-in-tests';
 const BROWSER_LAUNCH_MARKERS = [...['headless', 'remote-debugging'].map(option => '-' + '-' + option), '_find_browser' + '()', 'findBrowser' + '()'];
 const NO_WEBVIEW_PERMISSION = 'Studio invokes only the app\'s own commands and Rust drives the dialog and opener plugins: the WebView gets no permission';
-const ALLOWED_STORAGE_KEYS = new Set(['dk-ed-size', 'dk-side-w', 'dk-split-ratio', 'dk-studio-draft', 'dk-studio-lang']);
-const FORBIDDEN_NETWORK_APIS = ['XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon'];
 
 function linesThatLaunchABrowser(rel: string): string[] {
   return readRepoText(rel)
@@ -135,33 +133,4 @@ test('external links open only after the rust check and a native confirm', () =>
     [],
     'the untrusted WebView gets no permission, so it cannot reach the opener plugin itself',
   );
-});
-
-function assertLoopbackFetchOnly(text: string, rel: string): void {
-  for (const found of text.matchAll(/\bfetch\s*\(\s*([^,\n)]+)/g)) {
-    const arg = (found[1] ?? '').trim();
-    assert.ok(arg.startsWith('\'/__api/') || arg.startsWith('"/__api/'), `non-loopback fetch() in ${rel}: ${arg}`);
-  }
-}
-
-function assertKnownStorageKeys(text: string, rel: string): void {
-  for (const found of text.matchAll(/localStorage\.setItem\s*\(\s*([^,\n)]+)/g)) {
-    const rawKey = (found[1] ?? '').trim();
-    const literal = /^['"]([^'"]+)['"]$/.exec(rawKey);
-    assert.ok(literal, `non-literal localStorage.setItem key ${rawKey} in ${rel}`);
-    assert.ok(ALLOWED_STORAGE_KEYS.has(literal[1] ?? ''), `unexpected localStorage key ${literal[1]} in ${rel}`);
-  }
-}
-
-function assertStudioSourceStaysOffline(rel: string): void {
-  const text = readRepoText(rel);
-  for (const forbidden of FORBIDDEN_NETWORK_APIS) assert.ok(!text.includes(forbidden), `forbidden network API ${forbidden} in ${rel}`);
-  assertLoopbackFetchOnly(text, rel);
-  assert.doesNotMatch(text, /\.src\s*=\s*[^;\n]*(?:https?:|\/\/)/i, `external .src assignment in ${rel}`);
-  assertKnownStorageKeys(text, rel);
-}
-
-test('studio js airgap network and storage static contract', () => {
-  const studioSources = ['packages/cli/studio/index.html', ...listRepoFilesDeep('packages/cli/studio/js', /\.[jt]s$/)];
-  for (const rel of studioSources) assertStudioSourceStaysOffline(rel);
 });

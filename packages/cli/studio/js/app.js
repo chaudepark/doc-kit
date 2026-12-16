@@ -194,7 +194,7 @@ function languagePickerOptions() {
 }
 
 function fillLanguagePicker() {
-  langPick.innerHTML = languagePickerOptions().map(([value, name]) => `<option value="${esc(value)}"${value === studioLangChoice ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  langPick.innerHTML = unwrapMarkup(html`${languagePickerOptions().map(([value, name]) => html`<option value="${value}"${value === studioLangChoice ? html` selected` : ''}>${name}</option>`)}`);
   langPick.value = studioLangChoice;
 }
 

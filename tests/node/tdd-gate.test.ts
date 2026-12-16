@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { globSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { HOOKS, REPO, expectShell, isExecutable, repoText } from './gate-helpers.ts';
+import { HOOKS, expectShell, isExecutable, repoText } from './gate-helpers.ts';
 import { GATE, subject, tddRepo, touch, writeRepoFile } from './tdd-gate-repo.ts';
 
 const IMPLEMENTATIONS = [
@@ -79,18 +79,16 @@ test('only the named paths are judged', async () => {
   assert.equal(await subject(repo), 'start');
 });
 
-const GATE_SOURCES = [GATE, ...globSync('scripts/hooks/**/*.ts', { cwd: REPO }).sort().map(rel => `${REPO}/${rel}`)];
+const GATE_HANDS_OVER = '#!/bin/sh\nexec node "$(dirname "$0")/../scripts/hooks/tdd-gate.ts" "$@"\n';
 
 async function stoppedWithout(variable: string): Promise<void> {
   const repo = await tddRepo();
   touch(repo, APP);
   await expectShell(repo, `unset ${variable}; git commit -q -m x -- ${APP}`, { code: 1, why: variable });
-  const knowing = GATE_SOURCES.filter(source => readFileSync(source, 'utf-8').includes(variable));
-  assert.deepEqual(knowing, [], `${variable}: the gate knows nothing of one contributor's tools`);
 }
 
 test('the gate judges everyone whatever the environment', async () => {
-  assert.ok(GATE_SOURCES.length > 1, GATE_SOURCES.join(', '));
+  assert.equal(readFileSync(GATE, 'utf-8'), GATE_HANDS_OVER, 'the shell gate only hands over to scripts/hooks/, where the git-hooks lint selector refuses any name of a contributor tool');
   await Promise.all(CONTRIBUTOR_TOOLS.map(stoppedWithout));
 });
 

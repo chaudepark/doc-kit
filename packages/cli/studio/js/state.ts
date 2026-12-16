@@ -101,7 +101,6 @@ restoreEditorFontSize();
 
 type ImeKeyEvent = { readonly isComposing?: boolean; readonly keyCode?: number; readonly key?: string };
 
-const esc = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const visW = (text: string): number => [...text.replace(/<[^>]+>|[`*~\[\]]/g, '')].reduce((width, char) => width + (char > '\u2e7f' ? 2 : 1), 0);
 const errorText = (error: unknown): string => (error && typeof error === 'object' && 'message' in error && error.message ? String(error.message) : String(error));
 const isImeComposing = (event: ImeKeyEvent | null | undefined): boolean => Boolean(event && (event.isComposing || event.keyCode === 229 || event.key === 'Process'));
@@ -189,4 +188,4 @@ function showEditorIfReading(): void {
 
 const viewForDocument = (text: string, existingFile: unknown): string => (existingFile && text.trim() ? 'preview' : 'split');
 
-export { IS_TAURI, KIT_CSS, KIT_JS, STUDIO_TOKEN, appState, bodyEl, cmdBg, cmdIn, cmdList, docBody, docButton, docPop, docTitle, dropEl, editor, envBadge, errorText, esc, exportButton, exportMenu, fileLabel, fileNameEl, focusablesIn, inReadingView, isImeComposing, linkCancelButton, linkMod, linkUrlEl, markDirty, moreButton, moreMenu, previewFrame, redoButton, restoreFocus, setFileMeta, setViewMode, showEditorIfReading, showToast, sideFilter, sideHandle, sideList, sideTitle, slashMenu, splitEl, splitHandle, stat, statCount, statHist, statPos, studioApiHeaders, syncButton, syncNativeDirty, tauriInvoke, toastEl, toggleReadingView, trapTab, undoButton, viewForDocument, visW };
+export { IS_TAURI, KIT_CSS, KIT_JS, STUDIO_TOKEN, appState, bodyEl, cmdBg, cmdIn, cmdList, docBody, docButton, docPop, docTitle, dropEl, editor, envBadge, errorText, exportButton, exportMenu, fileLabel, fileNameEl, focusablesIn, inReadingView, isImeComposing, linkCancelButton, linkMod, linkUrlEl, markDirty, moreButton, moreMenu, previewFrame, redoButton, restoreFocus, setFileMeta, setViewMode, showEditorIfReading, showToast, sideFilter, sideHandle, sideList, sideTitle, slashMenu, splitEl, splitHandle, stat, statCount, statHist, statPos, studioApiHeaders, syncButton, syncNativeDirty, tauriInvoke, toastEl, toggleReadingView, trapTab, undoButton, viewForDocument, visW };

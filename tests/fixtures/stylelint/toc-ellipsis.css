@@ -1,0 +1,4 @@
+.dk-toc li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

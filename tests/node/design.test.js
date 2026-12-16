@@ -5,6 +5,7 @@ import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/comp
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { auditWcagCss, minifyCss, purpleColors } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, localImageReader } from '../../packages/cli/cli/page.ts';
+import { declarationList, declarations, everyDeclaration, stylesheet, topLevelSelectors } from './css-ast.js';
 import { pageScriptFiles } from './page-script.js';
 import { REPO } from './run.js';
 
@@ -20,7 +21,6 @@ function indexIn(text, needle) {
   return at;
 }
 const PY_WORD = String.raw`[\p{L}\p{N}_]`;
-const pySplit = text => text.split(/\s+/u).filter(part => part !== '');
 
 test('built css matches src', () => {
   const expected = minifyCss(read(SRC_CSS)) + '\n';
@@ -37,7 +37,7 @@ test('zero purple and zero framework bloat', () => {
 });
 
 const REQUIRED_WCAG_TOKENS = ['--bg-canvas', '--bg-surface', '--bg-elevated', '--bg-subtle', '--ink-primary', '--ink-body', '--ink-secondary', '--ink-muted', '--accent', '--accent-ink', '--status-analogy'];
-const hexTokens = block => Object.fromEntries([...block.matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b/g)].map(m => [m[1], m[2]]));
+const hexTokens = list => Object.fromEntries(list.filter(([name, value]) => name.startsWith('--') && /^#(?:[0-9a-fA-F]{3}){1,2}$/.test(value)));
 const missingTokens = tokens => REQUIRED_WCAG_TOKENS.filter(name => !Object.hasOwn(tokens, name));
 const replaceAfter = (css, at, from, to) => css.slice(0, at) + css.slice(at).replace(from, to);
 
@@ -60,13 +60,8 @@ function assertEveryErrorNames(label, errs, failingToken) {
 
 test('wcag aa contrast all pairs', () => {
   const css = read(SRC_CSS);
-  const noPrint = css.replace(/@media\s+print\s*\{[\s\S]*\}\s*$/, '');
-  const darkM = noPrint.match(/:root\s*\{([^}]+)\}/);
-  const lightM = noPrint.match(/:root\[data-theme=["']?light["']?\]\s*\{([^}]+)\}/);
-  assert.ok(darkM, 'missing :root dark theme block in packages/cli/src/kit.css');
-  assert.ok(lightM, "missing :root[data-theme='light'] block in packages/cli/src/kit.css");
-  assert.deepEqual(missingTokens(hexTokens(darkM[1])), [], 'missing required dark WCAG tokens in packages/cli/src/kit.css');
-  assert.deepEqual(missingTokens(hexTokens(lightM[1])), [], 'missing required light WCAG tokens in packages/cli/src/kit.css');
+  assert.deepEqual(missingTokens(hexTokens(declarationList(css, ':root'))), [], 'missing required dark WCAG tokens in packages/cli/src/kit.css');
+  assert.deepEqual(missingTokens(hexTokens(declarationList(css, ':root[data-theme="light"]'))), [], 'missing required light WCAG tokens in packages/cli/src/kit.css');
   const errors = auditWcagCss(css);
   assert.deepEqual(errors, [], `WCAG AA contrast errors: ${errors}`);
   const built = read(BUILT_CSS);
@@ -150,8 +145,7 @@ test('every kit css hook is one something emits', () => {
   const css = read(SRC_CSS).replace(/\/\*[\s\S]*?\*\//g, '');
   const emitted = emittedBy(hookProducers().map(read).join('\n'));
   assert.deepEqual([...kitCssHooks(css)].sort().filter(hook => !emitted(hook)), [], 'packages/cli/src/kit.css styles hooks nothing emits');
-  assert.doesNotMatch(css, /\.is-active\b/, 'the current tab is marked with aria-current');
-  const readerFontScales = [...css.matchAll(/:root\[data-scale="(?:lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+%)/g)].map(m => m[1]);
+  const readerFontScales = ['lg', 'xl'].map(scale => declarations(read(SRC_CSS), `:root[data-scale="${scale}"]`)['font-size']);
   assert.deepEqual(readerFontScales, ['112.5%', '125%'], 'the reader font scales are 100% / 112.5% / 125%');
 });
 
@@ -168,17 +162,12 @@ test('product keeps no leftovers of removed features issue 50', () => {
   assert.equal(compileMd('word '.repeat(440)).readingMinutes.full, 2);
 });
 
-const OS_LIGHT_BLOCK = /@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme\]\) \{([^}]+)\}\s*\}/;
-
 test('os light scheme without a reader choice reuses the light block word for word and is audited issue 92', () => {
   const css = read(SRC_CSS);
-  const screen = css.slice(0, indexIn(css, '@media print'));
-  const light = screen.match(/:root\[data-theme="light"\]\s*\{([^}]+)\}/);
-  const osLight = screen.match(OS_LIGHT_BLOCK);
-  assert.ok(light);
-  assert.ok(osLight, 'packages/cli/src/kit.css needs @media (prefers-color-scheme: light) { :root:not([data-theme]) {...} }');
-  assert.deepEqual(pySplit(osLight[1]), pySplit(light[1]));
-  assert.ok(osLight[1].includes('color-scheme: light'));
+  const light = declarationList(css, ':root[data-theme="light"]');
+  const osLight = declarationList(css, ':root:not([data-theme])', '@media (prefers-color-scheme: light)');
+  assert.deepEqual(osLight, light, 'the OS light block repeats the light block, declaration for declaration');
+  assert.ok(osLight.some(([name, value]) => name === 'color-scheme' && value === 'light'));
   const built = read(BUILT_CSS);
   assert.deepEqual(auditWcagCss(built), []);
   const osAt = indexIn(built, '@media (prefers-color-scheme:light)');
@@ -190,9 +179,10 @@ test('os light scheme without a reader choice reuses the light block word for wo
 });
 
 test('spacing tokens are multiples of 4px in rem', () => {
-  const tokens = [...read(SRC_CSS).matchAll(/(--s-\d+)\s*:\s*([0-9.]+)rem/g)];
+  const tokens = everyDeclaration(read(SRC_CSS)).filter(([name]) => /^--s-\d+$/.test(name));
   assert.ok(tokens.length >= 8);
-  for (const [, name, val] of tokens) {
+  for (const [name, val] of tokens) {
+    assert.match(val, /^[0-9.]+rem$/, `${name} is in rem`);
     const px = parseFloat(val) * 16.0;
     assert.ok(Math.abs(px % 4.0) < 5e-8, `${name} (${val}rem = ${px}px) is not a multiple of 4px`);
   }
@@ -200,18 +190,16 @@ test('spacing tokens are multiples of 4px in rem', () => {
 
 test('typography optical and motion rules', () => {
   const css = read(SRC_CSS);
-  const tFast = css.match(/--t-fast\s*:\s*(\d+)ms/);
+  const tFast = /^(\d+)ms$/.exec(declarations(css, ':root')['--t-fast'] ?? '');
   assert.ok(tFast, 'missing --t-fast motion token');
   assert.ok(parseInt(tFast[1], 10) > 0);
   assert.ok(parseInt(tFast[1], 10) <= 300);
-  assert.match(css, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/);
-  const h1Block = css.match(/\.dk-header h1,\s*\.dk-main h1\s*\{([^}]+)\}/);
-  assert.ok(h1Block, 'missing .dk-header h1, .dk-main h1 rule in packages/cli/src/kit.css');
-  assert.match(h1Block[1], /margin-inline-start\s*:\s*-[0-9.]+em/, 'optical h1 alignment');
-  assert.ok(css.includes('font-feature-settings: "palt" 1'));
-  const codeBlock = css.match(/\.dk-main code\s*\{([^}]+)\}/);
-  assert.ok(codeBlock);
-  assert.ok(!codeBlock[1].includes('var(--accent)'), 'inline code must not use --accent');
+  const media = [];
+  stylesheet(css).walkAtRules('media', rule => media.push(rule.params.replace(/\s+/g, '')));
+  assert.ok(media.includes('(prefers-reduced-motion:reduce)'));
+  assert.match(declarations(css, '.dk-header h1, .dk-main h1')['margin-inline-start'] ?? '', /^-[0-9.]+em$/, 'optical h1 alignment');
+  assert.ok(everyDeclaration(css).some(([name, value]) => name === 'font-feature-settings' && value === '"palt" 1'));
+  assert.ok(!Object.values(declarations(css, '.dk-main code')).some(value => value.includes('var(--accent)')), 'inline code must not use --accent');
 });
 
 test('minifier preserves critical selectors', () => {
@@ -219,24 +207,14 @@ test('minifier preserves critical selectors', () => {
   assert.ok(css.includes('.dk-main :is(h2,h3):hover'));
   assert.ok(css.includes('.dk-main a:not(.dk-btn,.dk-tab,.dk-card,.dk-anchor)'));
   assert.ok(css.includes('.dk-main h3:not(.dk-card-title)'), 'card titles must not inherit the h3 top margin');
-  assert.ok(!css.includes('order:-1'), 'the mobile TOC must follow the header');
   assert.ok(css.includes('"header" "toc" "main"'));
 });
-
-function declarations(css, selector) {
-  const blocks = [...css.matchAll(new RegExp(String.raw`^${escapeRegExp(selector)}\s*\{([^}]*)\}`, 'gm'))].map(m => m[1]);
-  assert.ok(blocks.length > 0, `missing ${selector} rule in packages/cli/src/kit.css`);
-  return Object.fromEntries([...blocks.join('').matchAll(/([\p{L}\p{N}_-]+)\s*:\s*([^;]+);/gu)].map(m => [m[1], m[2]]));
-}
 
 test('long toc entries wrap inside the column at every reader size issue 130', () => {
   const css = read(SRC_CSS);
   assert.equal(declarations(css, '.dk-toc')['overflow-wrap'], 'anywhere', 'a long URL or ID in a heading must break inside the TOC column, not run past it');
   assert.equal(declarations(css, '.dk-toc ol')['grid-template-columns'], 'minmax(0, 1fr)', "one long entry must not widen the TOC list's track past the column");
-  const tocRules = [...css.matchAll(/^([^{}\n]*\.dk-toc[^{}]*)\{([^}]*)\}/gm)];
-  assert.ok(tocRules.length > 0);
-  for (const [, selector, body] of tocRules) assert.doesNotMatch(body, /white-space\s*:\s*nowrap|text-overflow/, `${selector.trim()} must let entries wrap`);
-  assert.match(css, /--toc-width\s*:\s*[0-9.]+rem;/, 'the TOC column scales with the reader size (A / A+ / A++)');
+  assert.match(declarations(css, ':root')['--toc-width'] ?? '', /^[0-9.]+rem$/, 'the TOC column scales with the reader size (A / A+ / A++)');
 });
 
 test('inline code in a table keeps its tokens whole and a table too wide for them scrolls issue 142', () => {
@@ -244,5 +222,6 @@ test('inline code in a table keeps its tokens whole and a table too wide for the
   assert.equal(declarations(css, '.dk-table-code')['table-layout'], 'auto', 'a table with inline code never squeezes a column below its longest token');
   assert.equal(declarations(css, '.dk-main :is(th, td) code')['overflow-wrap'], 'normal', 'code in a cell breaks at spaces and <wbr>, never inside a word');
   assert.equal(declarations(css, '.dk-table-wrap')['overflow-x'], 'auto', 'a table wider than the page scrolls in its wrapper');
-  assert.ok(css.indexOf('.dk-table-code {') > css.indexOf('.dk-table-prose {'), '.dk-table-code overrides the fixed layout of .dk-table-prose');
+  const selectors = topLevelSelectors(css);
+  assert.ok(selectors.includes('.dk-table-prose') && selectors.indexOf('.dk-table-code') > selectors.indexOf('.dk-table-prose'), '.dk-table-code overrides the fixed layout of .dk-table-prose');
 });

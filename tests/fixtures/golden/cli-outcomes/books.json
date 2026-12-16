@@ -4,8 +4,8 @@
   "stdout": "Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.\n<CORPUS>/docs/syntax.en.md:7: frequent terms a newcomer may not know are not explained: UI (4x), TOC (2x), AAA (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - TOC: <what it is, in one plain sentence>\n  - AAA: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.en.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.en.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:7: frequent terms a newcomer may not know are not explained: UI (2x), JPEG (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 69; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - UI: <what it is, in one plain sentence>\n  - JPEG: <what it is, in one plain sentence>\n  ```\n<CORPUS>/docs/syntax.md:169: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\n<CORPUS>/docs/syntax.md:180: paragraph too long: keep paragraphs to 1-3 sentences, or turn it into a list\nbuilt book/syntax.en.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt book/syntax.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 6 findings in <CORPUS>/docs/syntax.en.md, <CORPUS>/docs/syntax.md (above); the pages are built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
-   "book/syntax.en.html": "sha256:05c56a8c09bb8934aac9fee2c78fc21decb86ee0722b5f01a02e5e8c37c95764 (913535 bytes)",
-   "book/syntax.html": "sha256:047ef299fb165cdddca44a3ce064789426939ec9577db06b8cec8c2b17dd6cb7 (920137 bytes)"
+   "book/syntax.en.html": "sha256:9f899dfe06726037ca719bac9f6c0f63ea897fa7008007db5745c26c95fc8175 (913535 bytes)",
+   "book/syntax.html": "sha256:4c0dca89841a3e71e6d2474f6dd2c5297f490862f5fe9d221d74742b06e59742 (920137 bytes)"
   }
  },
  "html folder next to sources": {
@@ -15,10 +15,10 @@
   "files": {
    "book/.hidden.md": "# hidden\n",
    "book/README.md": "sha256:60959d6622a09e5d15713ed5267b96386e46d01c3bc59006eb995dc6ffdf992f (6047 bytes)",
-   "book/index.html": "sha256:f9f2d4a2dfcea388ba8144e1d88b7765c24c573a0fea61a280cf6eb75706b2e1 (15602 bytes)",
-   "book/syntax.en.html": "sha256:24484ce17f989173afdaaecbafd23da38e11db1be454c11120f3703b5fe91642 (38260 bytes)",
+   "book/index.html": "sha256:2a8a38439ab3ab2bd31e09ce23feaeaf297bca63f6fabbace428ea1059a36f86 (15602 bytes)",
+   "book/syntax.en.html": "sha256:24d4b83d4c0ef5c8f903ee442ab3149d6c67f7a1cc01647c8f2299c0f21d533e (38260 bytes)",
    "book/syntax.en.md": "sha256:c50e6a27b80d27eaf8dda77895dd1a85ee61c4556e6270f097a14e1cfeffb238 (13885 bytes)",
-   "book/syntax.html": "sha256:eb911966261b07668133b8fa36724796649d9dba7eb8f3771605ae7f4644c7fe (44742 bytes)",
+   "book/syntax.html": "sha256:c5798fdbfe945d51fb1d3ccfc165bc075cdd673fc4d3ab79feacdee116fa3984 (44742 bytes)",
    "book/syntax.md": "sha256:f1cf9f2e6316c5378a381edb3093a36757d047b5bda0cb16d11ac972be2d2670 (17449 bytes)"
   }
  },
@@ -27,9 +27,9 @@
   "stdout": "Full syntax (every directive and frontmatter key): dockit guide, or npx -y doc-kit-studio guide without an install.\n<CORPUS>/showcase/git-rebase.md:61: frequent terms a newcomer may not know are not explained: PR (3x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 100; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - PR: <what it is, in one plain sentence>\n  ```\n<CORPUS>/showcase/ipod-classic.md:32: frequent terms a newcomer may not know are not explained: DAC (3x), MENU (2x), CD (2x); define them in :::glossary\n  Fix: add these entries to the :::glossary at line 90; each use of a term then gets a ? balloon that explains it:\n  ```md\n  - DAC: <what it is, in one plain sentence>\n  - MENU: <what it is, in one plain sentence>\n  - CD: <what it is, in one plain sentence>\n  ```\nbuilt site/index.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt site/git-rebase.html (<SIZE OF THE FILE> KB) in <T>ms\nbuilt site/ipod-classic.html (<SIZE OF THE FILE> KB) in <T>ms\ndockit html: 2 findings in <CORPUS>/showcase/git-rebase.md, <CORPUS>/showcase/ipod-classic.md (above); the pages are built, but fix them in the .md and run dockit again\n",
   "stderr": "",
   "files": {
-   "site/git-rebase.html": "sha256:fe4bdf15ac852930bfe201e5ac1a187fcc20eb366676e27bb2ccdfc9eb3b78d3 (22379 bytes)",
-   "site/index.html": "sha256:a4c1b31b7358710fff6b5da6c68a88c5c25fb80bd7676daf2808549cd7a8217c (4374 bytes)",
-   "site/ipod-classic.html": "sha256:645ab8cd52888f95784e6e51670772aeb84350e005b9942555cc5068d9db39e7 (22784 bytes)"
+   "site/git-rebase.html": "sha256:8f356bf6526ecffad76f06a0baeb6da9e8a35969a2515258b3b7fb736f3ead8e (22379 bytes)",
+   "site/index.html": "sha256:e8c8cee2280511d131ef501b3dc2dbb8d61e7e17512a58c55a5fbae1fad2ea7e (4374 bytes)",
+   "site/ipod-classic.html": "sha256:c346e8310e9528f0e1813977d49faa68319c961e0e91c6380c9c9996abee093e (22784 bytes)"
   }
  }
 }

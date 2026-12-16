@@ -9,7 +9,8 @@ const searchResults=elementById('dk-search-res');
 const clearSearchResults=(results:HTMLElement):void=>{markClosed(results);results.innerHTML='';};
 const hideSearchResults=():void=>markClosed(searchResults);
 const showNoSearchMatches=(results:HTMLElement):void=>{
-results.innerHTML=`<div class="dk-search-item"><div class="dk-search-item-sub">${readerText('noSearchMatches')}</div></div>`;
+const item=newElement('div');item.className='dk-search-item';item.append(searchHitPart('dk-search-item-sub',readerText('noSearchMatches')));
+results.replaceChildren(item);
 markOpen(results);
 };
 const searchHitPart=(className:string,text:string):HTMLDivElement=>{const part=newElement('div');part.className=className;part.textContent=text;return part;};

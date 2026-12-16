@@ -10,9 +10,8 @@ import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../pac
 import { GOLDEN_DIR, assertGoldenJson } from './golden.js';
 import { CORPUS, corpusMarkdown } from './harness.js';
 import { REPO, dockit, temporaryDirectory } from './run.js';
-import { studioScript as studioScriptOf, studioLanguageScriptAfterTheCompilerFollowing, studioModuleJs } from './studio-dom.js';
+import { STUDIO_JS_PREAMBLE, studioScript as studioScriptOf, studioLanguageScriptAfterTheCompilerFollowing, studioModuleJs } from './studio-dom.js';
 
-const STUDIO_JS_PREAMBLE = "const KIT_CSS = ''; const KIT_JS = '';\nconst esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst visW = s => [...s.replace(/<[^>]+>|[`*~\\[\\]]/g, '')].reduce((a, c) => a + (c > '\\u2e7f' ? 2 : 1), 0);\n";
 
 const STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE = `const __TAURI_INTERNALS__ = (typeof STUB_TAURI !== 'undefined' && STUB_TAURI) ? { invoke: async () => null } : undefined;
 const assert = require('assert');
@@ -408,9 +407,9 @@ editor.value = text;
 const warnings = compileMd(text).warnings;
 out.warnings = warnings;
 out.byLine = [...warningsByLine([{ line: 6, message: 'B' }, { line: 2, message: 'A' }, { line: 6, message: 'C' }])];
-out.html = editorMarksHtml(text, warningsByLine(warnings));
-out.htmlWithAStaleLine = editorMarksHtml('one\\n  two  ', warningsByLine([{ line: 2, message: 'm' }, { line: 9, message: 'gone' }]));
-out.htmlUpToTheLastWarnedLine = editorMarksHtml('a\\nb\\nc\\nd', warningsByLine([{ line: 2, message: 'm' }]));
+out.html = unwrapMarkup(editorMarksHtml(text, warningsByLine(warnings)));
+out.htmlWithAStaleLine = unwrapMarkup(editorMarksHtml('one\\n  two  ', warningsByLine([{ line: 2, message: 'm' }, { line: 9, message: 'gone' }])));
+out.htmlUpToTheLastWarnedLine = unwrapMarkup(editorMarksHtml('a\\nb\\nc\\nd', warningsByLine([{ line: 2, message: 'm' }])));
 
 const fontSizes = [11, 12.9, 14.4, 15.9, 18, 20.25, 24];
 const style = size => ({
@@ -1001,7 +1000,7 @@ function assertTheLayerShowsHidesAndScrolls(out) {
 
 test('the editor underlines the line of each warning in a layer that wraps and scrolls with it issue 128', async t => {
   assertTheEditorSourcesWireTheMarks();
-  const modules = ['state.js', 'compiler.js', 'marks.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('');
+  const modules = ['state.js', 'markup.js', 'compiler.js', 'marks.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('');
   const r = runNodeScript(STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE + modules + HARNESS_THE_EDITOR_MARKS_EACH_WARNED_LINE, 'editor_marks.js');
   assert.equal(r.code, 0, r.stderr.slice(-3000));
   const out = JSON.parse(r.stdout);

@@ -1,0 +1,5 @@
+@media (max-width: 40rem) {
+  .dk-toc a {
+    white-space: nowrap;
+  }
+}

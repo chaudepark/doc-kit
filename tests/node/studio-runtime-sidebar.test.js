@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { contrastRatio } from '../../packages/cli/cli/css.js';
+import { declarations, everyDeclaration, stylesheet } from './css-ast.js';
 import { REPO } from './run.js';
 import {
   STUDIO_JS_DIR,
@@ -188,7 +189,6 @@ test('the sidebar nests folders as an indented tree in their real case issue 136
   assert.equal(rowNamed(LONG_NAME, 'file').title, `/w/docs/infra/${LONG_NAME}`, 'hovering a file shows its whole path');
   const rule = ruleOf('.st-side-folder, .st-side-item');
   assert.match(rule.padding, /var\(--depth\b/, 'each level indents the row');
-  assert.ok(!Object.values(ruleOf('.st-side-folder')).includes('uppercase'), 'folder names keep their case');
 });
 
 test('folder rows are toggle buttons with a chevron, a folder icon, the file count and a label from the catalog issue 136', () => {
@@ -240,25 +240,18 @@ test('filtering the sidebar opens the folders that hold a match issue 136', () =
   assert.deepEqual(studioSidebar().filterCleared, ['> Design', 'v docs', '  > infra', '  v minutes', '    - 2026-12-01.md', '  - index.md', '- README.md', '- guide.md']);
 });
 
-function ruleOf(selector) {
-  const at = STUDIO_CSS.indexOf(`\n${selector} {`);
-  assert.ok(at >= 0, `studio.css has no rule ${selector}`);
-  const body = STUDIO_CSS.slice(STUDIO_CSS.indexOf('{', at) + 1, STUDIO_CSS.indexOf('}', at));
-  return Object.fromEntries(body.split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]));
-}
+const ruleOf = selector => declarations(STUDIO_CSS, selector);
 
 test('long names wrap instead of ending in an ellipsis and folder and file rows differ in weight and spacing issue 136', () => {
   const name = ruleOf('.st-side-name');
   assert.equal(name['overflow-wrap'], 'anywhere');
-  assert.equal(name['text-overflow'], undefined);
-  assert.equal(name['white-space'], undefined);
   const [folderRow, fileRow] = [ruleOf('.st-side-folder'), ruleOf('.st-side-item')];
   assert.notEqual(folderRow['font-weight'], fileRow['font-weight']);
   assert.notDeepEqual([folderRow['padding-block'], folderRow['margin-top']], [fileRow['padding-block'], fileRow['margin-top']]);
   assert.match(ruleOf('.st-side-folder[aria-expanded="true"] .st-side-chevron').transform, /rotate\(90deg\)/);
 });
 
-const STUDIO_TOKENS = Object.fromEntries([...STUDIO_CSS.match(/:root \{([^}]+)\}/)[1].matchAll(/(--[\w-]+): ([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+const STUDIO_TOKENS = Object.fromEntries(Object.entries(declarations(STUDIO_CSS, ':root')).filter(([name]) => name.startsWith('--')));
 const hexOf = rgb => `#${rgb.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')}`;
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
@@ -278,8 +271,11 @@ const ICON_COLOURS_AND_THE_ROW_SURFACES_UNDER_THEM = [
 ];
 
 test('sidebar icons take theme colours with at least 3 to 1 contrast on every row surface issue 136', () => {
-  assert.deepEqual(STUDIO_CSS.match(/color-scheme: *[\w ]+/g), ['color-scheme: dark'], 'studio has one theme, dark: a light theme must add its colours to this audit');
-  assert.doesNotMatch(STUDIO_CSS, /prefers-color-scheme|data-theme/);
+  assert.deepEqual(everyDeclaration(STUDIO_CSS).filter(([name]) => name === 'color-scheme'), [['color-scheme', 'dark']], 'studio has one theme, dark: a light theme must add its colours to this audit');
+  const themed = [];
+  stylesheet(STUDIO_CSS).walkAtRules(rule => themed.push(rule.params));
+  stylesheet(STUDIO_CSS).walkRules(rule => themed.push(rule.selector));
+  assert.deepEqual(themed.filter(text => /prefers-color-scheme|data-theme/.test(text)), []);
   for (const [selector, surfaces] of ICON_COLOURS_AND_THE_ROW_SURFACES_UNDER_THEM) {
     const token = ruleOf(selector).color.match(/^var\((--[\w-]+)\)$/)?.[1];
     assert.ok(token, `${selector} takes its colour from a theme token`);

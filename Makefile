@@ -1,7 +1,7 @@
-.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
+.PHONY: help setup deps build package test lint fmt ci studio app dockit bench check-hooks lint-comments lint-js lint-css typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed release check-release-tag promote-stable ci-plan
 
 HELP_EVERYDAY := help setup deps build package test lint fmt ci studio app dockit bench
-HELP_CHECKS := check-hooks lint-comments lint-js typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed
+HELP_CHECKS := check-hooks lint-comments lint-js lint-css typecheck lint-rust lint-rustfmt lint-commit lint-workflows test-rust test-node test-node-lts check-drift site smoke-installed
 HELP_RELEASE := release check-release-tag promote-stable ci-plan
 
 NODE ?= node
@@ -14,12 +14,14 @@ SHOWCASE_HTMLS := $(patsubst $(WEB)/showcase/%.md,_site/showcase/%.html,$(SHOWCA
 UNCOMMENT := node_modules/.bin/uncomment
 OXLINT := node_modules/.bin/oxlint
 ESLINT := node_modules/.bin/eslint
+STYLELINT := node_modules/.bin/stylelint
 OXC_MINIFY := node_modules/oxc-minify/package.json
 TSC := node_modules/.bin/tsc
 CARGO_DENY_VERSION := 0.22.3
 TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts')
 COMMENT_SCOPE ?=
 JS_FILES ?= packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
+CSS_FILES ?= packages/cli/src/kit.css packages/cli/studio/styles/studio.css apps/web/site.css apps/web/tides.css
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
 	$(DOCKIT) playground -o $@
@@ -49,7 +51,7 @@ package: $(TSC) ## Build the npm package into packages/cli/dist/ (gitignored): t
 
 test: test-rust test-node ## Run all Rust and Node test suites
 
-lint: lint-rust lint-comments lint-js typecheck lint-commit lint-workflows ## Run all comment, Rust, JS/TS, type, commit-message and workflow lints
+lint: lint-rust lint-comments lint-js typecheck lint-css lint-commit lint-workflows ## Run all comment, Rust, JS/TS, type, CSS, commit-message and workflow lints
 
 fmt: ## Format Rust workspace (rustfmt)
 	cargo fmt --all
@@ -79,7 +81,7 @@ check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, wh
 lint-comments: $(UNCOMMENT) ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
 	$(UNCOMMENT) --check $(COMMENT_SCOPE) .
 
-$(OXLINT) $(ESLINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC): package.json pnpm-lock.yaml
+$(OXLINT) $(ESLINT) $(STYLELINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
@@ -87,6 +89,9 @@ lint-js: $(OXLINT) $(ESLINT) ## Syntax-check the Studio, page and CLI scripts an
 	@for f in packages/cli/studio/js/*.js packages/cli/src/*.js packages/cli/assets/*.js packages/cli/cli/*.js packages/cli/bin/*.js scripts/*.js skills/doc-kit/scripts/dockit tests/node/*.js; do [ -e "$$f" ] || continue; node --check "$$f" || exit 1; done
 	$(OXLINT) --type-aware --disable-nested-config --deny-warnings $(JS_FILES)
 	$(ESLINT) --config eslint.config.js --max-warnings 0 --no-warn-ignored $(JS_FILES)
+
+lint-css: $(STYLELINT) ## Hold the CSS to its rules (stylelint, stylelint.config.js alone, inline disables ignored): names and headings wrap, no .is-active, no negative order, and the website takes every colour from tides.css; CSS_FILES= narrows it
+	$(STYLELINT) --config stylelint.config.js --ignore-disables --max-warnings 0 $(CSS_FILES)
 
 typecheck: $(OXLINT) ## Type-check the TypeScript sources (tsc --noEmit, tsconfig.json: strict and more); passes while there are none
 	@if [ -z "$(TS_SOURCES)" ]; then echo "(skip) no TypeScript sources yet (tsconfig.json include)"; exit 0; fi; \
