@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { afterAll, beforeAll, describe, test } from 'vitest';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, localImageReader } from '../../packages/cli/cli/page.ts';
 import { PY_SPACE, pyStrip } from '../../packages/cli/cli/text.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
@@ -580,7 +580,7 @@ function readingTimeDockitHtmlPutsInThePageHeader(md) {
   return fs.readFileSync(`${dir}/doc.html`, 'utf-8').match(/<span class="dk-readtime"[^>]*>([^<]*)<\/span>/)[1];
 }
 
-test('the status bar shows the reading time the page header shows issue 128', async t => {
+function studioStatusBars() {
   const script = STUDIO_JS_PREAMBLE + fill(HARNESS_THE_STATUS_BAR_READING_TIME_OF_EACH_DOCUMENT_AND_DEPTH, {
     __COMPILER_SRC__: studioScript(COMPILER_JS),
     __LANGUAGE_SRC__: studioLanguageScriptAfterTheCompilerFollowing(['ja']),
@@ -589,18 +589,25 @@ test('the status bar shows the reading time the page header shows issue 128', as
   });
   const r = runNodeScript(script, 'status_bar_reading_time.js');
   assert.equal(r.code, 0, r.stderr);
-  const studio = JSON.parse(r.stdout);
+  return JSON.parse(r.stdout);
+}
+
+describe('the status bar shows the reading time the page header shows issue 128', () => {
+  const studio = {};
+  beforeAll(() => Object.assign(studio, studioStatusBars()));
   for (const [name, md] of Object.entries(STATUS_BAR_DOCS)) {
-    await t.test(name, () => {
+    test(name, () => {
       assert.equal(studio[name].header, readingTimeDockitHtmlPutsInThePageHeader(md));
       assert.equal(minutesInTheStudioStatusBar(studio[name]), Number(studio[name].header.match(/\d+/)[0]), JSON.stringify(studio[name]));
     });
   }
-  assert.deepEqual([minutesInTheStudioStatusBar(studio.english), minutesInTheStudioStatusBar(studio.japanese)], [2, 2]);
-  assert.equal(studio.deep.header, `~${studio.deep.simple} min read`);
-  assert.ok(Number(studio.deep.simple) < Number(studio.deep.full));
-  assert.equal(minutesInTheStudioStatusBar(studio.deepAfterPickingFull), Number(studio.deep.full));
-  assert.equal(minutesInTheStudioStatusBar(studio.deepAfterPickingSimple), Number(studio.deep.simple));
+  afterAll(() => {
+    assert.deepEqual([minutesInTheStudioStatusBar(studio.english), minutesInTheStudioStatusBar(studio.japanese)], [2, 2]);
+    assert.equal(studio.deep.header, `~${studio.deep.simple} min read`);
+    assert.ok(Number(studio.deep.simple) < Number(studio.deep.full));
+    assert.equal(minutesInTheStudioStatusBar(studio.deepAfterPickingFull), Number(studio.deep.full));
+    assert.equal(minutesInTheStudioStatusBar(studio.deepAfterPickingSimple), Number(studio.deep.simple));
+  });
 });
 
 const STUDIO_TEMPLATE = /^template\.studio\.([^.]+)$/;
@@ -856,7 +863,7 @@ function secondsToRun(fn, argument) {
   return (performance.now() - t0) / 1000;
 }
 
-test('unclosed repeats and deep nesting compile in linear time in both compilers issues 110 113', () => {
+test('unclosed repeats and deep nesting compile in linear time in both compilers issues 110 113', { tags: ['timing-budget'] }, () => {
   const inputs = { ...unclosedRepeatsAndDeepNesting(), ...unclosedAndRepeatedTags(), ...repeatedTagsInsideAContainer() };
   const seconds = Object.entries(inputs).flatMap(([name, src]) => [
     [`studio compile ${name}`, secondsToRun(compileMd, src)],
@@ -908,15 +915,22 @@ function assertTheCappedBodies(bodies) {
   assert.equal(countOf(bodies['ordered-list'], '<ol>'), cap);
 }
 
-test('deep nesting is capped with a warning and both compilers give the same output issues 113 123', async t => {
-  const inputs = deepNestingInputs();
-  const studio = Object.fromEntries(Object.entries(inputs).map(([name, [md]]) => [name, compileMd(md)]));
-  for (const [name, [, expectedWarnings]] of Object.entries(inputs)) {
-    await t.test(name, () => assert.deepEqual(studio[name].warnings.map(messageOf), expectedWarnings));
-  }
+const compiledEach = inputs => Object.fromEntries(Object.entries(inputs).map(([name, [md]]) => [name, compileMd(md)]));
+
+function assertTheDeepNestingGoldenAndCaps(studio) {
   const outputs = Object.entries(studio).map(([name, c]) => [name, { body: digest(c.bodyHtml), warnings: c.warnings }]);
   assertGoldenJson('compiler-spec/deep-nesting.json', Object.fromEntries(outputs));
   assertTheCappedBodies(Object.fromEntries(Object.entries(studio).map(([name, c]) => [name, c.bodyHtml])));
+}
+
+describe('deep nesting is capped with a warning and both compilers give the same output issues 113 123', () => {
+  const inputs = deepNestingInputs();
+  const studio = {};
+  beforeAll(() => Object.assign(studio, compiledEach(inputs)));
+  for (const [name, [, expectedWarnings]] of Object.entries(inputs)) {
+    test(name, () => assert.deepEqual(studio[name].warnings.map(messageOf), expectedWarnings));
+  }
+  afterAll(() => assertTheDeepNestingGoldenAndCaps(studio));
 });
 
 const MONOSPACE_ADVANCE_PER_FONT_SIZE = 0.6;
@@ -998,19 +1012,28 @@ function assertTheLayerShowsHidesAndScrolls(out) {
   assert.deepEqual(out.cleared, { hidden: true, html: '', tipHidden: true });
 }
 
-test('the editor underlines the line of each warning in a layer that wraps and scrolls with it issue 128', async t => {
-  assertTheEditorSourcesWireTheMarks();
+function editorMarks() {
   const modules = ['state.js', 'markup.js', 'compiler.js', 'marks.js'].map(name => studioScript(`${STUDIO_JS_DIR}/${name}`)).join('');
   const r = runNodeScript(STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE + modules + HARNESS_THE_EDITOR_MARKS_EACH_WARNED_LINE, 'editor_marks.js');
   assert.equal(r.code, 0, r.stderr.slice(-3000));
-  const out = JSON.parse(r.stdout);
-  assertTheMarksLayerHtml(out);
+  return JSON.parse(r.stdout);
+}
+
+const assertTheMirrorCopiesEveryLayoutProperty = copied => assert.deepEqual(LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY.filter(property => !copied.includes(property)), []);
+
+describe('the editor underlines the line of each warning in a layer that wraps and scrolls with it issue 128', () => {
+  const out = editorMarks();
+  beforeAll(() => {
+    assertTheEditorSourcesWireTheMarks();
+    assertTheMarksLayerHtml(out);
+  });
   for (const c of out.layouts) {
-    await t.test(`size=${c.size} scroll=${c.scrollTop} scrollbar=${c.scrollbar}`, () => assertTheMirrorLaysOutLikeTheTextarea(c, out.properties));
+    test(`size=${c.size} scroll=${c.scrollTop} scrollbar=${c.scrollbar}`, () => assertTheMirrorLaysOutLikeTheTextarea(c, out.properties));
   }
-  const missing = LAYOUT_PROPERTIES_THE_MIRROR_MUST_COPY.filter(property => !out.properties.includes(property));
-  assert.deepEqual(missing, []);
-  assertTheLayerShowsHidesAndScrolls(out);
+  afterAll(() => {
+    assertTheMirrorCopiesEveryLayoutProperty(out.properties);
+    assertTheLayerShowsHidesAndScrolls(out);
+  });
 });
 
 const BLOCK_TREE_DOCUMENT = '# Title\n\nSome *text*\non two lines\n\n> quoted\n> - item\n\n- [x] done\n  - nested\n\n    indented under it\n'
@@ -1351,14 +1374,16 @@ function assertTitleMatchesTheSpecMeta(stem, jsTitle) {
   assert.equal(jsTitle, specMeta.studio_title, `Studio JS title mismatch in ${stem}.meta.json`);
 }
 
-test('shared compiler spec corpus', async t => {
+describe('shared compiler spec corpus', () => {
   const mdFiles = markdownFilesIn(SPEC_DIR).sort();
-  assert.ok(mdFiles.length > 0, 'tests/spec/ must contain at least one .md spec case');
-  assertEverySpecExpectationFileHasAMatchingMarkdownCase(mdFiles);
-  assertBomAndCrlfSpecFixtureKeepsItsRawBytes();
+  beforeAll(() => {
+    assert.ok(mdFiles.length > 0, 'tests/spec/ must contain at least one .md spec case');
+    assertEverySpecExpectationFileHasAMatchingMarkdownCase(mdFiles);
+    assertBomAndCrlfSpecFixtureKeepsItsRawBytes();
+  });
   for (const rel of mdFiles) {
     const stem = path.basename(rel, '.md');
-    await t.test(stem, () => {
+    test(stem, () => {
       assert.ok(fs.existsSync(`${REPO}/${SPEC_DIR}/${stem}.html`), `missing canonical expected output: ${stem}.html`);
       const result = compileMd(read(rel), `${stem}.md`);
       assertStudioBodyMatchesItsSpec(stem, collapseWhitespaceBetweenTagsOnly(result.bodyHtml), collapseWhitespaceBetweenTagsOnly(read(`${SPEC_DIR}/${stem}.html`)));

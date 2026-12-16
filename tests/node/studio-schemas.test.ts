@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { STUDIO_JS, listRepoFiles, listRepoFilesDeep, readRepoText, repoPath } from './desktop-helpers.ts';
 import { callsTo, readJs, stringValue, textOf, type CallNode, type JsModule } from './js-ast.ts';
 

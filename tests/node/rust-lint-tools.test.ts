@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { REPO, captured, readRepoText, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { environmentWith } from './schemas/repository-environment.ts';
 import {
@@ -84,10 +84,7 @@ function assertRefusesExactly(findings: readonly ToolFinding[], expected: readon
 
 test('clippy refuses std env args sockets and name lookups everywhere, and file io and every opener call but open url in the desktop crate', context => {
   const root = fixtureCopy();
-  if (!toolRuns(root, ['clippy', '--version'])) {
-    context.skip('make lint-rust installs the pinned toolchain (rust-toolchain.toml)');
-    return;
-  }
+  context.skip(!toolRuns(root, ['clippy', '--version']), 'make lint-rust installs the pinned toolchain (rust-toolchain.toml)');
   assertRefusesExactly(clippyWith(root, DESKTOP_CLIPPY), [...EVERY_CRATE_REFUSES, ...THE_DESKTOP_ALSO_REFUSES]);
   assertRefusesExactly(clippyWith(root, '.'), EVERY_CRATE_REFUSES);
 });
@@ -126,10 +123,7 @@ test('deny toml bans the network crates and tokio net on every shipped target, a
 
 test('cargo-deny refuses a banned crate, a banned build dependency and tokio net, not a dev or another target dependency', context => {
   const root = fixtureCopy();
-  if (!toolRuns(root, ['deny', '--version'])) {
-    context.skip('make lint-rust names the cargo-deny to install');
-    return;
-  }
+  context.skip(!toolRuns(root, ['deny', '--version']), 'make lint-rust names the cargo-deny to install');
   const argv = ['deny', '--format', 'json', '--config', `${REPO}/deny.toml`, '--manifest-path', 'airgap/Cargo.toml', 'check', 'bans'];
   const deny = runCommand('cargo', argv, { cwd: root });
   assert.notEqual(deny.status, 0, deny.stderr);

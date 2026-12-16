@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { contrastRatio } from '../../packages/cli/cli/css.js';
 import { declarationList } from './css-ast.js';
 import { REPO } from './run.js';

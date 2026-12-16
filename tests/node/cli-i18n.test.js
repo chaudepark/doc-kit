@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { PARSER_USAGES } from '../../packages/cli/cli/help.ts';
 import { PYTHON_ERROR_PAGE } from '../../packages/cli/cli/studio.js';

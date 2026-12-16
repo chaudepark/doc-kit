@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { makeTarget } from './release-helpers.ts';
 import { type PlistDict, plistDicts, plistText, plistTexts, readPlistDict } from './schemas/release-plist.ts';
 import {

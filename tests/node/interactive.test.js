@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { beforeAll, describe, test } from 'vitest';
 import { parserUsage } from '../../packages/cli/cli/help.ts';
 import { uiLang } from '../../packages/cli/cli/interactive.js';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
@@ -140,15 +140,17 @@ function runWithoutTerminal(args, cwd) {
   });
 }
 
-test('results speak the menu language at a terminal and stay plain for scripts', async t => {
+describe('results speak the menu language at a terminal and stay plain for scripts', () => {
   const p = temporaryDirectory();
-  write(`${p}/guide.md`, '# Guide\n\nHello.\n');
-  const r = runWithoutTerminal(['html', 'guide.md'], p);
-  assert.match(r.stdout, /^built \S*guide\.html \([0-9.]+ KB\) in [0-9.]+ms\n$/, 'scripts may parse this line');
+  beforeAll(() => {
+    write(`${p}/guide.md`, '# Guide\n\nHello.\n');
+    const r = runWithoutTerminal(['html', 'guide.md'], p);
+    assert.match(r.stdout, /^built \S*guide\.html \([0-9.]+ KB\) in [0-9.]+ms\n$/, 'scripts may parse this line');
+  });
   const commands = [[['html', `${p}/guide.md`], 'guide.html'], [['new', `${p}/n.md`], 'n']];
   for (const [lang, done] of [['ja_JP.UTF-8', 'できました: '], ['en_US.UTF-8', 'Done: ']]) {
     for (const [argv, name] of commands) {
-      await t.test(`${lang} ${argv[0]}`, () => {
+      test(`${lang} ${argv[0]}`, () => {
         const printed = dispatchAtATerminal(argv, lang);
         assert.ok(printed.startsWith(done + name), printed);
         assert.ok(!printed.includes(p), 'a person sees the file name, not the full path');
@@ -319,7 +321,7 @@ async function assertACommandWithoutItsFileAsksWithThePickerAndCtrlCEndsWith130A
   }
 }
 
-test('dockit in a real terminal makes html from the menu', { skip: process.platform === 'win32' && 'pseudo-terminals are POSIX only' }, async () => {
+test.skipIf(process.platform === 'win32' && 'pseudo-terminals are POSIX only')('dockit in a real terminal makes html from the menu', async () => {
   const td = temporaryDirectory();
   write(`${td}/guide.md`, '# Guide\n\nHello.\n');
   const openers = fakeOpeners();

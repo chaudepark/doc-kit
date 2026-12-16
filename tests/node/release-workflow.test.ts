@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { firstGroup, indexIn, sliceBetween, sliceFrom } from './release-helpers.ts';
 import { readJsonRecord, readRepoText, recordsAt, repoFileExists, textAt } from './schemas/release-repo.ts';
 import { type WorkflowJob, jobNamed, scriptOf, usesOf } from './schemas/repository-workflows.ts';

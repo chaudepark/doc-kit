@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { STUDIO_JS, TAURI_SOURCES, i18nCatalogs, listRepoFiles, readRepoText, repoPath, sorted } from './desktop-helpers.ts';
 import {
   acceleratorSpec,

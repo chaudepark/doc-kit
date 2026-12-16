@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { esc, html, unwrapMarkup } from '../../packages/cli/studio/js/markup.ts';
 
 const HOSTILE = `<img src=x onerror="alert('x')">&`;

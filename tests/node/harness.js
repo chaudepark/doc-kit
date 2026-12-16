@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after } from 'node:test';
+import { afterAll } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.ts';
@@ -38,7 +38,7 @@ fs.copyFileSync(fileURLToPath(argv[argv.length - 1]), printTo);
 fs.writeFileSync('browser-args.json', JSON.stringify(argv.map(arg => arg.replaceAll(temporaryDirectory, '<TMP>')), null, 1));
 `, { mode: 0o755 });
 
-after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
+afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
 
 export const trackedFiles = pattern => execFileSync('git', ['ls-files', '-z', '--', pattern], { cwd: REPO, encoding: 'utf-8' }).split('\0').filter(Boolean).sort();
 

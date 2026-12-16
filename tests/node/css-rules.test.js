@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { REPO } from './run.js';
 
 const STYLELINT = `${REPO}/node_modules/.bin/stylelint`;
@@ -36,7 +36,7 @@ function stylelintFindings(files, config = 'stylelint.config.js') {
   return found;
 }
 
-test('stylelint holds the css rules: each fires on its bad sample, inline disables too, and nothing fires on the good ones', { skip: NEEDS_DEPS }, async () => {
+test.skipIf(NEEDS_DEPS)('stylelint holds the css rules: each fires on its bad sample, inline disables too, and nothing fires on the good ones', async () => {
   assert.deepEqual(stylelintFindings([`${FIXTURES}/**/*.css`]), CSS_RULES);
   for (const rel of GOOD_SAMPLES) assert.ok(fs.existsSync(`${REPO}/${FIXTURES}/${rel}`) && !(rel in CSS_RULES), `${rel} is a good sample`);
   const { default: config } = await import('../../stylelint.config.js');
@@ -46,7 +46,7 @@ test('stylelint holds the css rules: each fires on its bad sample, inline disabl
   assert.deepEqual(SITE_COLOURS.filter(rule => !configured.includes(rule)), []);
 });
 
-test('the css of the product and the site passes stylelint', { skip: NEEDS_DEPS }, () => {
+test.skipIf(NEEDS_DEPS)('the css of the product and the site passes stylelint', () => {
   const make = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
   const files = make.match(/^CSS_FILES \?= (.+)$/m)[1].split(' ');
   const css = spawnSync('git', ['ls-files', '*.css', ':!:tests/fixtures/**'], { cwd: REPO, encoding: 'utf-8' }).stdout.split('\n').filter(rel => rel !== '' && rel !== 'packages/cli/assets/kit.css');

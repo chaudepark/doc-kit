@@ -17,10 +17,11 @@ ESLINT := node_modules/.bin/eslint
 STYLELINT := node_modules/.bin/stylelint
 OXC_MINIFY := node_modules/oxc-minify/package.json
 TSC := node_modules/.bin/tsc
+VITEST := node_modules/.bin/vitest
 CARGO_DENY_VERSION := 0.22.3
-TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts')
+TS_SOURCES = $(shell git ls-files --cached --others --exclude-standard -- 'packages/cli/*.ts' 'scripts/*.ts' 'tests/node/*.ts' 'vitest.config.ts')
 COMMENT_SCOPE ?=
-JS_FILES ?= packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
+JS_FILES ?= vitest.config.ts packages/cli/studio/js packages/cli/src packages/cli/cli packages/cli/bin scripts tests/node
 CSS_FILES ?= packages/cli/src/kit.css packages/cli/studio/styles/studio.css apps/web/site.css apps/web/tides.css
 
 apps/desktop/dist/index.html: $(STUDIO_SRCS)
@@ -81,7 +82,7 @@ check-hooks: ## Verify the Git hooks are enabled (make setup); skipped in CI, wh
 lint-comments: $(UNCOMMENT) ## No comments but TODO and tool directives (uncomment, .uncomment.toml; COMMENT_SCOPE=--staged: the staged files)
 	$(UNCOMMENT) --check $(COMMENT_SCOPE) .
 
-$(OXLINT) $(ESLINT) $(STYLELINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC): package.json pnpm-lock.yaml
+$(OXLINT) $(ESLINT) $(STYLELINT) $(OXC_MINIFY) $(UNCOMMENT) $(TSC) $(VITEST): package.json pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch $@
 
@@ -120,16 +121,14 @@ lint-commit: ## Validate every commit message in COMMIT_RANGE against Convention
 test-rust: ## Run pure-Rust dockit-core unit tests
 	cargo test -p dockit-core
 
-NODE_TESTS := $(wildcard tests/node/*.test.js tests/node/*.test.ts)
-
-test-node: ## Run the compiler, CLI, Studio and server tests (node --test tests/node/*.test.{js,ts}), with the golden outcomes of every corpus document
-	node --test $(NODE_TESTS)
+test-node: $(VITEST) ## Run the compiler, CLI, Studio and server tests (Vitest: vitest.config.ts runs tests/node/*.test.{js,ts} in forked workers, at most half the cores, each with a capped heap), with the golden outcomes of every corpus document
+	$(VITEST) run
 
 NODE_LTS ?= 22 24
 
 test-node-lts: ## Run the Node tests on the other supported LTS lines (22, 24) through mise, by hand; the release workflow runs them on Node 22.24.0 and 24.24.0
 	@command -v mise >/dev/null || { echo "test-node-lts needs mise (https://mise.jdx.dev) to run Node $(NODE_LTS)"; exit 1; }
-	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- node --test --test-reporter=dot $(NODE_TESTS) || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- node --test $(NODE_TESTS)"; exit 1; }; done
+	@for v in $(NODE_LTS); do echo "== Node $$v"; mise exec node@$$v -- $(VITEST) run --reporter=dot || { echo "Node $$v: tests failed; rerun: mise exec node@$$v -- $(VITEST) run"; exit 1; }; done
 
 check-drift: ## Verify make build changes no file in the working tree (your own uncommitted changes are left alone)
 	$(NODE) scripts/check-drift.js $(MAKE) --no-print-directory build

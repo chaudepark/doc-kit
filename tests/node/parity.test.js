@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { CORPUS, REPO, copy, corpusMarkdown, goldenOutcomes, inPool, trackedFiles, write } from './harness.js';
 
 const MARKDOWN = corpusMarkdown();

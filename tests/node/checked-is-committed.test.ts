@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { HOOKS, REPO, type ShellRun, expectRun, expectShell, shell, temporaryDirectory } from './gate-helpers.ts';
 
 const NO_COMMIT_YET = '0'.repeat(40);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { firstGroup, indexIn, sliceFrom } from './release-helpers.ts';
 import { REPO, readRepoText } from './schemas/release-repo.ts';
 import { releaseWorkflowFile } from './schemas/release-workflow.ts';

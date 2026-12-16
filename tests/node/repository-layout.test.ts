@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { words } from '../../scripts/hooks/schemas/text.ts';
 import { REPO, captured, readRepoText, readWorkflowFile, runCommand, sectionBetween, trackedFiles } from './repository-helpers.ts';
 

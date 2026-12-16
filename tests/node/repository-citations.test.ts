@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { captured, escapeRegExp, nodeTestExists, readRepoText, repoPathExists } from './repository-helpers.ts';
 import { type RulesIndexRow, citationOf, citedNames, reportingSection, rulesIndexRows, securityCitations } from './schemas/repository-citations.ts';
 

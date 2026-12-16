@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { REPO, readRepoText, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { oxlintCodes } from './schemas/repository-json.ts';
 
@@ -22,10 +22,7 @@ function sampleDirectory(name: string, source: string): string {
 
 test('oxlint flags deep nesting else after return and lonely if', context => {
   assert.match(readRepoText('Makefile'), LINT_JS);
-  if (!fs.existsSync(OXLINT)) {
-    context.skip('make deps installs oxlint');
-    return;
-  }
+  context.skip(!fs.existsSync(OXLINT), 'make deps installs oxlint');
   const argv = ['-c', `${REPO}/.oxlintrc.json`, '-f', 'json', 'nested.js'];
   const oxlint = runCommand(OXLINT, argv, { cwd: sampleDirectory('nested.js', NESTED_JS) });
   const expected = new Set(['eslint(max-depth)', 'eslint(no-else-return)', 'eslint(no-lonely-if)']);

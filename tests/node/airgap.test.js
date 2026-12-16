@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { ESLint } from 'eslint';
 import { parseSync, Visitor } from 'rolldown/utils';
 import { PythonHtmlParser } from '../../packages/cli/cli/check.js';
@@ -129,7 +129,7 @@ async function networkFindingsInTheInlineScripts(html) {
   return findings.filter(({ rule }) => NETWORK_RULES.test(rule) || rule === 'unparsed');
 }
 
-test('studio inline scripts stay offline under the studio lint rules', { skip: NEEDS_DEPS }, async () => {
+test.skipIf(NEEDS_DEPS)('studio inline scripts stay offline under the studio lint rules', async () => {
   const html = fs.readFileSync(`${REPO}/${STUDIO_PAGE}`, 'utf-8');
   assert.ok(inlineScripts(html).some(script => script.includes("send('ready')")), 'the preview bridge is linted');
   assert.deepEqual(await networkFindingsInTheInlineScripts(html), []);

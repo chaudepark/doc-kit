@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
-import { after, test } from 'node:test';
+import { afterAll, test } from 'vitest';
 import { environmentWithoutGit } from './schemas/release-env.ts';
 import { releaseWorkflowFile } from './schemas/release-workflow.ts';
 import { jobNamed, stepNamed } from './schemas/repository-workflows.ts';
@@ -33,7 +33,7 @@ interface CheckoutShape {
 }
 
 const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'dockit-release-tag-')));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 function git(cwd: string, ...gitArguments: string[]): string {
   const run = spawnSync('git', gitArguments, { cwd, env: GIT_ENVIRONMENT, encoding: 'utf-8' });

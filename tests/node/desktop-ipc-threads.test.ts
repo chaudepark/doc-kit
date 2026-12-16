@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { SRC_TAURI, STUDIO_JS, TAURI_SOURCES, countOf, escapeRegExp, joinedRustSources, readRepoText, repoPath, sorted } from './desktop-helpers.ts';
 import { studioNativeBridge, tauriCommands } from './desktop-ipc-helpers.ts';
 import { rustFunction, type RustFunction } from './rust-syntax.ts';

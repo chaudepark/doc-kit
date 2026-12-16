@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-package.js';
 import { DOCKIT_JS, REPO, temporaryDirectory } from './run.js';
 
@@ -60,14 +60,14 @@ test('the package version is the release version every other manifest carries', 
   assert.equal(MANIFEST.version, JSON.parse(fs.readFileSync(`${REPO}/.claude-plugin/plugin.json`, 'utf-8')).version);
 });
 
-test('the bin is an executable Node script', { skip: NEEDS_TSC }, () => {
+test.skipIf(NEEDS_TSC)('the bin is an executable Node script', () => {
   const bin = `${BUILT}/${MANIFEST.bin.dockit}`;
   assert.match(fs.readFileSync(bin, 'utf-8'), /^#!\/usr\/bin\/env node\n/);
   fs.accessSync(bin, fs.constants.X_OK);
   assert.match(fs.readFileSync(DOCKIT_JS, 'utf-8'), /^#!\/usr\/bin\/env node\n/, 'the checkout launcher the plugin runs is a Node script too');
 });
 
-test('the npm package is built from the TypeScript sources into packages/cli/dist and ships no .ts', { skip: NEEDS_TSC }, () => {
+test.skipIf(NEEDS_TSC)('the npm package is built from the TypeScript sources into packages/cli/dist and ships no .ts', () => {
   const build = JSON.parse(fs.readFileSync(BUILD_TSCONFIG, 'utf-8'));
   assert.equal(build.extends, './tsconfig.json', 'the package is compiled under the strict options make typecheck holds');
   assert.equal(build.compilerOptions.rewriteRelativeImportExtensions, true, "an import of './x.ts' ships as './x.js'");
@@ -83,7 +83,7 @@ test('the npm package is built from the TypeScript sources into packages/cli/dis
   }
 });
 
-test('npm pack takes exactly the files the CLI loads and the Studio page it serves', { skip: NEEDS_TSC }, () => {
+test.skipIf(NEEDS_TSC)('npm pack takes exactly the files the CLI loads and the Studio page it serves', () => {
   const packed = packedFiles();
   const catalogs = fs.readdirSync(`${PACKAGE_DIR}/i18n`).filter(name => name.endsWith('.json')).map(name => `i18n/${name}`);
   const expected = new Set([...filesTheCliLoads(MANIFEST.bin.dockit), ...STUDIO_PAGE_FILES, ...catalogs, ...SYNTAX_GUIDES, ...VENDORED_LICENSES]);
@@ -93,7 +93,7 @@ test('npm pack takes exactly the files the CLI loads and the Studio page it serv
   assert.equal(packed.find(file => file.path === MANIFEST.bin.dockit).mode & 0o111, 0o111);
 });
 
-test('npm pack ships the syntax guides byte for byte as the repository holds them in docs/', { skip: NEEDS_TSC }, () => {
+test.skipIf(NEEDS_TSC)('npm pack ships the syntax guides byte for byte as the repository holds them in docs/', () => {
   const packed = packedFiles().map(file => file.path);
   for (const guide of SYNTAX_GUIDES) {
     assert.ok(packed.includes(guide), `npm pack ships ${guide}`);
@@ -102,7 +102,7 @@ test('npm pack ships the syntax guides byte for byte as the repository holds the
   }
 });
 
-test('the packed files run on their own, outside the checkout', { skip: NEEDS_TSC }, () => {
+test.skipIf(NEEDS_TSC)('the packed files run on their own, outside the checkout', () => {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dockit-pack-')));
   try {
     const installed = `${home}/node_modules/doc-kit-studio`;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { diagnoseMd, findingMessage, findingText } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nFill } from '../../packages/cli/studio/js/i18n.ts';
 import { jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { HUMAN_FINDING_ORDER, humanFindingLines } from '../../packages/cli/cli/findings.ts';
 import { diagnoseMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';

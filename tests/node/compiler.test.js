@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS, buildMarkdownFile, localImageReader } from '../../packages/cli/cli/page.ts';

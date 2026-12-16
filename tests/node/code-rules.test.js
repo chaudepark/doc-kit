@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { REPO } from './run.js';
 
 const OXLINT = `${REPO}/node_modules/.bin/oxlint`;
@@ -153,17 +153,17 @@ function assertEachBadSampleFiresItsRulesAndNothingElseFires(dirs, expected) {
   assert.ok(good.length > 0, `${dirs} hold good samples too`);
 }
 
-test('every typescript rule fires on its bad sample and nothing fires on the good ones', { skip: NEEDS_DEPS }, () => {
+test.skipIf(NEEDS_DEPS)('every typescript rule fires on its bad sample and nothing fires on the good ones', () => {
   assertEachBadSampleFiresItsRulesAndNothingElseFires(['rules'], TYPESCRIPT_RULES);
   assert.ok(fixturesUnder('rules').includes('rules/good.ts'), 'as const, satisfies and typeof narrowing stay allowed');
 });
 
-test('javascript gets the readability rules now and the size and naming rules only when ported', { skip: NEEDS_DEPS }, () => {
+test.skipIf(NEEDS_DEPS)('javascript gets the readability rules now and the size and naming rules only when ported', () => {
   assertEachBadSampleFiresItsRulesAndNothingElseFires(['js'], JAVASCRIPT_RULES);
   assert.ok(fixturesUnder('js').includes('js/good.js'), 'four parameters, eleven statements and JSON.parse still pass in JavaScript');
 });
 
-test('no import crosses a layer boundary, in javascript and typescript', { skip: NEEDS_DEPS }, () => {
+test.skipIf(NEEDS_DEPS)('no import crosses a layer boundary, in javascript and typescript', () => {
   assertEachBadSampleFiresItsRulesAndNothingElseFires(['packages', 'scripts'], LAYER_RULES);
 });
 
@@ -173,7 +173,7 @@ function zodRefusals(dirs) {
   return [...new Set(diagnostics.filter(({ help, message }) => ZOD_ONLY_IN_SCHEMAS.test(help ?? message)).map(({ filename }) => filename.replace(`${FIXTURES}/`, '')))].sort();
 }
 
-test('zod is pinned exactly, vendored into packages/cli/vendor/zod, and imported only by a cli schema module, from its entry', { skip: NEEDS_DEPS }, () => {
+test.skipIf(NEEDS_DEPS)('zod is pinned exactly, vendored into packages/cli/vendor/zod, and imported only by a cli schema module, from its entry', () => {
   assert.match(JSON.parse(fs.readFileSync(`${REPO}/package.json`, 'utf-8')).devDependencies.zod ?? '', /^\d+\.\d+\.\d+$/, 'zod is pinned to one exact version');
   assert.deepEqual(zodRefusals(['packages', 'scripts']), [
     'packages/cli/cli/imports-a-dependency.js',
@@ -188,7 +188,7 @@ test('zod is pinned exactly, vendored into packages/cli/vendor/zod, and imported
   assert.ok(fs.existsSync(`${REPO}/packages/cli/vendor/zod/index.js`) && fs.existsSync(`${REPO}/packages/cli/vendor/zod/index.d.ts`), 'make build vendors the code and the types');
 });
 
-test('the tsconfig strictness options each refuse their bad sample', { skip: NEEDS_DEPS }, () => {
+test.skipIf(NEEDS_DEPS)('the tsconfig strictness options each refuse their bad sample', () => {
   const run = spawnSync(TSC, ['-p', `${FIXTURES}/tsc/tsconfig.json`, '--pretty', 'false'], { cwd: REPO, encoding: 'utf-8' });
   const found = [...run.stdout.matchAll(/^tests\/fixtures\/lint\/tsc\/([\w.-]+)\(\d+,\d+\): error (TS\d+):/gm)].map(([, file, code]) => [file, code]);
   assert.deepEqual(Object.fromEntries(found), COMPILER_OPTIONS, run.stdout);
@@ -312,7 +312,7 @@ function eslintFindings(dirs) {
 
 const selectorIds = ({ group, selectors }) => selectors.map(({ key }) => `${group}/no-restricted-syntax[${key}]`);
 
-test('eslint holds what oxlint cannot: each selector and rule fires on its bad sample, and nothing fires on the good ones', { skip: !fs.existsSync(ESLINT) && 'make deps installs eslint' }, async () => {
+test.skipIf(!fs.existsSync(ESLINT) && 'make deps installs eslint')('eslint holds what oxlint cannot: each selector and rule fires on its bad sample, and nothing fires on the good ones', async () => {
   const sorted = Object.fromEntries(Object.entries(ESLINT_RULES).map(([rel, rules]) => [rel, [...rules].sort()]));
   assert.deepEqual(eslintFindings(['rules', 'js', 'packages', 'scripts']), sorted);
   const fixtures = ['rules', 'js', 'packages', 'scripts'].flatMap(fixturesUnder);
@@ -348,7 +348,7 @@ test('make lint, make ci and pre-commit run the type-aware lint and the type che
   assert.match(pinned.typescript ?? '', /^npm:@typescript\/typescript6@6\.\d+\.\d+$/, "the typescript package typescript-eslint parses with is TypeScript 6's API, pinned to one exact version");
 });
 
-test('make lint-js runs eslint after oxlint, with eslint.config.js alone and no inline configuration', { skip: !fs.existsSync(ESLINT) && 'make deps installs eslint' }, async () => {
+test.skipIf(!fs.existsSync(ESLINT) && 'make deps installs eslint')('make lint-js runs eslint after oxlint, with eslint.config.js alone and no inline configuration', async () => {
   const make = fs.readFileSync(`${REPO}/Makefile`, 'utf-8');
   assert.match(make, /^\t\$\(OXLINT\) .*\$\(JS_FILES\)\n\t\$\(ESLINT\) --config eslint\.config\.js --max-warnings 0 --no-warn-ignored \$\(JS_FILES\)$/m, 'a nested eslint.config.js cannot switch the rules off');
   const preCommit = fs.readFileSync(`${REPO}/.githooks/pre-commit`, 'utf-8');

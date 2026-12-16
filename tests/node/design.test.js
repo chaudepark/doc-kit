@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { compileMd, pageAroundFragment } from '../../packages/cli/studio/js/compiler.ts';
 import { checkPageHtml } from '../../packages/cli/cli/check.js';
 import { auditWcagCss, minifyCss, purpleColors } from '../../packages/cli/cli/css.js';

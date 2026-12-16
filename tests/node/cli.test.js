@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { test } from 'node:test';
+import { afterAll, beforeAll, describe, test } from 'vitest';
 import { NOT_AFTER_PY_WORD, NOT_BEFORE_PY_WORD, loadKitCss, pySplit } from '../../packages/cli/cli/css.js';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { shortUsage } from '../../packages/cli/cli/main.js';
@@ -215,10 +215,7 @@ test('docs name every user command and no removed one', t => {
     for (const name of sorted(USER_COMMANDS)) assert.ok(text.includes(`dockit ${name}`), `${doc} must show \`dockit ${name}\``);
   }
   const listed = trackedFiles();
-  if (listed === null) {
-    t.skip('not a git checkout');
-    return;
-  }
+  t.skip(listed === null, 'not a git checkout');
   const found = listed.filter(rel => !keepsHistoryOfOrProvesRemovalOfOldSpellings(rel)).flatMap(linesNamingARemovedSpelling);
   assert.deepEqual(found, [], 'a removed command or flag is still named');
 });
@@ -235,41 +232,45 @@ test('agent-facing text points to dockit guide and to the zero-install form issu
   }
 });
 
-test('the removed confluence command says so in one line and writes nothing', async t => {
+describe('the removed confluence command says so in one line and writes nothing', () => {
   const p = temporaryDirectory();
   write(`${p}/guide.md`, '# Guide\n');
   write(`${p}/page.html`, '<h1>Page</h1>');
   const removed = `dockit: Confluence support was removed in doc-kit ${getVersion()}; doc-kit writes HTML (dockit html) and PDF (dockit pdf)\n`;
   const cases = [['confluence'], ['confluence', 'guide.md'], ['confluence', 'guide.md', '-o', 'guide.xml'], ['confluence', 'page.html'], ['confluence', '--help']];
   for (const args of cases) {
-    await t.test(args.join(' '), () => {
+    test(args.join(' '), () => {
       const r = runWithoutTerminal(args, { cwd: p });
       assert.equal(r.code, 2, r.stderr);
       assert.equal(r.stdout, '');
       assert.equal(r.stderr, removed);
     });
   }
-  assert.deepEqual(fs.readdirSync(p).sort(), ['guide.md', 'page.html'], 'nothing is written');
+  afterAll(() => assert.deepEqual(fs.readdirSync(p).sort(), ['guide.md', 'page.html'], 'nothing is written'));
 });
 
-test('without a terminal dockit never prompts', async t => {
+describe('without a terminal dockit never prompts', () => {
   const td = temporaryDirectory();
-  const bare = runWithoutTerminal([], { cwd: td });
-  assert.equal(bare.code, 2);
-  assert.equal(bare.stdout, '');
-  assert.equal(bare.stderr.trim(), shortUsage().trim());
+  beforeAll(() => {
+    const bare = runWithoutTerminal([], { cwd: td });
+    assert.equal(bare.code, 2);
+    assert.equal(bare.stdout, '');
+    assert.equal(bare.stderr.trim(), shortUsage().trim());
+  });
   for (const cmd of ['html', 'pdf', 'check', 'preview']) {
-    await t.test(cmd, () => {
+    test(cmd, () => {
       const r = runWithoutTerminal([cmd], { cwd: td });
       assert.equal(r.code, 2, r.stderr);
       assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
       assert.ok(r.stderr.startsWith(`dockit ${cmd}:`), r.stderr);
     });
   }
-  const unknown = runWithoutTerminal(['frobnicate'], { cwd: td });
-  assert.equal(unknown.code, 2);
-  assert.ok(unknown.stderr.includes('frobnicate'));
-  for (const name of MAINTAINER_COMMANDS) assert.ok(!unknown.stderr.includes(name), name);
+  afterAll(() => {
+    const unknown = runWithoutTerminal(['frobnicate'], { cwd: td });
+    assert.equal(unknown.code, 2);
+    assert.ok(unknown.stderr.includes('frobnicate'));
+    for (const name of MAINTAINER_COMMANDS) assert.ok(!unknown.stderr.includes(name), name);
+  });
 });
 
 test('a bare path makes html next to it', () => {
@@ -347,13 +348,17 @@ const STRUCTURE = {
 const structured = (md, missing = '') => Object.entries(STRUCTURE).filter(([part]) => part !== missing).reduce((text, [, add]) => add(text), md);
 const stdoutOf = (args, cwd) => runWithoutTerminal(args, { cwd }).stdout;
 
-test('the brief shows while the document lacks its structure, then only a pointer to dockit guide issue 145', async t => {
+describe('the brief shows while the document lacks its structure, then only a pointer to dockit guide issue 145', () => {
   const p = temporaryDirectory();
   const plain = fs.readFileSync(PLAIN_LLM_MD, 'utf-8');
-  assert.ok(plain.includes(TOKEN_PARAGRAPH));
-  write(`${p}/report.md`, structured(plain));
+  beforeAll(() => {
+    assert.ok(plain.includes(TOKEN_PARAGRAPH));
+    assert.equal(GUIDE_POINTER.split('\n').length, 1);
+    assert.ok(AGENT_BRIEF.includes(`\n${GUIDE_POINTER}\n`), 'the pointer is the brief\'s own line');
+    write(`${p}/report.md`, structured(plain));
+  });
   for (const command of ['html', 'check']) {
-    await t.test(`full structure: ${command}`, () => {
+    test(`full structure: ${command}`, () => {
       const out = stdoutOf([command, 'report.md'], p);
       assert.ok(out.startsWith(`${GUIDE_POINTER}\nreport.md:`), out);
       assert.ok(!out.includes('doc-kit brief'), out);
@@ -361,17 +366,17 @@ test('the brief shows while the document lacks its structure, then only a pointe
       assert.match(out, /^report\.md:\d+: frequent terms .*E2E \(2x\)/m, 'a glossary that misses a term is a finding, not a reason for the brief');
     });
   }
-  assert.equal(GUIDE_POINTER.split('\n').length, 1);
-  assert.ok(AGENT_BRIEF.includes(`\n${GUIDE_POINTER}\n`), 'the pointer is the brief\'s own line');
   for (const missing of Object.keys(STRUCTURE)) {
-    await t.test(`without ${missing}`, () => {
+    test(`without ${missing}`, () => {
       write(`${p}/${missing}.md`, structured(plain, missing));
       for (const command of ['html', 'check']) assert.ok(stdoutOf([command, `${missing}.md`], p).startsWith(AGENT_BRIEF + '\n'), `${command} ${missing}.md`);
     });
   }
-  write(`${p}/short.md`, '# Short\n\nOne B2B line and one more B2B line.\n\n## A\n\nText.\n');
-  assert.ok(stdoutOf(['check', 'short.md'], p).startsWith(AGENT_BRIEF + '\n'), 'terms with no glossary bring the brief');
-  assert.ok(stdoutOf(['check', 'report.md', 'deep.md'], p).startsWith(AGENT_BRIEF + '\n'), 'one file that lacks the structure is enough');
+  afterAll(() => {
+    write(`${p}/short.md`, '# Short\n\nOne B2B line and one more B2B line.\n\n## A\n\nText.\n');
+    assert.ok(stdoutOf(['check', 'short.md'], p).startsWith(AGENT_BRIEF + '\n'), 'terms with no glossary bring the brief');
+    assert.ok(stdoutOf(['check', 'report.md', 'deep.md'], p).startsWith(AGENT_BRIEF + '\n'), 'one file that lacks the structure is enough');
+  });
 });
 
 test('dockit html prints nothing extra when there is no finding issue 134', () => {
@@ -457,16 +462,18 @@ async function assertWithoutATerminalTheServerPrintsItsUrlAndOpensNothing(cmd, f
   }
 }
 
-test('servers take the next free port and open no browser without a terminal', async t => {
+describe('servers take the next free port and open no browser without a terminal', () => {
   const p = temporaryDirectory();
-  write(`${p}/a.md`, '# A\n');
-  await assertTheStudioServerSkipsABusyPort(p);
   const marker = `${p}/browser-opened`;
   const fake = `${p}/fake-browser`;
-  write(fake, `#!/bin/sh\ntouch '${marker}'\n`);
-  fs.chmodSync(fake, 0o755);
+  beforeAll(async () => {
+    write(`${p}/a.md`, '# A\n');
+    await assertTheStudioServerSkipsABusyPort(p);
+    write(fake, `#!/bin/sh\ntouch '${marker}'\n`);
+    fs.chmodSync(fake, 0o755);
+  });
   for (const cmd of [['studio', p], ['preview', `${p}/a.md`]]) {
-    await t.test(cmd[0], () => assertWithoutATerminalTheServerPrintsItsUrlAndOpensNothing(cmd, fake, marker));
+    test(cmd[0], () => assertWithoutATerminalTheServerPrintsItsUrlAndOpensNothing(cmd, fake, marker));
   }
 });
 
@@ -488,7 +495,7 @@ const { REPO_ROOT, STUDIO_DIR, SRC_CSS_PATH } = await import(process.argv[1] + '
 process.stdout.write(JSON.stringify({ isRepoCheckout: isRepoCheckout(), studioDir: resolveStudioDir(), REPO_ROOT, STUDIO_DIR, SRC_CSS_PATH }));
 `;
 
-test('installed package is not a checkout and finds its packaged studio', { skip: NEEDS_TSC }, () => {
+test.skipIf(NEEDS_TSC)('installed package is not a checkout and finds its packaged studio', () => {
   const { home, pkg } = installedPackage();
   const seen = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', INSTALLED_PATHS_PROBE, pkg], { cwd: home, encoding: 'utf-8' }));
   assert.equal(seen.REPO_ROOT, home, 'two folders up from the package stands where a checkout root would (packages/cli/)');
@@ -516,11 +523,14 @@ function snapshotOf(dir) {
   });
 }
 
-test('checkout only defaults fail cleanly outside checkout', { skip: NEEDS_TSC }, async t => {
-  const { home, pkg } = installedPackage();
+describe.skipIf(NEEDS_TSC)('checkout only defaults fail cleanly outside checkout', () => {
+  const installed = { home: '', pkg: '', before: [] };
   const work = temporaryDirectory();
-  write(`${work}/custom.css`, 'body { color: #fff; }\n');
-  const before = snapshotOf(home);
+  beforeAll(() => {
+    Object.assign(installed, installedPackage());
+    write(`${work}/custom.css`, 'body { color: #fff; }\n');
+    installed.before = snapshotOf(installed.home);
+  });
   const cases = [
     { args: ['playground'], says: '-o' },
     { args: ['bench'], says: 'no input file' },
@@ -528,16 +538,18 @@ test('checkout only defaults fail cleanly outside checkout', { skip: NEEDS_TSC }
     { args: ['minify', `${work}/custom.css`], says: '-o', why: 'explicit CSS without -o outside a checkout never overwrites the installed package' },
   ];
   for (const { args, says, why } of cases) {
-    await t.test(args.join(' '), () => {
-      const r = runInstalled(pkg, args, work);
+    test(args.join(' '), () => {
+      const r = runInstalled(installed.pkg, args, work);
       assert.equal(r.code, 1, r.stderr);
       assert.equal(r.stdout, '');
       assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
       assert.ok(r.stderr.includes(says), why ?? r.stderr);
     });
   }
-  assert.deepEqual(snapshotOf(home), before, 'nothing is written into the installed package');
-  assert.deepEqual(fs.readdirSync(work), ['custom.css']);
+  afterAll(() => {
+    assert.deepEqual(snapshotOf(installed.home), installed.before, 'nothing is written into the installed package');
+    assert.deepEqual(fs.readdirSync(work), ['custom.css']);
+  });
 });
 
 function cargoWorkspaceVersion() {
@@ -581,21 +593,21 @@ const OUR_PYPROJECT = '[build-system]\nrequires = ["setuptools"]\n\n[project]\nn
 const PACKAGE_JSON = { name: 'doc-kit-studio', version: '2.0.2', type: 'module' };
 const PLUGIN_JSON = { name: 'doc-kit', version: '3.0.3' };
 
-test('get version precedence', async t => {
-  await t.test('the checkout reports the release version', () => {
+describe('get version precedence', () => {
+  test('the checkout reports the release version', () => {
     assert.equal(getVersion(), cargoWorkspaceVersion());
   });
-  await t.test('1. packages/cli/package.json comes first', () => {
+  test('1. packages/cli/package.json comes first', () => {
     assert.equal(versionIn(packageLayout({ packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '2.0.2');
   });
-  await t.test('1b. the pyproject.toml of the retired Python package is not read', () => {
+  test('1b. the pyproject.toml of the retired Python package is not read', () => {
     assert.equal(versionIn(packageLayout({ pyproject: OUR_PYPROJECT, packageJson: PACKAGE_JSON, pluginJson: PLUGIN_JSON })), '2.0.2');
     assert.equal(versionIn(packageLayout({ pyproject: OUR_PYPROJECT })), '0.0.0+unknown');
   });
-  await t.test('2. .claude-plugin/plugin.json comes next', () => {
+  test('2. .claude-plugin/plugin.json comes next', () => {
     assert.equal(versionIn(packageLayout({ pluginJson: PLUGIN_JSON })), '3.0.3');
   });
-  await t.test('3. with none of them the version is unknown', () => {
+  test('3. with none of them the version is unknown', () => {
     assert.equal(versionIn(packageLayout({})), '0.0.0+unknown');
   });
 });

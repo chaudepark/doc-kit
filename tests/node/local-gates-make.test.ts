@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { HOOKS, REPO, expectRun, isExecutable, repoText, shell } from './gate-helpers.ts';
 import { jobNamed, parseWorkflow, stepNamed } from './schemas/repository-workflows.ts';
 

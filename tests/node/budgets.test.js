@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { BENCH_INPUTS, REFERENCE_CALIBRATION_MS, REFERENCE_MACHINE, generatedInputs, measureInterleaved, median, readBenchInput, slowdownOf } from './bench.js';
 
-const ATTEMPTS = 3;
 const SKIP_ON_CI = process.env.CI ? 'timing budgets hold locally in make ci: shared CI runners are slower and too noisy for them' : false;
 
 test('the bench inputs are the ones node tests/node/bench.js --write-inputs generates issue 131', () => {
@@ -25,21 +24,15 @@ function attemptWithinBudget(raw, budgetMs) {
   return { compileMedian, slowdown, budget: budgetMs * slowdown, ok: compileMedian < budgetMs * slowdown };
 }
 
-function attemptsUntilWithinBudget(raw, budgetMs) {
-  const attempts = [];
-  while (attempts.length < ATTEMPTS && !attempts.some(attempt => attempt.ok)) attempts.push(attemptWithinBudget(raw, budgetMs));
-  return attempts;
-}
-
 const describeAttempt = ({ compileMedian, budget, slowdown }) => `median ${compileMedian.toFixed(2)} ms, budget ${budget.toFixed(2)} ms (x ${slowdown.toFixed(2)})`;
 
 for (const input of BENCH_INPUTS.filter(each => each.budgetMs)) {
-  test(`compileMd on the ${input.name} input stays within ${input.budgetMs} ms median issue 131`, { skip: SKIP_ON_CI }, t => {
-    const attempts = attemptsUntilWithinBudget(readBenchInput(input.file), input.budgetMs);
-    t.diagnostic(attempts.map(describeAttempt).join('; '));
+  test.skipIf(SKIP_ON_CI)(`compileMd on the ${input.name} input stays within ${input.budgetMs} ms median issue 131`, { tags: ['timing-budget'] }, async context => {
+    const attempt = attemptWithinBudget(readBenchInput(input.file), input.budgetMs);
+    await context.annotate(describeAttempt(attempt));
     assert.ok(
-      attempts.at(-1).ok,
-      `${input.file}: ${attempts.map(describeAttempt).join('; ')}. The budget is ${input.budgetMs} ms times how much slower than ${REFERENCE_CALIBRATION_MS} ms (${REFERENCE_MACHINE}) the calibration loop ran, interleaved with the compiles; make bench prints the table`,
+      attempt.ok,
+      `${input.file}: ${describeAttempt(attempt)}. The budget is ${input.budgetMs} ms times how much slower than ${REFERENCE_CALIBRATION_MS} ms (${REFERENCE_MACHINE}) the calibration loop ran, interleaved with the compiles; make bench prints the table`,
     );
   });
 }

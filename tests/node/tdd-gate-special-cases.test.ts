@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { expectShell } from './gate-helpers.ts';
 import { RUST, RUST_SOURCE, subject, tddRepo, touch, writeRepoFile } from './tdd-gate-repo.ts';
 

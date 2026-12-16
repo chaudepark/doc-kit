@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { HOOKS, expectShell, installHook, temporaryDirectory } from './gate-helpers.ts';
 
 const PUSH = 'git push -q origin main';

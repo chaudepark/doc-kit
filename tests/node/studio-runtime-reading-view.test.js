@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { describe, test } from 'vitest';
 import { REPO } from './run.js';
 import {
   STUDIO_MODULES_THE_NODE_DOM_STUB_REPLACES,
@@ -209,14 +209,14 @@ const LAUNCHES = [
   ['a folder without documents', { kind: 'folder', name: 'e', root: '/e', files: [] }, 'split'],
 ];
 
-test('desktop studio opens existing files in the reading view however they are opened issue 129', async t => {
+describe('desktop studio opens existing files in the reading view however they are opened issue 129', () => {
   for (const [name, launch, bootMode] of LAUNCHES) {
     const script = studioScriptWith(DESKTOP_HARNESS, {
       __HELPERS__: SHARED_HELPERS,
       __LAUNCH__: JSON.stringify(launch),
       __BOOT_MODE__: JSON.stringify(bootMode),
     });
-    await t.test(`launched with ${name}`, () => assertPrinted(runNodeScript(script, 'test_reading_view_desktop.cjs'), 'READING_VIEW_DESKTOP_OK', `${name}: `));
+    test(`launched with ${name}`, () => assertPrinted(runNodeScript(script, 'test_reading_view_desktop.cjs'), 'READING_VIEW_DESKTOP_OK', `${name}: `));
   }
 });
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { compileMd, diagnoseMd, findingMessage } from '../../packages/cli/studio/js/compiler.ts';
 
 const findingsOf = (md, code) => diagnoseMd(md).findings.filter(finding => finding.code === code);

@@ -9,7 +9,7 @@ node "$(dirname "$0")/../scripts/hooks/whole-files-staged.ts" || exit 1
 "$(dirname "$0")/tdd-gate" pre || exit 1
 
 STAGED_PRESENT=$(git diff --cached --name-only --diff-filter=ACMR)
-JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/.*\.(js|ts)$' | tr '\n' ' ' || true)
+JS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^((packages/cli/(studio/js|src|cli|bin)|scripts|tests/node)/.*\.(js|ts)|vitest\.config\.ts)$' | tr '\n' ' ' || true)
 CSS_STAGED=$(printf '%s\n' "$STAGED_PRESENT" | grep -E '^(packages/cli/(src|studio/styles)|apps/web)/[^/]*\.css$' | tr '\n' ' ' || true)
 
 HAS_COMMENT_CONFIG=0
@@ -54,7 +54,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    .github/*|Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
+    .github/*|vitest.config.ts|Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
       HAS_CORE=1
       ;;
   esac

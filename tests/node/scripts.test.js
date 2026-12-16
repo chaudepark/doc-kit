@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { REPO, temporaryDirectory } from './run.js';
 import { rustRunnerOses } from '../../scripts/ci-plan.js';
 import * as buildPackage from '../../scripts/build-package.js';
@@ -215,7 +215,7 @@ test('vendor-zod: make build bundles and minifies only the zod exports the schem
   assert.equal(path.relative(REPO, vendorZod.ZOD_VENDOR), 'packages/cli/vendor/zod');
 });
 
-test('vendor-zod: the committed copy is the pinned zod bundled for the current schema modules, and stays small', { skip: !fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod' }, async () => {
+test.skipIf(!fs.existsSync(vendorZod.ZOD_SOURCE) && 'make deps installs zod')('vendor-zod: the committed copy is the pinned zod bundled for the current schema modules, and stays small', async () => {
   const fresh = temporaryDirectory();
   await vendorZod.vendorZod(vendorZod.ZOD_SOURCE, fresh);
   assert.deepEqual(filesUnder(vendorZod.ZOD_VENDOR), filesUnder(fresh), 'run make build');

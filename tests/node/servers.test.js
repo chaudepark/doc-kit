@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { after, describe, test } from 'node:test';
+import { afterAll, describe, onTestFinished, test } from 'vitest';
 import { loadKitCss, minifyCss } from '../../packages/cli/cli/css.js';
 import { readText } from '../../packages/cli/cli/io.ts';
 import { ENHANCE_JS, PREVIEW_RELOAD_SCRIPT, buildMarkdownFile } from '../../packages/cli/cli/page.ts';
@@ -222,8 +222,8 @@ describe('studio server', () => {
   const root = path.join(scratchDir(), 'studio-root');
   fs.mkdirSync(root);
   const ws = makeStudioWorkspace(root);
-  after(() => fs.rmSync(ws.outside, { force: true }));
-  after(() => ws.server && closeServer(ws.server));
+  afterAll(() => fs.rmSync(ws.outside, { force: true }));
+  afterAll(() => ws.server && closeServer(ws.server));
 
   test('refuses an unsafe active file before it binds', () => refusesAnUnsafeActiveFileBeforeItBinds(ws, root));
   test('starts and serves a hardened page that refuses DNS rebinding and CORS', () => startsAndServesAHardenedPageThatRefusesDnsRebindingAndCors(ws, root));
@@ -399,13 +399,13 @@ test('a broken manifest makes dockit playground exit 1 with one dockit playgroun
   }
 });
 
-test('the studio server re-reads the prebuilt Studio scripts on each page load', async t => {
+test('the studio server re-reads the prebuilt Studio scripts on each page load', async () => {
   const dir = scratchDir();
   const studio = fakeStudio(dir, ['a.js'], { 'a.js': "const VERSION='one';" });
   fs.mkdirSync(path.join(dir, 'docs'));
   fs.writeFileSync(path.join(dir, 'docs', 'a.md'), '# A\n');
   const { server, token } = await makeStudioServer(path.join(dir, 'docs'), { studioDir: studio });
-  t.after(() => closeServer(server));
+  onTestFinished(() => closeServer(server));
   const port = server.address().port;
   const page = () => request(port, 'GET', '/', { Host: `127.0.0.1:${port}` });
   let got = await page();
@@ -422,15 +422,15 @@ test('the studio server re-reads the prebuilt Studio scripts on each page load',
   assert.ok(textOf(got).includes('Studio JS asset not found'));
 });
 
-test('serveOnFreePort skips a busy port', async t => {
+test('serveOnFreePort skips a busy port', async () => {
   const taken = net.createServer();
   await new Promise(resolve => taken.listen(0, '127.0.0.1', resolve));
-  t.after(() => taken.close());
+  onTestFinished(() => taken.close());
   const busy = taken.address().port;
   const dir = scratchDir();
   fs.writeFileSync(path.join(dir, 'a.md'), '# A\n');
   const { server } = await serveOnFreePort(port => makeStudioServer(dir, { port }), busy);
-  t.after(() => closeServer(server));
+  onTestFinished(() => closeServer(server));
   assert.notEqual(server.address().port, busy);
 });
 
@@ -463,11 +463,11 @@ async function waitForPage(port, text) {
   throw new Error(`page never showed ${text}`);
 }
 
-test('serves the live page with framing guards and refuses foreign hosts or origins', async t => {
+test('serves the live page with framing guards and refuses foreign hosts or origins', async () => {
   const md = path.join(scratchDir(), 'live.md');
   fs.writeFileSync(md, '# Dev v1\n\nInitial body.\n');
   const { server, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
-  t.after(stop);
+  onTestFinished(stop);
   const port = server.address().port;
   const page = await getPage(port);
   assert.equal(page.status, 200);
@@ -593,12 +593,12 @@ async function servedErrorPage(dir, bytes) {
   }
 }
 
-test('survives a bad save, shows the frozen error page and recovers on the next good save', async t => {
+test('survives a bad save, shows the frozen error page and recovers on the next good save', async () => {
   const dir = scratchDir();
   const md = path.join(dir, 'live.md');
   fs.writeFileSync(md, ERROR_PAGE_BYTES[0]);
   const { server, livePreview, stop } = await makeDevServer(md, { pollInterval: 0.02, quiet: true });
-  t.after(stop);
+  onTestFinished(stop);
   const port = server.address().port;
   const first = await waitForPage(port, 'dockit preview: build failed');
   assert.ok(first.includes('UnicodeDecodeError'));

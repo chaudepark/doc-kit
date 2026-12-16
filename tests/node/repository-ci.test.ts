@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { strip } from '../../scripts/hooks/schemas/text.ts';
 import { readRepoText, readWorkflowFile } from './repository-helpers.ts';
 import { type WorkflowStep, jobNamed, scriptOf, stepNames } from './schemas/repository-workflows.ts';

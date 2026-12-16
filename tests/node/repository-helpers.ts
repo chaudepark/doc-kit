@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after } from 'node:test';
+import { afterAll } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { nulSeparated } from './schemas/repository-text.ts';
 import { type Workflow, parseWorkflow } from './schemas/repository-workflows.ts';
@@ -22,12 +22,12 @@ export interface CommandOptions {
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 
 const COMMAND_TIMEOUT = 300_000;
-const TEST_CALLS = ['test', 't.test', 'describe'];
+const TEST_CALL = String.raw`\b(?:test|describe)(?:\.skipIf\((?:[^()]|\([^()]*\))*\))?\(`;
 const TEST_TITLE_QUOTES = ["'", '`'];
 const REGEXP_SYNTAX = /[.*+?^${}()|[\]\\/-]/g;
 const madeDirectories: string[] = [];
 
-after(() => {
+afterAll(() => {
   for (const made of madeDirectories) fs.rmSync(made, { recursive: true, force: true });
 });
 
@@ -70,7 +70,7 @@ export function nodeTestExists(rel: string, title: string): boolean {
   const file = path.join(REPO, rel);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
   const source = fs.readFileSync(file, 'utf-8');
-  return TEST_CALLS.some(call => TEST_TITLE_QUOTES.some(quote => source.includes(`${call}(${quote}${title}${quote}`)));
+  return TEST_TITLE_QUOTES.some(quote => new RegExp(`${TEST_CALL}${quote}${escapeRegExp(title)}${quote}`).test(source));
 }
 
 export const workflowFiles = (): string[] => fs.readdirSync(path.join(REPO, '.github/workflows')).filter(name => name.endsWith('.yml')).sort();

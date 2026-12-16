@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { WORKFLOW_TOOLS, ZIZMOR_ARGUMENTS, actionlintArguments, toolNamed, toolPath } from '../../scripts/workflow-tools.ts';
 import { REPO, readRepoText, readWorkflowFile, runCommand } from './repository-helpers.ts';
 import { actionlintKinds, zizmorAudits } from './schemas/repository-json.ts';
@@ -70,10 +70,7 @@ test('make lint and ci run actionlint and zizmor from release binaries pinned by
 });
 
 test('each stock workflow check fires on its bad fixture and the repository passes them all', context => {
-  if (!toolsFetched()) {
-    context.skip(TOOLS_ABSENT);
-    return;
-  }
+  context.skip(!toolsFetched(), TOOLS_ABSENT);
   const fixtures = fs.readdirSync(path.join(REPO, FIXTURES)).filter(name => name.endsWith('.yml')).sort();
   assert.deepEqual(fixtures, Object.keys(EXPECTED).sort(), 'every fixture says what it proves');
   for (const [name, expected] of Object.entries(EXPECTED)) {

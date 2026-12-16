@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 import zlib from 'node:zlib';
 import { REPO, temporaryDirectory } from './run.js';
 import { jobNamed, parseWorkflow, scriptOf } from './schemas/repository-workflows.ts';
@@ -196,7 +196,7 @@ test('a release has content and its notes come from the changelog', () => {
   assert.match(missing.stderr, /no section for \[9\.9\.9\]/);
 });
 
-function releaseRepoWithFakeCargo(t) {
+function releaseRepoWithFakeCargo() {
   const dst = `${temporaryDirectory()}/repo`;
   copyIntoRepo(dst, release.RELEASE_FILES);
   git(dst, 'init', '-q', '-b', 'main');
@@ -208,11 +208,7 @@ function releaseRepoWithFakeCargo(t) {
   };
   const bin = temporaryDirectory();
   fs.writeFileSync(`${bin}/cargo`, "#!/bin/sh\nprintf '\\n# lock-refreshed\\n' >> Cargo.lock\n", { mode: 0o755 });
-  const savedPath = process.env.PATH;
-  process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
-  t.after(() => {
-    process.env.PATH = savedPath;
-  });
+  vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
   return { dst, unchanged };
 }
 
@@ -269,9 +265,9 @@ function assertAReleaseCommitsAndTags(dst) {
   assert.equal(git(dst, 'log', '-1', '--pretty=%s'), 'chore(release): v1.0.0');
 }
 
-test('release: a dry run changes nothing, a failing make ci rolls back, and a release commits and tags', t => {
-  t.mock.method(console, 'log', () => {});
-  const { dst, unchanged } = releaseRepoWithFakeCargo(t);
+test('release: a dry run changes nothing, a failing make ci rolls back, and a release commits and tags', () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const { dst, unchanged } = releaseRepoWithFakeCargo();
   assertADryRunChangesNothing(dst, unchanged);
   assertAFailingMakeCiRollsBack(dst, unchanged);
   assertAReleaseCommitsAndTags(dst);

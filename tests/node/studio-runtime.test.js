@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { afterAll, beforeAll, describe, test } from 'vitest';
 import { buildMarkdownFile } from '../../packages/cli/cli/page.ts';
 import { compileMd, diagnoseMd, splitFrontmatter, unescapeHtml } from '../../packages/cli/studio/js/compiler.ts';
 import { assertGoldenJson } from './golden.js';
@@ -904,11 +904,11 @@ assert.strictEqual(key('b'), false, 'bold shortcut only applies in the editor');
 process.stdout.write('COMMANDS_OK');
 `;
 
-test('studio command table drives shortcuts native menu and palette', async t => {
+describe('studio command table drives shortcuts native menu and palette', () => {
   for (const tauri of [false, true]) {
     const stubTauriLine = `const STUB_TAURI = ${tauri ? 'true' : 'false'};\n`;
     const script = domStubbedStudioScript(COMMAND_TABLE_HARNESS, { __DOM_STUB__: stubTauriLine + STUDIO_NODE_DOM_STUB_DESKTOP_WHEN_STUB_TAURI_IS_DEFINED_TRUE });
-    await t.test(`desktop=${tauri}`, () => assertPrinted(runNodeScript(script, 'test_commands.cjs'), 'COMMANDS_OK'));
+    test(`desktop=${tauri}`, () => assertPrinted(runNodeScript(script, 'test_commands.cjs'), 'COMMANDS_OK'));
   }
 });
 
@@ -952,24 +952,31 @@ function assertTheCliPageReadsFrontmatterWithComments() {
   assert.ok(page.includes('data-depth="simple"'), 'depth: simple with a comment still opens simple');
 }
 
-test('frontmatter parses alike in both compilers drops trailing comments closes only on a whole dash line and skips prose issue 63', async t => {
+function studioFrontmatter() {
   const epilogue =
     `\nconst C = ${JSON.stringify(mapValues(FRONTMATTER_CASES, ([src]) => src))};\n` +
     'const out = {};\nfor (const [k, v] of Object.entries(C)) out[k] = _splitFrontmatter(v);\n' +
     'process.stdout.write(JSON.stringify(out));\n';
-  const js = JSON.parse(compilerScriptOutput(epilogue, 'fm.cjs'));
+  return JSON.parse(compilerScriptOutput(epilogue, 'fm.cjs'));
+}
+
+describe('frontmatter parses alike in both compilers drops trailing comments closes only on a whole dash line and skips prose issue 63', () => {
+  const js = {};
+  beforeAll(() => Object.assign(js, studioFrontmatter()));
   for (const [name, [src, meta, body]] of Object.entries(FRONTMATTER_CASES)) {
-    await t.test(name, () => {
+    test(name, () => {
       const cli = splitFrontmatter(src);
       assert.deepEqual([cli.meta, cli.body], [meta, body], 'cli');
       assert.deepEqual([js[name].meta, js[name].body], [meta, body], 'studio');
     });
   }
-  assertTheCliPageReadsFrontmatterWithComments();
-  assert.deepEqual(compileMd('---\ntoc: maybe\ndepth: deep\n---\nx\n').warnings, [
-    { line: 2, message: "frontmatter toc: 'maybe' is not auto, true or false" },
-    { line: 3, message: "frontmatter depth: 'deep' is not simple or full" },
-  ]);
+  afterAll(() => {
+    assertTheCliPageReadsFrontmatterWithComments();
+    assert.deepEqual(compileMd('---\ntoc: maybe\ndepth: deep\n---\nx\n').warnings, [
+      { line: 2, message: "frontmatter toc: 'maybe' is not auto, true or false" },
+      { line: 3, message: "frontmatter depth: 'deep' is not simple or full" },
+    ]);
+  });
 });
 
 const DOCTOR_CORPUS_DOCS = /^(?:(?:docs|showcase|tests\/spec)\/[^/]+|src\/sample|README|tests\/fixtures\/kitchen_sink)\.md$/;
@@ -1016,16 +1023,23 @@ function dockitCheckFindingLines(docs) {
   return Object.fromEntries(Object.keys(docs).map((name, i) => [name, reports[i]]));
 }
 
-test('studio doctor gives the same findings as dockit check, each on its line issue 52 issue 134', async t => {
-  const docs = doctorDocs();
+function studioDoctorFindings(docs) {
   const epilogue =
     `\nconst docs = ${JSON.stringify(docs)};\n` +
     'process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, diagnoseMd(v).findings]))));\n';
-  const js = JSON.parse(compilerScriptOutput(epilogue, 'doctor.cjs'));
-  const cli = dockitCheckFindingLines(docs);
-  assertGoldenJson(`${GOLDEN}/doctor-findings.json`, mapValues(docs, findingsOf));
+  return JSON.parse(compilerScriptOutput(epilogue, 'doctor.cjs'));
+}
+
+describe('studio doctor gives the same findings as dockit check, each on its line issue 52 issue 134', () => {
+  const docs = doctorDocs();
+  const js = {}, cli = {};
+  beforeAll(() => {
+    Object.assign(js, studioDoctorFindings(docs));
+    Object.assign(cli, dockitCheckFindingLines(docs));
+    assertGoldenJson(`${GOLDEN}/doctor-findings.json`, mapValues(docs, findingsOf));
+  });
   for (const name of Object.keys(docs)) {
-    await t.test(name, () => {
+    test(name, () => {
       assert.deepEqual(js[name], diagnoseMd(docs[name]).findings, `the Studio bundle and the CLI module differ for ${name}`);
       assert.deepEqual(cli[name], linesOf(js[name]), `dockit check prints other lines than Studio Doctor for ${name}`);
     });

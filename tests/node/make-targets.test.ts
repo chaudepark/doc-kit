@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { splitLines } from '../../scripts/hooks/schemas/text.ts';
 import { escapeRegExp, readRepoText, readWorkflowFile } from './repository-helpers.ts';
 import { packageManifest } from './schemas/repository-json.ts';

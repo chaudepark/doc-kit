@@ -3,7 +3,7 @@ import { type ExecFileException, execFile } from 'node:child_process';
 import { accessSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
-import { after } from 'node:test';
+import { afterAll } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { inheritedEnvironment } from './schemas/gate-environment.ts';
 
@@ -33,7 +33,7 @@ const ISOLATED_GIT = {
 const SHELL_TIMEOUT_MS = 120_000;
 const made: string[] = [];
 
-after(() => {
+afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
 });
 

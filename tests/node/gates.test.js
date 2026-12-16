@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { test } from 'node:test';
+import { afterAll, describe, test } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { compileMd, diagnoseMd, newDocumentTemplate, pageAroundFragment, splitFrontmatter } from '../../packages/cli/studio/js/compiler.ts';
 import { PythonHtmlParser, checkPageHtml } from '../../packages/cli/cli/check.js';
@@ -116,7 +116,7 @@ function buildAndCheckSample(kit, raw) {
   return elapsed;
 }
 
-test('cli errors for missing or non utf8 input or missing browser are one line messages not tracebacks issue 76', async t => {
+describe('cli errors for missing or non utf8 input or missing browser are one line messages not tracebacks issue 76', () => {
   const dir = temporaryDirectory();
   const bad = `${dir}/bad.md`;
   fs.writeFileSync(bad, Buffer.from('# Bad \xff bytes\n', 'latin1'));
@@ -134,9 +134,9 @@ test('cli errors for missing or non utf8 input or missing browser are one line m
     [['pdf', SRC_SAMPLE, '-o', stale], { DOCKIT_BROWSER: fake }, 'no PDF'],
   ];
   for (const [args, env, needle] of cases) {
-    await t.test(`${args[0]} ${needle}`, () => assertDockitFailsWithOneLineError(args, env, needle));
+    test(`${args[0]} ${needle}`, () => assertDockitFailsWithOneLineError(args, env, needle));
   }
-  assert.equal(readUtf8(stale), '%PDF-old', 'a failed run leaves the earlier PDF alone');
+  afterAll(() => assert.equal(readUtf8(stale), '%PDF-old', 'a failed run leaves the earlier PDF alone'));
 });
 
 test('minify tokenizes strings first so comment lookalikes inside strings stay issue 76', () => {
@@ -560,7 +560,7 @@ test('bench reports in process time and a whole run with node start up separatel
 
 const SKIP_TIMING_ON_CI = process.env.CI ? 'the 50 ms budget holds locally in make ci: shared CI runners are slower and too noisy for it' : false;
 
-test('performance under 50ms', { skip: SKIP_TIMING_ON_CI }, () => {
+test.skipIf(SKIP_TIMING_ON_CI)('performance under 50ms', { tags: ['timing-budget'] }, () => {
   const kit = builtKit();
   const raw = readUtf8(SRC_SAMPLE);
   const samples = Array.from({ length: 3 }, () => buildAndCheckSample(kit, raw));

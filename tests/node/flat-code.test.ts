@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
+import vitestConfig from '../../vitest.config.ts';
 import { strip } from '../../scripts/hooks/schemas/text.ts';
 import { REPO, readRepoText, readWorkflowFile, runCommand, scratchDirectory } from './repository-helpers.ts';
 import { commentViolations, oxlintRules, ruleMaximum } from './schemas/repository-json.ts';
@@ -82,10 +83,7 @@ const ciRuns = (): Set<string> => new Set(readWorkflowFile('test.yml').jobs.flat
 test('lint comments keeps only todo', context => {
   assertNoCommentIsMarkedToStay();
   assert.match(readRepoText('.uncomment.toml'), UNCOMMENT_KEEPS_ONLY_TODO);
-  if (!fs.existsSync(UNCOMMENT)) {
-    context.skip('make deps installs uncomment');
-    return;
-  }
+  context.skip(!fs.existsSync(UNCOMMENT), 'make deps installs uncomment');
   assert.deepEqual(flaggedComments().sort(), FLAGGED, 'a lint-disable or type directive is a comment too, and a leftover script under .git/ is not the code');
 });
 
@@ -108,8 +106,8 @@ test('pre commit and ci run the same gates', () => {
 
 const MAKE_RUNS_THE_NODE_TESTS: readonly (readonly [RegExp, string])[] = [
   [/^test: [^#]*\btest-node\b/m, 'make test, so make ci, runs the Node CLI tests'],
-  [/^test-node: .*## .+\n\tnode --test \$\(NODE_TESTS\)$/m, 'a file list, since Node 22 and 24 read a directory as a module'],
-  [/^NODE_TESTS := \$\(wildcard tests\/node\/\*\.test\.js tests\/node\/\*\.test\.ts\)$/m, 'JavaScript and TypeScript tests, listed only when they exist'],
+  [/^test-node: \$\(VITEST\) .*## .+\n\t\$\(VITEST\) run$/m, 'Vitest runs the files vitest.config.ts includes, installed first'],
+  [/^VITEST := node_modules\/\.bin\/vitest$/m, 'the Vitest the lockfile pins'],
   [/^JS_FILES \?= .*\bpackages\/cli\/cli packages\/cli\/bin scripts tests\/node$/m, 'the Node dev scripts are linted too'],
 ];
 
@@ -126,4 +124,15 @@ test('make ci pre commit and ci run the node cli tests and lint its sources issu
   assert.ok(fs.statSync(`${REPO}/tests/node/parity.test.js`).isFile(), 'the golden outcomes of the CLI');
   assert.ok(ciRuns().has('make test-node'));
   assertPreCommitRunsAndLintsTheNodeSources();
+});
+
+test('make test-node runs the javascript and typescript tests in forked workers, at most half the cores, each with a capped heap, and retries only the timing budgets', () => {
+  const config = vitestConfig.test ?? {};
+  assert.deepEqual(config.include, ['tests/node/*.test.{js,ts}']);
+  assert.equal(config.pool, 'forks', 'process.chdir, child processes and servers need a process of their own');
+  assert.equal(config.maxWorkers, '50%', 'seven files at once peak at 2.7 GB on an 8-core Mac, four at 1.8 GB in about the same time');
+  assert.ok(config.execArgv?.some(argument => /^--max-old-space-size=\d+$/.test(argument)), 'a runaway test fails its worker, not the machine');
+  assert.equal(config.retry, undefined, 'a test fails on its first failure');
+  assert.deepEqual(config.tags?.filter(tag => tag.retry !== undefined).map(tag => tag.name), ['timing-budget']);
+  assert.equal(config.strictTags, true, 'a misspelt tag fails rather than running without its retries');
 });
