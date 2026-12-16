@@ -3,6 +3,137 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-16
+
+doc-kit 0.14.0 gives Studio's editor Markdown colouring, keeps Japanese input from setting off commands, and tightens the checks on links and files.
+
+```sh
+npm install -g doc-kit-studio
+```
+
+What's new:
+
+- **A colouring editor.** Studio and the desktop app colour headings, lists, links and code as you type. Undo, search and highlights work as before.
+- **Japanese input stays text.** The Enter that commits a word typed through an input method no longer continues a list, runs a search or fires a shortcut.
+- **Smaller pages.** The script each page carries is 14 KB, down from 25 KB in 0.13.2, so a short page is 58 KB, down from 69 KB.
+- **Linked cards stay whole.** A `### [Title](url)` card whose text has a link of its own is now a card with a linked title, not a card broken in two below the grid, and `dockit check` reports any link inside a link with its line.
+- **Plainer command line.** Errors read plainly (`option -o/--out: needs a value`, `unknown command: "htm", maybe you meant "html"?`) and keep their exit code 2. Options must be spelt out in full (`--ou` no longer means `--out`), and files may follow `-o` (`dockit html a.md -o out b.md` builds both).
+
+What's fixed:
+
+- **Invisible characters in links.** The external-link check refuses every invisible formatting character in a link, by Unicode's own list. Twelve it missed before let `https://exa`+U+1D173+`mple.com/` pass as `https://example.com/`.
+- **Search in the desktop app** reads only files inside the open folder, even when a folder inside it is swapped for a link to somewhere else while the search runs.
+- **Windows:** the desktop app follows the system language, shows plain `C:\` paths, and checks that the file it reads or saves is still the one it checked, as it does on macOS and Linux.
+
+Also:
+
+- **Publishing to npm takes the maintainer's 2FA.** The release workflow only stages a version on npm; it goes live when the maintainer approves it with two-factor authentication, so a compromised GitHub account or workflow cannot publish on its own.
+
+### Features
+- **studio**: run the editor on prism-code-editor, and keep IME commit keys from commands (`8cdd6d7`)
+- **cli**: read pages, CSS and colours with libraries, no more Python imitation (`288ea7b`)
+- **cli**: standard option parsing and plain messages, no more Python imitation (`32d30ee`)
+- **release**: stage the npm package; the maintainer approves it with 2FA (#162) (`a91a571`)
+
+### Fixes
+- **release**: install the packages a release job's scripts import before running them (`27dc403`)
+- **studio**: keep NUL placeholders escaped in the minified scripts (`13a2577`)
+- **desktop**: read the OS language on Windows too, through sys-locale (`e18bd7e`)
+- **core**: check file identity on Windows too, and canonicalize with dunce (`1f78e79`)
+- **core**: read search previews only through the verified reader (`891e3cd`)
+- **core**: refuse every default-ignorable and format code point in a link (`185b313`)
+- **cards**: keep a linked card whole when its text has a link of its own (#160) (`468fffc`)
+
+### Performance
+- **page**: trim the page script from 15,296 to 13,255 bytes, and hold it to a byte budget (`2ce8edb`)
+
+### Refactoring
+- **tests**: port the shared test helpers to TypeScript (`48d433e`)
+- **web**: port the website's scripts to TypeScript, built into _site by make site (`93514a4`)
+- **studio**: port the last Studio scripts to TypeScript (`d0705a2`)
+- **scripts**: run the dev scripts as TypeScript, values from outside parsed in scripts/schemas (`fecc2ba`)
+- **cli**: port the CLI commands and servers to TypeScript (`149102e`)
+- **tests**: read Cargo and Info.plist with smol-toml and plist (`9365459`)
+- **scripts**: read and write plist, tar and TOML with libraries (`5405fa9`)
+- **scripts**: parse arguments with node:util parseArgs, quote with JSON (`63fd179`)
+- **core**: embed the en and ja catalogs from a fixed table (`8744dc8`)
+- **core**: write a save's temp file with tempfile (`8eecf9f`)
+- **core**: call the URL text as typed `typed`, not `raw` (`aaf8ceb`)
+- **page**: port the page script to TypeScript, its outside values read in page schemas (`5e113da`)
+- **cli**: port the CLI leaf modules to TypeScript (`f4722ba`)
+- **studio**: port the compiler to TypeScript (`4a8841f`)
+- **studio**: port the leaf Studio modules to TypeScript, with schema modules (`bb0851c`)
+- **cli**: port the dockit launcher to TypeScript (`36cb7e4`)
+- **cli**: check the Studio manifest with a vendored Zod schema (`e3bcfec`)
+- **cli**: port paths to TypeScript (`afc957e`)
+
+### Documentation
+- **release**: write the 0.14.0 notes (`cdf36ed`)
+- drop the "zero dependencies" wording (`0cf4fd6`)
+- scripts/ is Node now; Python is left in the hooks and tests/test.py (`803fcb9`)
+
+### CI & Build
+- run and gate only the TypeScript tests now no test is JavaScript (`3c6fc77`)
+- drop the Studio glob from the node --check loop (`26ee0a4`)
+- drop the globs for JavaScript that scripts/ and packages/cli/cli/ no longer hold (`3d425f2`)
+- **lint**: write the stylelint config in TypeScript, keep the ESLint config in JavaScript (`97802c0`)
+- **deps**: rebuild bundled libraries on update pull requests, merge every minor and patch (`56630dd`)
+- **deps**: let Renovate merge safe updates itself and group the rest (`6d56a65`)
+- vendor any library with rolldown, and use it for the compiler's entities and SHA-256 (`772e83d`)
+- **lint**: ban std canonicalize in Rust, tests included (`72c3c63`)
+- **lint**: refuse top-level state in a Studio schema module with an ESLint selector (`f97018e`)
+- **lint**: hold the air gap, markup and CSS rules with oxlint, ESLint and stylelint (`266383d`)
+- **workflows**: lint the workflows with pinned actionlint and zizmor, and fix every finding (`c4acf2c`)
+- **lint**: hold the Rust rules with clippy, cargo-deny and a Rust parser (`ba8dff0`)
+- **lint**: add ESLint for the forms oxlint misses, and fix what it finds (`1f10790`)
+- **deps**: bundle only the Zod functions the schemas import, minified (`7027379`)
+- build the npm package with tsc into packages/cli/dist (`03db206`)
+- **deps**: leave out the comment linter's unused tar and adm-zip (`2d22380`)
+- drop Python, uv and ruff from the repository tooling (`cc3c856`)
+- **hooks**: check what is committed, not the working tree (`76009f2`)
+- **make**: make test-node runs TypeScript tests as well (`7cc29d1`)
+- **lint**: code that runs in the browser reads no Node global (`7cc5f8e`)
+- **hooks**: move the Git hooks to TypeScript (`8600d3c`)
+- **lint**: `i` and `j` only in a for header, `_` only as an unread parameter (`2e78cc6`)
+- **lint**: TypeScript names are 3 characters or more and no common abbreviation (`6620ec3`)
+- **lint**: every input boundary of TypeScript code goes through a schema module (`ab797da`)
+- **lint**: machine-check the TypeScript and JavaScript code rules (`cdae5cf`)
+- ship minified page and Studio scripts (`b815267`)
+- **scripts**: move smoke-installed and release to Node (`d401923`)
+- **hooks**: the TDD gate judges the Node dev scripts as it did the Python ones (`8b24415`)
+- **scripts**: move check-airgap-deps, bundle-macos-app and collect-release-assets to Node (`d691e27`)
+- **scripts**: move check-drift, check-site-links and ci-plan to Node (`d751238`)
+
+### Tests
+- time the budgets alone before the rest of the suite runs in parallel (`1fa92af`)
+- port the compiler, studio runtime and design tests to TypeScript (`8a0a9b1`)
+- import the loopback server type once in studio-server.test.ts (`b25766d`)
+- port the cli, gates and website tests to TypeScript (`b1789e5`)
+- port the server, release, lint-rule and CLI-side tests to TypeScript (`40fd6b4`)
+- **node**: retry the 250 ms Studio termination check like the other timing budgets (`3dc17a1`)
+- **core**: expect dunce's canonical paths in the scope tests (`ef9a390`)
+- **node**: run Studio and the page script in happy-dom, not hand-made DOMs (`f41b1ef`)
+- wait with vi.waitFor and expect.poll, not hand-written loops (`b351f80`)
+- record the goldens as Vitest snapshots, failing on an obsolete one (`c42a25c`)
+- **rust**: run the dockit-core tests in cargo-nextest (`1c35e58`)
+- **node**: run the Node tests in Vitest, capped by its own config (`1fdc702`)
+- **servers**: hold port 4173 before checking that the preview skips it (`26bb574`)
+- drop the hand-written JS and Rust scanner nothing reads any more (`2f6aba4`)
+- read JavaScript and TypeScript in tests with rolldown's parser, not hand scanners (`0b977f5`)
+- **gates**: find style attributes in Studio's page with the HTML parser (`019c4b2`)
+- **workflows**: read the workflows with the yaml package, not a hand parser (`f2a06db`)
+- resolve a Studio module's source whether it is .js or .ts (`0bf0416`)
+- move repository, make-target and flat-code tests from tests/test.py to TypeScript (`66f01ae`)
+- move the architecture and desktop IPC tests from tests/test.py to TypeScript (`3629beb`)
+- move version, desktop, release, website and Makefile tests from tests/test.py to TS (`6277c12`)
+- move the TDD gate and local gate tests from tests/test.py to TypeScript (`5a3f9c5`)
+- the rules index and SECURITY.md may cite TypeScript tests (`bceb0fd`)
+- drop the helpers the script tests left behind in tests/test.py (`52ac483`)
+- **gates**: skip the 50 ms build budget on CI, as the other timing budgets do (#161) (`0165cb5`)
+
+### Maintenance
+- **lint**: keep uncomment out of .git/ (`28b2c6e`)
+
 ## [0.13.2] - 2026-12-15
 
 doc-kit 0.13.2 is a security release. Update if you build pages from Markdown you did not write yourself, such as files from other people or from an AI agent.
