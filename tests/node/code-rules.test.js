@@ -239,6 +239,7 @@ const ESLINT_RULES = {
   'rules/location-search.ts': ['outside-values/no-restricted-syntax[address]'],
   'rules/document-cookie.ts': ['outside-values/no-restricted-syntax[cookie]'],
   'packages/cli/src/reads-a-node-global-through-globalthis.ts': ['browser/no-restricted-syntax[node-global-member]', 'outside-values/no-restricted-syntax[global-object-member]'],
+  'packages/cli/studio/js/schemas/top-level-state.ts': ['studio-schemas/no-restricted-syntax[schema-top-level]'],
   'packages/cli/cli/requires-by-name.js': ['hidden-imports/no-restricted-syntax[require]'],
   'packages/cli/cli/requires-a-module.js': ['hidden-imports/no-restricted-syntax[create-require]'],
   'packages/cli/cli/imports-a-computed-name.js': ['hidden-imports/no-restricted-syntax[computed-import]'],

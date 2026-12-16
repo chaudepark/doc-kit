@@ -1,6 +1,10 @@
-const isStoredWidth = (value: string | null): value is string => value !== null && /^\d+px$/.test(value);
+function isStoredWidth(value: string | null): value is string {
+  return value !== null && /^\d+px$/.test(value);
+}
 
-export function savedSideWidth(): string | undefined {
+function savedSideWidth(): string | undefined {
   const width = localStorage.getItem('dk-side-w');
   return isStoredWidth(width) ? width : undefined;
 }
+
+export { savedSideWidth };

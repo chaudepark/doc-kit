@@ -97,6 +97,13 @@ export const SELECTOR_GROUPS = [
     ],
   },
   {
+    group: 'studio-schemas',
+    files: ['**/packages/cli/studio/js/schemas/**/*.ts'],
+    selectors: [
+      { key: 'schema-top-level', selector: "Program > :not(FunctionDeclaration, ImportDeclaration, ExportNamedDeclaration:not([declaration]), ExportNamedDeclaration[exportKind='type'], TSTypeAliasDeclaration, TSInterfaceDeclaration)", message: 'A Studio schema module declares only functions (and types), and exports them in one export { } list, so it can load after the module that first calls it and twice in one test harness.' },
+    ],
+  },
+  {
     group: 'hidden-imports',
     files: SHIPPED_AND_SCRIPTS,
     selectors: [
