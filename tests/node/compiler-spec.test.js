@@ -346,7 +346,7 @@ const studioFinishesOnEveryCase = cases => ({ window }) => {
   return { p1: runsWithin250ms(window, 'compileMd', 'para\n:::\npara', 'p1').bodyHtml, p2: runsWithin250ms(window, 'compileMd', ':::日本語\nx\n:::', 'p2').bodyHtml };
 };
 
-test('studio js compiler terminates and matches cli on stray colons', async () => {
+test('studio js compiler terminates and matches cli on stray colons', { tags: ['timing-budget'] }, async () => {
   const { presets, snippets } = studioTemplatesInEveryCatalog();
   assert.ok(Object.keys(presets).length >= 6 && Object.keys(snippets).length >= 32, 'every catalog holds the Studio templates and snippets');
   const cases = [...STRAY_COLONS, ...everyPresetWithEverySnippetAtItsEnd(presets, snippets)];
