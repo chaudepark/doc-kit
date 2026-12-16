@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { loadKitCss } from '../../packages/cli/cli/css.js';
 import { ENHANCE_JS } from '../../packages/cli/cli/page.ts';
 import { buildPlaygroundHtml } from '../../packages/cli/cli/studio.js';
-import { formatFixed } from '../../packages/cli/cli/text.ts';
 
 export const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 export const NODE_CLI = [process.execPath, `${REPO}/packages/cli/bin/dockit.ts`];
@@ -73,7 +72,7 @@ function run(cli, argv, cwd, env) {
 
 function sizeOf(file) {
   try {
-    return formatFixed(fs.statSync(file).size / 1024, 1);
+    return (fs.statSync(file).size / 1024).toFixed(1);
   } catch {
     return null;
   }

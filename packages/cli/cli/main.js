@@ -1,4 +1,4 @@
-import { UsageExit, commandParser, parseCommandLine, subcommand } from './args.ts';
+import { UsageExit, parseCommandLine } from './args.ts';
 import { cmdCheck } from './doctor.js';
 import { cmdGuide } from './guide.ts';
 import { parserHelp, parserUsage } from './help.ts';
@@ -46,15 +46,15 @@ const POSITIONALS = {
 };
 const HAS_OUT_OPTION = ['html', 'pdf', 'playground', 'minify'];
 
-function buildParser() {
-  const commands = new Map(Object.keys(RUNS).map(name => [name, subcommand({
+function commandLine() {
+  const commands = new Map(Object.keys(RUNS).map(name => [name, {
     prog: `dockit ${name}`,
     usage: parserUsage(name),
     help: parserHelp(name),
     out: HAS_OUT_OPTION.includes(name),
     positional: POSITIONALS[name],
-  })]));
-  return commandParser({ prog: 'dockit', usage: parserUsage('top'), help: parserHelp('top'), version: `dockit ${getVersion()}`, commands });
+  }]));
+  return { prog: 'dockit', usage: parserUsage('top'), help: parserHelp('top'), version: `dockit ${getVersion()}`, commands };
 }
 
 function failureMessage(command, error) {
@@ -76,7 +76,7 @@ async function runCommand(args) {
 
 function parsedOrUsageExit(argv) {
   try {
-    return parseCommandLine(buildParser(), argv);
+    return parseCommandLine(commandLine(), argv);
   } catch (error) {
     if (!(error instanceof UsageExit)) throw error;
     process.stdout.write(error.stdout);

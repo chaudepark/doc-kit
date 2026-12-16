@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { pythonRepr } from '../studio/js/compiler.ts';
+import { escapeHtml } from '../studio/js/compiler.ts';
 import { loadKitCss, minifyCss } from './css.js';
 import { needFile } from './interactive.js';
 import { CliExit, UnicodeDecodeError, decodeReasonText, fail, isOsError, osErrorMessage, readText } from './io.ts';
@@ -19,68 +19,20 @@ import {
   serveOnFreePort,
   serveUntilInterrupted,
 } from './studio.js';
-import { formatFixed, startTimer } from './text.ts';
+import { startTimer } from './text.ts';
 import { SRC_CSS_PATH } from './version.ts';
 
 const RELOAD_JS = PREVIEW_RELOAD_SCRIPT.replace(/^\n/, '');
 const RELOAD_EVENTS_PATH = '/__events';
 const NO_FILE_SIGNATURE = '0:0';
 const PREVIEW_PAGE_HEADERS = { 'Content-Security-Policy': "frame-ancestors 'none'", 'X-Frame-Options': 'DENY' };
-const PYTHON_OS_ERROR_CLASS = {
-  ENOENT: 'FileNotFoundError',
-  EACCES: 'PermissionError',
-  EPERM: 'PermissionError',
-  EISDIR: 'IsADirectoryError',
-  ENOTDIR: 'NotADirectoryError',
-  EEXIST: 'FileExistsError',
-};
-const LONGEST_UTF8_SEQUENCE = 4;
 
-const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const COMMAND_PREFIX = /^dockit preview: /;
 
-function readBytesOrEmpty(file) {
-  try {
-    return fs.readFileSync(file);
-  } catch {
-    return Buffer.alloc(0);
-  }
-}
-
-function invalidSequenceEnd(bytes, start) {
-  for (let length = 2; length <= LONGEST_UTF8_SEQUENCE; length++) {
-    try {
-      new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(start, start + length), { stream: true });
-    } catch {
-      return start + length - 1;
-    }
-  }
-  return start + 1;
-}
-
-function decodeErrorEnd(bytes, { reason, start }) {
-  if (reason === 'invalid-start-byte') return start + 1;
-  if (reason === 'unexpected-end-of-data') return bytes.length;
-  return invalidSequenceEnd(bytes, start);
-}
-
-function unicodeDecodeErrorText(error, src) {
-  const bytes = readBytesOrEmpty(src);
-  const end = decodeErrorEnd(bytes, error);
-  const byteHex = (bytes[error.start] ?? 0).toString(16).padStart(2, '0');
-  const where = end - error.start === 1 ? cliText('cli.preview.byteAt', { hex: byteHex, start: error.start }) : cliText('cli.preview.bytesAt', { start: error.start, end: end - 1 });
-  return `UnicodeDecodeError: ${cliText('cli.preview.undecodable', { where, reason: decodeReasonText(error.reason) })}`;
-}
-
-function osErrorText(error) {
-  const kind = PYTHON_OS_ERROR_CLASS[error.code] ?? 'OSError';
-  const detail = osErrorMessage('preview', { code: error.code, errno: error.errno }).replace(/^dockit preview: /, '');
-  return `${kind}: ${error.path ? `${detail}: ${pythonRepr(error.path)}` : detail}`;
-}
-
-function pythonExceptionText(error, src) {
-  if (error instanceof UnicodeDecodeError) return unicodeDecodeErrorText(error, src);
-  if (isOsError(error)) return osErrorText(error);
-  return `${error?.constructor?.name ?? 'Error'}: ${error?.message ?? error}`;
+function buildFailureText(error) {
+  if (error instanceof UnicodeDecodeError) return cliText('cli.error.notUtf8', { command: 'preview', reason: decodeReasonText(error.reason), start: error.start }).replace(COMMAND_PREFIX, '');
+  if (isOsError(error)) return osErrorMessage('preview', error).replace(COMMAND_PREFIX, '');
+  return String(error);
 }
 
 export function buildErrorPage(src, errorText) {
@@ -120,7 +72,7 @@ class LivePreview {
   }
 
   showBuildFailureUntilNextSave(error) {
-    const text = pythonExceptionText(error, this.src);
+    const text = buildFailureText(error, this.src);
     this.pageHtml = buildErrorPage(this.src, text);
     process.stderr.write(cliText('cli.preview.failedLog', { file: this.name, error: text }) + '\n');
   }
@@ -138,7 +90,7 @@ class LivePreview {
     }
     this.lastBuildFailed = false;
     this.pageHtml = rendered;
-    if (!this.quiet) process.stdout.write(cliText('cli.preview.rebuilt', { file: this.name, ms: formatFixed(timer(), 2) }) + '\n');
+    if (!this.quiet) process.stdout.write(cliText('cli.preview.rebuilt', { file: this.name, ms: timer().toFixed(2) }) + '\n');
   }
 
   rebuildAndRecordSignatures() {
@@ -175,7 +127,7 @@ class LivePreview {
     } catch (error) {
       if (error instanceof CliExit) this.stopped = true;
       if (isOsError(error) || error instanceof CliExit) return;
-      process.stderr.write(cliText('cli.preview.watchFailed', { file: this.name, error: pythonExceptionText(error, this.src) }) + '\n');
+      process.stderr.write(cliText('cli.preview.watchFailed', { file: this.name, error: buildFailureText(error, this.src) }) + '\n');
     }
   }
 

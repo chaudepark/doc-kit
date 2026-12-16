@@ -5,7 +5,7 @@ import http from 'node:http';
 import { loadKitCss, minifyCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.ts';
 import { isInteractive, openInDefaultApp } from './interactive.js';
-import { pythonRepr } from '../studio/js/compiler.ts';
+import { escapeHtml } from '../studio/js/compiler.ts';
 import { decodeUtf8, fail, isOsError, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { isRepoCheckout } from './maintainer.js';
@@ -14,7 +14,7 @@ import { ENHANCE_JS } from './page.ts';
 import { findBrowser } from './pdf.js';
 import { StudioAssetError, classicScriptSource, prebuiltStudioScripts, studioJsModules } from './studio-scripts.ts';
 import { absolutePath, baseName, exists, isDir, isFile, isSymlink, joinPath, parentOf, pyPath, resolvePath, suffixOf } from './paths.ts';
-import { formatFixed, pyStrip, startTimer } from './text.ts';
+import { pyStrip, startTimer } from './text.ts';
 import { KIT_CSS_PATH, REPO_ROOT, SRC_CSS_PATH, STUDIO_DIR } from './version.ts';
 
 export { StudioAssetError, classicScriptSource, isRepoCheckout, studioJsModules };
@@ -24,15 +24,12 @@ const STUDIO_MD_EXTS = ['.md', '.markdown'];
 const STUDIO_EXCLUDED_DIRS = ['node_modules', 'target', 'dist'];
 export const STUDIO_MAX_POST_BYTES = 16 * 1024 * 1024;
 const STUDIO_MAX_LISTED_FILES = 300;
-const MAX_CONTENT_LENGTH_DIGITS = 10;
 const STUDIO_SOCKET_TIMEOUT_MS = 10_000;
 const PORTS_TRIED_BEFORE_ANY_FREE_PORT = 50;
 const ANY_FREE_PORT = 0;
 const LOOPBACK_ADDRESS = '127.0.0.1';
 const FRAMING_GUARD_HEADERS = { 'Content-Security-Policy': "frame-ancestors 'none'", 'X-Frame-Options': 'DENY' };
 const CLIENT_DISCONNECT_CODES = ['EPIPE', 'ECONNRESET', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END'];
-const PARSER_ERRORS_ANSWERED_LIKE_PYTHON = ['HPE_INVALID_CONTENT_LENGTH', 'HPE_INVALID_METHOD'];
-const DEFAULT_PARSER_ERROR_STATUS = { HPE_HEADER_OVERFLOW: 431, ERR_HTTP_REQUEST_TIMEOUT: 408 };
 
 export class StudioFileRefused extends Error {}
 
@@ -53,8 +50,6 @@ const PAYLOAD_TOO_LARGE = [413, 'Payload Too Large'];
 const say = line => process.stdout.write(line + '\n');
 const casefold = text => text.toUpperCase().toLowerCase();
 const byCodePoint = (a, b) => Buffer.compare(Buffer.from(a, 'utf-8'), Buffer.from(b, 'utf-8'));
-const escapeHtmlAttribute = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
-const escapeHtmlText = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const closeScriptSafely = text => text.replace(/<\/script/gi, '<\\/script');
 
 export function resolveStudioDir(studioDir = STUDIO_DIR) {
@@ -78,7 +73,7 @@ function kitCss() {
 
 function assetProducers(studioToken, studioDir) {
   return {
-    STUDIO_TOKEN: () => escapeHtmlAttribute(studioToken),
+    STUDIO_TOKEN: () => escapeHtml(studioToken),
     STUDIO_CSS: () => studioCss(studioDir),
     STUDIO_JS: () => closeScriptSafely(bundleStudioJsIntoOneSharedScope(studioDir)),
     KIT_CSS: kitCss,
@@ -139,7 +134,7 @@ export async function cmdPlayground(args) {
   fs.mkdirSync(parentOf(out), { recursive: true });
   writeText(out, outHtml);
   const kb = Buffer.byteLength(outHtml, 'utf-8') / 1024;
-  say(cliText('cli.playground.built', { path: out, kb: formatFixed(kb, 1), ms: formatFixed(timer(), 2) }));
+  say(cliText('cli.playground.built', { path: out, kb: kb.toFixed(1), ms: timer().toFixed(2) }));
   return 0;
 }
 
@@ -246,31 +241,7 @@ export function sendResponse(res, code, body, ctype, extraHeaders = {}) {
   res.end(bytes);
 }
 
-export const PYTHON_ERROR_PAGE = (code, message, explain) => `<!DOCTYPE HTML>
-<html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <style type="text/css">
-            :root {
-                color-scheme: light dark;
-            }
-        </style>
-        <title>Error response</title>
-    </head>
-    <body>
-        <h1>Error response</h1>
-        <p>Error code: ${code}</p>
-        <p>Message: ${escapeHtmlText(message)}.</p>
-        <p>Error code explanation: ${code} - ${escapeHtmlText(explain)}.</p>
-    </body>
-</html>
-`;
-
-export function sendUnsupportedMethod(ex) {
-  const message = `Unsupported method (${pythonRepr(ex.method)})`;
-  const body = Buffer.from(PYTHON_ERROR_PAGE(501, message, 'Server does not support this operation'), 'utf-8');
-  ex.sendRaw(501, message, { Connection: 'close', 'Content-Type': 'text/html;charset=utf-8', 'Content-Length': body.length }, body);
-}
+export const sendUnsupportedMethod = ex => ex.send(501, 'Not Implemented', 'text/plain');
 
 const isClientDisconnect = error => Boolean(error && CLIENT_DISCONNECT_CODES.includes(error.code));
 
@@ -291,74 +262,12 @@ function exchangeOfRequest(req, res) {
     header: name => req.headersDistinct[name]?.[0],
     readBody: length => readRequestBody(req, length),
     send: (code, body, ctype, extraHeaders) => sendResponse(res, code, body, ctype, extraHeaders),
-    sendRaw: (code, reason, headers, body) => {
-      res.writeHead(code, reason, headers);
-      res.end(body);
-    },
     response: res,
   };
 }
 
-function rawRequestHead(packet) {
-  const text = packet ? packet.toString('latin1') : '';
-  const end = text.indexOf('\r\n\r\n');
-  if (end < 0) return null;
-  const [requestLine, ...lines] = text.slice(0, end).split('\r\n');
-  const [method, target] = requestLine.split(' ');
-  const headers = {};
-  for (const line of lines) {
-    const at = line.indexOf(':');
-    if (at > 0) headers[line.slice(0, at).trim().toLowerCase()] ??= line.slice(at + 1).trim();
-  }
-  return target ? { method, target, headers } : null;
-}
-
-function writeRawResponse(socket, code, reason, headers, body) {
-  const head = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('');
-  socket.end(Buffer.concat([Buffer.from(`HTTP/1.1 ${code} ${reason}\r\n${head}Connection: close\r\n\r\n`, 'latin1'), body]));
-}
-
-function exchangeOfRawPacket(head, socket) {
-  const sendRaw = (code, reason, headers, body) => {
-    const { Connection: _connection, ...rest } = headers;
-    writeRawResponse(socket, code, reason, rest, head.method === 'HEAD' ? Buffer.alloc(0) : body);
-  };
-  return {
-    method: head.method,
-    target: head.target,
-    header: name => head.headers[name],
-    readBody: () => Promise.reject(new RequestRejected(BAD_REQUEST)),
-    send: (code, body, ctype, extraHeaders = {}) => {
-      const bytes = Buffer.from(body);
-      sendRaw(code, http.STATUS_CODES[code], { 'Content-Type': ctype, 'Content-Length': bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extraHeaders }, bytes);
-    },
-    sendRaw,
-    response: null,
-  };
-}
-
-function answerParserErrorLikeNode(error, socket) {
-  if (error.code === 'ECONNRESET' || !socket.writable) {
-    socket.destroy();
-    return;
-  }
-  const status = DEFAULT_PARSER_ERROR_STATUS[error.code] ?? 400;
-  socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\n\r\n`);
-}
-
-function answerClientError(handleExchange, error, socket) {
-  const head = PARSER_ERRORS_ANSWERED_LIKE_PYTHON.includes(error.code) && socket.writable ? rawRequestHead(error.rawPacket) : null;
-  if (head === null) {
-    answerParserErrorLikeNode(error, socket);
-    return;
-  }
-  handleExchange(exchangeOfRawPacket(head, socket));
-}
-
 export function createLoopbackServer(handleExchange) {
-  const server = http.createServer({ requireHostHeader: false }, (req, res) => handleExchange(exchangeOfRequest(req, res)));
-  server.on('clientError', (error, socket) => answerClientError(handleExchange, error, socket));
-  return server;
+  return http.createServer({ requireHostHeader: false }, (req, res) => handleExchange(exchangeOfRequest(req, res)));
 }
 
 export function listenOnLoopback(server, port) {
@@ -381,16 +290,7 @@ function splitTarget(target) {
 export const requestPath = target => splitTarget(target)[0];
 const requestQuery = target => splitTarget(target)[1];
 
-const unquotePlus = text => text.replace(/\+/g, ' ').replace(/(?:%[0-9a-fA-F]{2})+/g, run => Buffer.from(run.replace(/%/g, ''), 'hex').toString('utf-8'));
-
-function firstQueryValue(query, wanted) {
-  for (const field of query.split('&')) {
-    const at = field.indexOf('=');
-    if (at < 0 || at === field.length - 1) continue;
-    if (unquotePlus(field.slice(0, at)) === wanted) return unquotePlus(field.slice(at + 1));
-  }
-  return '';
-}
+const firstQueryValue = (query, wanted) => new URLSearchParams(query).get(wanted) ?? '';
 
 function contentTypeOf(raw) {
   const ctype = pyStrip((raw ?? '').split(';')[0]).toLowerCase();
@@ -399,23 +299,9 @@ function contentTypeOf(raw) {
 
 function declaredContentLength(rawLen) {
   if (rawLen === undefined) throw new RequestRejected(BAD_REQUEST);
-  const lenStr = pyStrip(rawLen);
-  if (!/^[0-9]+$/.test(lenStr)) throw new RequestRejected(BAD_REQUEST);
-  const significant = lenStr.replace(/^0+/, '') || '0';
-  if (significant.length > MAX_CONTENT_LENGTH_DIGITS) throw new RequestRejected(PAYLOAD_TOO_LARGE);
-  const length = Number(significant);
+  const length = Number(rawLen);
   if (length > STUDIO_MAX_POST_BYTES) throw new RequestRejected(PAYLOAD_TOO_LARGE);
   return length;
-}
-
-const PYTHON_ONLY_JSON_CONSTANTS = /"(?:\\.|[^"\\])*"|-?Infinity|NaN/g;
-
-function parsePythonJson(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return JSON.parse(text.replace(PYTHON_ONLY_JSON_CONSTANTS, token => (token.startsWith('"') ? token : '0')));
-  }
 }
 
 async function readJsonObject(ex, length) {
@@ -423,7 +309,7 @@ async function readJsonObject(ex, length) {
   try {
     const rawBody = await ex.readBody(length);
     if (rawBody.length !== length) throw new RequestRejected(BAD_REQUEST);
-    data = parsePythonJson(decodeUtf8(rawBody));
+    data = JSON.parse(decodeUtf8(rawBody));
   } catch {
     throw new RequestRejected(BAD_REQUEST);
   }
@@ -456,15 +342,10 @@ function checkOriginAndToken(studio, ex, requireToken) {
   return allowed;
 }
 
-const jsonString = text => JSON.stringify(text);
-const fileItemJson = item => `{"name": ${jsonString(item.name)}, "path": ${jsonString(item.path)}}`;
-
 function sendFileList(studio, ex) {
   const files = listMarkdownFiles(studio.root);
   const active = studio.activeFile ? { name: relativeParts(studio.root, studio.activeFile).join('/'), path: studio.activeFile } : files[0] ?? null;
-  const activeJson = active === null ? 'null' : fileItemJson(active);
-  const payload = `{"root": ${jsonString(baseName(studio.root))}, "files": [${files.map(fileItemJson).join(', ')}], "active": ${activeJson}}`;
-  ex.send(200, payload, 'application/json; charset=utf-8');
+  ex.send(200, JSON.stringify({ root: baseName(studio.root), files, active }), 'application/json; charset=utf-8');
 }
 
 function sendFileContent(studio, ex) {

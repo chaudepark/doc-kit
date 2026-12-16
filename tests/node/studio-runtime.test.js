@@ -971,8 +971,8 @@ describe('frontmatter parses alike in both compilers drops trailing comments clo
   afterAll(() => {
     assertTheCliPageReadsFrontmatterWithComments();
     assert.deepEqual(compileMd('---\ntoc: maybe\ndepth: deep\n---\nx\n').warnings, [
-      { line: 2, message: "frontmatter toc: 'maybe' is not auto, true or false" },
-      { line: 3, message: "frontmatter depth: 'deep' is not simple or full" },
+      { line: 2, message: 'frontmatter toc: "maybe" is not auto, true or false' },
+      { line: 3, message: 'frontmatter depth: "deep" is not simple or full' },
     ]);
   });
 });

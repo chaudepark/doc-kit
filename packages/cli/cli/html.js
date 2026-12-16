@@ -10,7 +10,7 @@ import { CliExit, fail, readText, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { ENHANCE_JS, buildMarkdownFile } from './page.ts';
 import { absolutePath, baseName, exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withName, withSuffix } from './paths.ts';
-import { PY_SPACE, formatFixed, pyStrip, startTimer } from './text.ts';
+import { PY_SPACE, pyStrip, startTimer } from './text.ts';
 
 export const MD_EXTS = ['.md', '.markdown'];
 export const HTML_EXTS = ['.html', '.htm'];
@@ -178,7 +178,7 @@ export async function cmdHtml(args) {
   printFindings(reports);
   for (const [outPath, page] of outputs) {
     const size = Buffer.byteLength(page, 'utf-8');
-    tellWritten(cliText('cli.html.built', { path: outPath, kb: formatFixed(size / 1024, 1), ms: formatFixed(elapsed, 2) }), outPath, size);
+    tellWritten(cliText('cli.html.built', { path: outPath, kb: (size / 1024).toFixed(1), ms: elapsed.toFixed(2) }), outPath, size);
   }
   printFindingsFooter('html', reports, outputs.length > 1 ? 'cli.findings.builtPages' : 'cli.findings.builtPage');
   return rc;

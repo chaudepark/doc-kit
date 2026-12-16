@@ -9,8 +9,6 @@ export const isInteractive = (): boolean => !isEnvironmentVariableSet('CI') && B
 
 export const writesToAPerson = (): boolean => !isEnvironmentVariableSet('CI') && Boolean(process.stdout.isTTY);
 
-export const usesColour = (stream: { readonly isTTY?: boolean | undefined }): boolean => Boolean(stream.isTTY) && !isEnvironmentVariableSet('NO_COLOR');
-
 const localeTags = (value: string | undefined): string[] => (value ? value.split(':') : []);
 
 export function localeTagsFromEnv(env: Environment = environmentVariables()): string[] {

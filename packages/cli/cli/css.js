@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { fail, readText } from './io.ts';
 import { cliText } from './lang.ts';
-import { PY_SPACE, formatFixed, pyStrip } from './text.ts';
+import { PY_SPACE, pyStrip } from './text.ts';
 
 const SPACE = `[${PY_SPACE}]`;
 const PY_WORD = '[\\p{L}\\p{N}_]';
@@ -181,7 +181,7 @@ function translucentBackgroundFailures(label, tokens, [background, inks, minimum
     .filter(([, , ratio]) => ratio !== null && ratio < minimum)
     .map(
       ([ink, surface, ratio]) =>
-        cliText('cli.wcag.translucentFailure', { level, theme: label, ink, inkColor: tokens.get(ink), background, surface, ratio: formatFixed(ratio, 2), minimum }),
+        cliText('cli.wcag.translucentFailure', { level, theme: label, ink, inkColor: tokens.get(ink), background, surface, ratio: ratio.toFixed(2), minimum }),
     );
 }
 
@@ -196,10 +196,10 @@ function inkOnSurfaceFailures(label, tokens) {
     .filter(([, , ratio]) => failsWcagAa(ratio))
     .map(
       ([ink, surface, ratio]) =>
-        cliText('cli.wcag.inkFailure', { theme: label, ink, inkColor: tokens.get(ink), surface, surfaceColor: tokens.get(surface), ratio: formatFixed(ratio, 2) }),
+        cliText('cli.wcag.inkFailure', { theme: label, ink, inkColor: tokens.get(ink), surface, surfaceColor: tokens.get(surface), ratio: ratio.toFixed(2) }),
     );
   const accentInkRatio = contrastRatio(tokens.get('--accent-ink'), tokens.get('--accent'));
-  if (failsWcagAa(accentInkRatio)) failures.push(cliText('cli.wcag.accentFailure', { theme: label, ratio: formatFixed(accentInkRatio, 2) }));
+  if (failsWcagAa(accentInkRatio)) failures.push(cliText('cli.wcag.accentFailure', { theme: label, ratio: accentInkRatio.toFixed(2) }));
   return failures;
 }
 

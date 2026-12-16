@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { loadKitCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.ts';
 import { diagnoseFiles, printFindings, printFindingsFooter } from './findings.ts';
@@ -9,7 +10,7 @@ import { fail, writeText } from './io.ts';
 import { cliText } from './lang.ts';
 import { buildMarkdownFile } from './page.ts';
 import { exists, isDir, isFile, joinPath, parentOf, pyPath, resolvePath, stemOf, suffixOf, withSuffix } from './paths.ts';
-import { PY_SPACE, formatFixed, startTimer } from './text.ts';
+import { PY_SPACE, startTimer } from './text.ts';
 
 const BROWSERS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -24,7 +25,6 @@ const BROWSERS = [
 const BROWSERS_ON_PATH = ['chromium', 'google-chrome', 'chromium-browser', 'msedge'];
 const BROWSER_TIMEOUT_MS = 60_000;
 const PRINTABLE_EXTS = ['.md', '.markdown', '.html', '.htm'];
-const URI_SAFE_BYTE = /[A-Za-z0-9_.~/-]/;
 
 function isExecutableFile(file) {
   try {
@@ -54,11 +54,6 @@ export function findBrowser() {
   return BROWSERS.find(exists) ?? BROWSERS_ON_PATH.map(which).find(Boolean) ?? null;
 }
 
-export function fileUri(absolute) {
-  const bytes = Buffer.from(absolute, 'utf-8');
-  return 'file://' + [...bytes].map(b => (URI_SAFE_BYTE.test(String.fromCharCode(b)) ? String.fromCharCode(b) : '%' + b.toString(16).toUpperCase().padStart(2, '0'))).join('');
-}
-
 export function chromeArguments(profileDir, pdfPath, htmlFile) {
   return [
     '--headless=new',
@@ -68,7 +63,7 @@ export function chromeArguments(profileDir, pdfPath, htmlFile) {
     '--no-default-browser-check',
     '--no-pdf-header-footer',
     `--print-to-pdf=${pdfPath}`,
-    fileUri(htmlFile),
+    pathToFileURL(htmlFile).href,
   ];
 }
 
@@ -76,11 +71,13 @@ const collapseSpace = text => text.split(new RegExp(`[${PY_SPACE}]+`)).filter(Bo
 
 const wroteAPdf = pdfPath => isFile(pdfPath) && fs.statSync(pdfPath).size > 0;
 
+const howItEnded = result => result.status ?? result.signal ?? result.error?.code;
+
 function browserFailure(result, pdfPath) {
   if (result.error?.code === 'ETIMEDOUT') return cliText('cli.pdf.timeout', { seconds: BROWSER_TIMEOUT_MS / 1000 });
   if (result.status === 0 && wroteAPdf(pdfPath)) return '';
   const detail = [...collapseSpace(result.stderr ?? '')].slice(0, 200).join('') || cliText('cli.pdf.wroteNothing');
-  return cliText('cli.pdf.browserFailed', { status: result.status ?? 'None', detail });
+  return cliText('cli.pdf.browserFailed', { status: howItEnded(result), detail });
 }
 
 function printableHtmlFile(src, tempDir) {
@@ -120,7 +117,7 @@ export async function cmdPdf(args) {
   const elapsed = timer();
   const reports = diagnoseFiles([src]);
   printFindings(reports);
-  tellWritten(cliText('cli.pdf.exported', { path: out, kb: formatFixed(size / 1024, 1), ms: formatFixed(elapsed, 0) }), out, size);
+  tellWritten(cliText('cli.pdf.exported', { path: out, kb: (size / 1024).toFixed(1), ms: elapsed.toFixed(0) }), out, size);
   printFindingsFooter('pdf', reports, 'cli.findings.builtPdf');
   return 0;
 }

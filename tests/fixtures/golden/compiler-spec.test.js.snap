@@ -176,11 +176,11 @@ exports[`every warning names its source line alike in both compilers and the cli
     "html": [
       {
         "line": 2,
-        "message": "frontmatter depth: 'deep' is not simple or full",
+        "message": "frontmatter depth: "deep" is not simple or full",
       },
       {
         "line": 5,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
     ],
   },
@@ -194,15 +194,15 @@ exports[`every warning names its source line alike in both compilers and the cli
     "html": [
       {
         "line": 3,
-        "message": "frontmatter toc: 'maybe' is not auto, true or false",
+        "message": "frontmatter toc: "maybe" is not auto, true or false",
       },
       {
         "line": 5,
-        "message": "image '/abs.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/abs.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 7,
-        "message": "image '../up.png' not embedded: '..' leaves the document's folder; its alt text is shown instead",
+        "message": "image "../up.png" not embedded: '..' leaves the document's folder; its alt text is shown instead",
       },
       {
         "line": 9,
@@ -210,15 +210,15 @@ exports[`every warning names its source line alike in both compilers and the cli
       },
       {
         "line": 11,
-        "message": "image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead",
+        "message": "image "notes.txt" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead",
       },
       {
         "line": 15,
-        "message": "image '/t.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/t.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 18,
-        "message": "image 'C:/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "C:/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 20,
@@ -226,7 +226,7 @@ exports[`every warning names its source line alike in both compilers and the cli
       },
       {
         "line": 21,
-        "message": "image '~/q.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "~/q.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 24,
@@ -234,7 +234,7 @@ exports[`every warning names its source line alike in both compilers and the cli
       },
       {
         "line": 24,
-        "message": "image '/c.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/c.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
     ],
   },
@@ -242,75 +242,75 @@ exports[`every warning names its source line alike in both compilers and the cli
     "html": [
       {
         "line": 1,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 2,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 7,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 10,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 10,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 13,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 15,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 19,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 20,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 23,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 24,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 29,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 31,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 34,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 38,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 43,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 49,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 50,
@@ -318,7 +318,7 @@ exports[`every warning names its source line alike in both compilers and the cli
       },
       {
         "line": 52,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
     ],
   },
@@ -334,199 +334,199 @@ exports[`every warning names its source line alike in both compilers and the cli
     "html": [
       {
         "line": 2,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 3,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 5,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 6,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 7,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 8,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 9,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 10,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 11,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 12,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 13,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 14,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 15,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 16,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 17,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 18,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 19,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 20,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 21,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 22,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 23,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 24,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 25,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 26,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 27,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 28,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 29,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 30,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 31,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 32,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 33,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 34,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 35,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 36,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 37,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 38,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 39,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 40,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 41,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 42,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 43,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 44,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 45,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 46,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 47,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 48,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 49,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 50,
-        "message": "image '/x.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 51,
@@ -534,7 +534,7 @@ exports[`every warning names its source line alike in both compilers and the cli
       },
     ],
   },
-  "python-repr-of-the-value": {
+  "quoted-value-with-invisible-characters": {
     "html": [
       {
         "line": 2,
@@ -546,35 +546,35 @@ exports[`every warning names its source line alike in both compilers and the cli
       },
       {
         "line": 4,
-        "message": "image '/a"b\\'.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/a\\"b'.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/n\\xa0b.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/n\\u00a0b.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/z\\u200b.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/z\\u200b.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/t\\tab.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/t\\tab.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/back\\\\slash.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/back\\\\slash.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/😀.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/😀.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/x\\U000e0001.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/x\\u{e0001}.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 4,
-        "message": "image '/bell.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/bell.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
     ],
   },
@@ -681,31 +681,31 @@ exports[`every warning names its source line alike in both compilers and the cli
     "html": [
       {
         "line": 3,
-        "message": "image '/etc/passwd' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/etc/passwd" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 5,
-        "message": "image '../secret.png' not embedded: '..' leaves the document's folder; its alt text is shown instead",
+        "message": "image "../secret.png" not embedded: '..' leaves the document's folder; its alt text is shown instead",
       },
       {
         "line": 7,
-        "message": "image 'C:\\\\Users\\\\me\\\\secret.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "C:\\\\Users\\\\me\\\\secret.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 9,
-        "message": "image '~/.ssh/id_rsa.png' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "~/.ssh/id_rsa.png" not embedded: absolute paths are not read; its alt text is shown instead",
       },
       {
         "line": 11,
-        "message": "image 'notes.txt' not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead",
+        "message": "image "notes.txt" not embedded: only .png, .jpg, .jpeg, .gif, .webp, .avif, .svg files are embedded; its alt text is shown instead",
       },
       {
         "line": 13,
-        "message": "image 'img/../../x.png' not embedded: '..' leaves the document's folder; its alt text is shown instead",
+        "message": "image "img/../../x.png" not embedded: '..' leaves the document's folder; its alt text is shown instead",
       },
       {
         "line": 13,
-        "message": "image '/etc/hosts' not embedded: absolute paths are not read; its alt text is shown instead",
+        "message": "image "/etc/hosts" not embedded: absolute paths are not read; its alt text is shown instead",
       },
     ],
   },
@@ -794,7 +794,7 @@ exports[`node imports the compiler module and writes the cli page for every page
       "bytes": 4236,
       "sha256": "4500112503cc7337175917357a5a28121a5359dbe8f1fab796e577dcd16d8696",
     },
-    "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
+    "warnings": "dockit: warning: one.md:13: image "fake.png" not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
 ",
   },
   "preview": {
@@ -802,7 +802,7 @@ exports[`node imports the compiler module and writes the cli page for every page
       "bytes": 4174,
       "sha256": "1bbc081a848e4f5a4b7f567a9dec20361e0e420e905cbb63dfd51b36b205be5f",
     },
-    "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
+    "warnings": "dockit: warning: one.md:13: image "fake.png" not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
 ",
   },
   "print": {
@@ -810,7 +810,7 @@ exports[`node imports the compiler module and writes the cli page for every page
       "bytes": 3316,
       "sha256": "b5be0007e1c3c8009bae51f1f7baf74256732f76aaf431db4386f25f9356454f",
     },
-    "warnings": "dockit: warning: one.md:13: image 'fake.png' not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
+    "warnings": "dockit: warning: one.md:13: image "fake.png" not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
 ",
   },
 }

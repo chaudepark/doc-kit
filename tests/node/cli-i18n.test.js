@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import { test } from 'vitest';
 import { AGENT_BRIEF, GUIDE_POINTER } from '../../packages/cli/cli/findings.ts';
 import { PARSER_USAGES } from '../../packages/cli/cli/help.ts';
-import { PYTHON_ERROR_PAGE } from '../../packages/cli/cli/studio.js';
 import { cliLang, uiLang } from '../../packages/cli/cli/lang.ts';
 import { compileMd } from '../../packages/cli/studio/js/compiler.ts';
 import { i18nText } from '../../packages/cli/studio/js/i18n.ts';
@@ -12,11 +11,13 @@ import { userFacingLiterals } from './i18n-scan.ts';
 import { NO_BROWSER, REPO, dockit, temporaryDirectory } from './run.js';
 
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
-const LOCALE_AND_CI = ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE', 'CI', 'NO_COLOR'];
+const LOCALE_AND_CI = ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE', 'CI', 'NO_COLOR', 'FORCE_COLOR', 'NODE_DISABLE_COLORS'];
 const baseEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !LOCALE_AND_CI.includes(key)));
 
 const ON_A_TERMINAL = `
+import tty from 'node:tty';
 process.stdout.isTTY = true;
+process.stdout.getColorDepth = tty.WriteStream.prototype.getColorDepth;
 process.stdin.isTTY = true;
 const { main } = await import(${JSON.stringify(`${REPO}/packages/cli/cli/main.js`)});
 process.exitCode = await main(process.argv.slice(1));
@@ -25,7 +26,7 @@ process.exitCode = await main(process.argv.slice(1));
 function onTerminal(args, { cwd, env = {} }) {
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', ON_A_TERMINAL, '--', ...args], {
     cwd,
-    env: { ...baseEnv(), DOCKIT_BROWSER: NO_BROWSER, NO_COLOR: '1', ...env },
+    env: { ...baseEnv(), TERM: 'xterm-256color', DOCKIT_BROWSER: NO_BROWSER, NO_COLOR: '1', ...env },
     input: '',
     encoding: 'utf-8',
   });
@@ -43,7 +44,7 @@ function folderWithFindings() {
 }
 
 const CLI_SOURCES = () => fs.readdirSync(`${REPO}/packages/cli/cli`).filter(name => /\.[jt]s$/.test(name)).map(name => `packages/cli/cli/${name}`);
-const HTTP_PROTOCOL_TEXT = ['Not found', PYTHON_ERROR_PAGE('{}', '{}', '{}'), 'Unsupported method ({})', 'Server does not support this operation'];
+const HTTP_PROTOCOL_TEXT = ['Not found', 'Not Implemented'];
 
 test('the terminal language follows the gettext order like the desktop app: LANGUAGE as a list, then LC_ALL, LC_MESSAGES, LANG', () => {
   assert.equal(uiLang({ LANGUAGE: 'ja', LC_ALL: 'en_US.UTF-8' }), 'ja');
