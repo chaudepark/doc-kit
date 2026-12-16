@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
-include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
+const CATALOG_SOURCES: &[(&str, &str)] = &[
+    ("en", include_str!("../../../packages/cli/i18n/en.json")),
+    ("ja", include_str!("../../../packages/cli/i18n/ja.json")),
+];
 
 pub const BASE_LANGUAGE: &str = "en";
 
