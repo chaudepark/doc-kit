@@ -204,6 +204,17 @@ test('a release has content and its notes come from the changelog', () => {
   assert.match(missing.stderr, /no section for \[9\.9\.9\]/);
 });
 
+test('release --notes imports no package, so the job that drafts the release runs it without installing any', () => {
+  const copy = temporaryDirectory();
+  fs.cpSync(`${REPO}/scripts`, `${copy}/scripts`, { recursive: true });
+  fs.copyFileSync(`${REPO}/CHANGELOG.md`, `${copy}/CHANGELOG.md`);
+  const inCopy = args => spawnSync(process.execPath, [`${copy}/scripts/release.ts`, ...args], { cwd: copy, encoding: 'utf-8' });
+  const notes = inCopy(['0.9.0', '--notes']);
+  assert.equal(notes.status, 0, notes.stderr);
+  assert.equal(notes.stdout, runScript('release.ts', ['0.9.0', '--notes']).stdout);
+  assert.match(inCopy(['0.9.0', '--check-tag', '--skip-fetch']).stderr, /Cannot find package/, 'the copy has no node_modules: the tag check, which make deps precedes in release.yml, reads TOML with smol-toml');
+});
+
 function releaseRepoWithFakeCargo() {
   const dst = `${temporaryDirectory()}/repo`;
   copyIntoRepo(dst, release.RELEASE_FILES);

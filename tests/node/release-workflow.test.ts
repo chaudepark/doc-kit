@@ -132,6 +132,21 @@ test('smoke npm waits for the maintainers approval then runs the released bytes 
   assertTheSmokeJobRunsOnlyTheCheckedBytes(scriptOf(smoke));
 });
 
+const runsScript = (script: string) => (step: WorkflowJob['steps'][number]): boolean => (step.run ?? '').includes(`scripts/${script}`);
+
+test('each release job installs the packages its scripts import before running them, and the job that drafts the release installs none', () => {
+  const verify = releaseJob('verify');
+  const deps = stepIndex(verify, step => step.run === 'make deps', 'runs make deps');
+  assert.ok(deps < stepIndex(verify, runsScript('release.ts'), 'runs scripts/release.ts'), 'make check-release-tag reads Cargo.toml and Cargo.lock with smol-toml');
+  const desktop = releaseJob('build-desktop');
+  assert.ok(usesOf(desktop).some(uses => uses.startsWith('pnpm/action-setup@')));
+  const install = stepIndex(desktop, step => step.run === 'pnpm install --frozen-lockfile', 'installs the lockfile');
+  assert.ok(install < stepIndex(desktop, runsScript('collect-release-assets.ts'), 'collects the bundles'), 'collect-release-assets reads Info.plist with plist');
+  const draft = scriptOf(releaseJob('publish-draft'));
+  assert.ok(draft.includes('scripts/release.ts "${TAG_NAME#v}" --notes'));
+  assert.doesNotMatch(draft, INSTALLS_OR_RUNS_A_SCRIPT, 'release.ts --notes imports no package (tests/node/release-scripts.test.js), so the job that can write the release installs none');
+});
+
 test('the package name is written once', () => {
   const packageName = textAt(readJsonRecord('packages/cli/package.json'), 'name');
   assert.equal(packageName, 'doc-kit-studio', 'the npm name follows the PyPI name: doc-kit reads as the unrelated dockit');

@@ -35,6 +35,9 @@ jobs:
           node-version: "26.15.0"
           package-manager-cache: false
 
+      - name: make deps
+        run: make deps
+
       - name: Verify the tag's CHANGELOG section has entries (the release notes)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -143,10 +146,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.0"
           package-manager-cache: false
+
+      - name: Install the dev tools the lockfile pins (plist and smol-toml for the collect script)
+        shell: bash
+        run: pnpm install --frozen-lockfile
 
       - name: Build doc-kit Studio static bundle
         shell: bash
