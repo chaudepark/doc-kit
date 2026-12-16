@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: make ci-plan
         id: plan
@@ -36,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -54,6 +56,10 @@ jobs:
         run: make lint-js
       - name: make typecheck
         run: make typecheck
+      - name: make lint-workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make lint-workflows
       - name: make test-node
         run: make test-node
       - name: make check-drift
@@ -73,29 +79,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.0"
-      - name: Read Rust toolchain version
-        id: rust-toolchain
-        shell: bash
-        run: |
-          node -e '
-          const fs = require("node:fs");
-          const found = /^channel\s*=\s*"([^"]+)"/m.exec(fs.readFileSync("rust-toolchain.toml", "utf8"));
-          if (!found) { console.error("missing channel in rust-toolchain.toml"); process.exit(1); }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `channel=${found[1]}\n`);
-          '
       - name: Install Linux WebKitGTK dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
-      - name: Install Rust toolchain (rustfmt + clippy)
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
-        with:
-          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-          components: rustfmt, clippy
+      - name: Install the Rust toolchain rust-toolchain.toml pins
+        shell: bash
+        run: rustup toolchain install
       - name: Cache Cargo artifacts
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: make lint-rust
@@ -137,12 +133,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Verify commit is still main HEAD
         id: fresh
         run: |
           remote_head="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
-          if [ -n "$remote_head" ] && [ "$remote_head" != "${{ github.sha }}" ]; then
-            echo "Skipping Pages deploy: main has advanced to $remote_head (this run is ${{ github.sha }})"
+          if [ -n "$remote_head" ] && [ "$remote_head" != "$GITHUB_SHA" ]; then
+            echo "Skipping Pages deploy: main has advanced to $remote_head (this run is $GITHUB_SHA)"
             echo "stale=true" >> "$GITHUB_OUTPUT"
           else
             echo "stale=false" >> "$GITHUB_OUTPUT"

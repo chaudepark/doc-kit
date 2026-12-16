@@ -1,0 +1,15 @@
+name: fixture
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: fixture-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List the files
+        run: ls $RUNNER_TEMP

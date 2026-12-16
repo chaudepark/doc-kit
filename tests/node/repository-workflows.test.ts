@@ -12,7 +12,6 @@ interface WorkflowNode {
   readonly version: string;
 }
 
-const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const TAG_COMMENT = /^# \S+$/;
 const EXACT_VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 const NODE_SECURITY_FLOOR: ReadonlyMap<number, readonly number[]> = new Map([
@@ -26,9 +25,8 @@ const usesOf = (name: string): WorkflowUse[] => readWorkflowFile(name).actions.m
 
 const nodesOf = (name: string): WorkflowNode[] => nodeVersions(readWorkflowFile(name)).map(version => ({ name, version }));
 
-function assertPinnedToATag(use: WorkflowUse): void {
-  assert.match(use.ref, COMMIT_SHA, `${use.where}: pin the action to a full commit SHA, not a movable tag`);
-  assert.match(use.comment, TAG_COMMENT, `${use.where}: say which tag the SHA is, e.g. \`# v4\``);
+function assertNamesItsTag(use: WorkflowUse): void {
+  assert.match(use.comment, TAG_COMMENT, `${use.where}: say which tag the SHA is, e.g. \`# v4\`; zizmor's unpinned-uses holds the SHA itself`);
 }
 
 function pinsByAction(uses: readonly WorkflowUse[]): Map<string, Set<string>> {
@@ -57,14 +55,6 @@ function assertAtOrAboveTheFloor({ name, version }: WorkflowNode): void {
   assert.ok(compareVersions(parts, floor) >= 0, `${name}: node-version ${version} is below ${floor.join('.')}`);
 }
 
-test('release workflow pins every action by sha and scopes permissions', () => {
-  const release = readWorkflowFile('release.yml');
-  assert.ok(release.actions.length > 10);
-  const loose = release.actions.filter(use => !COMMIT_SHA.test(use.ref)).map(use => `${use.action}@${use.ref}`);
-  assert.deepEqual(loose, [], 'release.yml runs with write access: pin every action to a full commit SHA');
-  assert.deepEqual(release.permissions, { contents: 'read' }, 'default token is read-only; jobs widen it themselves');
-});
-
 test('only publish draft and publish npm get a write scope in release yml', () => {
   const { jobs } = readWorkflowFile('release.yml');
   assert.ok(jobs.length > 5);
@@ -83,7 +73,7 @@ test('every workflow pins every action to one commit sha', () => {
   const workflows = workflowFiles();
   assert.ok(workflows.length >= 3);
   const uses = workflows.flatMap(usesOf);
-  for (const use of uses) assertPinnedToATag(use);
+  for (const use of uses) assertNamesItsTag(use);
   const pins = pinsByAction(uses);
   assert.ok(pins.has('actions/checkout'));
   const split = [...pins].filter(([, pinned]) => pinned.size > 1).map(([action, pinned]) => [action, [...pinned].sort()]);

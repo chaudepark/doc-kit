@@ -100,28 +100,37 @@ function assertTheSmokeJobWaitsForApproval(smoke: WorkflowJob): void {
   assert.deepEqual(smoke.needs, ['publish-npm']);
   assert.equal(smoke.timeoutMinutes, '75', 'the wait has a limit');
   assert.deepEqual(smoke.permissions, { contents: 'read' });
-  const wait = sliceBetween(scriptOf(smoke), 'for i in $(seq 1 120); do', 'npm install ');
+  const wait = sliceBetween(scriptOf(smoke), 'for _ in $(seq 1 120); do', 'npm pack ');
   assert.ok(wait.includes('npm view "doc-kit-studio@${VERSION}" version --prefer-online'), 'a staged version is not served until approved');
   assert.ok(wait.includes('sleep 30'));
   assert.ok(wait.includes('npm stage approve'), 'a timeout says how to approve and rerun');
 }
 
-test('smoke npm waits for the maintainers approval then installs the version and runs it issue 135', () => {
-  const smoke = releaseJob('smoke-npm');
-  assertTheSmokeJobWaitsForApproval(smoke);
-  assertTheSmokeJobRunsTheRegistryBytes(scriptOf(smoke));
-});
+const SERVES_THE_RELEASED_BYTES = 'grep -F "  doc-kit-studio-${VERSION}.tgz" SHA256SUMS.txt | sha256sum -c -';
 
-function assertTheSmokeJobRunsTheRegistryBytes(script: string): void {
-  const install = firstGroup(/^\s*(npm install [^\n]+)$/m, script);
-  assertIncludesEach(install, ['--global --prefix', '--ignore-scripts', '"doc-kit-studio@${VERSION}"']);
+function assertTheSmokeJobChecksTheRegistryBytes(script: string): void {
+  const pack = firstGroup(/^\s*(npm pack [^\n]+)$/m, script);
+  assertIncludesEach(pack, ['"doc-kit-studio@${VERSION}"', '--prefer-online', '--ignore-scripts']);
   assert.ok(script.includes('for i in 1 2 3 4 5 6 7 8 9 10; do'), 'the registry may take a while to serve a new version');
-  assertIncludesEach(script, ['sleep 30', ...SMOKE_COMMANDS]);
+  assert.ok(script.includes(SERVES_THE_RELEASED_BYTES), 'the registry serves the released bytes');
   assert.ok(script.includes('dist.attestations.provenance.predicateType'), 'the published version carries npm provenance');
   assert.ok(script.includes('https://slsa.dev/provenance/v1'));
-  const servesTheReleasedBytes = 'grep -F "  doc-kit-studio-${VERSION}.tgz" SHA256SUMS.txt | sha256sum -c -';
-  assert.ok(script.includes(servesTheReleasedBytes), 'the registry serves the released bytes');
 }
+
+function assertTheSmokeJobRunsOnlyTheCheckedBytes(script: string): void {
+  assert.doesNotMatch(script, /\b(?:npm (?:install|i|ci|exec)|npx)\b/, 'nothing is installed from the registry: the checked tarball is what runs');
+  assertBefore(script, [SERVES_THE_RELEASED_BYTES, 'tar -xzf'], 'the bytes are checked against SHA256SUMS.txt before they run');
+  assertBefore(script, ['https://slsa.dev/provenance/v1', 'tar -xzf'], 'and their provenance');
+  assert.ok(script.includes(".bin.dockit'"), 'dockit runs from the bin the package.json names');
+  assertIncludesEach(script, ['sleep 30', ...SMOKE_COMMANDS]);
+}
+
+test('smoke npm waits for the maintainers approval then runs the released bytes npm serves issue 135', () => {
+  const smoke = releaseJob('smoke-npm');
+  assertTheSmokeJobWaitsForApproval(smoke);
+  assertTheSmokeJobChecksTheRegistryBytes(scriptOf(smoke));
+  assertTheSmokeJobRunsOnlyTheCheckedBytes(scriptOf(smoke));
+});
 
 test('the package name is written once', () => {
   const packageName = textAt(readJsonRecord('packages/cli/package.json'), 'name');

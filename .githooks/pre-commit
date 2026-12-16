@@ -17,6 +17,7 @@ HAS_TS=0
 HAS_RS=0
 HAS_CORE=0
 HAS_SITE=0
+HAS_WORKFLOWS=0
 
 while IFS= read -r f; do
   [ -z "$f" ] && continue
@@ -46,13 +47,18 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
+    .github/*|Cargo.toml|Cargo.lock|.claude-plugin/plugin.json|apps/desktop/src-tauri/tauri.conf.json|apps/desktop/src-tauri/Info.plist|apps/web/*|packages/cli/*|skills/doc-kit/scripts/dockit|scripts/*.js|scripts/*.ts|tests/fixtures/*|tests/spec/*|tests/node/*|docs/*.md)
       HAS_CORE=1
       ;;
   esac
   case "$f" in
     apps/web/*|packages/cli/*|docs/*.md)
       HAS_SITE=1
+      ;;
+  esac
+  case "$f" in
+    .github/workflows/*|.github/zizmor.yml|scripts/workflow-tools.ts|scripts/lint-workflows.ts)
+      HAS_WORKFLOWS=1
       ;;
   esac
 done <<EOF
@@ -94,4 +100,9 @@ fi
 if [ "$HAS_SITE" -eq 1 ]; then
   echo "[pre-commit] make site..."
   make site
+fi
+
+if [ "$HAS_WORKFLOWS" -eq 1 ]; then
+  echo "[pre-commit] make lint-workflows..."
+  make lint-workflows
 fi

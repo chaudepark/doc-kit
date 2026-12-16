@@ -5,7 +5,7 @@ import { readRepoText, readWorkflowFile } from './repository-helpers.ts';
 import { type WorkflowStep, jobNamed, scriptOf, stepNames } from './schemas/repository-workflows.ts';
 
 const CI_SETUP_STEPS = new Set([
-  'Read Rust toolchain version',
+  'Install the Rust toolchain rust-toolchain.toml pins',
   'Install Linux WebKitGTK dependencies',
   'Verify all required CI jobs succeeded',
   'Verify commit is still main HEAD',
