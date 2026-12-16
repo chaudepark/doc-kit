@@ -3,6 +3,27 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.14.1] - 2026-12-16
+
+doc-kit 0.14.1 gives the npm package a page: npmjs.com showed nothing for `doc-kit-studio`.
+
+```sh
+npm install -g doc-kit-studio
+```
+
+What's fixed:
+
+- **A page on npmjs.com.** The package now ships a README: what `dockit` does, how to install it, the four steps, the commands, a prompt for AI agents, and the desktop app.
+- **The licence ships with the package.** doc-kit's MIT `LICENSE` is now in the package, next to the licences of the libraries bundled into it.
+
+`dockit` itself is the same as in 0.14.0.
+
+### Features
+- **npm**: give the package a page on npmjs.com, and ship its licence (`c2a9d19`)
+
+### Documentation
+- **release**: write the 0.14.1 notes (`50af440`)
+
 ## [0.14.0] - 2026-12-16
 
 doc-kit 0.14.0 gives Studio's editor Markdown colouring, keeps Japanese input from setting off commands, and tightens the checks on links and files.
