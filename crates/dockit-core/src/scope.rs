@@ -874,7 +874,7 @@ mod tests {
             .scope
             .allow_file(&links.link_outside)
             .expect("explicit symlink to existing file should authorize target");
-        assert_eq!(canon, fs::canonicalize(&links.outside_existing).unwrap());
+        assert_eq!(canon, dunce::canonicalize(&links.outside_existing).unwrap());
         assert_eq!(
             links.scope.read_authorized_to_string(&canon).unwrap(),
             "# Outside"
@@ -1282,7 +1282,7 @@ mod tests {
         let auth_in = scope
             .authorize_read(&link_in)
             .expect("symlink pointing inside authorized root should be readable");
-        assert_eq!(auth_in.as_path(), fs::canonicalize(&real).unwrap());
+        assert_eq!(auth_in.as_path(), dunce::canonicalize(&real).unwrap());
         assert_eq!(read_verified(&auth_in).unwrap(), "# Real");
 
         assert!(scope.authorize_read(&link_out).is_none());
@@ -1422,7 +1422,7 @@ mod tests {
         let home = base.join("home");
         let project = home.join("project");
         fs::create_dir_all(&project).unwrap();
-        let canon = |p: &Path| fs::canonicalize(p).unwrap();
+        let canon = |p: &Path| dunce::canonicalize(p).unwrap();
         let fake_home = canon(&home);
         assert!(is_too_broad_for_a_workspace(
             &canon(&home),

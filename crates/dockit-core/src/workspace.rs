@@ -673,7 +673,7 @@ mod tests {
         };
         assert_eq!(
             payload.root,
-            fs::canonicalize(root).unwrap().to_string_lossy()
+            dunce::canonicalize(root).unwrap().to_string_lossy()
         );
         let names: Vec<&str> = payload.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["guide.md"]);
@@ -695,7 +695,7 @@ mod tests {
         assert_eq!(payload.name, "guide.md");
         assert_eq!(
             payload.path,
-            fs::canonicalize(&doc).unwrap().to_string_lossy()
+            dunce::canonicalize(&doc).unwrap().to_string_lossy()
         );
         assert_eq!(payload.content, "# Guide\n");
         assert!(scope.lock().unwrap().is_file_allowed_read(&doc));

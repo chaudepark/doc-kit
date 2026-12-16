@@ -3,6 +3,8 @@ disallowed-methods = [
     { path = "std::env::remove_var", reason = "Mutating process-global environment variables races under parallel cargo test and is unsafe in Rust 2024; pass explicit paths or config instead." },
     { path = "std::env::args", reason = "std::env::args() panics on a non-UTF-8 argument; use std::env::args_os()." },
     { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "doc-kit is offline: no name lookup, no socket (SECURITY.md)." },
+    { path = "std::fs::canonicalize", reason = "Windows: std canonicalize returns a \\\\?\\ verbatim path that Studio shows and that never equals a plain one; use dunce::canonicalize." },
+    { path = "std::path::Path::canonicalize", reason = "Windows: std canonicalize returns a \\\\?\\ verbatim path that Studio shows and that never equals a plain one; use dunce::canonicalize." },
 ]
 disallowed-types = [
     { path = "std::net::TcpStream", reason = "doc-kit is offline: no name lookup, no socket (SECURITY.md)." },
