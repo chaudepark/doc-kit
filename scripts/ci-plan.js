@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
 
 const LINUX = 'ubuntu-22.04';
 const MACOS = 'macos-latest';
@@ -51,4 +50,4 @@ export function main(env = process.env) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();
+if (import.meta.main) process.exitCode = main();

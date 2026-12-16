@@ -2,9 +2,10 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ScriptExit, formatMb, parsePlist, resolvePath, runCli } from './bundle-macos-app.js';
+import * as plist from 'plist';
+import { ScriptExit, formatMb, resolvePath, runCli } from './bundle-macos-app.js';
 
 const REPO = path.dirname(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))));
 const PROG = 'collect-release-assets.js';
@@ -105,7 +106,7 @@ function logMacosInfoPlist(macosDir) {
     console.log(`note: no .app directory kept under ${macosDir}; skipping Info.plist readout`);
     return;
   }
-  const info = parsePlist(fs.readFileSync(plists[0], 'utf-8'));
+  const info = plist.parse(fs.readFileSync(plists[0], 'utf-8'));
   console.log(`macOS Info.plist: CFBundleShortVersionString=${info.CFBundleShortVersionString ?? '(missing)'} CFBundleVersion=${info.CFBundleVersion ?? '(missing)'}`);
 }
 
@@ -173,4 +174,4 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = runCli(main);
+if (import.meta.main) process.exitCode = runCli(main);

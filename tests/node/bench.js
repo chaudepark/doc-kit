@@ -187,7 +187,7 @@ function writeInputs() {
   for (const [file, text] of Object.entries(generatedInputs(readBenchInput('small.md.txt')))) fs.writeFileSync(`${BENCH_DIR}/${file}`, text);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const run = process.argv.includes('--write-inputs') ? writeInputs : printBench;
   run();
 }

@@ -2,8 +2,10 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { parse as parseTomlDocument, patch as patchToml } from '@decimalturn/toml-patch';
+import { parse as parseToml } from 'smol-toml';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -47,7 +49,6 @@ const SECTION_ORDER = [
   'Other',
 ];
 const LINE_BREAK = /\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/;
-const AFTER_LINE_BREAK = /(?<=\r\n|[\n\v\f\x1c\x1d\x1e\x85\u2028\u2029]|\r(?!\n))/;
 
 const PROG = 'release.js';
 const USAGE = `usage: ${PROG} [-h] [--dry-run] [--since SINCE] [--allow-branch]
@@ -132,32 +133,17 @@ function parseJson(text) {
   }
 }
 
-export function readSectionVersion(text, section) {
-  let inSection = false;
-  for (const line of text.split(LINE_BREAK)) {
-    const st = line.trim();
-    if (st.startsWith('[')) {
-      inSection = st === section;
-      continue;
-    }
-    const m = inSection ? /^version\s*=\s*"([^"]+)"/.exec(st) : null;
-    if (m) return m[1];
-  }
-  throw new ReleaseError(`could not find version key under ${section}`);
+export function workspaceVersion(text, label = 'Cargo.toml') {
+  const version = parseToml(text).workspace?.package?.version;
+  if (typeof version !== 'string') throw new ReleaseError(`missing [workspace.package].version in ${label}`);
+  return version;
 }
 
-export function updateSectionVersion(text, section, newVersion) {
-  let inSection = false;
-  let replaced = false;
-  const out = text.split(AFTER_LINE_BREAK).map(line => {
-    const st = line.trim();
-    if (st.startsWith('[')) inSection = st === section;
-    if (st.startsWith('[') || !inSection || replaced || !/^version\s*=\s*"[^"]+"/.test(st)) return line;
-    replaced = true;
-    return line.replace(/^(version\s*=\s*")[^"]+(")/, (_, head, tail) => `${head}${newVersion}${tail}`);
-  });
-  if (!replaced) throw new ReleaseError(`could not find version key under ${section}`);
-  return out.join('');
+export function withWorkspaceVersion(text, newVersion) {
+  workspaceVersion(text);
+  const manifest = parseTomlDocument(text);
+  manifest.workspace.package.version = newVersion;
+  return patchToml(text, manifest);
 }
 
 export function updateManifestVersion(text, newVersion, label) {
@@ -267,9 +253,9 @@ function manifestVersion(text, rel) {
 
 export function manifestVersions(repo) {
   const read = rel => fs.readFileSync(path.join(repo, rel), 'utf-8');
-  const found = new Map([['Cargo.toml', readSectionVersion(read('Cargo.toml'), '[workspace.package]')]]);
+  const found = new Map([['Cargo.toml', workspaceVersion(read('Cargo.toml'))]]);
   for (const rel of VERSIONED_MANIFESTS) found.set(rel, manifestVersion(read(rel), rel));
-  for (const [, name, version] of read('Cargo.lock').matchAll(/^name = "([^"]+)"\nversion = "([^"]+)"/gm)) {
+  for (const { name, version } of parseToml(read('Cargo.lock')).package) {
     if (LOCKED_CRATES.includes(name)) found.set(`Cargo.lock (${name})`, version);
   }
   return Object.fromEntries(found);
@@ -352,7 +338,7 @@ const today = () => {
 
 function plannedWrites(repo, version, cargoText, section) {
   const read = rel => fs.readFileSync(path.join(repo, rel), 'utf-8');
-  const writes = new Map([[path.join(repo, 'Cargo.toml'), updateSectionVersion(cargoText, '[workspace.package]', version)]]);
+  const writes = new Map([[path.join(repo, 'Cargo.toml'), withWorkspaceVersion(cargoText, version)]]);
   for (const rel of VERSIONED_MANIFESTS) writes.set(path.join(repo, rel), updateManifestVersion(read(rel), version, rel));
   const changelogPath = path.join(repo, 'CHANGELOG.md');
   const existingChangelog = fs.existsSync(changelogPath) ? read('CHANGELOG.md') : '# Changelog\n';
@@ -362,7 +348,7 @@ function plannedWrites(repo, version, cargoText, section) {
 
 function releasePlan(repo, version, { sinceRev, dateStr }) {
   const cargoText = fs.readFileSync(path.join(repo, 'Cargo.toml'), 'utf-8');
-  const currentVersion = readSectionVersion(cargoText, '[workspace.package]');
+  const currentVersion = workspaceVersion(cargoText);
   if (compareVersions(validateVersion(version), validateVersion(currentVersion)) <= 0) {
     throw new ReleaseError(`new version ${version} must be greater than current version ${currentVersion}`);
   }
@@ -484,4 +470,4 @@ export function main(argv = process.argv.slice(2)) {
   return releaseCommand(version, values);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();
+if (import.meta.main) process.exitCode = main();

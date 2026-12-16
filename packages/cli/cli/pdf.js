@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadKitCss } from './css.js';
 import { guardOutputNotInput, resolveOutputPath } from './files.ts';
@@ -35,11 +36,9 @@ function isExecutableFile(file) {
   }
 }
 
-export function which(name) {
-  if (name.includes('/')) return isExecutableFile(name) ? name : null;
-  const dirs = (process.env.PATH ?? '').split(':').map(dir => dir || '.');
-  const found = dirs.map(dir => `${dir}/${name}`).find(isExecutableFile);
-  return found ?? null;
+export function which(name, dirs = (process.env.PATH ?? '').split(path.delimiter)) {
+  if (path.basename(name) !== name) return isExecutableFile(name) ? name : null;
+  return dirs.map(dir => path.resolve(dir, name)).find(isExecutableFile) ?? null;
 }
 
 function browserFromEnvironment(chosen) {
@@ -51,7 +50,7 @@ function browserFromEnvironment(chosen) {
 export function findBrowser() {
   const chosen = process.env.DOCKIT_BROWSER;
   if (chosen) return browserFromEnvironment(chosen);
-  return BROWSERS.find(exists) ?? BROWSERS_ON_PATH.map(which).find(Boolean) ?? null;
+  return BROWSERS.find(exists) ?? BROWSERS_ON_PATH.map(name => which(name)).find(Boolean) ?? null;
 }
 
 export function chromeArguments(profileDir, pdfPath, htmlFile) {

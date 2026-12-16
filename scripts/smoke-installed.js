@@ -6,9 +6,11 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import zlib from 'node:zlib';
+import { unpackTar } from 'modern-tar';
+import { which } from '../packages/cli/cli/pdf.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const PACKAGE_DIR = path.join(REPO, 'packages', 'cli');
@@ -65,20 +67,6 @@ function must(cmd, options) {
   return r;
 }
 
-function isExecutable(file) {
-  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
-  try {
-    fs.accessSync(file, fs.constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function which(name, dirs = (process.env.PATH ?? '').split(path.delimiter)) {
-  return dirs.map(dir => path.join(dir, name)).find(isExecutable) ?? null;
-}
-
 export function packCommand(outDir, npm, packageDir = BUILT_PACKAGE_DIR) {
   if (!npm) fail('needs npm, which comes with Node.js (https://nodejs.org/)');
   return [npm, 'pack', '--ignore-scripts', '--pack-destination', outDir, packageDir];
@@ -112,57 +100,17 @@ function managerVersion(exe, cwd) {
   return run([exe, '--version'], { cwd, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } }).stdout.trim();
 }
 
-const cString = (block, start, length) => {
-  const field = block.subarray(start, start + length);
-  const end = field.indexOf(0);
-  return field.subarray(0, end === -1 ? length : end).toString('utf-8');
-};
-
-const paxPath = data => /(?:^|\n)\d+ path=([^\n]*)\n/.exec(data.toString('utf-8'))?.[1] ?? null;
-
-function headerName(header) {
-  const name = cString(header, 0, 100);
-  const prefix = cString(header, 257, 6) === 'ustar' ? cString(header, 345, 155) : '';
-  return prefix ? `${prefix}/${name}` : name;
-}
-
-function member(tar, at) {
-  const header = tar.subarray(at, at + 512);
-  const size = parseInt(cString(header, 124, 12).trim() || '0', 8);
-  const data = tar.subarray(at + 512, at + 512 + size);
-  return { header, type: String.fromCharCode(header[156] || 48), data, next: at + 512 + Math.ceil(size / 512) * 512 };
-}
-
-const atEnd = (tar, at) => at + 512 > tar.length || tar.subarray(at, at + 512).every(byte => byte === 0);
-const longNameOf = (entry, previous) => {
-  if (entry.type === 'g') return previous;
-  return entry.type === 'x' ? paxPath(entry.data) : cString(entry.data, 0, entry.data.length);
-};
-
-export function tarEntries(file) {
-  const tar = zlib.gunzipSync(fs.readFileSync(file));
-  const entries = new Map();
-  let longName = null;
-  for (let at = 0; !atEnd(tar, at);) {
-    const entry = member(tar, at);
-    at = entry.next;
-    if ('xgL'.includes(entry.type)) {
-      longName = longNameOf(entry, longName);
-      continue;
-    }
-    const name = longName ?? headerName(entry.header);
-    entries.set(entry.type === '5' ? name.replace(/\/+$/, '') : name, entry.data);
-    longName = null;
-  }
-  return entries;
+export async function tarEntries(file) {
+  const entries = await unpackTar(zlib.gunzipSync(fs.readFileSync(file)), { strict: true });
+  return new Map(entries.map(({ header, data }) => [header.name.replace(/\/+$/, ''), Buffer.from(data ?? [])]));
 }
 
 const tarballsIn = dist => fs.readdirSync(dist).filter(name => name.endsWith('.tgz')).sort();
 
-export function tarballProblems(dist) {
+export async function tarballProblems(dist) {
   const tarballs = tarballsIn(dist);
   if (tarballs.length !== 1) return [`expected one npm tarball in ${dist}, found ${JSON.stringify(tarballs)}`];
-  const entries = tarEntries(path.join(dist, tarballs[0]));
+  const entries = await tarEntries(path.join(dist, tarballs[0]));
   const names = [...entries.keys()];
   const manifest = entries.has('package/package.json') ? JSON.parse(entries.get('package/package.json').toString('utf-8')) : {};
   return [
@@ -174,8 +122,8 @@ export function tarballProblems(dist) {
   ];
 }
 
-export function copyProblems(dist, copies = SHIPPED_COPIES) {
-  const entries = tarEntries(path.join(dist, tarballsIn(dist)[0]));
+export async function copyProblems(dist, copies = SHIPPED_COPIES) {
+  const entries = await tarEntries(path.join(dist, tarballsIn(dist)[0]));
   return Object.entries(copies)
     .filter(([name, source]) => entries.has(name) && !entries.get(name).equals(fs.readFileSync(source)))
     .map(([name, source]) => `tarball's ${name} differs from ${source}; run make build`);
@@ -315,8 +263,8 @@ async function smokeIn(tmp, npm, version, distDir) {
   fs.mkdirSync(work);
   if (!fs.existsSync(path.join(BUILT_PACKAGE_DIR, 'package.json'))) fail(`${BUILT_PACKAGE_DIR} holds no built package: run make package`);
   must(packCommand(dist, npm), { cwd: tmp });
-  const listed = tarballProblems(dist);
-  const problems = listed.length ? listed : copyProblems(dist);
+  const listed = await tarballProblems(dist);
+  const problems = listed.length ? listed : await copyProblems(dist);
   if (problems.length) fail(['the packed tarball is wrong:', ...problems].join('\n  '));
   const tarball = path.join(dist, tarballsIn(dist)[0]);
   must(installCommand(tarball, prefix, npm), { cwd: tmp });
@@ -361,4 +309,4 @@ export async function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main();

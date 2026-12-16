@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, vi } from 'vitest';
 import zlib from 'node:zlib';
+import { packTar } from 'modern-tar';
 import { REPO, temporaryDirectory } from './run.js';
 import { jobNamed, parseWorkflow, scriptOf } from './schemas/repository-workflows.ts';
+import { which } from '../../packages/cli/cli/pdf.js';
 import * as release from '../../scripts/release.js';
 import * as smoke from '../../scripts/smoke-installed.js';
 
@@ -38,28 +40,26 @@ function copyIntoRepo(dst, rels) {
   }
 }
 
-function tarHeader(name, size) {
-  const header = Buffer.alloc(512);
-  header.write(name, 0, 100);
-  header.write('0000644\0', 100);
-  header.write(`${size.toString(8).padStart(11, '0')}\0`, 124);
-  header.write('        ', 148);
-  header.write('0', 156);
-  header.write('ustar\u000000', 257);
-  const sum = header.reduce((total, byte) => total + byte, 0);
-  header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
-  return header;
+async function writeAnNpmTarballHolding(file, manifest, names) {
+  const body = name => (name === 'package/package.json' ? JSON.stringify(manifest) : '');
+  const entries = names.map(name => ({ header: { name, size: Buffer.byteLength(body(name)) }, body: body(name) }));
+  fs.writeFileSync(file, zlib.gzipSync(await packTar(entries)));
 }
 
-function writeAnNpmTarballHolding(file, manifest, names) {
-  const blocks = names.flatMap(name => {
-    const data = Buffer.from(name === 'package/package.json' ? JSON.stringify(manifest) : '');
-    return [tarHeader(name, data.length), data, Buffer.alloc((512 - (data.length % 512)) % 512)];
-  });
-  fs.writeFileSync(file, zlib.gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)])));
-}
+test('dockit pdf and smoke-installed find a program with one which, on PATH split at the platform delimiter', () => {
+  const [first, second] = [temporaryDirectory(), temporaryDirectory()];
+  fs.writeFileSync(`${first}/tool`, '');
+  fs.writeFileSync(`${second}/tool`, '#!/bin/sh\n', { mode: 0o755 });
+  fs.mkdirSync(`${second}/folder`, { mode: 0o755 });
+  assert.equal(which('tool', [first, second]), `${second}/tool`, 'a file that is not executable is passed over');
+  assert.equal(which('folder', [second]), null, 'a folder is no program');
+  assert.equal(which(`${second}/tool`, []), `${second}/tool`, 'a path is taken as it is, not looked up');
+  vi.stubEnv('PATH', [first, second].join(path.delimiter));
+  assert.equal(which('tool'), `${second}/tool`);
+  assert.match(fs.readFileSync(`${REPO}/scripts/smoke-installed.js`, 'utf-8'), /^import \{ which \} from '\.\.\/packages\/cli\/cli\/pdf\.js';$/m, 'smoke-installed looks programs up with the CLI\'s which');
+});
 
-test('smoke-installed packs the npm tarball and checks what it ships', () => {
+test('smoke-installed packs the npm tarball and checks what it ships', async () => {
   assert.deepEqual(smoke.packCommand('out', '/bin/npm').slice(0, 3), ['/bin/npm', 'pack', '--ignore-scripts']);
   assert.equal(smoke.packCommand('out', '/bin/npm').at(-1), smoke.BUILT_PACKAGE_DIR, 'npm packs the built package, not the TypeScript sources');
   assert.equal(path.relative(REPO, smoke.BUILT_PACKAGE_DIR), 'packages/cli/dist');
@@ -69,18 +69,18 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
 
   const dist = temporaryDirectory();
   const tarball = `${dist}/doc-kit-studio-1.0.0.tgz`;
-  writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/version.py']);
-  assert.deepEqual(smoke.tarballProblems(dist), ['tarball ships .py']);
-  writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/paths.ts']);
-  assert.deepEqual(smoke.tarballProblems(dist), ['tarball ships TypeScript package/cli/paths.ts']);
-  writeAnNpmTarballHolding(tarball, { name: 'dockit', scripts: {} }, smoke.TARBALL_HAS.slice(0, -1));
-  assert.deepEqual(smoke.tarballProblems(dist), [
+  await writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/version.py']);
+  assert.deepEqual(await smoke.tarballProblems(dist), ['tarball ships .py']);
+  await writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, [...smoke.TARBALL_HAS, 'package/cli/paths.ts']);
+  assert.deepEqual(await smoke.tarballProblems(dist), ['tarball ships TypeScript package/cli/paths.ts']);
+  await writeAnNpmTarballHolding(tarball, { name: 'dockit', scripts: {} }, smoke.TARBALL_HAS.slice(0, -1));
+  assert.deepEqual(await smoke.tarballProblems(dist), [
     `tarball lacks ${smoke.TARBALL_HAS.at(-1)}`,
     'package.json declares scripts',
     'package.json names "dockit", not doc-kit-studio',
   ]);
   fs.unlinkSync(tarball);
-  assert.match(smoke.tarballProblems(dist)[0], /one npm tarball/);
+  assert.match((await smoke.tarballProblems(dist))[0], /one npm tarball/);
 
   assert.deepEqual(
     Object.fromEntries(Object.entries(smoke.SHIPPED_COPIES).map(([name, source]) => [name, path.relative(REPO, source)])),
@@ -90,12 +90,12 @@ test('smoke-installed packs the npm tarball and checks what it ships', () => {
   for (const prebuilt of ['package/assets/enhance.js', 'package/studio/scripts.min.json']) assert.ok(smoke.TARBALL_HAS.includes(prebuilt), `the smoke test holds the tarball to the prebuilt ${prebuilt}`);
   const source = `${temporaryDirectory()}/guide.md`;
   fs.writeFileSync(source, '# Guide\n');
-  writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, ['package/docs/guide.md']);
-  assert.deepEqual(smoke.copyProblems(dist, { 'package/docs/guide.md': source }), [
+  await writeAnNpmTarballHolding(tarball, { name: 'doc-kit-studio' }, ['package/docs/guide.md']);
+  assert.deepEqual(await smoke.copyProblems(dist, { 'package/docs/guide.md': source }), [
     `tarball's package/docs/guide.md differs from ${source}; run make build`,
   ]);
   fs.writeFileSync(source, '');
-  assert.deepEqual(smoke.copyProblems(dist, { 'package/docs/guide.md': source }), []);
+  assert.deepEqual(await smoke.copyProblems(dist, { 'package/docs/guide.md': source }), []);
   assert.match(MAKEFILE, /^smoke-installed: .*## .+\n\t\$\(NODE\) scripts\/smoke-installed\.js/m);
   assert.match(MAKEFILE, /^smoke-installed: package ##/m, 'make smoke-installed builds packages/cli/dist first');
   assert.match(MAKEFILE, /^package: \$\(TSC\) ## .+\n\t\$\(NODE\) scripts\/build-package\.js$/m);
@@ -276,7 +276,7 @@ test('release: a dry run changes nothing, a failing make ci rolls back, and a re
 test('check-tag holds the manifests to the tag and the tag to main', () => {
   const dst = `${temporaryDirectory()}/repo`;
   copyIntoRepo(dst, ['Cargo.toml', 'Cargo.lock', ...release.VERSIONED_MANIFESTS]);
-  const version = release.readSectionVersion(read(`${dst}/Cargo.toml`), '[workspace.package]');
+  const version = release.workspaceVersion(read(`${dst}/Cargo.toml`));
   git(dst, 'init', '-q', '-b', 'main');
   git(dst, 'add', '.');
   git(dst, 'commit', '-q', '-m', 'chore: start');

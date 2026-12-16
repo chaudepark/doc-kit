@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as plist from 'plist';
 import { test } from 'vitest';
 import { REPO, temporaryDirectory } from './run.js';
 import {
   ScriptExit,
   buildInfoPlist,
   formatMb,
-  parsePlist,
   readTauriConfig,
   readWorkspaceVersion,
   serializePlist,
@@ -43,7 +43,7 @@ test('bundle-macos-app takes the version from the cargo workspace, as tauri.conf
 test('bundle-macos-app builds the info plist from tauri.conf.json and refuses a binary with the host path', () => {
   const tauriConf = readTauriConfig();
   const version = readWorkspaceVersion();
-  const base = parsePlist(read('apps/desktop/src-tauri/Info.plist'));
+  const base = plist.parse(read('apps/desktop/src-tauri/Info.plist'));
   const merged = buildInfoPlist(base, tauriConf, version);
   assert.equal(merged.CFBundleName, tauriConf.productName);
   assert.equal(merged.CFBundleDisplayName, tauriConf.productName);
@@ -63,40 +63,39 @@ test('bundle-macos-app builds the info plist from tauri.conf.json and refuses a 
 
 const PLIST_OF_EVERY_KIND = [
   ...PLIST_HEAD,
-  '<dict>',
-  '\t<key>a</key>',
-  '\t<string>x &amp; &lt;y&gt;',
+  '\t<dict>',
+  '\t\t<key>a</key>',
+  '\t\t<string>x &amp; &lt;y&gt;&#xD;',
   'z</string>',
-  '\t<key>b</key>',
-  '\t<true/>',
-  '\t<key>c</key>',
-  '\t<array/>',
-  '\t<key>d</key>',
-  '\t<dict/>',
-  '\t<key>e</key>',
-  '\t<array>',
-  '\t\t<integer>1</integer>',
-  '\t\t<string>z</string>',
-  '\t\t<false/>',
-  '\t\t<dict>',
-  '\t\t\t<key>k</key>',
-  '\t\t\t<real>2.5</real>',
-  '\t\t</dict>',
-  '\t</array>',
-  '</dict>',
+  '\t\t<key>b</key>',
+  '\t\t<true/>',
+  '\t\t<key>c</key>',
+  '\t\t<array/>',
+  '\t\t<key>d</key>',
+  '\t\t<dict/>',
+  '\t\t<key>e</key>',
+  '\t\t<array>',
+  '\t\t\t<integer>1</integer>',
+  '\t\t\t<string>z</string>',
+  '\t\t\t<false/>',
+  '\t\t\t<dict>',
+  '\t\t\t\t<key>k</key>',
+  '\t\t\t\t<real>2.5</real>',
+  '\t\t\t</dict>',
+  '\t\t</array>',
+  '\t</dict>',
   '</plist>',
   '',
 ].join('\n');
 
-test('bundle-macos-app reads and writes info plist xml as plistlib did', () => {
+test('bundle-macos-app writes the info plist as the plist library builds it, tab-indented, and reads it back', () => {
   const value = { a: 'x & <y>\r\nz', b: true, c: [], d: {}, e: [1, 'z', false, { k: 2.5 }] };
   const xml = PLIST_OF_EVERY_KIND;
   assert.equal(serializePlist(value), xml);
-  assert.deepEqual(parsePlist(xml), { ...value, a: 'x & <y>\nz' });
-  assert.deepEqual(parsePlist(`${PLIST_HEAD.join('\n')}<!-- note --><dict><key>s</key><string/><key>t</key><string> &#38;&#x3c; </string></dict></plist>`), { s: '', t: ' &< ' });
-  assert.throws(() => parsePlist(`${PLIST_HEAD.join('\n')}<data>AA==</data></plist>`), /unsupported plist element <data>/);
+  assert.deepEqual(plist.parse(xml), value, 'every kind of value the info plist holds survives the round trip');
+  assert.deepEqual(plist.parse(`${PLIST_HEAD.join('\n')}<!-- note --><dict><key>s</key><string/><key>t</key><string> &#38;&#x3c; </string></dict></plist>`), { s: '', t: ' &< ' });
 
-  const base = parsePlist(read('apps/desktop/src-tauri/Info.plist'));
+  const base = plist.parse(read('apps/desktop/src-tauri/Info.plist'));
   assert.equal(base.CFBundleAllowMixedLocalizations, true);
   assert.deepEqual(base.CFBundleDocumentTypes[0], {
     CFBundleTypeName: 'Folder',
