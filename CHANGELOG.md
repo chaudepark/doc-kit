@@ -3,6 +3,33 @@
 All notable changes to **doc-kit** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.14.2] - 2026-12-18
+
+doc-kit 0.14.2 names the Node.js releases `dockit` should run on. If you run it on Node.js 26, update Node.js to 26.15.1 or later.
+
+```sh
+npm install -g doc-kit-studio
+```
+
+What's changed:
+
+- **Node.js 22.24.0, 24.24.0, 26.15.1 or later on each LTS line.** Node.js 26 before 26.15.1 can corrupt memory when `JSON.parse` fails on deeply nested input: the input string reads back wrong, and the process may abort ([nodejs/node#67287](https://github.com/nodejs/node/issues/67287)). The package's `engines` field now asks for `^22.24.0 || ^24.24.0 || >=26.15.1`, so npm warns on an older release of any line; before, it let any 24.x and 26.x through. npm only warns: nothing that installs today stops installing.
+  - `dockit` parses JSON from the files it ships and from Studio's save requests, which only Studio's own page can send (loopback, its origin and its per-run token). We know of no way to reach the bug from a document.
+- **The releases are built and tested on Node.js 26.15.1.**
+
+`dockit` itself is the same as in 0.14.1.
+
+### Fixes
+- **npm**: ask for Node 22.24.0, 24.24.0 or 26.15.1 on each LTS line (`acd5d16`)
+
+### Documentation
+- **release**: write the 0.14.2 notes (`32b8fa1`)
+- **contributing**: deprecate npm's 0.0.0-stage placeholder too (`0c31529`)
+
+### CI & Build
+- **deps**: pin upload-pages-artifact to v5.0.1 (`c4e11a0`)
+- **deps**: move Node to 26.15.1 (`47b7907`)
+
 ## [0.14.1] - 2026-12-16
 
 doc-kit 0.14.1 gives the npm package a page: npmjs.com showed nothing for `doc-kit-studio`.
