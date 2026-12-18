@@ -32,7 +32,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: make deps
@@ -99,7 +99,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: make deps
@@ -150,7 +150,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: Install the dev tools the lockfile pins (plist and smol-toml for the collect script)
@@ -263,7 +263,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: Download all desktop bundles and the npm tarball
@@ -373,7 +373,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: Check the tarball against the release's SHA256SUMS.txt and the tag
@@ -415,7 +415,7 @@ jobs:
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: Wait up to an hour for the maintainer to approve the staged version on npmjs.com
