@@ -41,6 +41,20 @@ export function optionalTextAt(record: JsonRecord, key: string): string | undefi
   return value === undefined ? undefined : asText(value, key);
 }
 
+const ENGINE_FLOOR = /^(?:\^|>=)(\d+)\.(\d+)\.(\d+)$/;
+
+export function nodeEngineFloors(): ReadonlyMap<number, readonly number[]> {
+  const range = textAt(recordAt(readJsonRecord('packages/cli/package.json'), 'engines'), 'node');
+  return new Map(
+    range.split('||').map(part => {
+      const found = ENGINE_FLOOR.exec(part.trim());
+      if (!found) throw new TypeError(`engines.node: ${part.trim()} is not ^x.y.z or >=x.y.z`);
+      const version = found.slice(1).map(Number);
+      return [version[0] ?? 0, version];
+    }),
+  );
+}
+
 export const textsAt = (record: JsonRecord, key: string): string[] => asList(record[key], key).map(item => asText(item, key));
 
 export const recordsAt = (record: JsonRecord, key: string): JsonRecord[] => asList(record[key], key).map(item => asRecord(item, key));

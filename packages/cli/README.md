@@ -10,7 +10,7 @@ This package installs `dockit`, the doc-kit command line. It builds Markdown int
 
 ## Install
 
-Node.js 22.24.0 or later (the 22, 24 and 26 LTS lines):
+Node.js 22.24.0, 24.24.0, 26.15.1 or later on the 22, 24 and 26 LTS lines:
 
 ```sh
 npm install -g doc-kit-studio

@@ -76,7 +76,7 @@ Codex・GitHub Copilot CLI・Gemini CLI もこのリポジトリから同じス�
 - **ブラウザ版 Studio（インストール不要）**: [doc-kit.app/playground.html](https://doc-kit.app/playground.html)
 - **デスクトップアプリ（macOS / Windows / Linux）**: [GitHub Releases](https://github.com/chaudepark/doc-kit/releases) から `.dmg`・`.exe`・`.deb`・`.rpm` を入手できます。ダウンロード検証と macOS の初回起動は [apps/desktop/README.md](apps/desktop/README.md) をご覧ください。
 
-### コマンドラインで使う（Node.js 22.24.0 以降。LTS の 22・24・26 系）
+### コマンドラインで使う（Node.js 22.24.0, 24.24.0, 26.15.1 以降。LTS の 22・24・26 系）
 
 ```sh
 npm install -g doc-kit-studio

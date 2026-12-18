@@ -8,7 +8,7 @@ import { BUILD_TSCONFIG, DIST_DIR, buildPackage } from '../../scripts/build-pack
 import { DOCKIT_JS, REPO, temporaryDirectory } from './run.ts';
 import { type PackedFile, npmPackFiles, optionalRecordAt } from './schemas/json-files.ts';
 import { searchPathVariable } from './schemas/process-environment.ts';
-import { parseJsonRecord, readJsonRecord, recordAt, textAt } from './schemas/release-repo.ts';
+import { nodeEngineFloors, parseJsonRecord, readJsonRecord, recordAt, textAt } from './schemas/release-repo.ts';
 
 const PACKAGE_DIR = `${REPO}/packages/cli`;
 const NEEDS_TSC = !fs.existsSync(`${REPO}/node_modules/.bin/tsc`) && 'make deps installs typescript, which builds the package';
@@ -61,7 +61,7 @@ test('the npm package declares a bin, an engine and a files allowlist, and nothi
   assert.equal(MANIFEST['type'], 'module');
   assert.equal(MANIFEST['license'], 'MIT');
   assert.deepEqual(MANIFEST['bin'], { dockit: 'bin/dockit.js' });
-  assert.deepEqual(MANIFEST['engines'], { node: '>=22.24.0' });
+  assert.deepEqual(MANIFEST['engines'], { node: '^22.24.0 || ^24.24.0 || >=26.15.1' }, 'each LTS line from its last fix: 26.15.1 fixes JSON.parse (nodejs/node#67287)');
   assert.equal(MANIFEST['private'], undefined, 'release.yml publishes this package to npm through trusted publishing');
   const files = MANIFEST['files'];
   assert.ok(Array.isArray(files) && files.length > 0);
@@ -144,12 +144,13 @@ test.skipIf(NEEDS_TSC)('the packed files run on their own, outside the checkout'
   }
 });
 
-test('the readmes install the package by its npm name, on the node version its engines field asks for', () => {
-  const minimum = textAt(recordAt(MANIFEST, 'engines'), 'node').replace('>=', '');
-  for (const doc of ['README.md', 'README.ja.md']) {
+const ENGINE_TEXT = `Node.js ${[...nodeEngineFloors().values()].map(version => version.join('.')).join(', ')}`;
+
+test('the readmes install the package by its npm name, on the node versions its engines field asks for', () => {
+  for (const doc of ['README.md', 'README.ja.md', 'apps/web/index.html']) {
     const text = fs.readFileSync(`${REPO}/${doc}`, 'utf-8');
-    assert.ok(text.includes(`npm install -g ${NAME}\n`), `${doc} installs ${NAME} from npm`);
-    assert.ok(text.includes(`Node.js ${minimum}`), `${doc} names Node.js ${minimum}`);
+    assert.ok(text.includes(ENGINE_TEXT), `${doc} names ${ENGINE_TEXT}`);
+    if (doc.endsWith('.md')) assert.ok(text.includes(`npm install -g ${NAME}\n`), `${doc} installs ${NAME} from npm`);
   }
 });
 
@@ -158,9 +159,8 @@ test.skipIf(NEEDS_TSC)('npm pack ships the package page npmjs.com shows, a readm
   for (const file of PACKAGE_PAGE) assert.ok(packed.includes(file), `npm pack ships ${file}`);
   assert.ok(fs.readFileSync(`${PACKAGE_DIR}/LICENSE`).equals(fs.readFileSync(`${REPO}/LICENSE`)), 'packages/cli/LICENSE differs from LICENSE: run make build');
   const readme = fs.readFileSync(`${BUILT}/README.md`, 'utf-8');
-  const minimum = textAt(recordAt(MANIFEST, 'engines'), 'node').replace('>=', '');
   assert.ok(readme.includes(`npm install -g ${NAME}\n`), 'the npm page installs the package by its npm name');
-  assert.ok(readme.includes(`Node.js ${minimum}`), `the npm page names Node.js ${minimum}`);
+  assert.ok(readme.includes(ENGINE_TEXT), `the npm page names ${ENGINE_TEXT}`);
   const targets = [...readme.matchAll(/\]\((?<target>[^)\s]+)\)|\bsrc="(?<source>[^"]+)"/g)].map(found => found.groups?.['target'] ?? found.groups?.['source'] ?? '');
   assert.ok(targets.length > 0);
   assert.deepEqual(targets.filter(target => !target.startsWith('https://')), [], 'npmjs.com cannot follow a relative link out of packages/cli');

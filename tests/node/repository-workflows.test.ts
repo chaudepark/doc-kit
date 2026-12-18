@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { readWorkflowFile, workflowFiles } from './repository-helpers.ts';
+import { nodeEngineFloors } from './schemas/release-repo.ts';
 import { type PinnedAction, grantsWrite, nodeVersions, parseWorkflow, stepConditions } from './schemas/repository-workflows.ts';
 
 interface WorkflowUse extends PinnedAction {
@@ -14,11 +15,7 @@ interface WorkflowNode {
 
 const TAG_COMMENT = /^# \S+$/;
 const EXACT_VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
-const NODE_SECURITY_FLOOR: ReadonlyMap<number, readonly number[]> = new Map([
-  [22, [22, 24, 0]],
-  [24, [24, 24, 0]],
-  [26, [26, 15, 0]],
-]);
+const NODE_SECURITY_FLOOR = nodeEngineFloors();
 const RELEASE_TRIGGERS = { push: { tags: ['v*'] }, release: { types: ['published'] }, workflow_dispatch: null };
 
 const usesOf = (name: string): WorkflowUse[] => readWorkflowFile(name).actions.map(pin => ({ ...pin, where: `${name}: ${pin.action}@${pin.ref}` }));

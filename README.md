@@ -76,7 +76,7 @@ Codex, GitHub Copilot CLI and Gemini CLI install the same skill from this reposi
 - **Browser Studio (zero install)**: open [doc-kit.app/playground.html](https://doc-kit.app/playground.html).
 - **Desktop app (macOS / Windows / Linux)**: installers (`.dmg`, `.exe`, `.deb`, `.rpm`) are on [GitHub Releases](https://github.com/chaudepark/doc-kit/releases). See [apps/desktop/README.md](apps/desktop/README.md) for download verification and first launch on macOS.
 
-### Command line (Node.js 22.24.0 or later: the 22, 24 and 26 LTS lines)
+### Command line (Node.js 22.24.0, 24.24.0, 26.15.1 or later on the 22, 24 and 26 LTS lines)
 
 ```sh
 npm install -g doc-kit-studio

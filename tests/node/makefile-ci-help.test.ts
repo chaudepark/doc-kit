@@ -2,19 +2,25 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'vitest';
 import { firstGroup, indexIn, sliceFrom } from './release-helpers.ts';
-import { REPO, readRepoText } from './schemas/release-repo.ts';
+import { REPO, nodeEngineFloors, readRepoText } from './schemas/release-repo.ts';
 import { releaseWorkflowFile } from './schemas/release-workflow.ts';
 import { jobNamed } from './schemas/repository-workflows.ts';
 
 const EVERYDAY_TARGETS = ['setup', 'build', 'test', 'lint', 'studio', 'ci'];
 const RELEASE_TARGETS = ['release', 'check-release-tag', 'promote-stable', 'ci-plan'];
 
+function olderLineFloors(): string[] {
+  const floors = [...nodeEngineFloors()].filter(([line]) => line !== 26).map(([, version]) => version.join('.'));
+  assert.deepEqual(floors, ['22.24.0', '24.24.0']);
+  return floors;
+}
+
 test('make ci needs no mise and the release tests every supported node line', () => {
   const ciPrerequisites = firstGroup(/^ci:([^#\n]*)/m, readRepoText('Makefile')).split(/\s+/);
   assert.ok(!ciPrerequisites.includes('test-node-lts'), 'make ci and pre-push run without mise; test-node-lts is by hand');
   const workflow = releaseWorkflowFile();
   const job = jobNamed(workflow, 'node-lts');
-  assert.deepEqual(job.matrix['node'], ['22.24.0', '24.24.0'], 'the 22 and 24 LTS lines at their security floors');
+  assert.deepEqual(job.matrix['node'], olderLineFloors(), 'the 22 and 24 LTS lines at the floors engines names');
   assert.ok(job.steps.some(step => step.inputs['node-version'] === '${{ matrix.node }}'));
   const runs = job.steps.map(step => step.run);
   assert.ok(runs.includes('make test-node'));
