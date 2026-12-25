@@ -6,7 +6,7 @@ import { _readingMinutes } from './compiler-source.ts';
 type PageChrome = {
   readingDepth: string; simpleView: string; fullView: string; terms: string; listen: string; readPageAloud: string; speechRate: string; speechNormal: string; print: string; lightTheme: string;
   toggleLightTheme: string; textSize: string; overview: string; allOnOnePage: string; views: string; searchPage: string; searchResults: string;
-  onThisPage: string; glossaryShortcut: string; seeInGlossary: string; glossaryUse: string; filterTerms: string; close: string;
+  onThisPage: string; glossaryShortcut: string; seeInGlossary: string; glossaryUse: string; filterTerms: string; close: string; skipToMain: string;
   readingTime: (mins: number) => string;
   openGlossary: (count: number) => string;
   glossaryHeading: (count: number) => string;
@@ -23,7 +23,7 @@ const _pageChromeIn = (lang: string): PageChrome => ({
   overview: _pageChromeText(lang, 'overview'), allOnOnePage: _pageChromeText(lang, 'allOnOnePage'), views: _pageChromeText(lang, 'views'),
   searchPage: _pageChromeText(lang, 'searchPage'), searchResults: _pageChromeText(lang, 'searchResults'), onThisPage: _pageChromeText(lang, 'onThisPage'),
   glossaryShortcut: _pageChromeText(lang, 'glossaryShortcut'), seeInGlossary: _pageChromeText(lang, 'seeInGlossary'), glossaryUse: _pageChromeText(lang, 'glossaryUse'),
-  filterTerms: _pageChromeText(lang, 'filterTerms'), close: _pageChromeText(lang, 'close'),
+  filterTerms: _pageChromeText(lang, 'filterTerms'), close: _pageChromeText(lang, 'close'), skipToMain: _pageChromeText(lang, 'skipToMain'),
   readingTime: mins => _pageChromeText(lang, 'readingTime', { mins }),
   openGlossary: count => _pageChromeText(lang, 'openGlossary', { count }),
   glossaryHeading: count => _pageChromeText(lang, 'glossaryHeading', { count }),

@@ -88,7 +88,7 @@ test('headings lift the first h1 avoid page ids and speak the page language issu
   assert.deepEqual(checkPageHtml(page, kit), []);
   assert.ok(japanese.includes('aria-label="設定するへのリンク"'));
   const duplicate = wrapBody('<p id="x">a</p><p id="x">b</p>', kit);
-  assert.deepEqual(checkPageHtml(duplicate, kit), ['duplicate id: x (line 17)']);
+  assert.deepEqual(checkPageHtml(duplicate, kit), ['duplicate id: x (line 18)']);
 });
 
 test('a linked card whose body has its own link stays one card and keeps both links issue 152', () => {
@@ -108,6 +108,6 @@ test('the page check flags a link inside a link, with its line issue 152', () =>
   const nested = wrapBody('<p><a href="https://example.com/a">a <a href="https://example.com/b">b</a> c</a></p>', kit);
   const problems = checkPageHtml(nested, kit);
   assert.equal(problems.length, 1, problems.join('\n'));
-  assert.match(problems[0] ?? '', /^a link inside a link .*\(line 17\)/);
+  assert.match(problems[0] ?? '', /^a link inside a link .*\(line 18\)/);
   assert.deepEqual(checkPageHtml(wrapBody('<p><a href="https://example.com/a">a</a> <a href="https://example.com/b">b</a></p>', kit), kit), []);
 });

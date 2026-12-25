@@ -630,7 +630,7 @@ exports[`the block parser reads the document into one tree issue 52 1`] = `
 <hr>
 <div class="dk-callout dk-callout-info" role="note"><p class="dk-callout-title">Title</p><p>body</p></div>
 <dl class="dk-glossary"><div class="dk-glossary-item" id="glossary-api"><dt>API</dt><dd>interface</dd></div></dl>
-<figure class="dk-flow" role="img" aria-label="Flow diagram"><svg viewBox="0 0 312 86" width="312" height="86"><rect class="dk-flow-box" x="16" y="16" width="116" height="54" rx="8"/><text class="dk-flow-label" x="74.0" y="48" text-anchor="middle">A</text><line class="dk-flow-edge" x1="132" y1="43.0" x2="172" y2="43.0"/><polygon class="dk-flow-arrow" points="172,38.5 180,43.0 172,47.5"/><rect class="dk-flow-box" x="180" y="16" width="116" height="54" rx="8"/><text class="dk-flow-label" x="238.0" y="48" text-anchor="middle">B</text></svg></figure>
+<figure class="dk-flow"><svg role="img" aria-labelledby="dk-flow-1.t dk-flow-1.d" viewBox="0 0 312 86" width="312" height="86"><title id="dk-flow-1.t">Flow diagram</title><desc id="dk-flow-1.d">A → B</desc><rect class="dk-flow-box" x="16" y="16" width="116" height="54" rx="8"/><text class="dk-flow-label" x="74.0" y="48" text-anchor="middle">A</text><line class="dk-flow-edge" x1="132" y1="43.0" x2="172" y2="43.0"/><polygon class="dk-flow-arrow" points="172,38.5 180,43.0 172,47.5"/><rect class="dk-flow-box" x="180" y="16" width="116" height="54" rx="8"/><text class="dk-flow-label" x="238.0" y="48" text-anchor="middle">B</text></svg></figure>
 <h3 id="not-a-card">not a card<a class="dk-anchor" href="#not-a-card" aria-label="Link to not a card">#</a></h3>
 <details><summary>Details</summary><div class="dk-details-body"></div></details>",
   "warnings": [

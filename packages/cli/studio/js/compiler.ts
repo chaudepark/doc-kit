@@ -41,7 +41,7 @@ function _newPage(raw: string, { bookFiles = {}, readLocalImage = null, messageL
     meta, ja: japanese, words: _pageWords(_languageOf(japanese)), lines: _numbered(body.split('\n'), bodyLine), bookFiles, readLocalImage,
     gloss: [], byWord: new Map(), terms: {}, glossRe: null,
     seenSec: new Set(), headings: [], search: [], slug: _makeSlugger(_PAGE_IDS),
-    h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, pendingSearch: null,
+    h1: null, hasDeep: false, hasHome: false, views: [], secNum: 0, chkSeq: 0, tipSeq: 0, flowSeq: 0, pendingSearch: null,
     nesting: 0, warnings: [], line: bodyLine, messageLang, renderBlocks: lines => _renderBlocks(page, lines),
   };
   for (const allowed of _FRONTMATTER_ALLOWED_VALUES) _warnAboutUnknownFrontmatterValue(page, keyLines, allowed);

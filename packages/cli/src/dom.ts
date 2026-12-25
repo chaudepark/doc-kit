@@ -12,5 +12,6 @@ const markOpen=(element:Element):void=>element.classList.add('is-open');
 const markClosed=(element:Element|null):void=>element?.classList.remove('is-open');
 const markExpanded=(element:Element,expanded:boolean):void=>element.setAttribute('aria-expanded',String(expanded));
 const markPressed=(scope:ParentNode,attribute:string,value:string|null):void=>scope.querySelectorAll(`[${attribute}]`).forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute(attribute)===value)));
+const announce=(message:string):void=>{const live=elementById('dk-live');if(live)live.textContent=message;};
 const isTypingInField=():boolean=>['INPUT','TEXTAREA'].includes(document.activeElement?.tagName??'');
-export { allMatching, elementById, eventElement, firstMatching, focusIfFocusable, isOpen, isTypingInField, markClosed, markExpanded, markOpen, markPressed, newElement, restartFlash, rootElement, setHidden };
+export { allMatching, announce, elementById, eventElement, firstMatching, focusIfFocusable, isOpen, isTypingInField, markClosed, markExpanded, markOpen, markPressed, newElement, restartFlash, rootElement, setHidden };

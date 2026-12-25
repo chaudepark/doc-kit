@@ -53,7 +53,7 @@ function previewCutSpecs(page: string): PreviewCutSpec[] {
     { name: 'readtime', open: '<span class="dk-readtime" ', close: '</span>', from: headerStart },
     ...headingCutSpec(page, headerStart),
     { name: 'toc', open: '<ol>', close: '</ol>', from: page.indexOf('<aside class="dk-toc"') },
-    { name: 'main', open: '<main class="dk-main" id="all">\n', close: '\n</main>', from: 0 },
+    { name: 'main', open: '<main class="dk-main" id="all" tabindex="-1">\n', close: '\n</main>', from: 0 },
     { name: 'data', open: '<script id="dk-data" type="application/json">', close: '</' + 'script>', from: 0 },
   ];
 }

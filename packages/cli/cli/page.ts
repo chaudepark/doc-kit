@@ -27,7 +27,7 @@ export interface MarkdownBuild {
   readonly devReload?: boolean;
 }
 
-const READER_TEXT_KEYS: readonly string[] = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress', 'speechSlow', 'speechNormal', 'speechFast'];
+const READER_TEXT_KEYS: readonly string[] = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress', 'speechSlow', 'speechNormal', 'speechFast', 'searchMatches'];
 const READER_TEXT_LITERAL = /(['"`])__READER_TEXT__\1/;
 
 const singleQuoted = (text: string): string => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;

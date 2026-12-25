@@ -1,4 +1,4 @@
-import { elementById, eventElement, isOpen, markClosed, markExpanded, markOpen } from './dom.ts';
+import { announce, elementById, eventElement, isOpen, markClosed, markExpanded, markOpen } from './dom.ts';
 import { hasDrawer, openDrawer } from './drawer.ts';
 import { pageDataReparsedWhenItsTextChanged } from './page-data.ts';
 import type { TermExplanation } from './schemas/page-data.ts';
@@ -17,12 +17,13 @@ const topWhenAbove=termBox.top-balloonHeight-10;
 const top=topWhenAbove>8?topWhenAbove:termBox.bottom+10;
 balloon.style.left=Math.round(left)+'px';balloon.style.top=Math.round(top)+'px';
 };
+const releaseTerm=(term:Element):void=>{markExpanded(term,false);term.removeAttribute('aria-describedby');announce('');};
 const hideBalloon=():void=>{
-if(activeTerm)markExpanded(activeTerm,false);
+if(activeTerm)releaseTerm(activeTerm);
 pinnedTerm=null;activeTerm=null;markClosed(balloon);
 };
 const termExplanation=(term:Element):TermExplanation|undefined=>pageDataReparsedWhenItsTextChanged().terms.get(term.getAttribute('data-term')??'');
-const collapseActiveTermOtherThan=(term:Element):void=>{if(activeTerm&&activeTerm!==term)markExpanded(activeTerm,false);};
+const collapseActiveTermOtherThan=(term:Element):void=>{if(activeTerm&&activeTerm!==term)releaseTerm(activeTerm);};
 const showBalloonMoreLink=(moreLink:HTMLElement,href:string):void=>{
 if(!href){moreLink.hidden=true;return;}
 moreLink.setAttribute('href',href);moreLink.hidden=false;
@@ -32,7 +33,7 @@ clearTimeout(balloonHideTimer);
 collapseActiveTermOtherThan(term);
 activeTerm=term;balloonShownAt=performance.now();
 if(pin)pinnedTerm=term;
-markExpanded(term,true);
+markExpanded(term,true);term.setAttribute('aria-describedby','dk-balloon');
 };
 const showBalloon=(term:Element,pin:boolean):void=>{
 if(!balloon||!balloonTitle||!balloonBody||!balloonMoreLink)return;
@@ -65,17 +66,20 @@ if(eventElement(event)?.closest('.dk-term'))hideBalloonAfter(120);
 const togglePinnedBalloon=(term:Element,event:Event):void=>{
 event.stopPropagation();
 if(pinnedTerm===term){hideBalloon();return;}
+const heard=activeTerm===term&&document.activeElement===term,explanation=termExplanation(term);
 showBalloon(term,true);
+if(explanation&&!heard)announce(explanation.title+': '+explanation.desc);
 };
-const openGlossaryEntryElseJump=(id:string):void=>{
-if(hasDrawer()&&id){openDrawer(id,null);return;}
+const openGlossaryEntryElseJump=(id:string,opener:Element|null):void=>{
+if(hasDrawer()&&id){openDrawer(id,opener);return;}
 jumpTo('#'+id);
 };
 const followBalloonMoreLink=(moreLink:Element,event:Event):void=>{
 event.preventDefault();
 const id=(moreLink.getAttribute('href')||'').replace(/^#/,'');
+const term=activeTerm;
 hideBalloon();
-openGlossaryEntryElseJump(id);
+openGlossaryEntryElseJump(id,term);
 };
 const followOrHideOpenBalloonOnScroll=():void=>{
 if(!isOpen(balloon))return;

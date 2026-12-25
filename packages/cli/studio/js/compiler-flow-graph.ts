@@ -1,5 +1,5 @@
 import { _escAttr } from './compiler-escape.ts';
-import { _FLOW_SLOT, _drawFlowNode, _f1, _flowGraph, _flowRepeats, _flowRow, _flowSvg, type FlowGraph, type FlowRow } from './compiler-flow.ts';
+import { _FLOW_SLOT, _drawFlowNode, _f1, _flowGraph, _flowPicture, _flowRepeats, _flowRow, _flowWords, type FlowGraph, type FlowPicture, type FlowRow } from './compiler-flow.ts';
 import { _flowLayout, type FlowLayout, type FlowRoute } from './compiler-flow-layout.ts';
 import { _numberAt } from './compiler-table.ts';
 
@@ -64,15 +64,17 @@ function _drawFlowGraph(graph: FlowGraph, lay: FlowLayout): string[] {
   for (const edge of graph.edges.filter(loop => loop.from === loop.to)) _drawFlowSelfLoop(drawing.parts, edge.label, [_flowLeft(lay, edge.from) + _numberAt(lay.widths, edge.from), _numberAt(lay.top, edge.from)]);
   return drawing.parts;
 }
-function _flowGraphSvg(rows: readonly FlowRow[]): string {
+function _flowGraphPicture(rows: readonly FlowRow[]): FlowPicture {
   const graph = _flowGraph(rows);
   const lay = _flowLayout(graph);
   const parts = _drawFlowGraph(graph, lay);
   const last = lay.x.length - 1;
-  const width = _numberAt(lay.x, last) + _numberAt(lay.w, last) + 16, height = 16 + lay.slots * _FLOW_SLOT - 8;
-  return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${parts.join('')}</svg>`;
+  return { width: _numberAt(lay.x, last) + _numberAt(lay.w, last) + 16, height: 16 + lay.slots * _FLOW_SLOT - 8, parts };
 }
 const _flowRows = (inner: readonly string[]): FlowRow[] => inner.map(line => line.trim()).filter(Boolean).map(line => _flowRow(line)).filter(([nodes]) => nodes.length);
-const _flowDiagram = (rows: readonly FlowRow[]): string => (_flowRepeats(rows) ? _flowGraphSvg(rows) : _flowSvg(rows));
+function _flowDiagram(rows: readonly FlowRow[], id: string, title: string): string {
+  const { width, height, parts } = _flowRepeats(rows) ? _flowGraphPicture(rows) : _flowPicture(rows);
+  return `<svg role="img" aria-labelledby="${id}.t ${id}.d" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><title id="${id}.t">${title}</title><desc id="${id}.d">${_escAttr(_flowWords(rows))}</desc>${parts.join('')}</svg>`;
+}
 
 export { _flowDiagram, _flowRows };

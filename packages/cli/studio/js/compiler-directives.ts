@@ -34,8 +34,8 @@ function _renderDetails(page: Page, { arg, inner }: Directive): string {
 function _renderFlow(page: Page, { arg, inner }: Directive): string {
   const rows = _flowRows(inner);
   if (!rows.length) return '';
-  const aria = _escAttr(arg || page.words.flowDiagram);
-  return `<figure class="dk-flow" role="img" aria-label="${aria}">${_flowDiagram(rows)}${arg ? `<figcaption>${_inlineTitle(page, arg)}</figcaption>` : ''}</figure>`;
+  page.flowSeq++;
+  return `<figure class="dk-flow">${_flowDiagram(rows, `dk-flow-${page.flowSeq}`, page.words.flowDiagram)}${arg ? `<figcaption>${_inlineTitle(page, arg)}</figcaption>` : ''}</figure>`;
 }
 type StepsScan = { readonly page: Page; readonly inner: string[]; readonly parts: string[]; pending: string[] };
 function _stepsList(scan: StepsScan, start: number): number {

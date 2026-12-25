@@ -34,7 +34,7 @@ function _unescapeHtml(value: unknown): string {
 const _unescapeReferencesTheTextKeeps = (text: string): string => _unescapeHtml(_escDocText(text));
 
 const _PAGE_IDS: readonly string[] = ['all', 'home', 'dk-search', 'dk-search-res', 'dk-balloon', 'dk-balloon-t', 'dk-balloon-b', 'dk-balloon-m',
-  'dk-drawer', 'dk-drawer-bg', 'dk-drawer-h', 'dk-drawer-in', 'dk-drawer-list', 'dk-data'];
+  'dk-drawer', 'dk-drawer-bg', 'dk-drawer-h', 'dk-drawer-in', 'dk-drawer-list', 'dk-data', 'dk-live'];
 function _slugBase(text: unknown): string {
   const plain = _unescapeHtml(String(text).replace(/<[^>]+>/g, '')).trim().toLowerCase();
   return plain.replace(/[^\p{L}\p{N}_\u3040-\u30ff\u4e00-\u9fff-]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';

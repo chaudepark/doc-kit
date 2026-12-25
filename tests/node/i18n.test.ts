@@ -23,7 +23,7 @@ const catalogLanguages = (): string[] => fs.readdirSync(I18N_DIR).filter(name =>
 const placeholders = (text: unknown): string[] => [...new Set([...String(text).matchAll(PLACEHOLDER)].map(([, name = '']) => name))].sort();
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const HTML_SPECIALS = /[<>&"]/;
-const READER_TEXT_KEYS = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress', 'speechSlow', 'speechNormal', 'speechFast'];
+const READER_TEXT_KEYS = ['switchToDark', 'switchToLight', 'hideDeepBlock', 'showDeepBlock', 'readingTime', 'simpleViewNotice', 'fullViewNotice', 'listen', 'stopListening', 'speechLang', 'noSearchMatches', 'copied', 'checklistProgress', 'speechSlow', 'speechNormal', 'speechFast', 'searchMatches'];
 const readerTextsOf = (catalog: CatalogRecord): Record<string, unknown> => Object.fromEntries(READER_TEXT_KEYS.map(key => [key, catalog[`page.reader.${key}`]]));
 const shippedReaderText = (): ReaderTextData => readerTextData(readerTextByPageLanguage().slice(1, -1).replace(/\\(.)/g, (_whole, escaped: string) => (escaped === 'n' ? '\n' : escaped)));
 const READER_TEXT_MODULES = ['dom', 'schemas/page-data', 'schemas/reader-text', 'reader-text'];
@@ -140,7 +140,7 @@ test('the page script holds the reader text of every catalog and chooses it by t
   assert.equal(shipped.byLanguage['ja']?.['checklistProgress'], '{done} / {total} 完了');
 });
 
-const FILLED: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map([['readingTime', { mins: '3' }], ['simpleViewNotice', { foldedCount: 4 }], ['checklistProgress', { done: 2, total: 5 }]]);
+const FILLED: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map([['readingTime', { mins: '3' }], ['simpleViewNotice', { foldedCount: 4 }], ['checklistProgress', { done: 2, total: 5 }], ['searchMatches', { count: 7 }]]);
 
 function assertTheReaderTextOf(lang: string): void {
   const { readerText, filledReaderText } = pageReaderTextIn(lang);

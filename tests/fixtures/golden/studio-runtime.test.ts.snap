@@ -4,6 +4,7 @@ exports[`studio js and the cli share one sanitization 1`] = `
 {
   "dkData": "{"terms":{"glossary-parityterm":{"title":"ParityTerm","desc":"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too","href":"#glossary-parityterm"}},"search":[{"title":"ParityTerm","sub":"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too","href":"#glossary-parityterm","q":"parityterm closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too"}],"glossary":[{"id":"glossary-parityterm","term":"ParityTerm","aliases":[],"desc":"closes \\u003c/script> safely, and \\u003c!-- \\u003cscript> too"}]}",
   "hrefs": [
+    "#all",
     "#",
     "#",
     "#",

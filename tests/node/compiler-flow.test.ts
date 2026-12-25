@@ -131,3 +131,15 @@ test('shared flow nodes draw as their golden records issue 141', () => {
   const drawn = Object.fromEntries(Object.entries(FLOW_SHARED_NODE_EXAMPLES).map(([name, lines]) => [name, flowOf(lines)] as const));
   expect(drawn).toMatchSnapshot();
 });
+
+const flowNamesOf = (body: string): string[] => [...body.matchAll(/<svg role="img" aria-labelledby="([^"]+)" viewBox="[^"]+" width="\d+" height="\d+"><title id="([^"]+)">([^<]*)<\/title><desc id="([^"]+)">([^<]*)<\/desc>/g)]
+  .map(([, labelledBy = '', titleId = '', title = '', descId = '', desc = '']) => (labelledBy === `${titleId} ${descId}` ? `${titleId} ${title}: ${desc}` : `${labelledBy} names neither ${titleId} nor ${descId}`));
+
+test('a flow svg is one image whose title and description say its boxes and arrows in words issue 170', () => {
+  const body = compileMd('# Page\n\n:::flow Sign in\nUser -> *API (v2)* -[token]-> DB\nDB → Log & audit\n:::\n\n:::flow\nA -> B\nB -[again]-> A\n:::\n').bodyHtml;
+  assert.deepEqual(flowNamesOf(body), ['dk-flow-1.t Flow diagram: User → API, v2 (token) → DB; DB → Log &amp; audit', 'dk-flow-2.t Flow diagram: A → B; B (again) → A']);
+  assert.equal(new Set(body.match(/ id="[^"]+"/g)).size, 4, 'each flow has its own two ids');
+  assert.ok(body.includes('<figure class="dk-flow"><svg role="img"'), 'the figure is not a second image around the svg');
+  assert.ok(body.includes('</svg><figcaption>Sign in</figcaption></figure>'), 'the caption names the figure');
+  assert.deepEqual(flowNamesOf(compileMd('# 図\n\nこれは図です。\n\n:::flow\n入力 -> 出力\n:::\n').bodyHtml), ['dk-flow-1.t フロー図: 入力 → 出力']);
+});

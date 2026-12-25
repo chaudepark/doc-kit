@@ -4,24 +4,24 @@ exports[`node imports the compiler module and writes the cli page for every page
 {
   "book": {
     "page": {
-      "bytes": 4478,
-      "sha256": "75a699a84656e5a39b4a58968765c53617975b910d502db07fa134898760b6c5",
+      "bytes": 4622,
+      "sha256": "6d3bbf4377a4781950de970211cbbcf5fd2d8eaeceb54f2d336c57ea3b2ef23a",
     },
     "warnings": "dockit: warning: one.md:13: image "fake.png" not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
 ",
   },
   "preview": {
     "page": {
-      "bytes": 4416,
-      "sha256": "26b9955bf3174c567cd3e6bdc07ceeac628341c1b895c6ac85a718777429292c",
+      "bytes": 4560,
+      "sha256": "b96ab8922a8381784fac02634a3ede72a145c4f98e635dad1437cf4dda8dd473",
     },
     "warnings": "dockit: warning: one.md:13: image "fake.png" not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
 ",
   },
   "print": {
     "page": {
-      "bytes": 3558,
-      "sha256": "8da28ff04e26b61e39fffeaec5f8c7ecaa99ea5757a4ba50aefda3dfaed57868",
+      "bytes": 3702,
+      "sha256": "d070047321d6a467f8436b95cb94925278bc56490a33adb98f789ec041b7622d",
     },
     "warnings": "dockit: warning: one.md:13: image "fake.png" not embedded: its content is not a PNG, JPEG, GIF, WebP, AVIF or SVG image; its alt text is shown instead
 ",
@@ -37,8 +37,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "6ef6d1dcc2e56ed47dd23b0fb96d3008f674b7ab3592452c558dd325816d56b6",
     },
     "page": {
-      "bytes": 208805,
-      "sha256": "1e55081f6f1fc66c458edabd1bc061a50961582e0a64ff6ed3d4e53d1b53ce3d",
+      "bytes": 208949,
+      "sha256": "e09f056686fc45dc811fa3f2d9e55cdabf9a5383af67f4dbd44eeeb7160cd093",
     },
   },
   "docs/syntax.en.md": {
@@ -47,8 +47,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "5eb19a29cbe45429fe074f31431ef6ad6590ed67e25036f1088231fbba9e0204",
     },
     "page": {
-      "bytes": 913433,
-      "sha256": "7d8ca3d129687c577a9266801ba9665f83f22819f82e1a3fbbc3a7510992b6b8",
+      "bytes": 913577,
+      "sha256": "0c437d8afaf31a2e357928b2242fd84aa2ef9e58d54d7f785f0d4e65f93f2cba",
     },
   },
   "docs/syntax.md": {
@@ -57,8 +57,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "7529a38e2a3244da565cfec1754a1009b120c1c000b55afa834a617449e6de40",
     },
     "page": {
-      "bytes": 920011,
-      "sha256": "29dad4e45778c3d438ab2c4fad0d179d791fcbf61f4e23f345dfa7ccec3a31fb",
+      "bytes": 920156,
+      "sha256": "7cf724283046652e83b8157acfe566b3e21c20ca5fb539206f390b3431b1cbd3",
     },
   },
   "showcase/dashi-miso-soup.md": {
@@ -67,8 +67,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "05c7c85972709916f01c1eac41f374bb364943933954e404427aaadf0fb1aa38",
     },
     "page": {
-      "bytes": 17626,
-      "sha256": "e14d932bbc78cd574bfc532e3d6281130c7cde56bb4c0e61743819f7a4239924",
+      "bytes": 17771,
+      "sha256": "dc3e8a0b1d3fa9c3b3f7b2550f33465ea07370df22a0ab82cb147d17951f5f7c",
     },
   },
   "showcase/git-rebase.md": {
@@ -77,8 +77,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "c9f4f4b2e7ea3648f937d95f0f4cc2aaf2e17b2f7e0bf05fda9d71ae01d6d6cc",
     },
     "page": {
-      "bytes": 22085,
-      "sha256": "bd59ea9fadca5d96f6ee85c2516965d336ea4497dad970596c45054f5984dcab",
+      "bytes": 22230,
+      "sha256": "06ddc9198bb3a2f3c270be35025578d4432488228db54339549da550024fa12c",
     },
   },
   "showcase/index.md": {
@@ -87,8 +87,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "bba63bd997e7fb51bc9b072865a62b0d6172ce76981b7f8005a5498378ada3ba",
     },
     "page": {
-      "bytes": 4298,
-      "sha256": "8e144ff863182dcb99d015dc94fdb6882ccb0c37e1d2f74a91e52de6842392af",
+      "bytes": 4443,
+      "sha256": "045791467cb994c52274d96f4701606bad4eb14f0d16dbfd5264a9839507e4ab",
     },
   },
   "showcase/ipod-classic.md": {
@@ -97,28 +97,28 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "3558108fda25dd66a7d567c3a235c818c3f9f50131e4908ab6088023fa28cb59",
     },
     "page": {
-      "bytes": 22650,
-      "sha256": "8283c6fef6bd39acfec6a02329726cdf63040d035e17884b61cd0c1ac9e913d9",
+      "bytes": 22795,
+      "sha256": "8ee2a8b58a6cb6cd0ea63064cb7e9ba36f2e8bed81d45fc85dd331a0f762bad9",
     },
   },
   "src/sample.md": {
     "body": {
-      "bytes": 23607,
-      "sha256": "cb26b350743ba7d09927ea836a0fca077f9ff190e0f1aa1ac57e62a06e8bb687",
+      "bytes": 23695,
+      "sha256": "ff0f23bfd87163edfc5de7009f2a5da3e261ad0faad923e3ab0cb79515f73db6",
     },
     "page": {
-      "bytes": 35963,
-      "sha256": "825f0a1ad9ace5b1c42f8cc82f54d6f0a3a83d675daf9b14d88e2d13ddc6603b",
+      "bytes": 36196,
+      "sha256": "fa01a057913968d20cbaeed4b5eed355f2ec53844d8a0d78e2369e3cc2c5626b",
     },
   },
   "tests/fixtures/kitchen_sink.md": {
     "body": {
-      "bytes": 8517,
-      "sha256": "b01c7c7fbb7ea1bd9d07e7aede20e8add102e9f3fc0ae16ac781f9041a384e02",
+      "bytes": 8673,
+      "sha256": "5c4fca55ae386d9d269985dba0ff1e41a50b25fcd63f556b4488c73fa0661423",
     },
     "page": {
-      "bytes": 15220,
-      "sha256": "cad3bc07d9f07084d92567e065df9468adbe208dc31e5a5d51d896ff24734648",
+      "bytes": 15521,
+      "sha256": "aa95618c4031e44ba475776d1e6b94c9f51d2db0da2a1973b1767d323f1b6f58",
     },
   },
   "tests/spec/01-headings-and-paragraphs.md": {
@@ -127,8 +127,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "f23d4c02f9e22b0861cf5a3a8da53eac9e4ef9de3ec388e5940acc68e9903f9e",
     },
     "page": {
-      "bytes": 4255,
-      "sha256": "8674027ff687f7b4e8fe012d59581c7a8d05901be6a02e9bc56d475f397dbb9f",
+      "bytes": 4400,
+      "sha256": "125f6e05b2b54468520aba295888631949d481355214b9b6c3816b068303c88f",
     },
   },
   "tests/spec/02-inline-formatting-and-escapes.md": {
@@ -137,8 +137,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "9c422769a1f4f9ce9a9bc4f7e9e524507f2b960f77856e4392030c643ac7b333",
     },
     "page": {
-      "bytes": 2012,
-      "sha256": "63e2ebbcf63d0540790a2c09fc7fe88b6be5ce61f42eb8809c97eb14efe02c3c",
+      "bytes": 2157,
+      "sha256": "9a33659865ba1ca6b8a2659e57fa0cf094c92215a6cf529a701c4b12ccbe8171",
     },
   },
   "tests/spec/03-lists-and-checklists.md": {
@@ -147,8 +147,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "969be85047da9f2e5c8653d628954923bebdefa36b9a111ec60464922663cc47",
     },
     "page": {
-      "bytes": 2210,
-      "sha256": "4d7a3cb6966833d2e99336dbe7b8e3548ced3f84a271b7c131095fb8d031c9cb",
+      "bytes": 2354,
+      "sha256": "266d83a9c6250bb8767fdfa2a70fc441dc64aaac554bf1d9d5d1476c297a9bc7",
     },
   },
   "tests/spec/04-code-blocks-and-tables.md": {
@@ -157,8 +157,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "694799c94d49783ee6d0b7839bf40b10ec5e49272c0d566510a77752e626f9df",
     },
     "page": {
-      "bytes": 2096,
-      "sha256": "14029b3ca4e3d311c6138cedf3a08df18fe4fbad28d0de1918087ba2bb64e6c2",
+      "bytes": 2240,
+      "sha256": "12a2765ffcb3ac4748013ffa2dd4cc5383924ef134eed9b892ad6b44661009ce",
     },
   },
   "tests/spec/05-directives-basic.md": {
@@ -167,8 +167,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "4e85299c942984b528612e3454841670d8afbf8aaa4def0d5a1a607de8b863a9",
     },
     "page": {
-      "bytes": 2629,
-      "sha256": "eed8bfa3bff7e23848de937712648c5264e0bb508acb478729bb6fb5b78fb5b2",
+      "bytes": 2773,
+      "sha256": "cb284d5d19badc0e5b000bf49693dd10762cd66fffe6304de67e7a3d37712f02",
     },
   },
   "tests/spec/06-bom-and-crlf.md": {
@@ -177,8 +177,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "43b85ff9a280e7e5a20339ea63945523947d78689d20c9a44c3d48150c875b28",
     },
     "page": {
-      "bytes": 1751,
-      "sha256": "9d0da5495ed7e6f16e659d4e78607addb2cbcd728978593bbed8acd8e0054919",
+      "bytes": 1895,
+      "sha256": "79f0f1427df853dce7869dba27f4e4da4a20281ca60ef893eb3b7a131af75560",
     },
   },
   "tests/spec/07-links-and-uri-sanitization.md": {
@@ -187,8 +187,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "478ffed8667d4c0e68cac726e762ae3ce7e5bc966c2944bedfdb0394b41bacd5",
     },
     "page": {
-      "bytes": 1863,
-      "sha256": "58fffab821ef407265fc71a881703229cfe11490a916ff5ad85e8b4de8d146c1",
+      "bytes": 2007,
+      "sha256": "a3dd750be717c47085d5376b6f2b84148147c4f8aecaf1201c30516902e24004",
     },
   },
   "tests/spec/08-stray-colons.md": {
@@ -197,8 +197,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "2b6bbdecc45a1d4eb61ac9b23d3ba333c3180df4ee28a652941721f5fa7364ab",
     },
     "page": {
-      "bytes": 1786,
-      "sha256": "2cbb4923a7c9c9f37910ff8dec2fab2dc2a953919113f3f59a40e54df9b79966",
+      "bytes": 1931,
+      "sha256": "f6a35c58a9cca2c238ae93fc95f93930cfcf8fa32c14c5bb3bd4bc06bfdb610b",
     },
   },
   "tests/spec/09-frontmatter-title.md": {
@@ -207,8 +207,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "d6b60a675e54bf672b49426cd21a2bf028deaea7a90c38ef8217c546e04de6bb",
     },
     "page": {
-      "bytes": 1693,
-      "sha256": "edf601b043958d31670dc68ebeeb79949b7c54fa295011ea6f7b5224c4ad05fc",
+      "bytes": 1837,
+      "sha256": "491be2b7fdb5fad3d89936038aac734fa2a45abfc2538aca3a2450a0a5298144",
     },
   },
   "tests/spec/10-image-external.md": {
@@ -217,8 +217,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "961c620d63035928385d5b4ca260a1a1ad95c0aff2572d8677e9e61994ea0323",
     },
     "page": {
-      "bytes": 1801,
-      "sha256": "bcba5964e1421be8039f5683c2de092e47581f626f4a6270bffb8c47befe6509",
+      "bytes": 1945,
+      "sha256": "426be803a89a88394008c8ff5a34d8910e0b6a8121b2e2c6e371b097b69d8eb1",
     },
   },
   "tests/spec/11-heading-anchors.md": {
@@ -227,28 +227,28 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "ac77cce7014ccf048477404d807a25006d71511394b3b091c47043ba3cb9dce9",
     },
     "page": {
-      "bytes": 4763,
-      "sha256": "7321fa34db57594ec95e98cdf42fbc9ad499f976677f541c2a75a4eb2978578b",
+      "bytes": 4907,
+      "sha256": "76772bb8d5d54f834d423f71db222349f606deb7081185c61e0d6b76b2f8cb91",
     },
   },
   "tests/spec/12-directive-chrome.md": {
     "body": {
-      "bytes": 3237,
-      "sha256": "6e58ccc22721746041e1ec12e38355e532c55c0e39c74cd954ee6e5520c09037",
+      "bytes": 3381,
+      "sha256": "614ee1bfd4c37fc53c888b17d1c2cd7250d46b8bb870de046274186af3eb535a",
     },
     "page": {
-      "bytes": 6621,
-      "sha256": "b451d7337c330c857bbb3335fb1adbc24b51ad6f6d0303e2347a304205677084",
+      "bytes": 6909,
+      "sha256": "b11c844ebd3050c5340a43fb76998b7a6dcb3677b0269625115cbb1f2f391f79",
     },
   },
   "tests/spec/13-directive-chrome-ja.md": {
     "body": {
-      "bytes": 1506,
-      "sha256": "7ad6d7a0056478a6df96817e9b1115d8264a6a02608153635e16ebe790e472ba",
+      "bytes": 1613,
+      "sha256": "578bb654c2d1c2439bf4439fb239da9f95f0e587f5be7d1b0af7bb4f8b488178",
     },
     "page": {
-      "bytes": 3496,
-      "sha256": "728015feb3ce0b35e13519a8f89135e1dbc8cd7f4186421c7fbdf07e8ed8f88a",
+      "bytes": 3748,
+      "sha256": "f0d04bf67e4cba2f6c7ab6806624424d983b8c495cb46e46f82c767d01c963a6",
     },
   },
   "tests/spec/14-inline-extras.md": {
@@ -257,8 +257,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "433d323b457a437224c3f83b07e104e5ddc4d349ce48c65d94a53a816d9ebf0e",
     },
     "page": {
-      "bytes": 5407,
-      "sha256": "272cf7081e0580f8fa227e77dc86bec931d43147ce8b7102423524342de07f0f",
+      "bytes": 5551,
+      "sha256": "30de969b726b78dcc69e24b07cad8feb47cae42047f27fbe58c126d71cc79780",
     },
   },
   "tests/spec/15-image-block.md": {
@@ -267,8 +267,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "1609666db9e78520660032e413c41c986bafd55e81a61caf11c9f2fe0671e35a",
     },
     "page": {
-      "bytes": 1990,
-      "sha256": "3b95f9080eeed17b347fc978f1adb5a19deef950618fe55fd32224eaf04c1a1d",
+      "bytes": 2134,
+      "sha256": "7ba3ff84df944b458ffb92481dd50358849946bed965d5d10501cf2309cb7848",
     },
   },
   "tests/spec/16-image-unsafe-src.md": {
@@ -277,8 +277,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "3ff423a427f0b4ea7b6a472bb1b7cb7cbec438d3861fe81a9f51cc03559d8551",
     },
     "page": {
-      "bytes": 1863,
-      "sha256": "8f73df5bda46b17e85479e009884cd2b5db2b68215aa4e2ee1ed3524ed3df890",
+      "bytes": 2007,
+      "sha256": "15e61b3d409c2a6acaa84c8bfef6297ef88db1b8eb9a639652d591be47bc76ff",
     },
   },
   "tests/spec/17-rules-and-quotes.md": {
@@ -287,8 +287,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "0ba73fe68973bfe3ba1eeca501b70fd51b3bfc4ce46c011c078e18d9428ccf53",
     },
     "page": {
-      "bytes": 1969,
-      "sha256": "a92fb1ea365dddfef1e3ffbe913fb884ed337443812f02fc55ed1a7db5957d39",
+      "bytes": 2113,
+      "sha256": "2efea83abf0943ece6b755e7de75fd36f6e01ea9c0ded1a778a4a7a29527f709",
     },
   },
   "tests/spec/18-fences.md": {
@@ -297,8 +297,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "04c514e37ef0f05444c82367d2b94e74274d37a688028fb03d34e1e7e7f351bc",
     },
     "page": {
-      "bytes": 2395,
-      "sha256": "a5cae78e8d4b515779e8d708028fa5da3b92190a418a7742b160ecf30111e8d8",
+      "bytes": 2539,
+      "sha256": "75e887a1eb10387024f829bc25a56899262292963a1ccb02893470c8ee64fb4a",
     },
   },
   "tests/spec/19-nested-lists.md": {
@@ -307,8 +307,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "6b57bfacdda5ab94b9e3334891de92b86fde9fee19f8f8eec11efdd7d66a6b37",
     },
     "page": {
-      "bytes": 2485,
-      "sha256": "5e74cb4c8b04058cc33c63b9de38ea03e06ecda7380b33ada6681c5908d09e09",
+      "bytes": 2629,
+      "sha256": "a4390b553eb1d61d7514da5b891f9f32a6de3db1c877a537c053bc58bc31b81e",
     },
   },
   "tests/spec/20-table-layout.md": {
@@ -317,8 +317,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "9e3c953c6bad19d48fe009166115cd4b2cb25f394d49b64be2e7ad50c4122040",
     },
     "page": {
-      "bytes": 2460,
-      "sha256": "8a7c17f74634fdf21c02aa2f3bb2b4741ae2c95095645935f9d860d354d7c237",
+      "bytes": 2604,
+      "sha256": "ca1754e7ceb5abf8bcc6584ddc856c889ae569355c7c374a433f7362d948b4dd",
     },
   },
   "tests/spec/21-ui-directives.md": {
@@ -327,8 +327,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "e18bc970be636d3e2f40f757d97929cc26851bb10e09610bb06dd0118b34490d",
     },
     "page": {
-      "bytes": 4037,
-      "sha256": "e7f720a49405287cd19ea044129817a1289d9a16708d71d878cf5cb8581be6a3",
+      "bytes": 4181,
+      "sha256": "4857394a4c3456b3a513630373ff80c09423b188f084f103fe449ce525ec342a",
     },
   },
   "tests/spec/22-raw-html-blocks.md": {
@@ -337,8 +337,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "0e96a7c924aa86158f6ff78731fbea3419448f601751eee15da054b1bbd37f02",
     },
     "page": {
-      "bytes": 2143,
-      "sha256": "5b8dd0f0f0c21fb19f2e981c3de08fd458a7ac8f519aadf49566daddea38baa2",
+      "bytes": 2287,
+      "sha256": "fbd7c12c3f03151d3c68647ee241bc74261504302c4a1bc0a0cfb13ac2aaff7b",
     },
   },
   "tests/spec/23-raw-html-unsafe.md": {
@@ -347,8 +347,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "14dbdedd62e6151b5e6f2ea3d9e2a47b1be53f40a2b1efde468b1bfd909af149",
     },
     "page": {
-      "bytes": 2229,
-      "sha256": "7b8177ca87d4f5d61113685bf986509bb36e848f4ca86c3c97006398224fb566",
+      "bytes": 2373,
+      "sha256": "eaa29a1f05b87ef63b7807986de29c31e6a7cf30e331d07fbc788b3bb2fb20a2",
     },
   },
   "tests/spec/24-directive-nesting.md": {
@@ -357,8 +357,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "7af9385d8a7f95a06b9e49c3dd24519ef3241d602b4a41c0765c519fecb15cf8",
     },
     "page": {
-      "bytes": 2101,
-      "sha256": "420e783cee68b25801fc41f8ef70fb970b6c39a090055895f031e993d84b6d04",
+      "bytes": 2245,
+      "sha256": "1ee39e7c9cf2551f69ad0402de8b266e45b0999b7dbb499bcd4e470f9789448d",
     },
   },
   "tests/spec/25-language-and-frontmatter.md": {
@@ -367,8 +367,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "b7db9b5c1f1e3c80a03e571054be6fd740509bd0ca6c15e3a6eec50bb60dcfe5",
     },
     "page": {
-      "bytes": 2073,
-      "sha256": "7484e273a596f8d864505b26cc821bf23f4c9bbe02ae8ec2d462f57471930e5b",
+      "bytes": 2218,
+      "sha256": "a2e9d186014e2c2ecf5dda9a239d3492caf2b8e734513afd7ca700a7a478e642",
     },
   },
   "tests/spec/26-link-query-strings.md": {
@@ -377,8 +377,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "b06de9c95a7c09812b2d05493487a5294ad5497637e676fd08fb43ef89977aec",
     },
     "page": {
-      "bytes": 1961,
-      "sha256": "f4e29a8e29b6baa8f659edf6bfe4b6d6fdd8890f355b4043f24abc9c345950f3",
+      "bytes": 2105,
+      "sha256": "349f7033c77a145b019a4a63f84eb1a3ed63452c244a8b3da61dab42453913b0",
     },
   },
   "tests/spec/27-image-local-confinement.md": {
@@ -387,8 +387,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "2599113ac53110248808d5a42fb4fed39a273db476ca00e783aa4c43bfb1d068",
     },
     "page": {
-      "bytes": 1955,
-      "sha256": "e275c575921229ff0f1e69ce27d8af219c12040add57447105564c55b278f6b9",
+      "bytes": 2099,
+      "sha256": "3898f0df9a1aaf6a517397e6cd0e4de6da36646d0ae46483d24fcdc414a1b1b3",
     },
   },
   "tests/spec/28-escape-once.md": {
@@ -397,8 +397,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "3519e5c56ec7c3dab52e21c742bd4454dd6b4073626ff0ff858713f50a6b298b",
     },
     "page": {
-      "bytes": 4357,
-      "sha256": "86ffec915b076fc2e3ddfb28e6e77a91c23c4614886422063a2d64296a57e56f",
+      "bytes": 4501,
+      "sha256": "dc5186411352e9b08b83c9bb9a4ed16d82a00479b503b15d652ed2c309238721",
     },
   },
   "tests/spec/29-list-continuation.md": {
@@ -407,8 +407,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "c80f11c68e5bdf55340bebb343328ffa4ebb73a66d27302ed2a7f27f509f2b3c",
     },
     "page": {
-      "bytes": 2198,
-      "sha256": "03cf2c8905e2a1f91dd70e269a29379982f7be1bf7fa25571a7a1e8a2742b9c1",
+      "bytes": 2342,
+      "sha256": "c59d4ebec8c7da3f3d1625e8073bee421bad67e1b17ce84ee2bfa944c473265a",
     },
   },
   "tests/spec/30-directive-fences.md": {
@@ -417,8 +417,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "34727f55687f10f73697a51ab98476e070aa5023a8ac3a568fa940c52a5b92aa",
     },
     "page": {
-      "bytes": 2101,
-      "sha256": "ac083f97ea95a49417fc769d1ca39f41a4107b19e62d374e581b95b2c9ce914d",
+      "bytes": 2245,
+      "sha256": "7a1fc0c478c23157cbf5146053f93e4d5c1a2119f8b25829be1cd629b72160d9",
     },
   },
   "tests/spec/31-heading-levels-and-ids.md": {
@@ -427,8 +427,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "753e167c8bb65dc3c25c02352cdafb0deecf08915be19cc09a96ee36420c840e",
     },
     "page": {
-      "bytes": 4635,
-      "sha256": "bc36abbf87684577850a075042990782ab06de22ffa53b13e17e9cf95e38fbdb",
+      "bytes": 4779,
+      "sha256": "c6ff05c4c0187081366741710142a26721de8968f7de58676c11f14e5fce71d6",
     },
   },
   "tests/spec/32-glossary-colons.md": {
@@ -437,8 +437,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "7efdc2ae54e76ac79b0624cdfed0b6f5f3a75227c3057b57a0630ccf7b6a6952",
     },
     "page": {
-      "bytes": 5546,
-      "sha256": "0d018077178420c84bd5a9840560e405fe143540d48bc5099347c8f91260a308",
+      "bytes": 5691,
+      "sha256": "ab7c78a15145a7befdc3b2a1fcef7e2b55a3d1d830e49657c7865f31d8540812",
     },
   },
   "tests/spec/33-steps-cards-picker-keep-content.md": {
@@ -447,8 +447,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "95a712acd97534ed7421bb112ea56565a356ec1c5ceb31f9f013aa6ad93775e2",
     },
     "page": {
-      "bytes": 2747,
-      "sha256": "d96fd3ab37e331982d18a44c5f85435414530f8217819041075cf132c29b137a",
+      "bytes": 2891,
+      "sha256": "96f23605a041421e4679ef553d2a3219034d75e6c421051166b8ec9a1385bd0d",
     },
   },
   "tests/spec/34-common-syntax.md": {
@@ -457,8 +457,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "acc25b659c7098422d297e42cdf3120322e5b996eca7beab130fdb01f6562f81",
     },
     "page": {
-      "bytes": 2336,
-      "sha256": "32a8e68540079f836c6bc0815c08e0a3ae78d03e1e894a36e5a8cbc0d004864a",
+      "bytes": 2480,
+      "sha256": "07c740d1d2dd663a36d4672e91805f98d40da0d648c8edf8b68ec74bb822292d",
     },
   },
   "tests/spec/35-markdown-subset-cheap-fixes.md": {
@@ -467,8 +467,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "7de3652627c1b2658937c14f4c1325fae40c9fb13d1794bcea31bf1061b66b3c",
     },
     "page": {
-      "bytes": 3540,
-      "sha256": "e9996a79c4d4671aecf6ef7046d3ee2a34cd513ef331052bf530d0cd6d9a38c4",
+      "bytes": 3684,
+      "sha256": "5fea3292c968de6a07980d01b836ebae08bc3fc3afb012374d51c69e9e51a254",
     },
   },
   "tests/spec/36-bracket-labels-take-the-innermost.md": {
@@ -477,8 +477,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "23a681bd3c68c7d9bd7dcee7cc9cf890f6c5ff68bd4a7c848b49d79e2023c96c",
     },
     "page": {
-      "bytes": 2558,
-      "sha256": "bed71cf162a905e56afe5989946c252b18222700cffb599e69f8c3299a0ac294",
+      "bytes": 2702,
+      "sha256": "18bafef2700720b20f91ce5fbbc4074b9a6ce7b36dab883d1f0b6f20cc2b88fc",
     },
   },
   "tests/spec/36-directive-aliases.md": {
@@ -487,8 +487,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "55d5141c6b7c2bbb259f349d995cc07f49c6b5310baa1e1b8d185812430e0bab",
     },
     "page": {
-      "bytes": 2807,
-      "sha256": "317cb5529f6af1b16967b209ff827bf60bbf9e7db02e00f437725d794e6e4820",
+      "bytes": 2951,
+      "sha256": "bfaab939df4f6b7d83dba235089289422686836d9ca0564c6e6a3b30f06d5b8a",
     },
   },
   "tests/spec/37-nesting-depth-cap.md": {
@@ -497,8 +497,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "bd2d7d9e1aceb92f8529b236cb82cb91575abecc29791f760dd26088c2435e8a",
     },
     "page": {
-      "bytes": 7024,
-      "sha256": "f473b052145378633d76191d56640cca3627c8435cd36378c04ca5540d5eb85c",
+      "bytes": 7168,
+      "sha256": "04241e0251eb420f29932a223b6ecfdb1d874b32ed4e770eef356560ffa62e8f",
     },
   },
   "tests/spec/38-card-filter-chips.md": {
@@ -507,8 +507,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "ec517e3acd68ff038a118521d6883627d7e5cced0a2c6c66256a4c02b0c12366",
     },
     "page": {
-      "bytes": 2766,
-      "sha256": "2138ed75dd0966d4980d899c5431779628f9635d91440d57ce09071536189156",
+      "bytes": 2910,
+      "sha256": "f37054bb659fec25b886f97eb303ef4a592b36a6da68f1c7fe8c2b121dd5cb49",
     },
   },
   "tests/spec/39-named-character-references.md": {
@@ -517,8 +517,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "25f093095f0b7c1e65e80165d3c67b771e0bec2a7e8d4910f745bd765fe6d483",
     },
     "page": {
-      "bytes": 4379,
-      "sha256": "613a8d8196e269915069128a87a2d25436e862c4f7e3f9365122ccce88b41317",
+      "bytes": 4523,
+      "sha256": "5d528c5c8f167cbefae8d9c1326d639703cb7d5633a849387ca5e7a84c5bfb2d",
     },
   },
   "tests/spec/40-block-image-keeps-unterminated-references.md": {
@@ -527,8 +527,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "5a70e23f86e70c6fc0591f60912f50a3707b2cb77e24d11e9e6ed66ba14ddb37",
     },
     "page": {
-      "bytes": 2261,
-      "sha256": "b1b38c5f698a27fe74206f8173df022b2734a4d351a424a9e3c976d133fcf115",
+      "bytes": 2405,
+      "sha256": "8e6165ade6adbf27895b5c81f81deac0e8e619117f7f651c39fb948892a57b5b",
     },
   },
   "tests/spec/41-first-h1-without-text.md": {
@@ -537,8 +537,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "292a438ae20b821cb60553a5a6a1923053f2fe0514f3ea31511f492195c3bb8e",
     },
     "page": {
-      "bytes": 1809,
-      "sha256": "dfa7b919ca27d514fb7fd836ad1324c6f84a0417f376e4e9fd30d1ac81944a23",
+      "bytes": 1953,
+      "sha256": "0e1de5abb6ea9b18262311cddae9910ea7ceb0ecfd5935784fba1ed91875c6ec",
     },
   },
   "tests/spec/42-list-nesting-depth-cap.md": {
@@ -547,8 +547,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "4fbfddeb36c2271f2af0ecc0791d0c44e3a425009b4b41474c0e70a2d1f3e706",
     },
     "page": {
-      "bytes": 3112,
-      "sha256": "1861739ac183dd14ae804538c1d2974e388065e775f9442486a89db0ff796fea",
+      "bytes": 3256,
+      "sha256": "7ee30ceb9ce310e3768116d661185d7d472b635c1b5401efb5ddd7cea8243e13",
     },
   },
   "tests/spec/43-directive-layouts-keep-fences.md": {
@@ -557,8 +557,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "f5aee10e30b43a7c5a10d1e170a176d208580a06d0bca9dd8b69a9fdb40d2547",
     },
     "page": {
-      "bytes": 3558,
-      "sha256": "c19b17b0c360b79b8f2b6ee32e718c49fa1ec8aae9228c4258b8e4045926a790",
+      "bytes": 3702,
+      "sha256": "c918e66bd5e972fb7492b5b04db4ec3db54d3f76fb87f1b12fe4b26bc5e62817",
     },
   },
   "tests/spec/44-long-toc-headings.md": {
@@ -567,8 +567,8 @@ exports[`studio js gives the frozen reference output on the repository documents
       "sha256": "b98640e4d656cc1b7ef8c278932edf1efd3dda06ae1b91fd3ba459621caf93e5",
     },
     "page": {
-      "bytes": 6165,
-      "sha256": "9fabdcf6cf33693e5924949c2bba128220c358928e91895b50d7c812ce90c0f5",
+      "bytes": 6310,
+      "sha256": "a5bad14cd37c44f39776591695832992bd18650d6c9d5c90ab6df3f9abc7aeef",
     },
   },
 }
@@ -577,60 +577,60 @@ exports[`studio js gives the frozen reference output on the repository documents
 exports[`studio writes the page the cli writes around the body issue 52 1`] = `
 {
   "a.b.md": {
-    "bytes": 1710,
-    "sha256": "df1c365e20a13634668d7696db4bd414e9bfa463ad0b0015f69d59709deebfd3",
+    "bytes": 1854,
+    "sha256": "f8cd79b2556b34e89b331b72b069e3f6befac83d54424b1fd64ae1ef06cf9fbe",
   },
   "code-and-comments.md": {
-    "bytes": 4374,
-    "sha256": "b19047c68335a7acd8a6eb30a60f21576ee01472032deda1a70b3cc3ca48fe0d",
+    "bytes": 4518,
+    "sha256": "067686d400f53a1d2a4ca1054861b51fddf2cf91483037fe178949d2e1bf70e0",
   },
   "depth-without-deep.md": {
-    "bytes": 3083,
-    "sha256": "e948596f382151ef2f11424b85c9f8f8dc6c118f2b6c7ffec2d68a7a484d5b06",
+    "bytes": 3227,
+    "sha256": "0d067e741fc07c7bc18e3445b8c27737a7fc7f8e64838999a12cc58d259779d1",
   },
   "glossary-ja.md": {
-    "bytes": 14926,
-    "sha256": "7166b5c32c9dfece47c1c64231d867d6991aa9c79180c3c850565d5a8702859a",
+    "bytes": 15071,
+    "sha256": "b7c975c51be15136062a16cfd9347208d7b749ab8f629ce1fae10bd773e7f2e6",
   },
   "lang-and-depth.md": {
-    "bytes": 7134,
-    "sha256": "e192da6f3b18838914f3bbc3c6e300f68aded41b96b911493f1b02168c7cd327",
+    "bytes": 7279,
+    "sha256": "c1fc9295517461c0a8a3c581ca2e62e8b77ec098eb38878a36676b857a8e95ee",
   },
   "lang-fr.md": {
-    "bytes": 3061,
-    "sha256": "f80bd13d06b222da116581e349b1146bae4ad66963ee6983fa3bbf946d3de338",
+    "bytes": 3205,
+    "sha256": "04a136d4d4ce81a58cd6c765bb0d21070da02d4dcaf1cd87d0cad17d83cfc8ef",
   },
   "no-heading.md": {
-    "bytes": 1730,
-    "sha256": "a7ec9dd9f86c4679426214e080dbb93d84b5a40e000037142e3e846118e04fd4",
+    "bytes": 1874,
+    "sha256": "d5e77db4855f094da950a47451f9d33d7e2be33a4918101eb022bb43921626da",
   },
   "quoted.md": {
-    "bytes": 3235,
-    "sha256": "d012c4ae09cbccc0ccf1db0df6636e66278d643703d99f94a417f75da5908329",
+    "bytes": 3379,
+    "sha256": "0b940effa715df91145e3a9d38d2c23b576b8e93606c1f211a3d4759bdc38b1d",
   },
   "references.md": {
-    "bytes": 3629,
-    "sha256": "7a835cbe5422efde32bf537cdce736de4d5aa32a01175eb5a8215712cc60cd91",
+    "bytes": 3773,
+    "sha256": "34cdafe792b13a2639292e6810ac5ad31a9e8d441643fbcd0c6ddc7cf6fbb091",
   },
   "tip-only.md": {
-    "bytes": 2223,
-    "sha256": "92aa95a9189ee4c3411ee8c8aae7382a6089e42a0285d24f936c1f932c2b77a4",
+    "bytes": 2367,
+    "sha256": "a0c31e40adf03a2b19bebfd19a4fb858f1b4560bcb21e43a54cfafb124406079",
   },
   "toc-empty.md": {
-    "bytes": 2382,
-    "sha256": "710e9e326c218a96c4f5cf018609fdd2d3ea49fd3413e691d76507b77cecc8bd",
+    "bytes": 2526,
+    "sha256": "056cab44e4a99f77664cec2331e34d3f13a62fb129bb1aba954dbd48f4e7de79",
   },
   "toc-forced.md": {
-    "bytes": 2829,
-    "sha256": "0b99010a8463a3a81c6b4c73461f362a82089f6adda6ec2ef0e185cc0ead10eb",
+    "bytes": 2973,
+    "sha256": "05b49f30b504f235661b0eefebc1b46567892effe6a6b33c75fca49f6ca8cc6c",
   },
   "toc-off.md": {
-    "bytes": 2378,
-    "sha256": "e4c23d76a11e3a164927df740ac379a7a7134eb2f51cc4555e643dd36e238617",
+    "bytes": 2522,
+    "sha256": "fb2568f35d6fc80e4374d5ade64be5673edb34bee587b2e7c544ed5ed3bc52f7",
   },
   "views.md": {
-    "bytes": 3224,
-    "sha256": "c341499752ca851d86b3a9610a3f897c933c984a58b46acd9c10b82af568f191",
+    "bytes": 3368,
+    "sha256": "52a1c16fd90b990f9c925becba40331a613ccd0780320ee0e2b91c8180fb385c",
   },
 }
 `;

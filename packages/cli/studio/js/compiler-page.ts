@@ -52,6 +52,7 @@ type Page = PageFrame & ImageContext & {
   secNum: number;
   chkSeq: number;
   tipSeq: number;
+  flowSeq: number;
   pendingSearch: SearchEntry | null;
   renderBlocks: (lines: string[]) => string;
 };

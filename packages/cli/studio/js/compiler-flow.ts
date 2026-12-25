@@ -7,6 +7,7 @@ type FlowEdge = { from: number; to: number; label: string; back?: boolean };
 type FlowGraph = { nodes: FlowNode[]; edges: FlowEdge[] };
 type FlowGraphBuild = { nodes: FlowNode[]; ids: Map<string, number>; edges: Map<string, { from: number; to: number; labels: string[] }> };
 type Point = { readonly x: number; readonly y: number };
+type FlowPicture = { readonly width: number; readonly height: number; readonly parts: readonly string[] };
 
 const _FLOW_BOX_HEIGHT = 54;
 const _FLOW_SLOT = _FLOW_BOX_HEIGHT + 24;
@@ -50,16 +51,17 @@ function _drawFlowRow(parts: string[], [nodes, edges]: FlowRow, top: number): nu
   }
   return left;
 }
-function _flowSvg(rows: readonly FlowRow[]): string {
+function _flowPicture(rows: readonly FlowRow[]): FlowPicture {
   const parts: string[] = [];
   let top = 16, width = 0;
   for (const row of rows) {
     width = Math.max(width, _drawFlowRow(parts, row, top) + 16);
     top += _FLOW_BOX_HEIGHT + 24;
   }
-  const height = top - 8;
-  return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${parts.join('')}</svg>`;
+  return { width, height: top - 8, parts };
 }
+const _flowRowWords = ([nodes, edges]: FlowRow): string => nodes.map(([text, sub], position) => `${text}${sub ? `, ${sub}` : ''}${edges[position] ? ` (${edges[position]})` : ''}`).join(' → ');
+const _flowWords = (rows: readonly FlowRow[]): string => rows.map(row => _flowRowWords(row)).join('; ');
 function _flowRepeats(rows: readonly FlowRow[]): boolean {
   const names = rows.flatMap(([nodes]) => nodes.map(([text]) => text)).filter(Boolean);
   return new Set(names).size < names.length;
@@ -88,4 +90,4 @@ function _flowGraph(rows: readonly FlowRow[]): FlowGraph {
   return { nodes: graph.nodes, edges };
 }
 
-export { _FLOW_BOX_HEIGHT, _FLOW_SLOT, _drawFlowNode, _f1, _flowBoxWidth, _flowGraph, _flowRepeats, _flowRow, _flowSvg, type FlowEdge, type FlowGraph, type FlowRow, type Point };
+export { _FLOW_BOX_HEIGHT, _FLOW_SLOT, _drawFlowNode, _f1, _flowBoxWidth, _flowGraph, _flowRepeats, _flowPicture, _flowRow, _flowWords, type FlowEdge, type FlowGraph, type FlowPicture, type FlowRow, type Point };

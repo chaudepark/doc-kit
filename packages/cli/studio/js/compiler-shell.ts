@@ -81,8 +81,8 @@ function _fullHtml(page: PageFrame, shell: PageShell, settings: PageSettings): s
   const csp = _offlinePageCsp([kitJs, ..._inlineScriptBodies(reloadScript), ...trustedScripts]) + (reloadScript ? _RELOAD_STREAM_CSP : '');
   return `<!doctype html>\n<html lang="${_escAttr(shell.lang)}"${shell.depthAttr}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n`
     + `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<title>${_escAttr(shell.title)}</title>\n<style data-doc-kit>${kitCss}</style>\n</head>\n<body>\n`
-    + `<div class="dk-progress" aria-hidden="true"></div>\n<div class="${shell.tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n${_bookNavAt(bookNav, 'dk-book-top')}\n${shell.header}\n${shell.tocHtml}\n`
-    + `<main class="dk-main" id="all">\n${shell.mainHtml}\n</main>\n${_bookNavAt(bookNav, 'dk-book-bottom')}\n</div>\n${_balloonHtml(page, shell.words)}\n${_glossaryDrawerHtml(page, shell.words)}\n`
+    + `<a class="dk-skip" href="#all">${shell.words.skipToMain}</a>\n<div class="dk-progress" aria-hidden="true"></div>\n<div class="${shell.tocHtml ? 'dk-shell dk-shell-toc' : 'dk-shell'}">\n${_bookNavAt(bookNav, 'dk-book-top')}\n${shell.header}\n${shell.tocHtml}\n`
+    + `<main class="dk-main" id="all" tabindex="-1">\n${shell.mainHtml}\n</main>\n${_bookNavAt(bookNav, 'dk-book-bottom')}\n</div>\n${_balloonHtml(page, shell.words)}\n${_glossaryDrawerHtml(page, shell.words)}\n<div class="dk-live" id="dk-live" role="status" aria-live="polite"></div>\n`
     + `${_dataIslandHtml(page)}<script>${kitJs}</` + `script>${reloadScript}\n</body>\n</html>\n`;
 }
 function _assemblePage(page: PageFrame, { bodyHtml, fileName }: PageBody, options: PageOptions): CompiledPage {

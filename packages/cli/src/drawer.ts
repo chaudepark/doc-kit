@@ -31,6 +31,7 @@ showAllGlossaryItems();
 const setGlossaryButtonsExpanded=(expanded:boolean):void=>allMatching('[data-open-glossary]').forEach(button=>markExpanded(button,expanded));
 const scrollToAndFlashGlossaryItem=(list:HTMLElement,glossaryId:string):void=>{
 const item=list.querySelector(`[data-gid="${CSS.escape(glossaryId)}"]`);if(!(item instanceof HTMLElement))return;
+item.tabIndex=-1;item.focus({preventScroll:true});
 item.scrollIntoView({behavior:'smooth',block:'center'});
 restartFlash(item);
 };
@@ -62,7 +63,13 @@ if(!(drawerSearch instanceof HTMLInputElement))return;
 const query=drawerSearch.value.trim().toLowerCase();
 drawerList?.querySelectorAll('.dk-drawer-item').forEach(item=>setHidden(item,!!query&&!(item.getAttribute('data-q')??'').includes(query)));
 };
+const keepTabInsideDrawer=(event:KeyboardEvent):void=>{
+if(event.key!=='Tab'||!drawer||!isOpen(drawer))return;
+const stops=[...drawer.querySelectorAll('button,input')];if(event.shiftKey)stops.reverse();
+const stop=stops.findIndex(element=>element===document.activeElement);if(stop>=0&&stop<stops.length-1)return;
+event.preventDefault();focusIfFocusable(stops[0]??null);
+};
 const listenToDrawerSearch=():void=>drawerSearch?.addEventListener('input',filterGlossaryBySearch);
 const isGlossaryCloser=(target:Element):boolean=>target.closest('[data-close-glossary]')!==null||target===drawerBackdrop;
 const hasDrawer=():boolean=>drawer!==null;
-export { closeDrawer, hasDrawer, isGlossaryCloser, listenToDrawerSearch, openDrawer, toggleDrawer };
+export { closeDrawer, hasDrawer, isGlossaryCloser, keepTabInsideDrawer, listenToDrawerSearch, openDrawer, toggleDrawer };

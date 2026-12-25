@@ -1,8 +1,8 @@
 import { followBalloonMoreLink, hideBalloon, hideBalloonSoonAfterFocusLeaves, hideBalloonSoonAfterMouseLeaves, showBalloonForFocusedTerm, showBalloonForHoveredTerm, togglePinnedBalloon } from './balloon.ts';
 import { syncChecklists } from './checklists.ts';
 import { copyCodeFromButton, filterCards, restoreSavedScale, setScaleFromButton, showPickedPanel } from './controls.ts';
-import { eventElement, isTypingInField } from './dom.ts';
-import { closeDrawer, hasDrawer, isGlossaryCloser, listenToDrawerSearch, toggleDrawer } from './drawer.ts';
+import { elementById, eventElement, focusIfFocusable, isTypingInField } from './dom.ts';
+import { closeDrawer, hasDrawer, isGlossaryCloser, keepTabInsideDrawer, listenToDrawerSearch, toggleDrawer } from './drawer.ts';
 import { followHashWithTabs, followScroll, highlightCurrentTocSection } from './navigation.ts';
 import { focusSearchOnSlash, hideSearchResults, jumpFromSearchHitOrLink, listenToSearchInput } from './search.ts';
 import { cycleSpeechRate, removeSpeakButtonsWithoutSpeech, restoreSavedSpeechRate, speakPage, speakSection, stopSpeak } from './speech.ts';
@@ -13,6 +13,7 @@ type ClickAction=(event:MouseEvent)=>boolean;
 const hasModifierKey=(event:KeyboardEvent):boolean=>event.metaKey||event.ctrlKey||event.altKey;
 const closeEverything=():void=>{hideBalloon();stopSpeak();closeDrawer();hideSearchResults();};
 const printPage=():void=>{closeEverything();print();};
+const skipToMain=(_link:Element,event:Event):void=>{event.preventDefault();focusIfFocusable(elementById('all'));};
 const toggleDrawerOnG=(event:KeyboardEvent):void=>{
 if(event.key!=='g'||!hasDrawer()||hasModifierKey(event)||isTypingInField())return;
 event.preventDefault();toggleDrawer(null);
@@ -20,6 +21,7 @@ event.preventDefault();toggleDrawer(null);
 const handleShortcutKey=(event:KeyboardEvent):void=>{
 if(event.key==='Escape')closeEverything();
 focusSearchOnSlash(event);
+keepTabInsideDrawer(event);
 toggleDrawerOnG(event);
 };
 const actOnClickInside=(selector:string,action:(element:Element,event:MouseEvent)=>void):ClickAction=>event=>{
@@ -50,6 +52,7 @@ actOnClickInside('[data-speech-rate]',cycleSpeechRate),
 actOnClickInside('[data-set-scale]',setScaleFromButton),
 actOnClickInside('[data-print-page]',printPage),
 actOnClickInside('[data-toggle-theme]',toggleTheme),
+actOnClickInside('.dk-skip',skipToMain),
 ];
 const firstClickActionHandles=(clickActions:readonly ClickAction[],event:MouseEvent):boolean=>clickActions.some(action=>action(event));
 const handleClick=async(event:MouseEvent):Promise<void>=>{

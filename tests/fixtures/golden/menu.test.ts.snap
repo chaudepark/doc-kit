@@ -61,23 +61,25 @@ exports[`the no-argument menu asks, runs and opens as recorded (13 typed session
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xQz0mVqSRUfTq5NPdgpTjqspkz9VLPTt27mDXxVHcqQ='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-myWQ/57SMbOzwc9e6WMVa9ICKRg/tuvrspTKANqmNWE='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>New</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
 <body>
+<a class="dk-skip" href="#all">Skip to main content</a>
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
 <header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button><button type="button" data-speech-rate title="Reading speed">Normal</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
 
-<main class="dk-main" id="all">
+<main class="dk-main" id="all" tabindex="-1">
 <p>Text.</p>
 </main>
 
 </div>
 
 
+<div class="dk-live" id="dk-live" role="status" aria-live="polite"></div>
 <script><ENHANCE JS></script>
 </body>
 </html>
@@ -115,23 +117,25 @@ exports[`the no-argument menu asks, runs and opens as recorded (13 typed session
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xQz0mVqSRUfTq5NPdgpTjqspkz9VLPTt27mDXxVHcqQ='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-myWQ/57SMbOzwc9e6WMVa9ICKRg/tuvrspTKANqmNWE='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>New</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
 <body>
+<a class="dk-skip" href="#all">Skip to main content</a>
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
 <header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button><button type="button" data-speech-rate title="Reading speed">Normal</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
 
-<main class="dk-main" id="all">
+<main class="dk-main" id="all" tabindex="-1">
 <p>Text.</p>
 </main>
 
 </div>
 
 
+<div class="dk-live" id="dk-live" role="status" aria-live="polite"></div>
 <script><ENHANCE JS></script>
 </body>
 </html>
@@ -202,23 +206,25 @@ Text.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xQz0mVqSRUfTq5NPdgpTjqspkz9VLPTt27mDXxVHcqQ='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-myWQ/57SMbOzwc9e6WMVa9ICKRg/tuvrspTKANqmNWE='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>Old</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
 <body>
+<a class="dk-skip" href="#all">Skip to main content</a>
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
 <header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button><button type="button" data-speech-rate title="Reading speed">Normal</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>Old</h1></header>
 
-<main class="dk-main" id="all">
+<main class="dk-main" id="all" tabindex="-1">
 <p>Text.</p>
 </main>
 
 </div>
 
 
+<div class="dk-live" id="dk-live" role="status" aria-live="polite"></div>
 <script><ENHANCE JS></script>
 </body>
 </html>
@@ -294,23 +300,25 @@ Text.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xQz0mVqSRUfTq5NPdgpTjqspkz9VLPTt27mDXxVHcqQ='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-myWQ/57SMbOzwc9e6WMVa9ICKRg/tuvrspTKANqmNWE='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>New</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
 <body>
+<a class="dk-skip" href="#all">Skip to main content</a>
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
 <header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button><button type="button" data-speech-rate title="Reading speed">Normal</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
 
-<main class="dk-main" id="all">
+<main class="dk-main" id="all" tabindex="-1">
 <p>Text.</p>
 </main>
 
 </div>
 
 
+<div class="dk-live" id="dk-live" role="status" aria-live="polite"></div>
 <script><ENHANCE JS></script>
 </body>
 </html>
@@ -553,23 +561,25 @@ exports[`the no-argument menu asks, runs and opens as recorded (13 typed session
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xQz0mVqSRUfTq5NPdgpTjqspkz9VLPTt27mDXxVHcqQ='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-myWQ/57SMbOzwc9e6WMVa9ICKRg/tuvrspTKANqmNWE='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>New</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
 <body>
+<a class="dk-skip" href="#all">Skip to main content</a>
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
 <header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button><button type="button" data-speech-rate title="Reading speed">Normal</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>New</h1></header>
 
-<main class="dk-main" id="all">
+<main class="dk-main" id="all" tabindex="-1">
 <p>Text.</p>
 </main>
 
 </div>
 
 
+<div class="dk-live" id="dk-live" role="status" aria-live="polite"></div>
 <script><ENHANCE JS></script>
 </body>
 </html>
