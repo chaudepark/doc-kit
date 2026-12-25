@@ -55,7 +55,7 @@ const _holdImage: InlineStep = (text, run) => (text.includes('![') ? text.replac
 const _buttonHtml = (run: InlineRun, link: readonly [string, string, string | undefined], variant: string): string => run.hold(`<a class="${_buttonClass(variant)}" href="${_linkHref(run.page, link[1])}"${_titleAttr(link[2])}>${link[0]}</a>`);
 const _holdButton: InlineStep = (text, run) => (text.includes('{.btn') ? text.replace(_INLINE_BUTTON_RE, (_: string, ...groups: (string | undefined)[]) => _buttonHtml(run, [groups[0] ?? '', groups[1] ?? '', groups[2]], groups[3] ?? '')) : text);
 const _holdBadge: InlineStep = (text, run) => (text.includes('{.badge}') ? text.replace(/\[([^\[\]]+)\]\{\.badge\}/g, (_: string, label: string) => run.hold(`<span class="dk-badge">${label}</span>`)) : text);
-const _linkHtml = (run: InlineRun, [label, url, title]: readonly [string, string, string | undefined]): string => run.hold(`<a href="${_linkHref(run.page, url)}"${_titleAttr(title)}>${label}</a>`);
+const _linkHtml = (run: InlineRun, [label, url, title]: readonly [string, string, string | undefined]): string => run.hold(`<a${label.trim() === url.trim() ? ' class="dk-url"' : ''} href="${_linkHref(run.page, url)}"${_titleAttr(title)}>${label}</a>`);
 const _holdLink: InlineStep = (text, run) => (text.includes('](') ? text.replace(_INLINE_LINK_RE, (_: string, ...groups: (string | undefined)[]) => _linkHtml(run, [groups[0] ?? '', groups[1] ?? '', groups[2]])) : text);
 const _holdGlossary: InlineStep = (text, run) => (run.style.linkGlossary && run.page.glossRe ? _linkGlossaryTerms(run, text, run.page.glossRe) : text);
 const _hasDash = (text: string): boolean => text.includes('---') || text.includes('—');

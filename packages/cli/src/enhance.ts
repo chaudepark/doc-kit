@@ -12,6 +12,7 @@ import { restoreSavedDepth, setDepthFromButton, toggleDeepBlock } from './views.
 type ClickAction=(event:MouseEvent)=>boolean;
 const hasModifierKey=(event:KeyboardEvent):boolean=>event.metaKey||event.ctrlKey||event.altKey;
 const closeEverything=():void=>{hideBalloon();stopSpeak();closeDrawer();hideSearchResults();};
+const printPage=():void=>{closeEverything();print();};
 const toggleDrawerOnG=(event:KeyboardEvent):void=>{
 if(event.key!=='g'||!hasDrawer()||hasModifierKey(event)||isTypingInField())return;
 event.preventDefault();toggleDrawer(null);
@@ -46,6 +47,7 @@ actOnClickInside('[data-set-depth]',setDepthFromButton),
 actOnClickInside('[data-speak-page]',speakPage),
 actOnClickInside('[data-speak-section]',speakSection),
 actOnClickInside('[data-set-scale]',setScaleFromButton),
+actOnClickInside('[data-print-page]',printPage),
 actOnClickInside('[data-toggle-theme]',toggleTheme),
 ];
 const firstClickActionHandles=(clickActions:readonly ClickAction[],event:MouseEvent):boolean=>clickActions.some(action=>action(event));

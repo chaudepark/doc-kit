@@ -2235,7 +2235,16 @@ a.dk-card:active {
     --mark-line: rgba(180, 118, 12, 0.55);
   }
   .dk-progress, .dk-controls, .dk-toc, .dk-tabs, .dk-btn-ghost, .dk-code-bar .dk-btn, .dk-help, .dk-balloon-pop, .dk-drawer, .dk-drawer-backdrop, .dk-search-wrap, .dk-filters, .dk-speak-sec, .dk-deep-toggle { display: none !important; }
-  .dk-deep-body, .dk-picker-panel { display: block !important; }
+  .dk-picker-panel { display: block !important; }
+  :root[data-depth="simple"] .dk-deep:not(.is-expanded) { display: none; }
+  .dk-callout, .dk-code, .dk-check-wrap { border-color: var(--border-strong); }
+  .dk-callout { border-inline-start-width: 4px; }
+  .dk-mark { border-block-end: 2px solid currentColor; }
+  .dk-main a[href^="http"]:not(.dk-tab, .dk-card, .dk-anchor, .dk-url)::after {
+    content: " (" attr(href) ")";
+    font-size: var(--text-meta);
+    overflow-wrap: anywhere;
+  }
   .dk-main details::details-content { content-visibility: visible; }
   .dk-view { display: block !important; break-before: page; }
   .dk-shell { max-width: none; padding: 0; }

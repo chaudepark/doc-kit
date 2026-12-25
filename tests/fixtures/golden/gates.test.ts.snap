@@ -7,7 +7,7 @@ exports[`built pages carry an offline content security policy and dev pages may 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y=' 'sha256-CNOP+DYYbpZiY2VQHlwOIf+nkK98XXSupapdbh0e+6o='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-buipjnOWqdAA4dZa93pzNU8+cYWLLlMFxEz+vQWmktw=' 'sha256-CNOP+DYYbpZiY2VQHlwOIf+nkK98XXSupapdbh0e+6o='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; connect-src 'self'">
 <title>T</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
@@ -15,7 +15,7 @@ exports[`built pages carry an offline content security policy and dev pages may 
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
-<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>T</h1></header>
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>T</h1></header>
 
 <main class="dk-main" id="all">
 <p>x</p>
@@ -34,7 +34,7 @@ exports[`built pages carry an offline content security policy and dev pages may 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-z9GS9HDLuXiRiO0XL+6srMAc7FSKqgwInuxnGMqrV4Y='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-buipjnOWqdAA4dZa93pzNU8+cYWLLlMFxEz+vQWmktw='; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>T</title>
 <style data-doc-kit><KIT CSS></style>
 </head>
@@ -42,7 +42,7 @@ exports[`built pages carry an offline content security policy and dev pages may 
 <div class="dk-progress" aria-hidden="true"></div>
 <div class="dk-shell">
 
-<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>T</h1></header>
+<header class="dk-header"><div class="dk-topbar"><div class="dk-eyebrow"><span class="dk-readtime" data-mins-full="1" data-mins-simple="1">~1 min read</span></div><div class="dk-controls"><div class="dk-seg" role="group" aria-label="Text size"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div><div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="Read page aloud">Listen</button></div><div class="dk-seg"><button type="button" data-print-page>Print</button></div><div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="Toggle light theme">Light</button></div></div></div><h1>T</h1></header>
 
 <main class="dk-main" id="all">
 <p>x</p>

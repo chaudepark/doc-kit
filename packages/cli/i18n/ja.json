@@ -327,6 +327,7 @@
   "page.chrome.onThisPage": "目次",
   "page.chrome.openGlossary": "用語集を開く（{count}語・gキー）",
   "page.chrome.overview": "一覧",
+  "page.chrome.print": "印刷",
   "page.chrome.readPageAloud": "ページ全体を読み上げる",
   "page.chrome.readingDepth": "詳しさの切替",
   "page.chrome.readingTime": "約 {mins} 分で読めます",

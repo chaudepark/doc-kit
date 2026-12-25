@@ -327,6 +327,7 @@
   "page.chrome.onThisPage": "On this page",
   "page.chrome.openGlossary": "Open glossary ({count} terms, key g)",
   "page.chrome.overview": "Overview",
+  "page.chrome.print": "Print",
   "page.chrome.readPageAloud": "Read page aloud",
   "page.chrome.readingDepth": "Reading depth",
   "page.chrome.readingTime": "~{mins} min read",
