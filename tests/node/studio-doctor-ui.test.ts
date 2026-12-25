@@ -24,9 +24,9 @@ function marksOf(value: unknown): Mark[] {
 
 function assertTheFindingsAreListedByLine({ byId }: Studio): void {
   const [docButton, docTitle, docBody] = [byId('btn-doctor'), byId('doc-pop-title'), byId('doc-pop-body')];
-  assert.equal(docButton.textContent, 'Doctor · 2 件');
+  assert.equal(docButton.textContent, '読みやすさ · 2 件');
   assert.ok(docButton.classList.contains('warn'));
-  assert.equal(docTitle.textContent, 'doc-kit Doctor — 指摘 2 件');
+  assert.equal(docTitle.textContent, '読みやすさ — 指摘 2 件');
   assert.ok(!/\/100|Score|· [A-D]\b/.test(docButton.textContent + docTitle.textContent + docBody.innerHTML), 'no score and no grade');
   assert.deepEqual([...docBody.querySelectorAll('button.st-pop-line')].map(lineButtonOf), [['button', '3', '3 行目'], ['button', '5', '5 行目']], 'each line is a button that moves the caret there');
   assert.ok(docBody.textContent.includes('見出し階層が飛んでいます（h1 → h4: Skipped）'), docBody.textContent);
@@ -40,7 +40,7 @@ function assertTheDoctorShowsFindingsByLine(studio: Studio): void {
   assertTheFindingsAreListedByLine(studio);
   studio.call('updateDoctor', '# 題名\n\n短いメモです。\n');
   const docButton = studio.byId('btn-doctor');
-  assert.equal(docButton.textContent, 'Doctor ✓');
+  assert.equal(docButton.textContent, '読みやすさ ✓');
   assert.ok(!docButton.classList.contains('warn'));
   assert.ok(studio.byId('doc-pop-body').querySelector('.st-pop-ok'));
 }

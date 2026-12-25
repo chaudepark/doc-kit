@@ -186,14 +186,14 @@ button, input, select, textarea { font-family: inherit; }
 .st-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
 
 .st-ribbon {
-  display: flex; align-items: center; justify-content: space-between; gap: .35rem;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem;
   padding: .3rem .625rem; background: var(--s1); border-bottom: 1px solid var(--bd); user-select: none;
 }
 .st-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .st-tool {
   display: inline-flex; align-items: center; justify-content: center; gap: .25rem;
   height: 26px; padding: 0 .45rem; border-radius: 5px; border: 1px solid transparent;
-  background: transparent; color: var(--fg2); font: 500 .75rem/1 var(--sans); cursor: pointer; transition: all var(--ease);
+  background: transparent; color: var(--fg2); font: 500 .75rem/1 var(--sans); white-space: nowrap; cursor: pointer; transition: all var(--ease);
 }
 .st-tool:hover:not(:disabled) { background: var(--s2); border-color: var(--bd); color: var(--fg); }
 .st-tool:active:not(:disabled) { transform: scale(.96); }

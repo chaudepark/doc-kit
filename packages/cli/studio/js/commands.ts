@@ -20,6 +20,7 @@ type StudioCommand = {
   readonly id: string;
   readonly group: string;
   readonly keys?: readonly string[];
+  readonly keywords?: string;
   readonly menu?: boolean;
   readonly palette?: boolean;
   readonly when?: () => boolean;
@@ -64,7 +65,7 @@ const COMMANDS: readonly StudioCommand[] = [
   { id: 'edit-find-project', group: 'find', keys: ['mod+shift+f'], menu: true, when: HOST.desktop, unavailable: 'unavailable.projectSearch', run: openProjectSearch },
   { id: 'edit-undo', group: 'edit', keys: ['mod+z'], menu: true, keyWhen: undoKeysApply, run: () => (inTextField() ? document.execCommand('undo') : doUndo()) },
   { id: 'edit-redo', group: 'edit', keys: ['mod+shift+z', 'mod+y'], menu: true, keyWhen: undoKeysApply, run: () => (inTextField() ? document.execCommand('redo') : doRedo()) },
-  { id: 'file-save', group: 'file', keys: ['mod+s'], menu: true, run: () => saveFile() },
+  { id: 'file-save', group: 'file', keys: ['mod+s'], keywords: 'markdown', menu: true, run: () => saveFile() },
   { id: 'file-save-as', group: 'file', keys: ['mod+shift+s'], menu: true, run: saveFileAs },
   { id: 'file-open', group: 'file', keys: ['mod+o'], menu: true, run: openFile },
   { id: 'file-open-folder', group: 'file', keys: ['mod+shift+o'], menu: true, when: HOST.folders, unavailable: 'unavailable.folders', run: openFolder },
@@ -116,7 +117,7 @@ const commandForKey = (event: KeyboardEvent): StudioCommand | null => COMMANDS.f
 function paletteCommands(): PaletteItem[] {
   return COMMANDS
     .filter(command => command.palette !== false && commandAvailable(command))
-    .map(command => ({ label: commandLabel(command), group: uiText(`group.${command.group}`), kbd: formatKeys(command.keys?.[0]), run: () => runCommand(command.id) }));
+    .map(command => ({ label: commandLabel(command), group: uiText(`group.${command.group}`), kbd: formatKeys(command.keys?.[0]), kw: `${command.id} ${command.keywords ?? ''}`, run: () => runCommand(command.id) }));
 }
 
 function commandOfElement(element: Element): StudioCommand | undefined {

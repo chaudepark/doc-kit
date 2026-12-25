@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
 import { callMethod, listOf, liveRecord, textOf } from './schemas/studio-values.ts';
 import { type DesktopInvoke, type Studio, withStudio } from './studio-dom.ts';
-import { editorOf } from './studio-fields.ts';
+import { editorOf, inputById } from './studio-fields.ts';
 
 type HostCheck = (studio: Studio) => void;
 
@@ -33,8 +33,29 @@ function assertThePaletteHidesProjectSearch(studio: Studio): void {
   const commands = listOf(studio.call('paletteCommands'), 'the palette commands').map(command => liveRecord(command, 'a palette command'));
   const labels = commands.map(command => textOf(command['label'], 'a palette label'));
   assert.ok(!labels.some(label => label.includes('横断検索')), 'palette must hide project search outside the desktop app');
-  assert.ok(labels.includes('単一 HTML として書き出す'));
-  assert.strictEqual(commands.find(command => command['label'] === '単一 HTML として書き出す')?.['kbd'], studio.call('formatKeys', 'mod+shift+e'));
+  assert.ok(labels.includes('配れるページを保存'));
+  assert.strictEqual(commands.find(command => command['label'] === '配れるページを保存')?.['kbd'], studio.call('formatKeys', 'mod+shift+e'));
+}
+
+const PALETTE_SEARCHES: readonly (readonly [query: string, label: string])[] = [
+  ['html', '配れるページを保存'],
+  ['配れる', '配れるページを保存'],
+  ['PDF', '印刷 / PDF で保存'],
+  ['印刷', '印刷 / PDF で保存'],
+  ['markdown', '下書きを保存'],
+  ['下書き', '下書きを保存'],
+  ['doctor', '読みやすさチェックを開閉'],
+  ['読みやすさ', '読みやすさチェックを開閉'],
+];
+
+function paletteLabelsFor(studio: Studio, query: string): (string | null | undefined)[] {
+  inputById(studio, 'cmd-in').value = query;
+  studio.call('renderCmdList');
+  return [...studio.byId('cmd-list').querySelectorAll('.st-cmd-item')].map(item => item.firstElementChild?.textContent);
+}
+
+function assertThePaletteFindsPlainAndTechnicalWords(studio: Studio): void {
+  for (const [query, label] of PALETTE_SEARCHES) assert.ok(paletteLabelsFor(studio, query).includes(label), `"${query}" finds ${label}`);
 }
 
 function assertTheOpenPaletteLeavesUndoAlone(studio: Studio): void {
@@ -52,6 +73,7 @@ function assertTheBrowserRunsEveryShortcut(studio: Studio): void {
   assert.strictEqual(byId('btn-doctor').getAttribute('aria-expanded'), 'true');
   for (const desktopOnly of ['file-open-folder', 'edit-find-project']) assert.strictEqual(commandAvailable(studio, desktopOnly), false);
   assertThePaletteHidesProjectSearch(studio);
+  assertThePaletteFindsPlainAndTechnicalWords(studio);
   assertTheOpenPaletteLeavesUndoAlone(studio);
 }
 

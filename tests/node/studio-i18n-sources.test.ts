@@ -54,7 +54,7 @@ test('studio scripts hold no user-facing text of their own', () => {
 });
 
 const HTML_TEXT_THAT_IS_MARKUP_KEYS_OR_THE_PRODUCT_NAME = new Set([
-  'doc-kit', 'doc-kit Studio', 'H2', 'B', 'Aa', '.html', '⌘K', '⌘P', '⌘O', '⇧⌘O', '⇧⌘S', '⌘N',
+  'doc-kit', 'doc-kit Studio', 'Aa', '.html', '⌘K', '⌘P', '⌘O', '⇧⌘O', '⇧⌘S', '⌘N',
   ':::analogy', ':::steps', ':::warn', ':::info', ':::ba', ':::glossary',
 ]);
 const HTML_ATTRIBUTES_PEOPLE_READ = ['title', 'aria-label', 'placeholder', 'alt'];
@@ -71,6 +71,34 @@ function assertThePageHoldsNoWordsOfItsOwn(markup: string): void {
   const filledElementsWithText = [...markup.matchAll(/<([a-z][\w-]*)\b[^>]*\sdata-i18n="[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)].filter(([, , inner]) => inner !== '').map(([whole]) => whole);
   assert.deepEqual(filledElementsWithText, [], 'an element filled from the catalog is empty in the page');
 }
+
+const JARGON = /HTML|Markdown|Doctor|Workspace|ワークスペース|エクスポート|コマンド|Command/i;
+const PRIMARY_CONTROL_KEY = /^(studio\.(export|menu|command|doctor|palette|ribbon|save|group)\.|studio\.sidebar\.title$|desktop\.menu\.)/;
+
+test('studio and desktop primary controls speak plain language with no developer jargon issue 167', () => {
+  for (const [lang, entries] of Object.entries(CATALOGS)) {
+    const jargon = Object.entries(entries).filter(([key, text]) => PRIMARY_CONTROL_KEY.test(key) && JARGON.test(text));
+    assert.deepEqual(jargon, [], `${lang} primary controls`);
+  }
+});
+
+test('desktop menu items say what the studio commands say issue 167', () => {
+  for (const [lang, entries] of Object.entries(CATALOGS)) {
+    const menu = Object.entries(entries).filter(([key]) => /^desktop\.menu\.[a-z]+-[a-z-]+$/.test(key) && !key.startsWith('desktop.menu.app-'));
+    assert.ok(menu.length > 20, lang);
+    for (const [key, text] of menu) assert.equal(text, entries[key.replace('desktop.menu.', 'studio.command.')], `${lang} ${key}`);
+  }
+});
+
+const FORMAT_BUTTONS = ['h2', 'bold', 'mark', 'code', 'ruby', 'kbd'];
+
+test('every ribbon format button shows a word and a tooltip from the catalogs issue 167', () => {
+  const tools = [...studioPageMarkup().matchAll(START_TAG)].map(([, , rest = '']) => attributesOf(rest)).filter(attrs => attrs['class'] === 'st-tool');
+  const textOf = (lang: 'en' | 'ja', insert: string, attribute: string): string | undefined => CATALOGS[lang][`studio.${tools.find(attrs => attrs['data-ins'] === insert)?.[attribute]}`];
+  assert.deepEqual(FORMAT_BUTTONS.map(insert => textOf('ja', insert, 'data-i18n')), ['見出し', '太字', 'マーカー', 'コード', 'ふりがな', 'キー']);
+  assert.deepEqual(FORMAT_BUTTONS.map(insert => textOf('en', insert, 'data-i18n')), ['Heading', 'Bold', 'Highlight', 'Code', 'Ruby', 'Key']);
+  for (const insert of FORMAT_BUTTONS) assert.ok(textOf('ja', insert, 'data-i18n-title') && textOf('en', insert, 'data-i18n-title'), `${insert} has a tooltip`);
+});
 
 test('the studio page holds no text of its own: every word comes from the catalogs at runtime', () => {
   assertThePageHoldsNoWordsOfItsOwn(studioPageMarkup());
