@@ -39,7 +39,7 @@ interface ReadingPage {
 
 function readerScaleFontFactorsOfKitCss(): Record<string, number> {
   const css = read('packages/cli/src/kit.css');
-  const scaled = [...css.matchAll(/:root\[data-scale="(lg|xl)"\]\s*\{[^}]*font-size:\s*([0-9.]+)%/g)].map(([, scale = '', percent]) => [scale, Number(percent) / 100] as const);
+  const scaled = [...css.matchAll(/:root\[data-scale="(lg|xl|xxl)"\]\s*\{[^}]*font-size:\s*([0-9.]+)%/g)].map(([, scale = '', percent]) => [scale, Number(percent) / 100] as const);
   return { md: 1, ...Object.fromEntries(scaled) };
 }
 
@@ -105,7 +105,7 @@ function pageAt(geometry: Geometry, html: string): ReadingPage {
 }
 
 const READING_ZOOMS = [1, 0.9, 1.1, 1.25, 1.5, 1.75];
-const READING_SCREENS = [1, 2].flatMap(screenDpr => ['md', 'lg', 'xl'].map(scale => ({ screenDpr, scale })));
+const READING_SCREENS = [1, 2].flatMap(screenDpr => ['md', 'lg', 'xl', 'xxl'].map(scale => ({ screenDpr, scale })));
 const READING_CONTENT_HEIGHTS = [2400.3, 2999.7, 4321.55];
 const readingScreensAt = (zoom: number): Screen[] => READING_SCREENS.map(screen => ({ zoom, ...screen }));
 const contentsOn = (screen: Screen): Omit<Geometry, 'fontFactors'>[] => READING_CONTENT_HEIGHTS.map(contentCssPx => ({ contentCssPx, windowHeight: 777, ...screen }));

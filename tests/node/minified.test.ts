@@ -53,7 +53,7 @@ const STUDIO_DIR = `${REPO}/packages/cli/studio`;
 const read = (file: string): string => fs.readFileSync(file, 'utf-8');
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf-8');
 const ENHANCE_SOURCE = withReaderText(pageScriptJs().replace(/\n+$/, ''));
-const PAGE_SCRIPT_BUDGET = { raw: 13_400, gzip: 5_200 };
+const PAGE_SCRIPT_BUDGET = { raw: 13_700, gzip: 5_300 };
 const BUDGET_SLACK = 0.02;
 const STUDIO_BUNDLE_OF_THE_SOURCES = '(() => {\n' + catalogsDeclaration() + studioJsModules(STUDIO_DIR).map(name => classicScriptSource(studioModuleJs(name))).join('\n') + '\n})();';
 

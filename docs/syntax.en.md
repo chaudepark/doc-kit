@@ -16,7 +16,7 @@ English | [日本語](syntax.md)
 
 ## 1. Frontmatter & 3-Point Summary (`:::tldr`)
 
-Start your file with an optional `---` frontmatter block for the eyebrow `badge` and executive `lead`. The top reader bar (`A / A+ / A++`, `Listen`, `Light / Dark`, and `Simple | Full` when the page has `:::deep` or `:::simple`) is generated automatically.
+Start your file with an optional `---` frontmatter block for the eyebrow `badge` and executive `lead`. The top reader bar (`A / A+ / A++ / A+++`, `Listen`, `Light / Dark`, and `Simple | Full` when the page has `:::deep` or `:::simple`) is generated automatically.
 
 ```markdown
 ---

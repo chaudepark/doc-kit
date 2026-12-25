@@ -169,8 +169,8 @@ test('every kit css hook is one something emits', () => {
   const css = read(SRC_CSS).replace(/\/\*[\s\S]*?\*\//g, '');
   const emitted = emittedBy(hookProducers().map(read).join('\n'));
   assert.deepEqual([...kitCssHooks(css)].sort().filter(hook => !emitted(hook)), [], 'packages/cli/src/kit.css styles hooks nothing emits');
-  const readerFontScales = ['lg', 'xl'].map(scale => declarations(read(SRC_CSS), `:root[data-scale="${scale}"]`)['font-size']);
-  assert.deepEqual(readerFontScales, ['112.5%', '125%'], 'the reader font scales are 100% / 112.5% / 125%');
+  const readerFontScales = ['lg', 'xl', 'xxl'].map(scale => declarations(read(SRC_CSS), `:root[data-scale="${scale}"]`)['font-size']);
+  assert.deepEqual(readerFontScales, ['115%', '130%', '150%'], 'the reader font scales are 100% / 115% / 130% / 150%');
 });
 
 const PRODUCT_JS_DIRS = ['packages/cli/cli', 'packages/cli/bin', 'packages/cli/studio/js', 'packages/cli/src', 'packages/cli/assets'];
@@ -248,7 +248,7 @@ test('long toc entries wrap inside the column at every reader size issue 130', (
   const css = read(SRC_CSS);
   assert.equal(declarations(css, '.dk-toc')['overflow-wrap'], 'anywhere', 'a long URL or ID in a heading must break inside the TOC column, not run past it');
   assert.equal(declarations(css, '.dk-toc ol')['grid-template-columns'], 'minmax(0, 1fr)', "one long entry must not widen the TOC list's track past the column");
-  assert.match(declarations(css, ':root')['--toc-width'] ?? '', /^[0-9.]+rem$/, 'the TOC column scales with the reader size (A / A+ / A++)');
+  assert.match(declarations(css, ':root')['--toc-width'] ?? '', /^[0-9.]+rem$/, 'the TOC column scales with the reader size (A / A+ / A++ / A+++)');
 });
 
 test('inline code in a table keeps its tokens whole and a table too wide for them scrolls issue 142', () => {

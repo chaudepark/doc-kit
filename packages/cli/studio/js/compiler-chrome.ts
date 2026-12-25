@@ -4,7 +4,7 @@ import type { PageFrame } from './compiler-page.ts';
 import { _readingMinutes } from './compiler-source.ts';
 
 type PageChrome = {
-  readingDepth: string; simpleView: string; fullView: string; terms: string; listen: string; readPageAloud: string; print: string; lightTheme: string;
+  readingDepth: string; simpleView: string; fullView: string; terms: string; listen: string; readPageAloud: string; speechRate: string; speechNormal: string; print: string; lightTheme: string;
   toggleLightTheme: string; textSize: string; overview: string; allOnOnePage: string; views: string; searchPage: string; searchResults: string;
   onThisPage: string; glossaryShortcut: string; seeInGlossary: string; glossaryUse: string; filterTerms: string; close: string;
   readingTime: (mins: number) => string;
@@ -17,7 +17,8 @@ const _pageChromeText = (lang: string, key: string, params?: CatalogParams): str
 const _PAGE_CHROME_BY_LANGUAGE = new Map<string, PageChrome>();
 const _pageChromeIn = (lang: string): PageChrome => ({
   readingDepth: _pageChromeText(lang, 'readingDepth'), simpleView: _pageChromeText(lang, 'simpleView'), fullView: _pageChromeText(lang, 'fullView'),
-  terms: _pageChromeText(lang, 'terms'), listen: _pageChromeText(lang, 'listen'), readPageAloud: _pageChromeText(lang, 'readPageAloud'), print: _pageChromeText(lang, 'print'),
+  terms: _pageChromeText(lang, 'terms'), listen: _pageChromeText(lang, 'listen'), readPageAloud: _pageChromeText(lang, 'readPageAloud'),
+  speechRate: _pageChromeText(lang, 'speechRate'), speechNormal: _pageChromeText(lang, 'speechNormal'), print: _pageChromeText(lang, 'print'),
   lightTheme: _pageChromeText(lang, 'lightTheme'), toggleLightTheme: _pageChromeText(lang, 'toggleLightTheme'), textSize: _pageChromeText(lang, 'textSize'),
   overview: _pageChromeText(lang, 'overview'), allOnOnePage: _pageChromeText(lang, 'allOnOnePage'), views: _pageChromeText(lang, 'views'),
   searchPage: _pageChromeText(lang, 'searchPage'), searchResults: _pageChromeText(lang, 'searchResults'), onThisPage: _pageChromeText(lang, 'onThisPage'),
@@ -86,8 +87,8 @@ function _glossaryControlHtml(page: PageFrame, view: PageView): string {
 function _controlsHtml(page: PageFrame, view: PageView): string {
   const { words } = view;
   return `<div class="dk-controls">${_depthControlHtml(page, view)}${_glossaryControlHtml(page, view)}`
-    + `<div class="dk-seg" role="group" aria-label="${words.textSize}"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="112.5%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="125%">A++</button></div>`
-    + `<div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="${words.readPageAloud}">${words.listen}</button></div>`
+    + `<div class="dk-seg" role="group" aria-label="${words.textSize}"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div>`
+    + `<div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="${words.readPageAloud}">${words.listen}</button><button type="button" data-speech-rate title="${words.speechRate}">${words.speechNormal}</button></div>`
     + `<div class="dk-seg"><button type="button" data-print-page>${words.print}</button></div>`
     + `<div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="${words.toggleLightTheme}">${words.lightTheme}</button></div></div>`;
 }

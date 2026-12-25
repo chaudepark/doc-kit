@@ -5,7 +5,7 @@ import { eventElement, isTypingInField } from './dom.ts';
 import { closeDrawer, hasDrawer, isGlossaryCloser, listenToDrawerSearch, toggleDrawer } from './drawer.ts';
 import { followHashWithTabs, followScroll, highlightCurrentTocSection } from './navigation.ts';
 import { focusSearchOnSlash, hideSearchResults, jumpFromSearchHitOrLink, listenToSearchInput } from './search.ts';
-import { removeSpeakButtonsWithoutSpeech, speakPage, speakSection, stopSpeak } from './speech.ts';
+import { cycleSpeechRate, removeSpeakButtonsWithoutSpeech, restoreSavedSpeechRate, speakPage, speakSection, stopSpeak } from './speech.ts';
 import { followOsThemeChanges, restoreSavedTheme, showTheme, toggleTheme } from './theme.ts';
 import { restoreSavedDepth, setDepthFromButton, toggleDeepBlock } from './views.ts';
 
@@ -46,6 +46,7 @@ actOnClickInside('[data-deep-peek]',toggleDeepBlock),
 actOnClickInside('[data-set-depth]',setDepthFromButton),
 actOnClickInside('[data-speak-page]',speakPage),
 actOnClickInside('[data-speak-section]',speakSection),
+actOnClickInside('[data-speech-rate]',cycleSpeechRate),
 actOnClickInside('[data-set-scale]',setScaleFromButton),
 actOnClickInside('[data-print-page]',printPage),
 actOnClickInside('[data-toggle-theme]',toggleTheme),
@@ -70,7 +71,7 @@ listenToDocument('keydown',handleShortcutKey);
 listenToDocument('click',handleClick);
 };
 const restoreSavedSettings=():void=>{
-try{restoreSavedScale();restoreSavedTheme();restoreSavedDepth();}catch{}
+try{restoreSavedScale();restoreSavedTheme();restoreSavedDepth();restoreSavedSpeechRate();}catch{}
 };
 const enhancePage=():void=>{
 listenToDrawerSearch();

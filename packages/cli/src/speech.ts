@@ -1,12 +1,27 @@
 import { allMatching, firstMatching } from './dom.ts';
 import { readerText } from './reader-text.ts';
+import { saveSetting, savedSetting } from './schemas/saved-settings.ts';
 import { isSimpleView } from './views.ts';
 
 const speech='speechSynthesis'in window?window.speechSynthesis:null;
 const removeSpeakButtonsWithoutSpeech=():void=>{
 if(speech)return;
-allMatching('[data-speak-page],[data-speak-section]').forEach(element=>element.remove());
+allMatching('[data-speak-page],[data-speak-section],[data-speech-rate]').forEach(element=>element.remove());
 };
+type SpeechRate=readonly[rate:number,label:'speechSlow'|'speechNormal'|'speechFast'];
+const NORMAL_RATE:SpeechRate=[1,'speechNormal'];
+const SPEECH_RATES:readonly SpeechRate[]=[[0.8,'speechSlow'],NORMAL_RATE,[1.25,'speechFast']];
+let speechRate=NORMAL_RATE;
+const showSpeechRate=(rate:SpeechRate|undefined):void=>{
+if(!rate)return;
+speechRate=rate;
+allMatching('[data-speech-rate]').forEach(button=>button.textContent=readerText(rate[1]));
+};
+const cycleSpeechRate=():void=>{
+showSpeechRate(SPEECH_RATES[(SPEECH_RATES.indexOf(speechRate)+1)%SPEECH_RATES.length]);
+saveSetting('dk-speech-rate',String(speechRate[0]));
+};
+const restoreSavedSpeechRate=():void=>showSpeechRate(SPEECH_RATES.find(([rate])=>String(rate)===savedSetting('dk-speech-rate')));
 let speakButton:Element|null=null,blockBeingRead:Element|null=null,blocksToRead:Element[]=[];
 const unmarkBlockBeingRead=():void=>{
 if(!blockBeingRead)return;
@@ -54,7 +69,7 @@ block.scrollIntoView({behavior:'smooth',block:'nearest'});
 };
 const utteranceReading=(block:Element):SpeechSynthesisUtterance=>{
 const utterance=new SpeechSynthesisUtterance(textToRead(block));
-utterance.lang=readerText('speechLang');utterance.rate=1.0;
+utterance.lang=readerText('speechLang');utterance.rate=speechRate[0];
 utterance.onend=()=>speakNext();utterance.onerror=()=>stopSpeak();
 return utterance;
 };
@@ -73,4 +88,4 @@ speakNext();
 };
 const speakPage=(speakPageButton:Element):void=>startSpeak(speakPageButton,null);
 const speakSection=(speakSectionButton:Element):void=>startSpeak(speakSectionButton,speakSectionButton.closest('h2'));
-export { removeSpeakButtonsWithoutSpeech, speakPage, speakSection, stopSpeak };
+export { cycleSpeechRate, removeSpeakButtonsWithoutSpeech, restoreSavedSpeechRate, speakPage, speakSection, stopSpeak };

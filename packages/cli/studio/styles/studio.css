@@ -355,3 +355,9 @@ button, input, select, textarea { font-family: inherit; }
 
 @keyframes popIn { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-contrast: more) { :root { --bd: var(--bd3); --bd2: var(--mut); --mut: var(--fg2); --acc-bd: var(--acc); } }
+@media (forced-colors: active) {
+  .st-seg button { border: 1px solid ButtonText; }
+  .st-seg button[aria-pressed="true"], .st-foot-btn[aria-pressed="true"], .st-side-item.active, .st-menu-item.active, .st-cmd-item.active { forced-color-adjust: none; color: HighlightText; background: Highlight; border-color: Highlight; }
+  :focus-visible { outline-color: Highlight; }
+}

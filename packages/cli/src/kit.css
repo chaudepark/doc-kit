@@ -140,8 +140,20 @@
   }
 }
 
-:root[data-scale="lg"] { font-size: 112.5%; }
-:root[data-scale="xl"] { font-size: 125%; }
+:root[data-scale="lg"] { font-size: 115%; }
+:root[data-scale="xl"] { font-size: 130%; }
+:root[data-scale="xxl"] { font-size: 150%; }
+
+@media (prefers-contrast: more) {
+  :root:root {
+    --border-subtle: var(--border-strong);
+    --border-strong: var(--ink-muted);
+    --ink-muted: var(--ink-secondary);
+    --accent-border: var(--accent);
+    --focus-ring: var(--accent);
+  }
+  .dk-seg button[aria-pressed="true"] { outline: 1px solid currentColor; }
+}
 
 *,
 *::before,
@@ -458,6 +470,7 @@ body {
 
 .dk-controls {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
 }
@@ -498,6 +511,25 @@ body {
 .dk-seg button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--accent-surface);
+}
+
+@media (pointer: coarse) {
+  .dk-seg button {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .dk-seg button { border: 1px solid ButtonText; }
+  .dk-seg button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  :focus-visible { outline-color: Highlight; }
+  .dk-callout, .dk-analogy { border-color: CanvasText; }
 }
 
 .dk-count {

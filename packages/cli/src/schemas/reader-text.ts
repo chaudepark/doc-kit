@@ -1,6 +1,6 @@
 import { fieldOf, isObject, parsedJsonOrEmptyObject, textOf } from './page-data.ts';
 
-type ReaderTextKey='switchToDark'|'switchToLight'|'hideDeepBlock'|'showDeepBlock'|'readingTime'|'simpleViewNotice'|'fullViewNotice'|'listen'|'stopListening'|'speechLang'|'noSearchMatches'|'copied'|'checklistProgress';
+type ReaderTextKey='switchToDark'|'switchToLight'|'hideDeepBlock'|'showDeepBlock'|'readingTime'|'simpleViewNotice'|'fullViewNotice'|'listen'|'stopListening'|'speechLang'|'noSearchMatches'|'copied'|'checklistProgress'|'speechSlow'|'speechNormal'|'speechFast';
 const READER_TEXT_JSON='__READER_TEXT__';
 const readerTextsOfLanguage=(lang:string):unknown=>{
 const readerText=parsedJsonOrEmptyObject(READER_TEXT_JSON),byLanguage=fieldOf(readerText,'byLanguage');
