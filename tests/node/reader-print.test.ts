@@ -44,9 +44,10 @@ test('the print button closes the glossary drawer, then prints the page', async 
   await view.happyDOM.close();
 });
 
-test('paper keeps the glossary the page shows and hides the controls', () => {
+test('paper keeps the glossary the page shows and drops the screen-only controls, sidebar and overlays', () => {
   const printRules = read(KIT_CSS).split(PRINT)[1] ?? '';
-  assert.match(printRules, /\.dk-controls[^{]*\{ display: none !important; \}/);
+  const hidden = /\n\s*([^{}]*)\{ display: none !important; \}/.exec(printRules)?.[1] ?? '';
+  for (const screenOnly of ['.dk-controls', '.dk-toc', '.dk-tabs', '.dk-search-wrap', '.dk-drawer', '.dk-balloon-pop']) assert.ok(hidden.split(', ').includes(screenOnly), `${screenOnly} stays off paper`);
   assert.doesNotMatch(printRules, /\.dk-glossary\b[^{]*\{[^}]*display:\s*none/);
 });
 
