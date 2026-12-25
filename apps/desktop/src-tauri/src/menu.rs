@@ -137,6 +137,8 @@ fn build_help_menu(app: &AppHandle, lang: Language) -> tauri::Result<Submenu<Wry
     SubmenuBuilder::new(app, title(lang, "help"))
         .item(&item(app, lang, "help-welcome", None)?)
         .item(&item(app, lang, "help-runbook", None)?)
+        .item(&item(app, lang, "template-notice", None)?)
+        .item(&item(app, lang, "template-howto", None)?)
         .build()
 }
 

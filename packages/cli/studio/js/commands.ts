@@ -88,6 +88,8 @@ const COMMANDS: readonly StudioCommand[] = [
   { id: 'help-welcome', group: 'template', menu: true, run: () => loadPreset('guide', uiText('toast.template.guide')) },
   { id: 'template-en', group: 'template', run: () => loadPreset('guide', uiText('toast.template.en'), I18N_BASE_LANGUAGE) },
   { id: 'help-runbook', group: 'template', menu: true, run: () => loadPreset('runbook', uiText('toast.template.runbook')) },
+  { id: 'template-notice', group: 'template', menu: true, run: () => loadPreset('notice') },
+  { id: 'template-howto', group: 'template', menu: true, run: () => loadPreset('howto') },
 ];
 const COMMAND_BY_ID = new Map(COMMANDS.map(command => [command.id, command]));
 

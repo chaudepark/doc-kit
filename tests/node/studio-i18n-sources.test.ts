@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'vitest';
+import { compileMd, diagnoseMd } from '../../packages/cli/studio/js/compiler.ts';
 import { jsStringLiteralsOf, userFacingLiterals } from './i18n-scan.ts';
 import { type CallNode, type JsModule, callsTo, readJs, stringValue } from './js-ast.ts';
 import { REPO } from './run.ts';
@@ -12,6 +13,8 @@ type Catalog = Readonly<Record<string, string>>;
 
 const catalog = (lang: string): Catalog => readTextCatalog(`${REPO}/packages/cli/i18n/${lang}.json`);
 const CATALOGS = { en: catalog('en'), ja: catalog('ja') };
+const STUDIO_PRESETS = ['guide', 'runbook', 'blank', 'notice', 'howto'];
+const PRESET_OF_PLACEHOLDER_TEXT_THE_CHECK_ASKS_THE_WRITER_TO_REPLACE = 'template.studio.blank';
 
 function assertTheTemplatesOf(lang: string, entries: Catalog): void {
   const snippets = Object.keys(entries).filter(key => /^template\.snippet\.[^.]+$/.test(key));
@@ -20,8 +23,32 @@ function assertTheTemplatesOf(lang: string, entries: Catalog): void {
     assert.equal(entries[key]?.split('{text}').length, 2, `${lang} ${key} marks the selection once`);
     assert.ok(entries[`${key}.text`], `${lang} ${key}.text`);
   }
-  for (const name of ['guide', 'runbook', 'blank']) assert.ok(entries[`template.studio.${name}`]?.endsWith('\n'), `${lang} template.studio.${name}`);
+  for (const name of STUDIO_PRESETS) assert.ok(entries[`template.studio.${name}`]?.endsWith('\n'), `${lang} template.studio.${name}`);
 }
+
+function assertThePresetReadsCleanly(lang: string, name: string, markdown: string): void {
+  assert.deepEqual(compileMd(markdown, 'untitled.md').warnings, [], `${lang} ${name} compiles with no warning`);
+  if (name !== PRESET_OF_PLACEHOLDER_TEXT_THE_CHECK_ASKS_THE_WRITER_TO_REPLACE) assert.deepEqual(diagnoseMd(markdown).findings, [], `${lang} ${name} passes the readability check`);
+}
+
+test('every studio preset in every language compiles with no warning and no readability finding issue 168', () => {
+  assert.match(fs.readFileSync(`${STUDIO_JS_DIR}/presets.ts`, 'utf-8'), new RegExp(`new Set\\(\\[${STUDIO_PRESETS.map(name => `'${name}'`).join(', ')}\\]\\)`));
+  for (const [lang, entries] of Object.entries(CATALOGS)) {
+    const presets = Object.keys(entries).filter(key => key.startsWith('template.studio.'));
+    assert.deepEqual(presets, STUDIO_PRESETS.map(name => `template.studio.${name}`).sort(), lang);
+    for (const key of presets) assertThePresetReadsCleanly(lang, key, entries[key] ?? '');
+  }
+});
+
+const EVERYDAY_PRESET_BLOCKS = { notice: [':::tldr', '- [ ] ', ':::warn', ':::glossary'], howto: [':::tldr', ':::steps', ':::simple', ':::deep', ':::glossary'] };
+
+test('the everyday presets hold the blocks a notice and a how-to need and the studio menu offers them issue 168', () => {
+  for (const [name, blocks] of Object.entries(EVERYDAY_PRESET_BLOCKS)) {
+    for (const [lang, entries] of Object.entries(CATALOGS)) assert.deepEqual(blocks.filter(block => !entries[`template.studio.${name}`]?.includes(block)), [], `${lang} ${name}`);
+    assert.ok(studioPageMarkup().includes(`data-cmd="template-${name}" role="menuitem"><span data-i18n="menu.template.${name}">`), `the menu offers ${name}`);
+  }
+  assert.match(CATALOGS.ja['template.studio.howto'] ?? '', /\{[^|{}]+\|[ぁ-ん]+\}/, 'the japanese how-to shows a ruby');
+});
 
 test('every document template studio inserts comes from the catalogs with one place for the selection', () => {
   for (const [lang, entries] of Object.entries(CATALOGS)) assertTheTemplatesOf(lang, entries);

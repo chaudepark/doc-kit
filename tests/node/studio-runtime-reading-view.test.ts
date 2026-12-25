@@ -120,7 +120,7 @@ async function assertNewAndEmptyDocumentsOpenInTheEditor(studio: Studio): Promis
 
 async function assertTemplatesOpenInTheEditor(reading: ReadingView): Promise<void> {
   const { mode } = reading;
-  for (const template of ['help-welcome', 'template-en', 'help-runbook']) {
+  for (const template of ['help-welcome', 'template-en', 'help-runbook', 'template-notice', 'template-howto']) {
     await reading.drop('b.md');
     assert.equal(mode(), 'preview');
     await reading.run(template);
