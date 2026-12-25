@@ -5,6 +5,7 @@ import { _readingMinutes } from './compiler-source.ts';
 
 type PageChrome = {
   readingDepth: string; simpleView: string; fullView: string; terms: string; listen: string; readPageAloud: string; speechRate: string; speechNormal: string; print: string; lightTheme: string;
+  readingAid: string; readingAidHint: string; speechVoice: string; speechPlayback: string; speechPrevious: string; speechPause: string; speechNext: string; speechStop: string;
   toggleLightTheme: string; textSize: string; overview: string; allOnOnePage: string; views: string; searchPage: string; searchResults: string;
   onThisPage: string; glossaryShortcut: string; seeInGlossary: string; glossaryUse: string; filterTerms: string; close: string; skipToMain: string;
   readingTime: (mins: number) => string;
@@ -24,6 +25,8 @@ const _pageChromeIn = (lang: string): PageChrome => ({
   searchPage: _pageChromeText(lang, 'searchPage'), searchResults: _pageChromeText(lang, 'searchResults'), onThisPage: _pageChromeText(lang, 'onThisPage'),
   glossaryShortcut: _pageChromeText(lang, 'glossaryShortcut'), seeInGlossary: _pageChromeText(lang, 'seeInGlossary'), glossaryUse: _pageChromeText(lang, 'glossaryUse'),
   filterTerms: _pageChromeText(lang, 'filterTerms'), close: _pageChromeText(lang, 'close'), skipToMain: _pageChromeText(lang, 'skipToMain'),
+  readingAid: _pageChromeText(lang, 'readingAid'), readingAidHint: _pageChromeText(lang, 'readingAidHint'), speechVoice: _pageChromeText(lang, 'speechVoice'), speechPlayback: _pageChromeText(lang, 'speechPlayback'),
+  speechPrevious: _pageChromeText(lang, 'speechPrevious'), speechPause: _pageChromeText(lang, 'speechPause'), speechNext: _pageChromeText(lang, 'speechNext'), speechStop: _pageChromeText(lang, 'speechStop'),
   readingTime: mins => _pageChromeText(lang, 'readingTime', { mins }),
   openGlossary: count => _pageChromeText(lang, 'openGlossary', { count }),
   glossaryHeading: count => _pageChromeText(lang, 'glossaryHeading', { count }),
@@ -88,7 +91,9 @@ function _controlsHtml(page: PageFrame, view: PageView): string {
   const { words } = view;
   return `<div class="dk-controls">${_depthControlHtml(page, view)}${_glossaryControlHtml(page, view)}`
     + `<div class="dk-seg" role="group" aria-label="${words.textSize}"><button type="button" data-set-scale="md" aria-pressed="true" title="100%">A</button><button type="button" data-set-scale="lg" aria-pressed="false" title="115%">A+</button><button type="button" data-set-scale="xl" aria-pressed="false" title="130%">A++</button><button type="button" data-set-scale="xxl" aria-pressed="false" title="150%">A+++</button></div>`
-    + `<div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="${words.readPageAloud}">${words.listen}</button><button type="button" data-speech-rate title="${words.speechRate}">${words.speechNormal}</button></div>`
+    + `<div class="dk-seg"><button type="button" data-toggle-reading-aid aria-pressed="false" title="${words.readingAidHint}">${words.readingAid}</button></div>`
+    + `<div class="dk-seg"><button type="button" data-speak-page aria-pressed="false" aria-label="${words.readPageAloud}">${words.listen}</button><button type="button" data-speech-rate title="${words.speechRate}">${words.speechNormal}</button><select data-speech-voice aria-label="${words.speechVoice}" hidden></select></div>`
+    + `<div class="dk-seg dk-player" role="group" aria-label="${words.speechPlayback}" hidden><button type="button" data-speech-step="-1" aria-label="${words.speechPrevious}">←</button><button type="button" data-speech-pause aria-pressed="false">${words.speechPause}</button><button type="button" data-speech-step="1" aria-label="${words.speechNext}">→</button><button type="button" data-speech-stop>${words.speechStop}</button></div>`
     + `<div class="dk-seg"><button type="button" data-print-page>${words.print}</button></div>`
     + `<div class="dk-seg"><button type="button" data-toggle-theme aria-pressed="false" aria-label="${words.toggleLightTheme}">${words.lightTheme}</button></div></div>`;
 }

@@ -31,7 +31,7 @@ function openPage(markdown: string, options: { storage?: Record<string, string>;
   view.document.write(page(markdown));
   if (options.rates) {
     const { rates } = options;
-    Object.assign(view, { SpeechSynthesisUtterance: SpokenUtterance, speechSynthesis: { cancel: () => undefined, speak: (utterance: SpokenUtterance) => rates.push(utterance.rate) } });
+    Object.assign(view, { SpeechSynthesisUtterance: SpokenUtterance, speechSynthesis: { cancel: () => undefined, getVoices: () => [], speak: (utterance: SpokenUtterance) => rates.push(utterance.rate) } });
     Object.defineProperty(view.HTMLElement.prototype, 'offsetParent', { get: () => view.document.body, configurable: true });
     Object.assign(view.HTMLElement.prototype, { scrollIntoView: () => undefined });
   }

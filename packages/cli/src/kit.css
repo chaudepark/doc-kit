@@ -531,6 +531,28 @@ body {
     color var(--t-fast) var(--ease-out);
 }
 
+.dk-seg select {
+  max-width: 9rem;
+  height: 1.5rem;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: var(--text-meta);
+  background: var(--bg-surface);
+  border: 0;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.dk-player {
+  position: fixed;
+  inset-block-end: var(--s-4);
+  inset-inline-end: var(--s-4);
+  z-index: 60;
+  box-shadow: var(--shadow-balloon);
+}
+
+.dk-player[hidden] { display: none; }
+
 .dk-seg button:hover {
   color: var(--ink-primary);
   background: var(--bg-elevated);
@@ -546,6 +568,7 @@ body {
     min-width: 2.75rem;
     height: 2.75rem;
   }
+  .dk-seg select { height: 2.75rem; }
 }
 
 @media (forced-colors: active) {
@@ -745,6 +768,19 @@ body {
   transition:
     background-color var(--t-fast) var(--ease-out),
     box-shadow var(--t-fast) var(--ease-out);
+}
+
+:root[data-reading-aid] {
+  --lh-body: 2;
+  --lh-body-ja: 2.1;
+  --ls-body: 0.12em;
+  --ls-body-ja: 0.12em;
+  word-spacing: 0.16em;
+}
+
+:root[data-reading-aid] .is-reading {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .dk-main p {

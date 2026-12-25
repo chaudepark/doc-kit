@@ -1,12 +1,12 @@
-import { allMatching, firstMatching } from './dom.ts';
+import { allMatching, eventElement, setHidden } from './dom.ts';
 import { readerText } from './reader-text.ts';
 import { saveSetting, savedSetting } from './schemas/saved-settings.ts';
-import { isSimpleView } from './views.ts';
+import { collectBlocks, textToRead } from './speech-text.ts';
+import { followVoices, pickVoice, speech, voiceAt } from './voices.ts';
 
-const speech='speechSynthesis'in window?window.speechSynthesis:null;
-const removeSpeakButtonsWithoutSpeech=():void=>{
-if(speech)return;
-allMatching('[data-speak-page],[data-speak-section],[data-speech-rate]').forEach(element=>element.remove());
+const prepareSpeech=():void=>{
+if(speech){followVoices();return;}
+allMatching('[data-speak-page],[data-speak-section],[data-speech-rate],[data-speech-voice],.dk-player').forEach(element=>element.remove());
 };
 type SpeechRate=readonly[rate:number,label:'speechSlow'|'speechNormal'|'speechFast'];
 const NORMAL_RATE:SpeechRate=[1,'speechNormal'];
@@ -23,6 +23,7 @@ saveSetting('dk-speech-rate',String(speechRate[0]));
 };
 const restoreSavedSpeechRate=():void=>showSpeechRate(SPEECH_RATES.find(([rate])=>String(rate)===savedSetting('dk-speech-rate')));
 let speakButton:Element|null=null,blockBeingRead:Element|null=null,blocksToRead:Element[]=[];
+let blockIndex=0,pauseTimer:ReturnType<typeof setTimeout>|undefined,paused=false,utteranceBeingSpoken:SpeechSynthesisUtterance|null=null;
 const unmarkBlockBeingRead=():void=>{
 if(!blockBeingRead)return;
 blockBeingRead.classList.remove('is-reading');blockBeingRead=null;
@@ -32,34 +33,21 @@ if(!speakButton)return;
 speakButton.setAttribute('aria-pressed','false');
 speakButton.textContent=readerText('listen');speakButton=null;
 };
-const stopSpeak=():void=>{
+const showPlayer=(nowPaused:boolean):void=>{
+paused=nowPaused;
+allMatching('.dk-player').forEach(player=>setHidden(player,!blocksToRead.length));
+allMatching('[data-speech-pause]').forEach(button=>button.setAttribute('aria-pressed',String(paused)));
+};
+const silence=():void=>{
+clearTimeout(pauseTimer);utteranceBeingSpoken=null;
 if(speech)speech.cancel();
+};
+const stopSpeak=():void=>{
+silence();
 blocksToRead=[];
 unmarkBlockBeingRead();
 resetSpeakButton();
-};
-const textToRead=(block:Element):string=>{
-const copy=block.cloneNode(true);if(!(copy instanceof Element))return'';
-copy.querySelectorAll('.dk-help,.dk-sec-num,.dk-anchor,.dk-speak-sec,.dk-code,pre,svg,rt,rp,button:not(.dk-term)').forEach(node=>node.remove());
-return(copy.textContent||'').replace(/\s+/g,' ').trim();
-};
-const isReadAloudBlock=(block:Element):boolean=>{
-if(block.closest('.dk-toc,.dk-code,.dk-topbar,.dk-tabs,.dk-book'))return false;
-if(isSimpleView()&&block.closest('.dk-deep:not(.is-expanded)'))return false;
-if(!(block instanceof HTMLElement)||block.offsetParent===null)return false;
-return textToRead(block).length>0;
-};
-const blocksOfSectionStartingAt=(blocks:readonly Element[],sectionHeading:Element):Element[]=>{
-const start=blocks.indexOf(sectionHeading);if(start<0)return[];
-const section=blocks.slice(start);
-const nextSection=section.findIndex((block,index)=>index>0&&block.tagName==='H2');
-return nextSection<0?section:section.slice(0,nextSection);
-};
-const collectBlocks=(sectionHeading:Element|null):Element[]=>{
-const shell=firstMatching('.dk-shell');if(!shell)return[];
-const blocks=[...shell.querySelectorAll('h1,h2,h3,p,li,blockquote,dt,dd')].filter(isReadAloudBlock);
-if(!sectionHeading)return blocks;
-return blocksOfSectionStartingAt(blocks,sectionHeading);
+showPlayer(false);
 };
 const markBlockBeingRead=(block:Element):void=>{
 if(blockBeingRead)blockBeingRead.classList.remove('is-reading');
@@ -69,23 +57,43 @@ block.scrollIntoView({behavior:'smooth',block:'nearest'});
 };
 const utteranceReading=(block:Element):SpeechSynthesisUtterance=>{
 const utterance=new SpeechSynthesisUtterance(textToRead(block));
-utterance.lang=readerText('speechLang');utterance.rate=speechRate[0];
-utterance.onend=()=>speakNext();utterance.onerror=()=>stopSpeak();
+voiceAt(utterance);utterance.rate=speechRate[0];
+utterance.onend=()=>{if(utterance===utteranceBeingSpoken)pauseTimer=setTimeout(()=>speakBlockAt(blockIndex+1),/^H/.test(block.tagName)?350:180);};
+utterance.onerror=()=>{if(utterance===utteranceBeingSpoken)stopSpeak();};
 return utterance;
 };
-const speakNext=():void=>{
-const nextBlock=blocksToRead.shift();
-if(!speech||!nextBlock){stopSpeak();return;}
-markBlockBeingRead(nextBlock);
-speech.speak(utteranceReading(nextBlock));
+const speakBlockAt=(index:number):void=>{
+silence();
+const block=blocksToRead[index];
+if(!speech||!block){stopSpeak();return;}
+blockIndex=index;showPlayer(false);
+markBlockBeingRead(block);
+utteranceBeingSpoken=utteranceReading(block);
+speech.speak(utteranceBeingSpoken);
 };
 const startSpeak=(button:Element,sectionHeading:Element|null):void=>{
 if(!speech)return;
 const sameButtonStopsReading=speakButton===button;stopSpeak();if(sameButtonStopsReading)return;
 blocksToRead=collectBlocks(sectionHeading);if(!blocksToRead.length)return;
 speakButton=button;button.setAttribute('aria-pressed','true');button.textContent=readerText('stopListening');
-speakNext();
+speakBlockAt(0);
 };
 const speakPage=(speakPageButton:Element):void=>startSpeak(speakPageButton,null);
 const speakSection=(speakSectionButton:Element):void=>startSpeak(speakSectionButton,speakSectionButton.closest('h2'));
-export { cycleSpeechRate, removeSpeakButtonsWithoutSpeech, restoreSavedSpeechRate, speakPage, speakSection, stopSpeak };
+const stepSpeech=(stepButton:Element):void=>speakBlockAt(Math.max(0,blockIndex+Number(stepButton.getAttribute('data-speech-step'))));
+const togglePause=():void=>{
+if(paused){speakBlockAt(blockIndex);return;}
+silence();showPlayer(true);
+};
+const speakFromClickedBlock=(event:MouseEvent):boolean=>{
+const target=eventElement(event);if(!target||target.closest('a,button,label,input,select'))return false;
+const clicked=blocksToRead.findLastIndex(block=>block.contains(target));if(clicked<0)return false;
+speakBlockAt(clicked);
+return true;
+};
+const speakWithPickedVoice=(event:Event):void=>{
+const picker=eventElement(event);if(!(picker instanceof HTMLSelectElement)||!picker.matches('[data-speech-voice]'))return;
+pickVoice(picker);
+if(blocksToRead.length&&!paused)speakBlockAt(blockIndex);
+};
+export { cycleSpeechRate, prepareSpeech, restoreSavedSpeechRate, speakFromClickedBlock, speakPage, speakSection, speakWithPickedVoice, stepSpeech, stopSpeak, togglePause };

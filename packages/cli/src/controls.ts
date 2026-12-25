@@ -1,4 +1,4 @@
-import { markPressed, rootElement, setHidden } from './dom.ts';
+import { allMatching, markPressed, rootElement, setHidden } from './dom.ts';
 import { readerText } from './reader-text.ts';
 import { saveSetting, savedSetting } from './schemas/saved-settings.ts';
 
@@ -30,6 +30,16 @@ const savedScale=savedSetting('dk-scale');if(!savedScale||savedScale==='md')retu
 rootElement.setAttribute('data-scale',savedScale);
 markScaleButtons(savedScale);
 };
+const showReadingAid=(aided:boolean):void=>{
+rootElement.toggleAttribute('data-reading-aid',aided);
+allMatching('[data-toggle-reading-aid]').forEach(button=>button.setAttribute('aria-pressed',String(aided)));
+};
+const toggleReadingAid=():void=>{
+const aided=!rootElement.hasAttribute('data-reading-aid');
+showReadingAid(aided);
+saveSetting('dk-reading-aid',aided?'on':'off');
+};
+const restoreSavedReadingAid=():void=>showReadingAid(savedSetting('dk-reading-aid')==='on');
 const copyCodeFromButton=async(target:Element):Promise<void>=>{
 const copyButton=target.closest('[data-copy]');if(!copyButton)return;
 const pre=copyButton.closest('.dk-code')?.querySelector('pre');if(!pre)return;
@@ -39,4 +49,4 @@ const labelBeforeCopy=copyButton.textContent;copyButton.textContent=readerText('
 setTimeout(()=>copyButton.textContent=labelBeforeCopy,1200);
 }catch{}
 };
-export { copyCodeFromButton, filterCards, restoreSavedScale, setScaleFromButton, showPickedPanel };
+export { copyCodeFromButton, filterCards, restoreSavedReadingAid, restoreSavedScale, setScaleFromButton, showPickedPanel, toggleReadingAid };
